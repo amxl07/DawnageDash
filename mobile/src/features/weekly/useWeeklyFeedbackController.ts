@@ -391,8 +391,15 @@ export function useWeeklyFeedbackController() {
         return;
       }
       showSubmissionSuccess(submissionIdentity);
-    } catch {
+    } catch (error) {
       if (activeFlowIdentityRef.current !== submissionIdentity) return;
+      if ((error as { code?: unknown } | null)?.code === '23505') {
+        // One report per week: this week's is already saved (often this same send, whose reply was lost).
+        // Reload history; draft recovery then shows it as sent or as the conflicting report.
+        void queryClient.invalidateQueries({ queryKey: ['weeklyCheckIns', submissionUserId] });
+        setSubmitError('This week’s check-in was already received. Loading what was sent…');
+        return;
+      }
       void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Error);
       setSubmitError("Couldn’t submit. Your answers are still here — check your connection and retry.");
     } finally {

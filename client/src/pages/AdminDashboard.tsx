@@ -1,3 +1,4 @@
+import { isRestDay, isWorkoutDay } from "@/lib/checkin-utils";
 import { useQuery } from "@tanstack/react-query";
 import { useMemo, useCallback } from "react";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -141,10 +142,10 @@ export default function AdminDashboard() {
     if (!checkInsData || checkInsData.length === 0) return 0;
     const withStatus = checkInsData.filter((c: any) => c.workout_status);
     if (withStatus.length === 0) return 0;
-    const nonRest = withStatus.filter((c: any) => c.workout_status !== "rest_day");
+    const nonRest = withStatus.filter((c: any) => !isRestDay(c.workout_status));
     if (nonRest.length === 0) return 0;
     const completed = nonRest.filter(
-      (c: any) => c.workout_status === "done" || c.workout_status === "completed" || c.workout_status === "cardio_day"
+      (c: any) => isWorkoutDay(c.workout_status)
     );
     return Math.round((completed.length / nonRest.length) * 100);
   }, [checkInsData]);

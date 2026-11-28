@@ -30,6 +30,10 @@ const TRANSPORT_MESSAGES = new Map([
   ['network request failed', 'network-request-failed'],
   ['failed to fetch', 'failed-to-fetch'],
   ['load failed', 'load-failed'],
+  // Gym wifi: RN and iOS report time-outs and dropped connections like this; they must be retried, not dropped.
+  ['network request timed out', 'network-request-timed-out'],
+  ['the request timed out.', 'request-timed-out'],
+  ['the network connection was lost.', 'network-connection-lost'],
 ]);
 
 const TRANSPORT_CODES = new Set([

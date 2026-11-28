@@ -10,7 +10,7 @@ import { format } from "date-fns";
 import { cn } from "@/lib/utils";
 import { Calendar } from "@/components/ui/calendar";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
-import { photoReferencesForSave } from "@shared/progress-photos";
+import { PHOTO_BUCKET, photoReferencesForSave, replacedPhotoPaths, type PhotoReferences } from "@shared/progress-photos";
 import { PhotoUploadCard } from "@/components/PhotoUploadCard";
 
 interface PhotosUploadDialogProps {
@@ -30,6 +30,7 @@ export function PhotosUploadDialog({ open, onOpenChange, selectedDate, onSuccess
     const uploading = Object.values(uploads).some(Boolean);
     const mounted = useRef(true);
     useEffect(() => { mounted.current = true; return () => { mounted.current = false; }; }, []);
+    const savedRow = useRef<PhotoReferences | null>(null);
 
     // Date state
     const [date, setDate] = useState<Date>(selectedDate || new Date());
@@ -75,6 +76,7 @@ export function PhotosUploadDialog({ open, onOpenChange, selectedDate, onSuccess
                 if (error) throw error;
                 if (!active) return;
 
+                savedRow.current = data;
                 if (data) {
                     setFormData({
                         id: data.id,
@@ -142,6 +144,10 @@ export function PhotosUploadDialog({ open, onOpenChange, selectedDate, onSuccess
             }
 
             if (error) throw error;
+            // Best effort: replaced photos are otherwise orphaned forever and count against the storage quota.
+            const replaced = replacedPhotoPaths(savedRow.current, canonicalPayload, import.meta.env.VITE_SUPABASE_URL, user.id);
+            if (replaced.length) void supabase.storage.from(PHOTO_BUCKET).remove(replaced).catch(() => undefined);
+            savedRow.current = canonicalPayload;
             if (!mounted.current) return;
 
             toast({

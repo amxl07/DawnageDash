@@ -1,5 +1,6 @@
 import { formatDisplayDate } from "@/lib/date-utils";
 import { differenceInDays, subDays, isAfter, parseISO, startOfWeek, endOfWeek } from "date-fns";
+import { isWorkoutDay } from "@/lib/checkin-utils";
 
 export type PackageName = "elite" | "standard" | "beginner";
 
@@ -290,7 +291,7 @@ export function calculateWorkoutActivity(
     return (
       (isAfter(date, weekStart) || date.getTime() === weekStart.getTime()) &&
       !isAfter(date, weekEnd) &&
-      (c.workout_status === "done" || c.workout_status === "completed" || c.workout_status === "cardio_day")
+      isWorkoutDay(c.workout_status)
     );
   }).length;
 

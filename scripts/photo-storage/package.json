@@ -1,0 +1,8 @@
+{
+  "name": "photo-storage",
+  "private": true,
+  "type": "module",
+  "dependencies": {
+    "sharp": "0.34.5"
+  }
+}

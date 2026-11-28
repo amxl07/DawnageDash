@@ -6,6 +6,9 @@ describe('classifyDeliveryFailure', () => {
   it.each([
     [new TypeError('Network request failed'), { kind: 'transport', retryable: true, code: 'network-request-failed' }],
     [new TypeError('Failed to fetch'), { kind: 'transport', retryable: true, code: 'failed-to-fetch' }],
+    [new TypeError('Network request timed out'), { kind: 'transport', retryable: true, code: 'network-request-timed-out' }],
+    [new TypeError('The request timed out.'), { kind: 'transport', retryable: true, code: 'request-timed-out' }],
+    [new TypeError('The network connection was lost.'), { kind: 'transport', retryable: true, code: 'network-connection-lost' }],
     [{ message: 'request failed', status: 429 }, { kind: 'temporary-server', retryable: true, code: 'http-429' }],
     [{ message: 'upstream unavailable', status: 503 }, { kind: 'temporary-server', retryable: true, code: 'http-503' }],
     [{ message: 'Database connection failed', details: null, hint: null, code: 'PGRST000' }, { kind: 'temporary-server', retryable: true, code: 'pgrst000' }],

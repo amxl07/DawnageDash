@@ -7,6 +7,7 @@ import { NativeHeaderContext } from '@/components/navigation/NavigationChrome';
 import { RestTimerProvider } from '@/components/logger/useRestTimer';
 import { useAuth } from '@/contexts/AuthContext';
 import { useNotificationRouting } from '@/hooks/useNotificationRouting';
+import { useOutboxFlusher } from '@/hooks/useOutboxFlusher';
 import { useOnboarding } from '@/hooks/useOnboarding';
 import { useTheme } from '@/theme';
 import { Button, Screen, Text } from '@/components/ui';
@@ -64,6 +65,7 @@ export default function AppLayout() {
   const gate = resolveAppGate({ loading, recovery: passwordRecoveryPending, session: Boolean(session), role, setupLoading: onboardingLoading, setupError: onboardingError, step });
   // Only route notifications once the user is actually in the app.
   useNotificationRouting(gate === 'home', pathname);
+  useOutboxFlusher(gate === 'home');
 
   if (gate === 'loading') return <Booting />;
   if (gate === 'password-recovery') return <Redirect href="/(auth)/reset-password" />;

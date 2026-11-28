@@ -1,6 +1,12 @@
 
 import { addDays, differenceInDays, format, startOfDay } from "date-fns";
 
+/** Check-ins before July 2026 used capitalised values (Done, No, Rest, Cardio); compare case-insensitively. */
+const workoutStatus = (status?: string | null) => (status ?? "").toLowerCase();
+export const isStrengthDone = (status?: string | null) => ["done", "completed"].includes(workoutStatus(status));
+export const isWorkoutDay = (status?: string | null) => isStrengthDone(status) || ["cardio_day", "cardio"].includes(workoutStatus(status));
+export const isRestDay = (status?: string | null) => ["rest_day", "rest"].includes(workoutStatus(status));
+
 // Define the shape of data as returned by Supabase (snake_case)
 // We avoid using the Drizzle schema type DailyCheckIn because it uses camelCase keys
 export interface RawDailyCheckIn {

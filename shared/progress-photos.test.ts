@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { canonicalPhotoReference, photoReferencesForSave, signPhoto, photoUrlForSession } from './progress-photos.ts';
+import { canonicalPhotoReference, photoReferencesForSave, replacedPhotoPaths, signPhoto, photoUrlForSession } from './progress-photos.ts';
 
 const owner = '11111111-1111-4111-8111-111111111111';
 const project = 'https://fixture.supabase.co';
@@ -55,4 +55,13 @@ test('signs using the authorized storage boundary, short expiry and no public fa
   await assert.rejects(() => signPhoto({ createSignedUrl: async () => ({ data: null, error: { message: legacy } }) }, legacy, project, owner, 'viewer-a'),
     (error: Error) => error.message === 'Photo access unavailable. Try again.');
   await assert.rejects(() => signPhoto({ createSignedUrl: async () => ({ data: { signedUrl: legacy }, error: null }) }, path, project, owner, 'viewer-a'));
+});
+
+test('replacedPhotoPaths returns only replaced or cleared own objects', () => {
+  const newer = `${owner}/2026-09-19/front_999.jpg`;
+  const previous = { front_url: legacy, back_url: `${owner}/2026-09-19/back_1.jpg`, side_left_url: 'https://evil.example/x.jpg', side_right_url: null };
+  const saved = { front_url: newer, back_url: `${owner}/2026-09-19/back_1.jpg`, side_left_url: null, side_right_url: null };
+  assert.deepEqual(replacedPhotoPaths(previous, saved, project, owner), [path]);
+  assert.deepEqual(replacedPhotoPaths({ front_url: path }, { ...saved, front_url: null }, project, `${'2'.repeat(8)}-2222-4222-8222-222222222222`), []);
+  assert.deepEqual(replacedPhotoPaths(null, saved, project, owner), []);
 });

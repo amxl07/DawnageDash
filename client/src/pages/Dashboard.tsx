@@ -24,6 +24,7 @@ import {
   DropdownMenuSeparator,
 } from "@/components/ui/dropdown-menu";
 import { HelpCircle, PlayCircle, ExternalLink } from "lucide-react";
+import { isStrengthDone } from "@/lib/checkin-utils";
 
 export default function Dashboard() {
   const {
@@ -70,7 +71,7 @@ export default function Dashboard() {
       }
 
       const week = weeksData.get(weekKey);
-      if (checkIn.workout_status === 'done') week.workouts++;
+      if (isStrengthDone(checkIn.workout_status)) week.workouts++;
       week.nutritionSum += checkIn.nutrition_score || 0;
       week.energySum += checkIn.energy_level || 0;
       week.sleepSum += parseFloat(checkIn.sleep_hours || '0');
@@ -92,7 +93,7 @@ export default function Dashboard() {
   const totalDaysTracked = checkIns?.length || 0;
   const currentWeek = Math.ceil(totalDaysTracked / 7);
   const last7CheckIns = checkIns?.slice(-7) || [];
-  const workoutsThisWeek = last7CheckIns.filter(c => c.workout_status === 'done').length;
+  const workoutsThisWeek = last7CheckIns.filter(c => isStrengthDone(c.workout_status)).length;
   const sleepThisWeek = last7CheckIns.reduce((sum, c) => sum + parseFloat(c.sleep_hours || '0'), 0);
   const avgStepsThisWeek = last7CheckIns.length > 0
     ? Math.round(last7CheckIns.reduce((sum, c) => sum + (c.daily_steps || 0), 0) / last7CheckIns.length)

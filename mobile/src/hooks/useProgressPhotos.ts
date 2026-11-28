@@ -3,7 +3,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useAuth } from '@/contexts/AuthContext';
 import { supabase } from '@/lib/supabase';
 import { supabaseUrl } from '@/lib/env';
-import { photoReferencesForSave } from '../../../shared/progress-photos';
+import { PHOTO_BUCKET, photoReferencesForSave, replacedPhotoPaths } from '../../../shared/progress-photos';
 
 export type PhotoRow = {
   id: string;
@@ -53,7 +53,7 @@ export function usePhotoMutation() {
       if (!user?.id) throw new Error('Not signed in');
       const { data: existing, error: fetchError } = await supabase
         .from('weekly_progress_photos')
-        .select('id')
+        .select('id,front_url,back_url,side_left_url,side_right_url')
         .eq('user_id', user.id)
         .eq('date', payload.date)
         .maybeSingle();
@@ -69,6 +69,9 @@ export function usePhotoMutation() {
           saved.user_id !== user.id || (existing && saved.id !== existing.id)) {
         throw new Error('Photo set was not acknowledged as saved. Try again.');
       }
+      // Best effort: a replaced photo is otherwise orphaned forever. The save itself already succeeded.
+      const replaced = replacedPhotoPaths(existing, row, supabaseUrl, user.id);
+      if (replaced.length) await supabase.storage.from(PHOTO_BUCKET).remove(replaced).catch(() => undefined);
     },
     onSuccess: () => {
       void queryClient.invalidateQueries({ queryKey: ['weeklyProgressPhotos', user?.id] });

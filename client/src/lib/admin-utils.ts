@@ -1,5 +1,6 @@
 import { supabase } from "@/lib/supabase";
 import { calculateCompliance, calculateAttentionScore, getLatestDate } from "@/lib/coach-utils";
+import { isRestDay, isWorkoutDay } from "@/lib/checkin-utils";
 
 // Fetch all coaches
 export async function fetchAllCoaches() {
@@ -202,10 +203,10 @@ export function calculateWorkoutCompletionRate(checkIns: any[]): number {
   if (!checkIns || checkIns.length === 0) return 0;
   const withStatus = checkIns.filter((c: any) => c.workout_status);
   if (withStatus.length === 0) return 0;
-  const nonRest = withStatus.filter((c: any) => c.workout_status !== "rest_day");
+  const nonRest = withStatus.filter((c: any) => !isRestDay(c.workout_status));
   if (nonRest.length === 0) return 0;
   const completed = nonRest.filter(
-    (c: any) => c.workout_status === "done" || c.workout_status === "completed" || c.workout_status === "cardio_day"
+    (c: any) => isWorkoutDay(c.workout_status)
   );
   return Math.round((completed.length / nonRest.length) * 100);
 }

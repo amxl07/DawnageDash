@@ -1,7 +1,7 @@
 import { useQuery } from '@tanstack/react-query';
 import { supabase } from '@/lib/supabase';
 import { useAuth } from '@/contexts/AuthContext';
-import { processCheckInHistory } from '@/lib/checkin-utils';
+import { isStrengthDone, processCheckInHistory } from '@/lib/checkin-utils';
 import { format } from 'date-fns';
 
 export function useDashboardData() {
@@ -107,7 +107,7 @@ export function useDashboardData() {
   // Calculate derived metrics from sorted check-ins (sort-order-independent)
   const metrics = {
     currentWeight: sortedCheckIns.length > 0 ? sortedCheckIns[sortedCheckIns.length - 1]?.morning_weight || 0 : 0,
-    totalWorkouts: sortedCheckIns.filter(c => c.workout_status === 'done').length || 0,
+    totalWorkouts: sortedCheckIns.filter(c => isStrengthDone(c.workout_status)).length || 0,
     avgNutritionScore: sortedCheckIns.length
       ? (sortedCheckIns.reduce((sum, c) => sum + (c.nutrition_score || 0), 0) / sortedCheckIns.length).toFixed(1)
       : '0',

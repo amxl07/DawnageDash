@@ -10,7 +10,7 @@ import { useAuth } from "@/contexts/AuthContext";
 import { supabase } from "@/lib/supabase";
 import { useToast } from "@/hooks/use-toast";
 import { useQuery } from "@tanstack/react-query";
-import { format } from "date-fns";
+import { format, startOfWeek } from "date-fns";
 import { ScrollArea } from "@/components/ui/scroll-area";
 import { ClientWeeklyFeedbackView } from "@/components/ClientWeeklyFeedbackView";
 
@@ -357,7 +357,9 @@ export default function WeeklyFeedback() {
         .from('weekly_check_ins')
         .insert({
           user_id: user.id,
-          ...formData
+          ...formData,
+          // Same week key as the app (local Monday): enforces one report per week.
+          week_start_date: format(startOfWeek(new Date(), { weekStartsOn: 1 }), 'yyyy-MM-dd'),
         });
 
       if (error) throw error;
@@ -370,7 +372,7 @@ export default function WeeklyFeedback() {
     } catch (error: any) {
       toast({
         title: "Error",
-        description: error.message || "Failed to submit check-in",
+        description: error?.code === '23505' ? "You've already submitted this week's check-in." : error.message || "Failed to submit check-in",
         variant: "destructive"
       });
     } finally {

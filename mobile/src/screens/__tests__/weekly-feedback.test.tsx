@@ -849,6 +849,22 @@ describe('WeeklyFeedbackScreen', () => {
     expect(renderer.root.findByProps({ accessibilityLabel: 'Start' })).toBeTruthy();
   });
 
+  it('treats a duplicate-week rejection as already received and reloads history', async () => {
+    mockInsert.mockResolvedValueOnce({ error: Object.assign(new Error('duplicate key'), { code: '23505' }) });
+    mockInvalidateQueries.mockClear();
+    const renderer = await renderScreen();
+    await press(renderer, 'Start');
+    await press(renderer, 'Next');
+    await press(renderer, 'Next');
+    await press(renderer, 'Next');
+    await press(renderer, 'Next');
+    await act(async () => { renderer.root.findByProps({ testID: 'primary-action' }).props.onPress(); });
+
+    expect(mockInvalidateQueries).toHaveBeenCalledWith({ queryKey: ['weeklyCheckIns', mockUser.id] });
+    expect(renderer.root.findAllByProps({ children: 'This week’s check-in was already received. Loading what was sent…' }).length).toBeGreaterThan(0);
+    expect(renderer.root.findAllByProps({ children: "Couldn’t submit. Your answers are still here — check your connection and retry." })).toHaveLength(0);
+  });
+
   it('ignores a stale submit completion after the authenticated user changes', async () => {
     const insert = deferred<{ error: Error | null }>();
     mockInsert.mockReturnValueOnce(insert.promise);

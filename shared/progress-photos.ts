@@ -40,6 +40,20 @@ export function photoReferencesForSave(fields: PhotoReferences, projectUrl: stri
     ? null : canonicalPhotoReference(fields[key], projectUrl, ownerId)])) as PhotoReferences;
 }
 
+/** Owner's objects the previous row referenced and the saved (canonical) row no longer does. Delete them or they leak storage quota. */
+export function replacedPhotoPaths(previous: Partial<PhotoReferences> | null | undefined, saved: PhotoReferences, projectUrl: string, ownerId: string): string[] {
+  if (!previous) return [];
+  const kept = new Set(PHOTO_COLUMNS.map((key) => saved[key]));
+  return PHOTO_COLUMNS.flatMap((key) => {
+    const reference = previous[key];
+    if (!reference) return [];
+    try {
+      const path = canonicalPhotoReference(reference, projectUrl, ownerId);
+      return kept.has(path) ? [] : [path];
+    } catch { return []; }
+  });
+}
+
 export type PhotoSigner = {
   createSignedUrl(path: string, expiresIn: number): Promise<{
     data: { signedUrl: string } | null;
