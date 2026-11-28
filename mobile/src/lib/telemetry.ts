@@ -17,7 +17,8 @@ export function initializeTelemetry(): void {
       enableNativeCrashHandling: true,
       defaultIntegrations: false,
       integrations: [Sentry.reactNativeErrorHandlersIntegration({ onerror: true, onunhandledrejection: true })],
-      enableAutoSessionTracking: false,
+      // Anonymous session counts give crash-free rates per release; no user identity is attached.
+      enableAutoSessionTracking: true,
       enableAutoPerformanceTracing: false,
       sendDefaultPii: false,
       tracesSampleRate: 0,

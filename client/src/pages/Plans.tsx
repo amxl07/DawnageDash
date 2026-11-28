@@ -1,3 +1,4 @@
+import { userRole } from "@/lib/utils";
 import { useState, useMemo, useEffect } from "react";
 import { EditableWorkoutPlan } from "@/components/EditableWorkoutPlan";
 import { EditableMealPlan } from "@/components/EditableMealPlan";
@@ -37,8 +38,8 @@ function deduplicateByDayNumber(rows: any[]): any[] {
 
 export default function Plans() {
   const { user, viewedUserId, viewedCoachId } = useAuth();
-  const isCoach = user?.user_metadata?.role === 'coach';
-  const isAdmin = user?.user_metadata?.role === 'admin';
+  const isCoach = userRole(user) === 'coach';
+  const isAdmin = userRole(user) === 'admin';
   const targetUserId = viewedUserId || user?.id; // Use viewed user or current user
   const effectiveCoachId = viewedCoachId || (isCoach ? user?.id : null); // Coach ID for template fallback
 

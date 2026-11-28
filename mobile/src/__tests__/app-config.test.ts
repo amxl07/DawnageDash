@@ -55,3 +55,9 @@ it('requires a real HTTPS backend and public key for preview cloud builds', () =
   process.env.EXPO_PUBLIC_SUPABASE_ANON_KEY = 'fictional-public-key';
   expect(appConfig(context).name).toBe('Dawnage Preview');
 });
+it('ships OTA updates keyed to the native fingerprint, only when the EAS project is known', () => {
+  expect(appConfig(context)).toMatchObject({ runtimeVersion: { policy: 'fingerprint' } });
+  expect(appConfig(context).updates).toBeUndefined();
+  const linked = appConfig({ ...context, config: { ...context.config, extra: { eas: { projectId: 'p-1' } } } });
+  expect(linked.updates?.url).toBe('https://u.expo.dev/p-1');
+});

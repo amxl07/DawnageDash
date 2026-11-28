@@ -1,3 +1,4 @@
+import { userRole } from "@/lib/utils";
 import { Home, ClipboardList, Ruler, Calendar, BarChart3, Image, User, LogOut, Dumbbell } from "lucide-react";
 import { Link, useLocation } from "wouter";
 import logoUrl from "@assets/logo.png";
@@ -32,7 +33,7 @@ export function AppSidebar() {
   const [location, setLocation] = useLocation();
   const { signOut, user, viewedUserId, setViewedUserId, viewedCoachId, setViewedCoachId } = useAuth();
   const { isMobile, setOpenMobile } = useSidebar();
-  const isAdminViewing = user?.user_metadata?.role === 'admin' && !!viewedCoachId;
+  const isAdminViewing = userRole(user) === 'admin' && !!viewedCoachId;
 
   // Fetch viewed user details if in view mode
   const { data: viewedClient } = useQuery({

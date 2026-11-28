@@ -51,8 +51,12 @@ export default function appConfig({ config }: ConfigContext): ExpoConfig {
   if (process.env.SENTRY_ORG && process.env.SENTRY_PROJECT) {
     plugins.push(['@sentry/react-native/expo', { organization: process.env.SENTRY_ORG, project: process.env.SENTRY_PROJECT }]);
   }
+  // OTA updates: a build only takes updates made from the same native fingerprint (runtime version).
+  const projectId = (config.extra?.eas as { projectId?: string } | undefined)?.projectId;
   return {
     ...config,
+    runtimeVersion: { policy: 'fingerprint' },
+    ...(projectId ? { updates: { ...config.updates, url: `https://u.expo.dev/${projectId}` } } : {}),
     name: variant === 'production' ? 'Dawnage' : variant === 'development' ? 'Dawnage Dev' : 'Dawnage Preview',
     slug: config.slug ?? 'dawnage',
     scheme: variant === 'production' ? 'dawnage' : `dawnage-${variant === 'development' ? 'dev' : 'preview'}`,

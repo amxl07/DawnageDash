@@ -1,3 +1,4 @@
+import { userRole } from "@/lib/utils";
 import { useState, useMemo } from "react";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
@@ -51,7 +52,7 @@ interface TemplateTreeNode {
 export default function TemplateBuilderPage() {
   const { user, viewedCoachId } = useAuth();
   const { toast } = useToast();
-  const role = user?.user_metadata?.role;
+  const role = userRole(user);
   const permissions = useTemplatePermissions();
 
   const effectiveCoachId = viewedCoachId || user?.id || null;

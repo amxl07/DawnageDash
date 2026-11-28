@@ -1,3 +1,4 @@
+import { userRole } from "@/lib/utils";
 import { Users, UserPlus, LogOut, ArrowLeft, User, LayoutTemplate } from "lucide-react";
 import { Link, useLocation } from "wouter";
 import logoUrl from "@assets/logo.png";
@@ -28,7 +29,7 @@ export function CoachSidebar() {
   const { signOut, user, viewedCoachId, setViewedCoachId } = useAuth();
   const { isMobile, setOpenMobile } = useSidebar();
 
-  const isAdminViewing = user?.user_metadata?.role === 'admin' && !!viewedCoachId;
+  const isAdminViewing = userRole(user) === 'admin' && !!viewedCoachId;
 
   // Fetch viewed coach details if admin is viewing
   const { data: viewedCoach } = useQuery({

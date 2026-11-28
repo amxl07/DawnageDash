@@ -1,3 +1,4 @@
+import { userRole } from "@/lib/utils";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { supabase } from "@/lib/supabase";
 import { useAuth } from "@/contexts/AuthContext";
@@ -57,7 +58,7 @@ export interface DayPlan {
 
 export function useTemplatePermissions() {
   const { user } = useAuth();
-  const role = user?.user_metadata?.role;
+  const role = userRole(user);
 
   const { data: userProfile } = useQuery({
     queryKey: ['templatePermissions', user?.id],

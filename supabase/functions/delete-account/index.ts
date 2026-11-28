@@ -2,6 +2,8 @@
 // Order: photo files -> all sessions -> login. Deleting the login cascades to every
 // client table; payment records stay for the business with the person unlinked
 // (sqlmigrationfiles/2026-11-22_08_keep_payments_on_account_deletion.sql).
+// Deployed with verify_jwt = false: the platform check only understands legacy HS256 JWTs and
+// breaks when signing keys rotate. The caller's token is verified below with auth.getUser instead.
 import { createClient } from 'npm:@supabase/supabase-js@2';
 
 const cors = {

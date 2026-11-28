@@ -1,8 +1,9 @@
 // Local worktree dependency support; no runtime or resolver aliases.
-const { getDefaultConfig } = require('expo/metro-config');
+// Sentry's wrapper is Expo's default config plus debug IDs, so release stack traces map to source.
+const { getSentryExpoConfig } = require('@sentry/react-native/metro');
 const fs = require('node:fs');
 const path = require('node:path');
-const config = getDefaultConfig(__dirname);
+const config = getSentryExpoConfig(__dirname);
 // Shared pure data contracts are consumed by mobile and the coach dashboard.
 config.watchFolders = [...new Set([...config.watchFolders, path.resolve(__dirname, '../shared')])];
 const modules = fs.realpathSync(path.join(__dirname, 'node_modules'));

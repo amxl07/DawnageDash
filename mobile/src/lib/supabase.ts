@@ -2,6 +2,7 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import { createClient } from '@supabase/supabase-js';
 import { AppState } from 'react-native';
 
+import { clientInfo } from './app-version';
 import { isConfigured, supabaseAnonKey, supabaseUrl } from './env';
 
 export const supabase = createClient(
@@ -17,6 +18,7 @@ export const supabase = createClient(
       // No URL to parse on native; recovery links are handled by expo-linking.
       detectSessionInUrl: false,
     },
+    global: { headers: { 'X-Client-Info': clientInfo } },
   },
 );
 

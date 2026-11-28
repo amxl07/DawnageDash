@@ -1,3 +1,4 @@
+import { userRole } from "@/lib/utils";
 import { useState, useEffect, useRef } from "react";
 import { Card } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
@@ -241,7 +242,7 @@ export function QuestionnaireWizard({ onComplete }: { onComplete?: () => void })
     if (loadError) return <Card className="p-6"><p>Could not load your assessment.</p><Button onClick={fetchProgress}>Retry</Button></Card>;
 
     // Always show summary view for coaches viewing clients
-    const isCoachViewing = user?.user_metadata?.role === 'coach' && !!viewedUserId;
+    const isCoachViewing = userRole(user) === 'coach' && !!viewedUserId;
 
     if (showSummary || isCoachViewing) {
         return <QuestionnaireSummary answers={baseline.current} completed={completedSections} onEdit={handleEdit} />;

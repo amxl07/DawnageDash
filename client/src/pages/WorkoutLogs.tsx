@@ -17,12 +17,12 @@ import { WorkoutLogDialog } from "@/components/WorkoutLogDialog";
 import { WorkoutRecordDetails } from "@/components/WorkoutRecordDetails";
 import { readWorkoutRecord } from "@/lib/workout-record";
 import { startOfWeek, endOfWeek, format, parseISO, isSameWeek } from "date-fns";
-import { cn } from "@/lib/utils";
+import { cn, userRole } from "@/lib/utils";
 
 export default function WorkoutLogs() {
     const { user, viewedUserId } = useAuth();
     const targetUserId = viewedUserId || user?.id;
-    const isCoach = user?.user_metadata?.role === 'coach';
+    const isCoach = userRole(user) === 'coach';
     const [expandedLogId, setExpandedLogId] = useState<string | null>(null);
     const [isLogDialogOpen, setIsLogDialogOpen] = useState(false);
     const [editDate, setEditDate] = useState<Date | undefined>(undefined);

@@ -18,7 +18,7 @@ type AuthValue = {
   user: User | null;
   session: Session | null;
   loading: boolean;
-  /** From user_metadata.role — the mobile app serves 'client' only. */
+  /** From app_metadata.role (legacy fallback: user_metadata.role) — the mobile app serves 'client' only. */
   role: AppRole | null;
   /** True between a PASSWORD_RECOVERY event and a completed password change. */
   passwordRecoveryPending: boolean;
@@ -119,7 +119,8 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
 
   const value = useMemo<AuthValue>(() => {
     const user = session?.user ?? null;
-    const rawRole = user?.user_metadata?.role;
+    // app_metadata is server-set (users.role mirror); user_metadata is the user-editable legacy copy.
+    const rawRole = user?.app_metadata?.role ?? user?.user_metadata?.role;
     const role: AppRole | null =
       rawRole === 'client' || rawRole === 'coach' || rawRole === 'admin' ? rawRole : null;
     return {

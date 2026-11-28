@@ -1,3 +1,4 @@
+import { userRole as roleOf } from "@/lib/utils";
 import { lazy, Suspense } from "react";
 import { Switch, Route, Redirect } from "wouter";
 import { queryClient } from "./lib/queryClient";
@@ -43,7 +44,7 @@ function PageLoader() {
 
 function Router() {
   const { user, viewedUserId, viewedCoachId } = useAuth();
-  const role = user?.user_metadata?.role;
+  const role = roleOf(user);
 
   return (
     <Suspense fallback={<PageLoader />}>
@@ -183,7 +184,7 @@ function AppContent() {
   };
 
   // Now we can use viewedUserId safely since it was extracted above
-  const userRole = user?.user_metadata?.role;
+  const userRole = roleOf(user);
   const isAdminViewingCoach = userRole === 'admin' && !!viewedCoachId;
   const isAdminDashboard = userRole === 'admin' && !viewedCoachId;
   const isCoachDashboard = (userRole === 'coach' && !viewedUserId) || (isAdminViewingCoach && !viewedUserId);

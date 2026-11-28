@@ -1,0 +1,45 @@
+-- Restores the 2026-11-22 functions. app_metadata.role values are left in place (harmless, server-only).
+create or replace function public.sync_role_to_auth_metadata()
+ returns trigger language plpgsql security definer set search_path to ''
+as $function$
+begin
+  update auth.users
+  set raw_user_meta_data = coalesce(raw_user_meta_data, '{}'::jsonb) || jsonb_build_object('role', new.role)
+  where id = new.id;
+  return new;
+end;
+$function$;
+
+create or replace function public.handle_new_user()
+ returns trigger language plpgsql security definer set search_path to ''
+as $function$
+declare
+  wants_coach boolean := new.raw_user_meta_data->>'role' = 'coach';
+begin
+  insert into public.users (id, email, full_name, role, phone_number, avatar_url, country, profile_data)
+  values (
+    new.id,
+    new.email,
+    new.raw_user_meta_data->>'full_name',
+    'client',
+    new.raw_user_meta_data->>'phone_number',
+    new.raw_user_meta_data->>'avatar_url',
+    new.raw_user_meta_data->>'country',
+    case when wants_coach then '{"requested_role":"coach"}'::jsonb else '{}'::jsonb end
+  )
+  on conflict (id) do update set
+    email = excluded.email,
+    full_name = excluded.full_name,
+    phone_number = excluded.phone_number,
+    avatar_url = excluded.avatar_url,
+    country = excluded.country,
+    updated_at = now();
+
+  if coalesce(new.raw_user_meta_data->>'role', '') <> 'client' then
+    update auth.users
+    set raw_user_meta_data = coalesce(raw_user_meta_data, '{}'::jsonb) || '{"role":"client"}'::jsonb
+    where id = new.id;
+  end if;
+  return new;
+end;
+$function$;

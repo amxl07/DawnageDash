@@ -19,6 +19,7 @@ import { isConfigured } from '@/lib/env';
 import { ThemeProvider, useTheme } from '@/theme';
 import { NativeControlGallery } from '@/testing/NativeControlGallery';
 import { MissingConfigScreen } from '@/components/MissingConfigScreen';
+import { ReleaseGate } from '@/components/ReleaseGate';
 import { NativeSurfaceBootstrap } from '@/features/native-surfaces/hooks';
 
 initializeTelemetry();
@@ -40,7 +41,7 @@ function RootNavigator() {
   if (!isConfigured) return <MissingConfigScreen />;
 
   return (
-    <>
+    <ReleaseGate>
       <StatusBar style={isDark ? 'light' : 'dark'} />
       <Stack
         screenOptions={{
@@ -52,7 +53,7 @@ function RootNavigator() {
         <Stack.Screen name="(auth)" />
         <Stack.Screen name="(app)" />
       </Stack>
-    </>
+    </ReleaseGate>
   );
 }
 
