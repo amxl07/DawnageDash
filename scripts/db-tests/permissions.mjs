@@ -1,0 +1,213 @@
+// Permission regression suite: who can read and write what, checked as real Postgres roles with
+// Supabase JWT claims. Builds throwaway fixture users and rows inside ONE transaction and ALWAYS
+// rolls back, so it is safe against production. Needs DATABASE_URL (repo-root .env).
+//   npm install --prefix scripts/db-tests
+//   node scripts/db-tests/permissions.mjs                       # test the live rules
+//   node scripts/db-tests/permissions.mjs --migration <file>    # dry-run a migration first (rolled back too)
+import { randomUUID } from 'node:crypto';
+import fs from 'node:fs';
+import path from 'node:path';
+import pg from 'pg';
+
+try { process.loadEnvFile(path.resolve(import.meta.dirname, '../../.env')); } catch {}
+const migrationArg = process.argv.indexOf('--migration');
+const migration = migrationArg > 0 ? fs.readFileSync(process.argv[migrationArg + 1], 'utf8') : null;
+
+const id = { A: randomUUID(), B: randomUUID(), U: randomUUID(), C1: randomUUID(), C2: randomUUID(), ADM: randomUUID() };
+const roleOf = { A: 'client', B: 'client', U: 'client', C1: 'coach', C2: 'coach', ADM: 'admin' };
+const row = Object.fromEntries(['dA', 'dB', 'wA', 'wB', 'lA', 'mA', 'pA', 'qA', 'wpA', 'mpA', 'gT', 'pT', 'gMT', 'hA', 'payA'].map((k) => [k, randomUUID()]));
+const objA = `${id.A}/2001-01-01/front_1.jpg`;
+
+async function fixtures(db) {
+  for (const [key, uid] of Object.entries(id)) {
+    await db.query(`insert into auth.users (id, instance_id, aud, role, email, raw_user_meta_data, raw_app_meta_data, created_at, updated_at)
+      values ($1, '00000000-0000-0000-0000-000000000000', 'authenticated', 'authenticated', $2, '{}', '{"provider":"email"}', now(), now())`,
+    [uid, `perm-test-${key.toLowerCase()}-${uid.slice(0, 8)}@example.invalid`]);
+  }
+  await db.query(`update public.users set role = 'coach' where id = any($1)`, [[id.C1, id.C2]]);
+  await db.query(`update public.users set role = 'admin' where id = $1`, [id.ADM]);
+  await db.query(`update public.users set coach_id = $2, package_duration = 3 where id = $1`, [id.A, id.C1]);
+  await db.query(`update public.users set coach_id = $2, package_start_date = '2001-01-01' where id = $1`, [id.B, id.C2]);
+  const q = (sql, params) => db.query(sql, params);
+  await q(`insert into public.daily_check_ins (id, user_id, date) values ($1, $2, '2001-01-01'), ($3, $4, '2001-01-01')`, [row.dA, id.A, row.dB, id.B]);
+  await q(`insert into public.weekly_check_ins (id, user_id, week_start_date) values ($1, $2, '2001-01-01'), ($3, $4, '2001-01-01')`, [row.wA, id.A, row.wB, id.B]);
+  await q(`insert into public.workout_logs (id, user_id, date, title) values ($1, $2, '2001-01-01', 'Fixture')`, [row.lA, id.A]);
+  await q(`insert into public.body_measurements (id, user_id, date) values ($1, $2, '2001-01-01')`, [row.mA, id.A]);
+  await q(`insert into public.weekly_progress_photos (id, user_id, date) values ($1, $2, '2001-01-01')`, [row.pA, id.A]);
+  await q(`insert into public.onboarding_questionnaire (id, user_id) values ($1, $2)`, [row.qA, id.A]);
+  await q(`insert into public.workout_plans (id, user_id, day_number) values ($1, $2, 1)`, [row.wpA, id.A]);
+  await q(`insert into public.meal_plans (id, user_id, day_of_week, meal_type) values ($1, $2, 'Monday', 'Breakfast')`, [row.mpA, id.A]);
+  await q(`insert into public.workout_templates (id, workout_type, days_per_week, day_number, coach_id) values ($1, 'FIXTURE', 1, 1, null), ($2, 'FIXTURE', 1, 1, $3)`, [row.gT, row.pT, id.C1]);
+  await q(`insert into public.meal_templates (id, name, calories_target, diet_type, content) values ($1, 'Fixture', 1, 'FIXTURE', '[]')`, [row.gMT]);
+  await q(`insert into public.coach_client_history (id, coach_id, client_id, event_type) values ($1, $2, $3, 'assigned')`, [row.hA, id.C1, id.A]);
+  await q(`insert into public.client_payments (id, client_id, total_amount) values ($1, $2, 100)`, [row.payA, id.A]);
+  await q(`insert into storage.objects (bucket_id, name, owner, owner_id) values ('progress_photos', $1, $2, $3)`, [objA, id.A, id.A]);
+}
+
+const tests = [];
+// expect: true = allowed (rows visible/affected, statement succeeds), false = refused (0 rows or 42501).
+const T = (who, name, sql, params, expect, tag = '') => tests.push({ who, name, sql, params, expect, tag });
+const see = (who, table, key, expect, tag) => T(who, `${who} sees ${table}.${key}`, `select 1 from public.${table} where id = $1`, [row[key] ?? id[key]], expect, tag);
+const upd = (who, table, key, set, expect, tag, params = []) =>
+  T(who, `${who} updates ${table}.${key} (${set})`, `update public.${table} set ${set} where id = $1`, [row[key] ?? id[key], ...params], expect, tag);
+const del = (who, table, key, expect, tag) => T(who, `${who} deletes ${table}.${key}`, `delete from public.${table} where id = $1`, [row[key] ?? id[key]], expect, tag);
+
+function matrix() {
+  // users
+  see('A', 'users', 'A', true); see('A', 'users', 'B', false); see('A', 'users', 'C1', false);
+  see('C1', 'users', 'A', true); see('C1', 'users', 'B', false); see('C1', 'users', 'U', true);
+  see('C2', 'users', 'A', false); see('ADM', 'users', 'B', true); see('anon', 'users', 'A', false);
+  upd('A', 'users', 'A', `full_name = 'Renamed'`, true);
+  upd('A', 'users', 'A', `profile_data = profile_data || '{"k":1}'`, true);
+  upd('U', 'users', 'U', `package_start_date = '2001-02-01'`, true, 'app sets the start once, from empty');
+  upd('A', 'users', 'A', `package_start_date = '2001-02-01'`, false, 'M2'); // already set by A's first check-in trigger
+  upd('A', 'users', 'A', `role = 'admin'`, false);
+  upd('A', 'users', 'A', `coach_id = $2`, false, 'M2', [id.C2]);
+  upd('A', 'users', 'A', `package_duration = 12`, false, 'M2');
+  upd('A', 'users', 'A', `coach_note = 'self'`, false, 'M2');
+  upd('A', 'users', 'A', `training_note = 'self'`, false, 'M2');
+  upd('A', 'users', 'A', `active_workout_plan = '{}'`, false, 'M2');
+  upd('B', 'users', 'B', `package_start_date = '2001-06-01'`, false, 'M2');
+  upd('A', 'users', 'B', `full_name = 'x'`, false);
+  upd('C1', 'users', 'A', `coach_note = 'from coach'`, true);
+  upd('C1', 'users', 'A', `package_duration = 6`, true);
+  upd('C1', 'users', 'B', `coach_note = 'x'`, false);
+  upd('C1', 'users', 'U', `coach_id = $2`, true, 'claim', [id.C1]);
+  upd('C2', 'users', 'A', `coach_id = $2`, false, '', [id.C2]);
+  upd('ADM', 'users', 'B', `coach_note = 'admin'`, true);
+  // Client-owned records: owner, their coach and admins read; nobody else.
+  for (const [table, key, other] of [['daily_check_ins', 'dA', 'dB'], ['weekly_check_ins', 'wA', 'wB'], ['workout_logs', 'lA'], ['body_measurements', 'mA'], ['weekly_progress_photos', 'pA'], ['onboarding_questionnaire', 'qA']]) {
+    see('A', table, key, true); see('B', table, key, false); see('C1', table, key, true); see('C2', table, key, false);
+    see('ADM', table, key, true); see('anon', table, key, false);
+    if (other) see('A', table, other, false);
+    upd('B', table, key, 'id = id', false); del('B', table, key, false); upd('C2', table, key, 'id = id', false);
+  }
+  upd('A', 'daily_check_ins', 'dA', 'sleep_hours = 8', true); del('A', 'daily_check_ins', 'dA', true);
+  upd('A', 'weekly_check_ins', 'wA', `feedback = 'x'`, true);
+  upd('A', 'workout_logs', 'lA', `title = 'x'`, true); upd('C1', 'workout_logs', 'lA', `title = 'coach edit'`, true);
+  upd('A', 'body_measurements', 'mA', 'waist = 80', true);
+  upd('A', 'weekly_progress_photos', 'pA', 'front_url = null', true);
+  upd('A', 'onboarding_questionnaire', 'qA', `status = 'completed'`, true);
+  const ins = (who, name, sql, params, expect, tag) => T(who, `${who} inserts ${name}`, sql, params, expect, tag);
+  ins('A', 'own check-in (runs the package-start trigger)', `insert into public.daily_check_ins (user_id, date) values ($1, '2001-01-02')`, [id.A], true);
+  ins('A', 'check-in for B', `insert into public.daily_check_ins (user_id, date) values ($1, '2001-01-02')`, [id.B], false);
+  ins('anon', 'check-in for A', `insert into public.daily_check_ins (user_id, date) values ($1, '2001-01-03')`, [id.A], false);
+  ins('A', 'own weekly check-in', `insert into public.weekly_check_ins (user_id, week_start_date) values ($1, '2001-01-08')`, [id.A], true);
+  ins('A', 'own workout log', `insert into public.workout_logs (user_id, date, title) values ($1, '2001-01-02', 'x')`, [id.A], true);
+  ins('C1', 'workout log for A', `insert into public.workout_logs (user_id, date, title) values ($1, '2001-01-03', 'x')`, [id.A], true);
+  ins('C2', 'workout log for A', `insert into public.workout_logs (user_id, date, title) values ($1, '2001-01-04', 'x')`, [id.A], false);
+  ins('A', 'own measurement', `insert into public.body_measurements (user_id, date) values ($1, '2001-01-02')`, [id.A], true);
+  ins('B', 'measurement for A', `insert into public.body_measurements (user_id, date) values ($1, '2001-01-03')`, [id.A], false);
+  ins('A', 'own photo set', `insert into public.weekly_progress_photos (user_id, date) values ($1, '2001-01-02')`, [id.A], true);
+  ins('B', 'photo set for A', `insert into public.weekly_progress_photos (user_id, date) values ($1, '2001-01-03')`, [id.A], false);
+  // Plans: clients read their own; only their coach (or an admin) writes them.
+  for (const [table, key, insertSql] of [
+    ['workout_plans', 'wpA', `insert into public.workout_plans (user_id, day_number) values ($1, 2)`],
+    ['meal_plans', 'mpA', `insert into public.meal_plans (user_id, day_of_week, meal_type) values ($1, 'Tuesday', 'Lunch')`],
+  ]) {
+    see('A', table, key, true); see('B', table, key, false); see('C1', table, key, true); see('C2', table, key, false);
+    see('ADM', table, key, true); see('anon', table, key, false);
+    ins('A', `own ${table} row`, insertSql, [id.A], false, 'M1');
+    upd('A', table, key, 'id = id', false, 'M1'); del('A', table, key, false, 'M1');
+    ins('C1', `${table} row for A`, insertSql, [id.A], true);
+    upd('C1', table, key, 'id = id', true); upd('C2', table, key, 'id = id', false);
+    upd('ADM', table, key, 'id = id', true); del('C1', table, key, true);
+  }
+  // Templates
+  see('A', 'workout_templates', 'gT', true); see('anon', 'workout_templates', 'gT', false, 'ANON');
+  see('C1', 'workout_templates', 'pT', true); see('C2', 'workout_templates', 'pT', false); see('A', 'workout_templates', 'pT', false);
+  see('ADM', 'workout_templates', 'pT', true);
+  upd('A', 'workout_templates', 'gT', 'id = id', false); upd('C1', 'workout_templates', 'gT', 'id = id', false);
+  upd('ADM', 'workout_templates', 'gT', 'id = id', true); upd('C1', 'workout_templates', 'pT', 'id = id', true);
+  upd('C2', 'workout_templates', 'pT', 'id = id', false);
+  see('A', 'meal_templates', 'gMT', true); see('anon', 'meal_templates', 'gMT', false, 'ANON');
+  upd('A', 'meal_templates', 'gMT', 'id = id', false);
+  // Coaching history and money
+  see('C1', 'coach_client_history', 'hA', true); see('C2', 'coach_client_history', 'hA', false);
+  see('A', 'coach_client_history', 'hA', false); see('ADM', 'coach_client_history', 'hA', true);
+  T('C2', 'C2 forges history as C1', `insert into public.coach_client_history (coach_id, client_id, event_type) values ($1, $2, 'assigned')`, [id.C1, id.A], false);
+  see('ADM', 'client_payments', 'payA', true); see('C1', 'client_payments', 'payA', false);
+  see('A', 'client_payments', 'payA', false); see('anon', 'client_payments', 'payA', false);
+  // Release policy: public read, no API writes
+  T('anon', 'anon reads release policy', `select 1 from public.app_release_policy where platform = 'ios'`, [], true);
+  T('A', 'A changes release policy', `update public.app_release_policy set min_build = 9 where platform = 'ios'`, [], false);
+  // Private photo objects (migration 07)
+  for (const [who, expect] of [['A', true], ['C1', true], ['ADM', true], ['B', false], ['C2', false], ['anon', false]]) {
+    T(who, `${who} sees A's photo object`, `select 1 from storage.objects where bucket_id = 'progress_photos' and name = $1`, [objA], expect);
+  }
+  // Helper functions: signed-in only
+  T('A', 'A calls get_my_coach', `select 1 from public.get_my_coach() where id = $1`, [id.C1], true);
+  T('anon', 'anon calls is_admin()', 'select public.is_admin()', [], false, 'ANON');
+  T('anon', 'anon calls is_coach_of()', 'select public.is_coach_of($1)', [id.A], false, 'ANON');
+  T('anon', 'anon calls get_my_coach()', 'select * from public.get_my_coach()', [], false, 'ANON');
+}
+
+// Inline a parameter as a SQL literal. Only fixture UUIDs and fixed strings reach here.
+const literal = (v) => `'${String(v).replaceAll("'", "''")}'`;
+const inline = (sql, params) => sql.replace(/\$(\d+)/g, (_, i) => literal(params[Number(i) - 1]));
+
+// All checks run server-side in ONE round trip, each in its own subtransaction that is always
+// rolled back (the forced exception), so the migration's locks are held for seconds, not minutes.
+function suiteSql() {
+  const blocks = tests.map((test, i) => {
+    const claims = test.who === 'anon'
+      ? { role: 'anon' }
+      : { sub: id[test.who], role: 'authenticated', aal: 'aal1', app_metadata: { role: roleOf[test.who] } };
+    return `  begin
+    perform set_config('role', ${literal(test.who === 'anon' ? 'anon' : 'authenticated')}, true);
+    perform set_config('request.jwt.claims', ${literal(JSON.stringify(claims))}, true);
+    execute ${literal(inline(test.sql, test.params))};
+    get diagnostics n = row_count;
+    raise exception using errcode = 'P0001', message = 'rows:' || n;
+  exception when others then
+    insert into pg_temp.perm_results values (${i}, sqlstate, sqlerrm);
+  end;`;
+  });
+  return `create temp table perm_results (i int, state text, msg text) on commit drop;
+do $suite$
+declare n bigint;
+begin
+${blocks.join('\n')}
+end $suite$;
+select i, state, msg from pg_temp.perm_results order by i;`;
+}
+
+function outcome(test, r) {
+  if (!r) return { error: 'no result' };
+  if (r.state === 'P0001' && r.msg.startsWith('rows:')) {
+    // A function call always returns one row; executing at all means allowed.
+    if (/^select (public\.is_|\* from public\.get_my)/.test(test.sql)) return { allowed: true };
+    return { allowed: Number(r.msg.slice(5)) > 0 };
+  }
+  if (r.state === '42501') return { allowed: false };
+  return { error: `${r.state} ${r.msg.slice(0, 120)}` };
+}
+
+const db = new pg.Client({ connectionString: process.env.DATABASE_URL, connectionTimeoutMillis: 15000 });
+await db.connect();
+let failed = 0;
+try {
+  // Never queue behind live traffic, and let the server abort us if this client stalls.
+  await db.query(`set lock_timeout = '5s'; set statement_timeout = '60s'; set idle_in_transaction_session_timeout = '30s'`);
+  await db.query('begin');
+  await fixtures(db);
+  matrix();
+  const sql = suiteSql();
+  const started = Date.now();
+  if (migration) await db.query(migration);
+  const results = await db.query(sql);
+  const rows = new Map(results.at(-1).rows.map((r) => [r.i, r]));
+  console.log(`${migration ? 'migration + ' : ''}${tests.length} checks ran in ${Date.now() - started} ms inside one transaction`);
+  tests.forEach((test, i) => {
+    const result = outcome(test, rows.get(i));
+    if (result.error || result.allowed !== test.expect) {
+      failed++;
+      console.log(`FAIL ${test.tag ? `[${test.tag}] ` : ''}${test.name}: expected ${test.expect ? 'allowed' : 'refused'}, got ${result.error ?? (result.allowed ? 'allowed' : 'refused')}`);
+    }
+  });
+} finally {
+  await db.query('rollback').catch(() => {});
+  await db.end();
+}
+console.log(`\n${tests.length - failed}/${tests.length} permission checks passed; everything rolled back`);
+process.exitCode = failed ? 1 : 0;
