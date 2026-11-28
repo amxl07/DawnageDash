@@ -96,7 +96,14 @@ export default function CoachClientsPage() {
         .eq("role", "client")
         .eq("coach_id", effectiveCoachId!);
       if (error) throw error;
-      return data || [];
+      // The private note lives in coach_notes (clients cannot read it); attach it for the table.
+      const { data: notes, error: notesError } = await supabase
+        .from("coach_notes")
+        .select("client_id, note")
+        .in("client_id", (data ?? []).map((c: any) => c.id));
+      if (notesError) throw notesError;
+      const noteFor = new Map((notes ?? []).map((n: any) => [n.client_id, n.note]));
+      return (data ?? []).map((c: any) => ({ ...c, coach_note: noteFor.get(c.id) || null }));
     },
     enabled: !!effectiveCoachId,
   });
@@ -189,9 +196,8 @@ export default function CoachClientsPage() {
     setSavingNoteFor(clientId);
     try {
       const { error } = await supabase
-        .from("users")
-        .update({ coach_note: note })
-        .eq("id", clientId);
+        .from("coach_notes")
+        .upsert({ client_id: clientId, note, updated_at: new Date().toISOString() }, { onConflict: "client_id" });
       if (error) throw error;
       toast({ title: "Note saved" });
       queryClient.invalidateQueries({ queryKey: ["coach-clients"] });
