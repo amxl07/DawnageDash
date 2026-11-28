@@ -3,6 +3,7 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
 
 import { isConfigured } from '@/lib/env';
+import { unregisterPushToken } from '@/lib/push';
 import {
   clearCorruptAuthData,
   isInvalidRefreshTokenError,
@@ -101,6 +102,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     setSession(null);
     setPasswordRecoveryPending(false);
     try {
+      await unregisterPushToken(); // while the session can still prove the device is ours
       await supabase.auth.signOut();
     } catch {
       // The local sign-out still succeeds when the remote service is unavailable.

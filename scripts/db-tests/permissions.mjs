@@ -15,7 +15,7 @@ const migration = migrationArg > 0 ? fs.readFileSync(process.argv[migrationArg +
 
 const id = { A: randomUUID(), B: randomUUID(), U: randomUUID(), C1: randomUUID(), C2: randomUUID(), ADM: randomUUID() };
 const roleOf = { A: 'client', B: 'client', U: 'client', C1: 'coach', C2: 'coach', ADM: 'admin' };
-const row = Object.fromEntries(['dA', 'dB', 'wA', 'wB', 'lA', 'mA', 'pA', 'qA', 'wpA', 'mpA', 'gT', 'pT', 'gMT', 'hA', 'payA'].map((k) => [k, randomUUID()]));
+const row = Object.fromEntries(['dA', 'dB', 'wA', 'wB', 'lA', 'mA', 'pA', 'qA', 'wpA', 'mpA', 'gT', 'pT', 'gMT', 'hA', 'payA', 'nA'].map((k) => [k, randomUUID()]));
 const objA = `${id.A}/2001-01-01/front_1.jpg`;
 
 async function fixtures(db) {
@@ -64,17 +64,16 @@ function matrix() {
   upd('A', 'users', 'A', `role = 'admin'`, false);
   upd('A', 'users', 'A', `coach_id = $2`, false, 'M2', [id.C2]);
   upd('A', 'users', 'A', `package_duration = 12`, false, 'M2');
-  upd('A', 'users', 'A', `coach_note = 'self'`, false, 'M2');
   upd('A', 'users', 'A', `training_note = 'self'`, false, 'M2');
   upd('A', 'users', 'A', `active_workout_plan = '{}'`, false, 'M2');
   upd('B', 'users', 'B', `package_start_date = '2001-06-01'`, false, 'M2');
   upd('A', 'users', 'B', `full_name = 'x'`, false);
-  upd('C1', 'users', 'A', `coach_note = 'from coach'`, true);
+  upd('C1', 'users', 'A', `training_note = 'from coach'`, true);
   upd('C1', 'users', 'A', `package_duration = 6`, true);
-  upd('C1', 'users', 'B', `coach_note = 'x'`, false);
+  upd('C1', 'users', 'B', `training_note = 'x'`, false);
   upd('C1', 'users', 'U', `coach_id = $2`, true, 'claim', [id.C1]);
   upd('C2', 'users', 'A', `coach_id = $2`, false, '', [id.C2]);
-  upd('ADM', 'users', 'B', `coach_note = 'admin'`, true);
+  upd('ADM', 'users', 'B', `training_note = 'admin'`, true);
   // Client-owned records: owner, their coach and admins read; nobody else.
   for (const [table, key, other] of [['daily_check_ins', 'dA', 'dB'], ['weekly_check_ins', 'wA', 'wB'], ['workout_logs', 'lA'], ['body_measurements', 'mA'], ['weekly_progress_photos', 'pA'], ['onboarding_questionnaire', 'qA']]) {
     see('A', table, key, true); see('B', table, key, false); see('C1', table, key, true); see('C2', table, key, false);
@@ -128,6 +127,28 @@ function matrix() {
   T('C2', 'C2 forges history as C1', `insert into public.coach_client_history (coach_id, client_id, event_type) values ($1, $2, 'assigned')`, [id.C1, id.A], false);
   see('ADM', 'client_payments', 'payA', true); see('C1', 'client_payments', 'payA', false);
   see('A', 'client_payments', 'payA', false); see('anon', 'client_payments', 'payA', false);
+  // Coach's private note (migration 13): the client's coach and admins only, never the client.
+  for (const [who, expect] of [['A', false], ['B', false], ['C1', true], ['C2', false], ['ADM', true], ['anon', false]]) {
+    T(who, `${who} reads A's coach note`, `select 1 from public.coach_notes where client_id = $1`, [id.A], expect, 'NOTE');
+  }
+  const writeNote = `insert into public.coach_notes (client_id, note) values ($1, 'x') on conflict (client_id) do update set note = excluded.note`;
+  T('C1', "C1 writes A's note", writeNote, [id.A], true, 'NOTE');
+  T('ADM', "ADM writes A's note", writeNote, [id.A], true, 'NOTE');
+  T('A', 'A writes own coach note', writeNote, [id.A], false, 'NOTE');
+  T('C2', "C2 writes A's note", writeNote, [id.A], false, 'NOTE');
+  T('C1', "C1 writes B's note", writeNote, [id.B], false, 'NOTE');
+  // Notifications (migration 16): recipients read and mark read; nobody writes them through the API.
+  for (const [who, expect] of [['A', true], ['B', false], ['C1', false], ['ADM', false], ['anon', false]]) {
+    T(who, `${who} reads A's notification`, `select 1 from public.notifications where id = $1`, [row.nA], expect, 'NOTIFY');
+  }
+  T('A', 'A marks own notification read', `update public.notifications set read_at = now() where id = $1`, [row.nA], true, 'NOTIFY');
+  T('B', "B marks A's notification read", `update public.notifications set read_at = now() where id = $1`, [row.nA], false, 'NOTIFY');
+  T('A', 'A rewrites own notification title', `update public.notifications set title = 'x' where id = $1`, [row.nA], false, 'NOTIFY');
+  T('A', 'A creates a notification', `insert into public.notifications (user_id, kind, title) values ($1, 'x', 'x')`, [id.A], false, 'NOTIFY');
+  T('A', 'A registers a push token', `select public.register_push_token('ExponentPushToken[perm-test]', 'ios', 'Asia/Kolkata')`, [], true, 'NOTIFY');
+  T('anon', 'anon registers a push token', `select public.register_push_token('ExponentPushToken[perm-test]', 'ios', null)`, [], false, 'NOTIFY');
+  T('A', 'A reads push tokens directly', `select 1 from public.push_tokens`, [], false, 'NOTIFY');
+  T('A', 'A runs the push dispatcher', 'select public.dispatch_push()', [], false, 'NOTIFY');
   // Release policy: public read, no API writes
   T('anon', 'anon reads release policy', `select 1 from public.app_release_policy where platform = 'ios'`, [], true);
   T('A', 'A changes release policy', `update public.app_release_policy set min_build = 9 where platform = 'ios'`, [], false);
@@ -163,7 +184,16 @@ function suiteSql() {
     insert into pg_temp.perm_results values (${i}, sqlstate, sqlerrm);
   end;`;
   });
-  return `create temp table perm_results (i int, state text, msg text) on commit drop;
+  // Fixture rows for tables a --migration may create; inserted as the owner after it runs.
+  const prelude = `do $p$ begin
+  if to_regclass('public.coach_notes') is not null then
+    insert into public.coach_notes (client_id, note) values (${literal(id.A)}, 'fixture') on conflict (client_id) do nothing;
+  end if;
+  if to_regclass('public.notifications') is not null then
+    insert into public.notifications (id, user_id, kind, title) values (${literal(row.nA)}, ${literal(id.A)}, 'fixture', 'Fixture');
+  end if; end $p$;`;
+  return `${prelude}
+create temp table perm_results (i int, state text, msg text) on commit drop;
 do $suite$
 declare n bigint;
 begin
@@ -176,7 +206,7 @@ function outcome(test, r) {
   if (!r) return { error: 'no result' };
   if (r.state === 'P0001' && r.msg.startsWith('rows:')) {
     // A function call always returns one row; executing at all means allowed.
-    if (/^select (public\.is_|\* from public\.get_my)/.test(test.sql)) return { allowed: true };
+    if (/^select (public\.(is_|register_|dispatch_)|\* from public\.get_my)/.test(test.sql)) return { allowed: true };
     return { allowed: Number(r.msg.slice(5)) > 0 };
   }
   if (r.state === '42501') return { allowed: false };

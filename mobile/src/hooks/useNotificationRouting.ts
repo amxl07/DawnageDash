@@ -20,6 +20,7 @@ Notifications.setNotificationHandler({
 
 const ROUTES: Record<string, string> = {
   '/weekly-feedback': '/(app)/weekly-feedback',
+  '/plans': '/(app)/(tabs)/plans',
 };
 
 function notificationRoute(data: unknown): Href | null {

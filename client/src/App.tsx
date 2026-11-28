@@ -9,6 +9,7 @@ import { SidebarProvider, SidebarTrigger } from "@/components/ui/sidebar";
 import { AppSidebar } from "@/components/AppSidebar";
 import { CoachSidebar } from "@/components/CoachSidebar";
 import { AdminSidebar } from "@/components/AdminSidebar";
+import { NotificationBell } from "@/components/NotificationBell";
 import { AuthProvider, useAuth } from "@/contexts/AuthContext";
 import { ProtectedRoute } from "@/components/ProtectedRoute";
 
@@ -198,6 +199,7 @@ function AppContent() {
           <div className="flex flex-col flex-1">
             <header className="flex items-center justify-between p-4 border-b sticky top-0 z-50 bg-background">
               <SidebarTrigger data-testid="button-sidebar-toggle" />
+              <NotificationBell />
             </header>
             <main className="flex-1 overflow-auto p-4 md:p-8">
               <Router />
@@ -217,6 +219,7 @@ function AppContent() {
           <div className="flex flex-col flex-1">
             <header className="flex items-center justify-between p-4 border-b sticky top-0 z-50 bg-background">
               <SidebarTrigger data-testid="button-sidebar-toggle" />
+              <NotificationBell />
             </header>
             <main className="flex-1 overflow-auto p-4 md:p-8">
               <Router />

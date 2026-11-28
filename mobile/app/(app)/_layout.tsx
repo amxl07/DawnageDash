@@ -1,6 +1,6 @@
 import { Redirect, Stack, usePathname } from 'expo-router';
 import { ActivityIndicator, Platform, View } from 'react-native';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 
 import { ClientOnlyGate } from '@/components/auth/ClientOnlyGate';
 import { NativeHeaderContext } from '@/components/navigation/NavigationChrome';
@@ -8,6 +8,7 @@ import { RestTimerProvider } from '@/components/logger/useRestTimer';
 import { useAuth } from '@/contexts/AuthContext';
 import { useNotificationRouting } from '@/hooks/useNotificationRouting';
 import { useOutboxFlusher } from '@/hooks/useOutboxFlusher';
+import { registerPushToken } from '@/lib/push';
 import { useOnboarding } from '@/hooks/useOnboarding';
 import { useTheme } from '@/theme';
 import { Button, Screen, Text } from '@/components/ui';
@@ -66,6 +67,8 @@ export default function AppLayout() {
   // Only route notifications once the user is actually in the app.
   useNotificationRouting(gate === 'home', pathname);
   useOutboxFlusher(gate === 'home');
+  // Server push (coach plan updates) only reaches devices registered on entry; never prompts.
+  useEffect(() => { if (gate === 'home') registerPushToken().catch(() => undefined); }, [gate]);
 
   if (gate === 'loading') return <Booting />;
   if (gate === 'password-recovery') return <Redirect href="/(auth)/reset-password" />;

@@ -1,0 +1,89 @@
+import { useEffect } from "react";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { formatDistanceToNow } from "date-fns";
+import { Bell } from "lucide-react";
+import { useLocation } from "wouter";
+
+import { Button } from "@/components/ui/button";
+import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
+import { useAuth } from "@/contexts/AuthContext";
+import { supabase } from "@/lib/supabase";
+import { cn } from "@/lib/utils";
+
+type Notification = { id: string; title: string; body: string; data: { url?: string }; created_at: string; read_at: string | null };
+
+/** Coach/admin inbox: alerts written by database triggers and the daily coach-alerts job. */
+export function NotificationBell() {
+  const { user } = useAuth();
+  const queryClient = useQueryClient();
+  const [, setLocation] = useLocation();
+  const queryKey = ["notifications", user?.id];
+
+  const { data: items = [] } = useQuery({
+    queryKey,
+    enabled: !!user?.id,
+    queryFn: async (): Promise<Notification[]> => {
+      const { data, error } = await supabase
+        .from("notifications")
+        .select("id, title, body, data, created_at, read_at")
+        .order("created_at", { ascending: false })
+        .limit(20);
+      if (error) throw error;
+      return data ?? [];
+    },
+  });
+
+  useEffect(() => {
+    if (!user?.id) return;
+    const channel = supabase
+      .channel(`notifications-${user.id}`)
+      .on("postgres_changes", { event: "INSERT", schema: "public", table: "notifications", filter: `user_id=eq.${user.id}` },
+        () => queryClient.invalidateQueries({ queryKey: ["notifications", user.id] }))
+      .subscribe();
+    return () => { supabase.removeChannel(channel); };
+  }, [user?.id, queryClient]);
+
+  const unread = items.filter((n) => !n.read_at).length;
+  const markAllRead = async () => {
+    if (!unread) return;
+    await supabase.from("notifications").update({ read_at: new Date().toISOString() }).is("read_at", null);
+    queryClient.invalidateQueries({ queryKey });
+  };
+
+  return (
+    <Popover onOpenChange={(open) => { if (open) void markAllRead(); }}>
+      <PopoverTrigger asChild>
+        <Button variant="ghost" size="icon" className="relative" aria-label={unread ? `${unread} unread alerts` : "Alerts"} data-testid="button-notifications">
+          <Bell className="w-5 h-5" />
+          {unread > 0 && (
+            <span className="absolute -top-0.5 -right-0.5 min-w-4 h-4 px-1 rounded-full bg-destructive text-destructive-foreground text-xs leading-4 text-center">
+              {unread > 9 ? "9+" : unread}
+            </span>
+          )}
+        </Button>
+      </PopoverTrigger>
+      <PopoverContent align="end" className="w-80 p-0">
+        <p className="px-4 py-3 text-sm font-medium border-b">Alerts</p>
+        {items.length === 0 ? (
+          <p className="px-4 py-6 text-sm text-muted-foreground">No alerts yet. Check-ins and package reminders appear here.</p>
+        ) : (
+          <ul className="max-h-96 overflow-auto divide-y">
+            {items.map((n) => (
+              <li key={n.id}>
+                <button
+                  type="button"
+                  className={cn("w-full text-left px-4 py-3 hover:bg-muted", !n.read_at && "bg-muted/50")}
+                  onClick={() => { if (n.data?.url) setLocation(n.data.url); }}
+                >
+                  <p className="text-sm">{n.title}</p>
+                  {n.body ? <p className="text-xs text-muted-foreground">{n.body}</p> : null}
+                  <p className="text-xs text-muted-foreground mt-1">{formatDistanceToNow(new Date(n.created_at), { addSuffix: true })}</p>
+                </button>
+              </li>
+            ))}
+          </ul>
+        )}
+      </PopoverContent>
+    </Popover>
+  );
+}
