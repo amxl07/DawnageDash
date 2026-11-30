@@ -109,3 +109,76 @@ export const light: ColorScheme = {
 };
 
 export const palettes = { light, dark };
+
+/**
+ * Redesign v2 palette, from the Figma Make prototype (design-reference/figma-make/src/index.css).
+ * `brand` (#DC6444) carries white text only at large sizes (coach card, headline and up; 3.53:1);
+ * small white text (buttons, chips) sits on `brandFill`. `inputEdge` is the >=3:1 boundary of empty inputs.
+ */
+export type DesignColors = {
+  canvas: string;
+  sunken: string;
+  raised: string;
+  line: string;
+  ink: string;
+  muted: string;
+  brand: string;
+  brandFill: string;
+  onBrandFill: string;
+  brandInk: string;
+  soft: string;
+  tab: string;
+  tabActive: string;
+  tabActiveInk: string;
+  success: string;
+  danger: string;
+  scrim: string;
+  progressTrack: string;
+  inputEdge: string;
+};
+
+const designLight: DesignColors = {
+  canvas: '#e8e8e8',
+  sunken: '#e0e0e0',
+  raised: '#ffffff',
+  line: '#d4d4d4',
+  ink: '#0a0a0a',
+  muted: '#5c5c5c',
+  brand: '#dc6444',
+  brandFill: '#b9472a',
+  onBrandFill: '#ffffff',
+  brandInk: '#a3401f',
+  soft: '#f6ddd4',
+  tab: '#4f4f4f',
+  tabActive: '#ffffff',
+  tabActiveInk: '#0a0a0a',
+  success: '#1b6b40',
+  danger: '#b3261e',
+  scrim: 'rgba(0,0,0,0.32)',
+  progressTrack: '#dbdbdb',
+  inputEdge: '#7a7a7a',
+};
+
+const designDark: DesignColors = {
+  canvas: '#151515',
+  sunken: '#0b0b0b',
+  raised: '#232323',
+  line: '#333333',
+  ink: '#f5f5f5',
+  muted: '#a6a6a6',
+  brand: '#dc6444',
+  brandFill: '#b9472a',
+  onBrandFill: '#ffffff',
+  brandInk: '#f08a6c',
+  soft: '#3a2019',
+  tab: '#2e2e2e',
+  tabActive: '#ffffff',
+  tabActiveInk: '#0a0a0a',
+  success: '#4cc27f',
+  danger: '#ff7a6e',
+  scrim: 'rgba(0,0,0,0.6)',
+  progressTrack: '#0b0b0b',
+  inputEdge: '#6b6b6b',
+};
+
+export const designPalettes = { light: designLight, dark: designDark };
