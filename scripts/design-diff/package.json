@@ -1,0 +1,10 @@
+{
+  "name": "design-diff",
+  "private": true,
+  "type": "module",
+  "dependencies": {
+    "pixelmatch": "8.0.0",
+    "pngjs": "7.0.0",
+    "puppeteer-core": "24.43.1"
+  }
+}
