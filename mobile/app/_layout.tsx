@@ -24,6 +24,7 @@ import { persistOptions, usePersistedCacheReset } from '@/lib/query-persistence'
 import { isConfigured } from '@/lib/env';
 import { ThemeProvider, useTheme } from '@/theme';
 import { NativeControlGallery } from '@/testing/NativeControlGallery';
+import { DesignGallery } from '@/design/DesignGallery';
 import { MissingConfigScreen } from '@/components/MissingConfigScreen';
 import { ReleaseGate } from '@/components/ReleaseGate';
 import { NativeSurfaceBootstrap } from '@/features/native-surfaces/hooks';
@@ -50,6 +51,7 @@ function RootNavigator() {
     void SystemUI.setBackgroundColorAsync(colors.background).catch(() => {});
   }, [colors.background]);
 
+  if (__DEV__ && process.env.EXPO_PUBLIC_UI_GALLERY === 'design') return <DesignGallery />;
   if (__DEV__ && process.env.EXPO_PUBLIC_UI_GALLERY === '1') return <NativeControlGallery />;
   if (!isConfigured) return <MissingConfigScreen />;
 

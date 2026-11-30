@@ -98,6 +98,21 @@ describe('UI contract verifier', () => {
     }
   });
 
+  it('verify-ui rejects components/ui imports in v2 code', () => {
+    const root = createFixtureRoot();
+    writeFixture(root, 'app/index.tsx', 'export const screen = null;\n');
+    writeFixture(root, 'src/design/Card.tsx', "import { Button } from '@/components/ui';\nexport const c = Button;\n");
+    writeFixture(root, 'src/features/home/v2/Home.tsx', "import { Card } from '../../../components/ui/Card';\nexport const h = Card;\n");
+    writeFixture(root, 'src/features/home/Home.tsx', "import { Card } from '@/components/ui/Card';\nexport const h = Card;\n");
+
+    const result = runVerifier(root);
+
+    expect(result.status).toBe(1);
+    expect(result.stderr).toContain('src/design/Card.tsx: v2 code must not import the old kit (components/ui)');
+    expect(result.stderr).toContain('src/features/home/v2/Home.tsx: v2 code must not import the old kit (components/ui)');
+    expect(result.stderr).not.toContain('src/features/home/Home.tsx');
+  });
+
   it('rejects color literals and all static BlurView intensity forms above 20', () => {
     const root = createFixtureRoot();
     writeFixture(root, 'app/ColorScreen.tsx', "export const accent = '#123abc';\n");
