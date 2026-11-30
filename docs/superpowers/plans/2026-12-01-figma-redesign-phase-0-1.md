@@ -29,11 +29,14 @@
 - Hex colours live only in `mobile/src/theme/colors.ts` and `mobile/src/theme/tokens.ts` (`verify:ui`). No Skia. `BlurView` intensity ≤ 20.
 - v1 screens and `src/components/ui` are not edited in this plan. v2 code must not import `@/components/ui`.
 - Commits are UI-only or logic-only, never both.
-- Reduce Motion turns every new transition and loop off (`useMotion()`).
-- Owner-decision defaults used here:
+- Reduce Motion turns every new transition off, and every loop shows a still frame (`useMotion()`).
+- Owner decisions (decided 2026-12-01; see the roadmap):
   - Text: 12px base text, OS text scaling on, `maxFontSizeMultiplier` 1.6.
-  - Brand colours: `#dc6444` is decorative only; white text sits on `#B9472A`.
+  - Coral: `#DC6444` behind large white text (the coach card, headlines and larger); `#B9472A` behind small white text (buttons, chips).
+  - Empty inputs have a visible edge.
+  - Shadows in both themes.
   - Android: `minSdkVersion` 29.
+- The prototype reference copy is in `mobile/design-reference/figma-make/`. Read it; never import from it.
 - Run `npm run verify` before every merge. On the iMac, run scoped Jest locally; CI runs the full suite.
 
 ## Review Focus
@@ -104,6 +107,7 @@
   - Tab bar: `tab`, `tabActive`, `tabActiveInk`
   - Status: `success`, `danger`
   - Overlays: `scrim`, `progressTrack`
+  - Inputs: `inputEdge`
 - Produces `designPalettes: { light: DesignColors; dark: DesignColors }`.
 
 | key | light | dark |
@@ -126,15 +130,22 @@
 | danger | `#b3261e` | `#ff7a6e` |
 | scrim | `rgba(0,0,0,0.32)` | `rgba(0,0,0,0.6)` |
 | progressTrack | `#dbdbdb` | `#0b0b0b` |
+| inputEdge | `#7a7a7a` | `#6b6b6b` |
+
+**Usage rule (decision 10):**
+- `brand` (`#DC6444`) carries white text only at large sizes: the coach card, and `designType.headline` and larger.
+- Small white text (buttons, chips) sits on `brandFill` (`#B9472A`).
 
 - [ ] **Step 1: Write the failing test** `design palette meets contrast in both themes`, using a WCAG relative-luminance helper inside the test. Assert, for both themes:
-  - `onBrandFill`/`brandFill` ≥ 4.5
+  - `onBrandFill`/`brandFill` ≥ 4.5 (small text)
+  - `onBrandFill`/`brand` ≥ 3 (large text only)
   - `muted`/`raised` ≥ 4.5
   - `muted`/`sunken` ≥ 4.5
   - `brandInk`/`raised` ≥ 4.5
   - `ink`/`canvas` ≥ 7
+  - `inputEdge`/`sunken` ≥ 3 (WCAG 1.4.11)
 
-  If `#b9472a` fails, darken it until it passes, and record the value in the roadmap's decision 10.
+  If a value fails, adjust it until it passes, and record the new value in the roadmap's decision 10.
 - [ ] **Step 2: Run it and see it fail.** Run `npx jest src/theme/design-palette.test.ts`.
 - [ ] **Step 3: Add the type and values.**
 - [ ] **Step 4: Run.** The test passes, and `npm run verify:ui` passes.
@@ -184,11 +195,18 @@
   - `brandButton`: `0 6px 16px rgba(220,100,68,0.27)`.
 - Produces `designRadius`: `{ chip: 16, input: 20, tile: 22, list: 24, card: 26, sheet: 32, pill: 999 }`.
 - Produces `designSpacing`: `{ gutter: 20, gutterCompact: 16, card: 18, gap: 12, sectionTop: 31, sectionBottom: 13 }`.
+- Produces `designMotion` (decision 13):
+  - Durations: `{ press: 120, rise: 200, sheet: 240, questionIn: 280, completePop: 450, progress: 250 }` in ms, eased with `cubic-bezier(0.25, 0.1, 0.25, 1)` (CSS `ease`).
+  - Loops:
+    - `breathe`: the glow on the brand action button. Starts at 2400 ms; tune it on the device in Task 8.
+    - `restPulse`: 1200 ms, scale 1 → 1.015 → 1.
+    - `shimmer`: 1300 ms, translateX −100% → 100%.
 
 - [ ] **Step 1: Write the failing tests:**
   - `every design type variant uses a Sora family matching its weight`
   - `nothing is smaller than 11`
   - `shadows match the prototype recipes`, asserting the exact strings above.
+  - `motion tokens match the design`: press 120, rise 200, sheet 240, and the three loops are defined.
 - [ ] **Step 2: Run them and see them fail.**
 - [ ] **Step 3: Install and implement.**
   - Run `npx expo install @expo-google-fonts/sora`. Expected: 0.4.2.
@@ -212,7 +230,7 @@
   - `PillButton(props: { label: string; onPress: () => void; variant?: 'primary' | 'secondary' | 'brand'; disabled?: boolean; testID?: string })`:
     - primary: `ink` fill with `canvas` label, height 52.
     - secondary: `raised` fill, height 50.
-    - brand: `brandFill` fill with `onBrandFill` label.
+    - brand: `brandFill` fill with `onBrandFill` label. Button text is small, so it is never on `brand`.
     - Pressed scale 0.98, which Reduce Motion turns off.
     - `accessibilityRole="button"`.
   - `Icon(props: { name: IconName; size?: number; color?: string })`:
@@ -222,6 +240,9 @@
     - The `progressTrack` well, with a `raised` fill whose width animates over 250 ms through a Reanimated CSS `transitionProperty: 'width'`.
     - Clamped to 0..1.
     - `accessibilityRole="progressbar"`.
+  - `useDesignLoop(kind: 'breathe' | 'restPulse' | 'shimmer'): ViewStyle`:
+    - Returns the Reanimated CSS animation style (`animationName`, `animationDuration`, `animationIterationCount: 'infinite'`).
+    - When `useMotion()` reports reduced motion, it returns a still-frame style with no animation.
 
 - [ ] **Step 1: Write the failing tests:**
   - `design Text keeps font scaling with a 1.6 cap`
@@ -229,6 +250,7 @@
   - `PillButton fires onPress and not when disabled`
   - `Icon renders every one of the 29 names`: the list must equal `IconName` values, and each renders an `Svg`.
   - `ProgressTrack clamps value and has no transition when motion is reduced`, mocking `useMotion` as reduced.
+  - `useDesignLoop returns a still frame under Reduce Motion`: with reduced motion there is no `animationName`; otherwise `animationIterationCount` is `'infinite'`.
 - [ ] **Step 2: Run them and see them fail.** Run `npx jest src/design`.
 - [ ] **Step 3: Implement the five primitives.** `index.ts` re-exports them.
 - [ ] **Step 4: Run** `npx jest src/design` and `npm run typecheck`. Expected: PASS.
@@ -330,4 +352,4 @@
 ## Self-review notes
 
 - **Phase 0 coverage:** only the offline cache is here. The roadmap's own finding: replays already update the same day's row, so duplicate-day protection is a database constraint, deferred to `docs/ROADMAP.md` until the owner resolves the 18 duplicate days. Logic extraction moves to each screen's phase.
-- **Phase 1 coverage:** decisions 9, 10, 11 and 13 are implemented with their defaults. Every other decision is untouched.
+- **Phase 1 coverage:** decisions 9, 10, 11 and 13 are implemented as decided on 2026-12-01. The others belong to later phases, as the roadmap's phase table shows.

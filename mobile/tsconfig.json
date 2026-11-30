@@ -23,5 +23,8 @@
     "src/**/*.tsx",
     ".expo/types/**/*.ts",
     "expo-env.d.ts"
+  ],
+  "exclude": [
+    "design-reference/**"
   ]
 }

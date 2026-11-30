@@ -1,4 +1,4 @@
-# Dawnage roadmap: everything planned, done and pending (updated 1 December 2026)
+# Dawnage roadmap: everything planned, done and pending (updated 1 December 2026, after the redesign decisions)
 
 This is the entry point. Every report, plan and status review is linked here with its current state.
 
@@ -50,12 +50,14 @@ The phases come from the architecture report.
    - The `dawnage://reset-password` redirect.
 5. Staff MFA enrolment.
 6. Store privacy labels, Play Data safety, the Health Connect declaration, and privacy-policy wording (push notifications, crash reporting, photo retention).
-7. Answer the 15 redesign decisions (roadmap table).
+7. ~~Answer the 15 redesign decisions~~. Done 2026-12-01 (see the redesign roadmap).
 8. Upgrade to Supabase Pro on launch day with paying clients.
 
 ## Redesign (next)
 
 - See the [Figma redesign roadmap](superpowers/plans/2026-12-01-figma-redesign-roadmap.md).
-- Phases 0 and 1 can start now with the default decisions 9, 10, 11 and 13.
-- Phases 2–7 wait for the owner's answers on decisions 1–8, 12, 14 and 15.
+- All 15 owner decisions were made on 2026-12-01.
+- Phases 0 and 1 are planned task by task and can start now.
+- The detailed plans for Phases 2–7 are written as each phase begins.
+- Phase 4 begins with the workout-details database slice (migration 17), which needs owner approval and a confirmed backup.
 - Store build 1 follows Phase 7.

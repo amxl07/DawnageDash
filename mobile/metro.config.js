@@ -8,6 +8,8 @@ const config = getSentryExpoConfig(__dirname);
 config.watchFolders = [...new Set([...config.watchFolders, path.resolve(__dirname, '../shared')])];
 const modules = fs.realpathSync(path.join(__dirname, 'node_modules'));
 config.resolver.useWatchman = false;
+// Read-only web prototype copy (design-reference/): never crawled or bundled.
+config.resolver.blockList = [...[].concat(config.resolver.blockList ?? []), /[/\\]design-reference[/\\].*/];
 // ../shared has no node_modules of its own; EAS and CI install only mobile/.
 config.resolver.nodeModulesPaths = [modules];
 if (modules !== path.join(__dirname, 'node_modules')) {

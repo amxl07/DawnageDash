@@ -17,7 +17,7 @@ const compilerDisabledRules = Object.fromEntries(
 module.exports = defineConfig([
   ...expoConfig,
   {
-    ignores: ['dist/**', 'coverage/**', '.expo/**', 'figma-dawnage-design-system/**'],
+    ignores: ['dist/**', 'coverage/**', '.expo/**', 'figma-dawnage-design-system/**', 'design-reference/**'],
   },
   {
     settings: {

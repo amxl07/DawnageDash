@@ -223,6 +223,48 @@ Every feature is tagged with its status:
 
 ---
 
+## Redesign v2: owner decisions (2026-12-01)
+
+The app is being rebuilt to the owner's Figma Make design. A reference copy is in `design-reference/figma-make/`. The full plan is `docs/superpowers/plans/2026-12-01-figma-redesign-roadmap.md` at the repo root. Where these decisions conflict with an older rule further down, **these win** for v2 screens (`src/design/`, `src/features/*/v2/`). The v1 rules stay in force for v1 screens until they are deleted before store build 1.
+
+**Look and type:**
+- The Sora font.
+- A grey canvas, with raised white cards and sunken inset wells.
+- Shadows in both themes, using the dark shadow tokens in dark mode.
+- Body text 12px, honouring the OS text size (`maxFontSizeMultiplier` 1.6). This replaces the Fourteen Floor Rule for v2.
+
+**Coral:**
+- `#DC6444` behind large white text: the coach card, headlines and larger.
+- `#B9472A` behind small white text: buttons and chips.
+- Empty inputs get a visible edge.
+
+**Navigation:**
+- Tabs: Home · Check In · Training · Nutrition · You.
+- A custom floating capsule tab bar, built to native standards. No native tabs and no glass.
+  - Labels and state: a tablist with selected state, and the label "Check In, due today" when the dot shows.
+  - Hidden in the check-in editor, the logger and while the keyboard is open.
+  - Large text: labels on every tab at font scale 1.3 and above.
+
+**Interaction:**
+- Swipes always have visible buttons. Every sheet closes with a tap outside or a button.
+- Sheets are native `@gorhom/bottom-sheet`, opening in 240ms with ease, drag down to close.
+
+**Motion:**
+- Tokens: press 120ms, rise 200ms, sheet 240ms.
+- Loops are allowed: the breathing glow on the action button, the rest-timer pulse and the loading shimmer.
+- All looping and decorative motion goes through `useMotion()` and shows a still frame under Reduce Motion.
+
+**Check-in:**
+- The hub plus a full-screen editor, styled as the design.
+- Energy, stress, hunger and nutrition offer four words, saved in the 1–10 columns: Low 2, Steady 5, Good 7, High 9. Older values show the nearest word.
+- Sleep is entered in hours.
+- "How did it go?" appears only after Done or Cardio.
+- Macros sit under "Add macros". An optional note comes at the end.
+
+**Workout logger:**
+- The design's set table, keeping the leave dialog, Previous/Next, value checks, rest pause and recovery.
+- Duration, per-set effort (Easy/Good/Hard/Max), session effort (1–10, never pre-filled) and "Best yet" are stored in database fields.
+
 ## Overview
 
 **Creative North Star: "The Training Journal"**
@@ -332,7 +374,7 @@ For 1–10 scores in summaries and history: **≥8 success · ≥6 gold · ≥4 
 
 ## Elevation & Depth
 
-Depth is mostly tonal. Light mode works like iOS grouped lists: white surfaces on the `#F2F2F7` canvas do the separating, and shadow is a faint ambient lift. Dark mode uses no shadows at all, because they are invisible on near-black. A raised surface is simply lighter (`background` → `card` → `elevated`).
+Depth is mostly tonal. Light mode works like iOS grouped lists: white surfaces on the `#F2F2F7` canvas do the separating, and shadow is a faint ambient lift. Dark mode uses the dark shadow values from the design tokens (`designShadow.raised(true)` and `designShadow.inset(true)`), and a raised surface is also lighter (`background` → `card` → `elevated`).
 
 ### Shadow Vocabulary (light mode only)
 - **Card lift** (`0 2px 10px rgba(0,0,0,0.04)`; Android elevation 1): hero cards, such as the Today action card. Ordinary cards stay flat.
@@ -459,9 +501,9 @@ Motion is read only through `useMotion()`. It returns zero durations and `enable
 - Press scale is **0.97**. It never moves the neighbouring elements.
 
 **Rules:**
-- Animate only transform and opacity.
-- No infinite loops, except the rest timer while it is actually running.
-- Under Reduce Motion, entrances become instant and celebrations become static.
+- Animate transform and opacity. The only width animations are the token transitions: progress fills, and the active tab pill growing over 200ms.
+- Looping motion is allowed where the design uses it: the breathing glow on the action button, the rest-timer pulse and the loading shimmer.
+- Under Reduce Motion, entrances become instant, celebrations become static, and every loop and decorative animation shows a still frame. All of it goes through `useMotion()`.
 
 **Haptics fire with the visual, never instead of it:**
 
@@ -491,13 +533,13 @@ Motion is read only through `useMotion()`. It returns zero durations and `enable
 - **Don't** put a hex value outside `src/theme/`. `npm run verify:ui` fails the build if you do.
 - **Don't** use white text on `primary` (#C2302A text coral) or on dark `#F04E45`. Use the fill tier.
 - **Don't** use tinted or navy greys in light mode. The neutrals are true greys (`#F2F2F7`, `#E5E5EA`, `#66666B`).
-- **Don't** add shadows in dark mode, or tinted shadows in light mode.
+- **Don't** invent shadows. Use only the shadow tokens, which have light and dark values. The coral glow on the brand action button is the only tinted shadow.
 - **Don't** put a card inside a card, or a border on a card.
 - **Don't** use emoji as structure (status, buttons, categories). Emoji are allowed only in prose such as reminder copy.
 - **Don't** use a placeholder as a label, or a bare red border as an error.
 - **Don't** use gesture-only actions. Every swipe has a visible button (logger prev/next, sheet close).
 - **Don't** use streak shaming, guilt copy, exclamation marks or medical claims.
-- **Don't** animate layout properties or loop animations, and never ignore Reduce Motion.
+- **Don't** animate layout properties beyond the token transitions, and never ignore Reduce Motion. Loops show a still frame under it.
 
 ---
 
@@ -529,11 +571,11 @@ Stack screens above the tabs:
 
 Auth screens: `login` (sign in, sign up and forgot password) and `reset-password`.
 
-### Navigation (target) **[Planned · Phase 7]**
-**Today · Training · Nutrition · Progress · Coach.**
-- The check-in starts from Today, the iOS widget, the Lock Screen and the reminder notification. It no longer needs its own tab.
-- Profile, Settings, Measurements, Photos and the Weekly check-in move behind the avatar on Today (an `account` screen).
-- Route constants live in `src/features/coach/routes.ts` and `src/features/progress/routes.ts`, so moving a screen into the tab bar changes one constant.
+### Navigation (target) **[Decided 2026-12-01 · Figma redesign]**
+**Home · Check In · Training · Nutrition · You.** This replaces the earlier plan (Today · Training · Nutrition · Progress · Coach).
+- The tabs map to today's routes: `index`, `check-in`, `plans` (Training), `nutrition` and `more` (You). No deep links change.
+- You holds Profile, Settings, Measurements, Photos, the Weekly check-in, the assessment, Delete account and the privacy link.
+- The tab bar is the custom floating capsule described in "Redesign v2" above.
 
 ### Home / Today **[Built; becomes "Today" in Phase 7]**
 - **Greeting:** "Good morning/afternoon/evening, {first name}." First use shows "Welcome, {first name}." The date, program day and coach context appear when available.

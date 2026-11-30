@@ -12,4 +12,6 @@ module.exports = {
     '^lucide-react-native$': '<rootDir>/node_modules/lucide-react-native/dist/cjs/lucide-react-native.js',
   },
   testPathIgnorePatterns: ['/node_modules/', '/.maestro/'],
+  // Read-only web prototype copy; never part of the app or its tests.
+  modulePathIgnorePatterns: ['<rootDir>/design-reference/'],
 };
