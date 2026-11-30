@@ -1,0 +1,684 @@
+{
+ "manifest": [
+  {
+   "file": "_font",
+   "desc": "{\"sora\":true,\"family\":\"Sora, sans-serif\"}"
+  },
+  {
+   "file": "auth-signin-dark.png",
+   "desc": "Sign in (default auth mode)",
+   "scrollHeight": 844
+  },
+  {
+   "file": "auth-signin-password-visible-dark.png",
+   "desc": "Sign in with password typed and eye toggle switched to visible (eyeOff icon)",
+   "scrollHeight": 844
+  },
+  {
+   "file": "auth-signin-errors-dark.png",
+   "desc": "Sign in submitted empty: inline field errors (red small text)",
+   "scrollHeight": 844
+  },
+  {
+   "file": "auth-create-dark.png",
+   "desc": "Create account form (name, email, phone with country code, password, confirm)",
+   "scrollHeight": 954
+  },
+  {
+   "file": "auth-create-dark-full.png",
+   "desc": "Create account form (name, email, phone with country code, password, confirm) (full scroll length, 954px CSS)",
+   "scrollHeight": 954
+  },
+  {
+   "file": "auth-country-sheet-dark.png",
+   "desc": "Country code bottom sheet with search and list",
+   "scrollHeight": 954
+  },
+  {
+   "file": "auth-create-mismatch-dark.png",
+   "desc": "Create account with mismatched confirm password: error under confirm field",
+   "scrollHeight": 930
+  },
+  {
+   "file": "auth-create-mismatch-dark-full.png",
+   "desc": "Create account with mismatched confirm password: error under confirm field (full scroll length, 930px CSS)",
+   "scrollHeight": 930
+  },
+  {
+   "file": "auth-verify-dark.png",
+   "desc": "Verify email state (numbered next-steps card + resend + demo verify button)",
+   "scrollHeight": 844
+  },
+  {
+   "file": "auth-verify-resent-dark.png",
+   "desc": "Verify email after tapping resend: green success notice",
+   "scrollHeight": 844
+  },
+  {
+   "file": "setup-step1-dark.png",
+   "desc": "Setup step 1 of 3: choose a focus (nothing selected, Continue disabled, hint under button)",
+   "scrollHeight": 844
+  },
+  {
+   "file": "setup-step1-selected-dark.png",
+   "desc": "Setup step 1 with \"Fat loss\" selected (raised card, inverted icon disc, check)",
+   "scrollHeight": 844
+  },
+  {
+   "file": "setup-step2-dark.png",
+   "desc": "Setup step 2 of 3: how it works (01/02/03 explainer card)",
+   "scrollHeight": 844
+  },
+  {
+   "file": "setup-step3-dark.png",
+   "desc": "Setup step 3 of 3: Day 1 start choice (Start with a check-in selected) + timezone row",
+   "scrollHeight": 844
+  },
+  {
+   "file": "setup-step3-wait-dark.png",
+   "desc": "Setup step 3 with \"Wait for my coach\" selected and timezone toggled to Europe/London; CTA reads \"Go to my Home\"",
+   "scrollHeight": 844
+  },
+  {
+   "file": "auth-forgot-dark.png",
+   "desc": "Forgot password (email only)",
+   "scrollHeight": 844
+  },
+  {
+   "file": "auth-forgot-sent-dark.png",
+   "desc": "Reset link sent confirmation (black check disc)",
+   "scrollHeight": 844
+  },
+  {
+   "file": "auth-update-dark.png",
+   "desc": "Choose a new password (new + confirm)",
+   "scrollHeight": 844
+  },
+  {
+   "file": "auth-signin-updated-dark.png",
+   "desc": "Back on sign in after password update: green \"Your password has been updated.\" notice",
+   "scrollHeight": 844
+  },
+  {
+   "file": "home-dark.png",
+   "desc": "Home (normal state), first viewport",
+   "scrollHeight": 1840
+  },
+  {
+   "file": "home-dark-full.png",
+   "desc": "Home (normal state), first viewport (full scroll length, 1840px CSS)",
+   "scrollHeight": 1840
+  },
+  {
+   "file": "home-scrolled-dark.png",
+   "desc": "Home scrolled ~520px: topbar fade over coach note / training card",
+   "scrollHeight": 1840
+  },
+  {
+   "file": "home-loading-dark.png",
+   "desc": "Home preview state: loading",
+   "scrollHeight": 870
+  },
+  {
+   "file": "training-loading-dark.png",
+   "desc": "Training preview state: loading",
+   "scrollHeight": 918
+  },
+  {
+   "file": "home-empty-dark.png",
+   "desc": "Home preview state: empty",
+   "scrollHeight": 844
+  },
+  {
+   "file": "training-empty-dark.png",
+   "desc": "Training preview state: empty",
+   "scrollHeight": 844
+  },
+  {
+   "file": "home-error-dark.png",
+   "desc": "Home preview state: error",
+   "scrollHeight": 844
+  },
+  {
+   "file": "training-error-dark.png",
+   "desc": "Training preview state: error",
+   "scrollHeight": 844
+  },
+  {
+   "file": "home-offline-dark.png",
+   "desc": "Home while offline: black pill banner under the topbar, content pushed down",
+   "scrollHeight": 1900
+  },
+  {
+   "file": "checkin-offline-dark.png",
+   "desc": "Check-in question while offline (banner + pushed content)",
+   "scrollHeight": 844
+  },
+  {
+   "file": "checkin-q1-energy-dark.png",
+   "desc": "Check-in question 1 of 8 (energy): stacked cards, 2x2 choice grid with low/high hints",
+   "scrollHeight": 844
+  },
+  {
+   "file": "checkin-q1-confirming-dark.png",
+   "desc": "Check-in choice tapped: selected tile inverts, card scales .98 and lifts 3px during the 400ms confirm",
+   "scrollHeight": 844
+  },
+  {
+   "file": "checkin-q2-sleep-dark.png",
+   "desc": "Check-in question 2 (sleep) with Back link",
+   "scrollHeight": 851
+  },
+  {
+   "file": "checkin-resume-dark.png",
+   "desc": "Check-in resume view (draft with 3 answers): Continue check-in / Start again",
+   "scrollHeight": 844
+  },
+  {
+   "file": "checkin-q4-hunger-dark.png",
+   "desc": "Check-in question 4 (hunger)",
+   "scrollHeight": 851
+  },
+  {
+   "file": "checkin-q5-digestion-dark.png",
+   "desc": "Check-in question 5 (digestion) — compact grid, no low/high hints",
+   "scrollHeight": 851
+  },
+  {
+   "file": "checkin-q6-training-dark.png",
+   "desc": "Check-in question 6 (did you train) — compact grid",
+   "scrollHeight": 851
+  },
+  {
+   "file": "checkin-q7-nutrition-dark.png",
+   "desc": "Check-in question 7 (nutrition adherence)",
+   "scrollHeight": 851
+  },
+  {
+   "file": "checkin-numbers-dark.png",
+   "desc": "Check-in step 8: \"Your numbers\" list (weight, steps, water, calories) + All same as last time",
+   "scrollHeight": 984
+  },
+  {
+   "file": "checkin-numbers-dark-full.png",
+   "desc": "Check-in step 8: \"Your numbers\" list (weight, steps, water, calories) + All same as last time (full scroll length, 984px CSS)",
+   "scrollHeight": 984
+  },
+  {
+   "file": "checkin-metric-sheet-dark.png",
+   "desc": "Metric stepper sheet (Morning weight) with 64px round −/+ and big value well",
+   "scrollHeight": 984
+  },
+  {
+   "file": "checkin-metric-typing-dark.png",
+   "desc": "Metric sheet in \"Type it\" mode (number input)",
+   "scrollHeight": 984
+  },
+  {
+   "file": "checkin-review-dark.png",
+   "desc": "Check-in review: grouped answer pills + sticky submit footer",
+   "scrollHeight": 1112
+  },
+  {
+   "file": "checkin-review-dark-full.png",
+   "desc": "Check-in review: grouped answer pills + sticky submit footer (full scroll length, 1112px CSS)",
+   "scrollHeight": 1112
+  },
+  {
+   "file": "checkin-review-offline-dark.png",
+   "desc": "Check-in review while offline: footer reads \"Saved on this device\" with clock icon",
+   "scrollHeight": 1150
+  },
+  {
+   "file": "checkin-done-dark.png",
+   "desc": "Check-in submitted: \"Day 12 recorded\" with pop-in completion mark + coral halo rings",
+   "scrollHeight": 1053
+  },
+  {
+   "file": "checkin-done-dark-full.png",
+   "desc": "Check-in submitted: \"Day 12 recorded\" with pop-in completion mark + coral halo rings (full scroll length, 1053px CSS)",
+   "scrollHeight": 1053
+  },
+  {
+   "file": "checkin-recorded-dark.png",
+   "desc": "Check-in tab revisited after submit: \"Today is recorded.\" summary",
+   "scrollHeight": 1053
+  },
+  {
+   "file": "checkin-recorded-dark-full.png",
+   "desc": "Check-in tab revisited after submit: \"Today is recorded.\" summary (full scroll length, 1053px CSS)",
+   "scrollHeight": 1053
+  },
+  {
+   "file": "checkin-history-dark.png",
+   "desc": "Check-in history: month calendar with marked days + past days list",
+   "scrollHeight": 1009
+  },
+  {
+   "file": "checkin-history-dark-full.png",
+   "desc": "Check-in history: month calendar with marked days + past days list (full scroll length, 1009px CSS)",
+   "scrollHeight": 1009
+  },
+  {
+   "file": "checkin-history-record-dark.png",
+   "desc": "Read-only past check-in record",
+   "scrollHeight": 977
+  },
+  {
+   "file": "checkin-history-record-dark-full.png",
+   "desc": "Read-only past check-in record (full scroll length, 977px CSS)",
+   "scrollHeight": 977
+  },
+  {
+   "file": "training-plan-dark.png",
+   "desc": "Training tab — Plan segment: plan day cards",
+   "scrollHeight": 935
+  },
+  {
+   "file": "training-plan-dark-full.png",
+   "desc": "Training tab — Plan segment: plan day cards (full scroll length, 935px CSS)",
+   "scrollHeight": 935
+  },
+  {
+   "file": "training-history-dark.png",
+   "desc": "Training tab — History segment: grouped past workouts",
+   "scrollHeight": 844
+  },
+  {
+   "file": "training-workout-summary-dark.png",
+   "desc": "Past workout summary (stats, exercises, effort)",
+   "scrollHeight": 1077
+  },
+  {
+   "file": "training-workout-summary-dark-full.png",
+   "desc": "Past workout summary (stats, exercises, effort) (full scroll length, 1077px CSS)",
+   "scrollHeight": 1077
+  },
+  {
+   "file": "training-day-detail-dark.png",
+   "desc": "Plan day detail: coach note + exercise list + sticky Start session",
+   "scrollHeight": 1046
+  },
+  {
+   "file": "training-day-detail-dark-full.png",
+   "desc": "Plan day detail: coach note + exercise list + sticky Start session (full scroll length, 1046px CSS)",
+   "scrollHeight": 1046
+  },
+  {
+   "file": "training-exercise-sheet-dark.png",
+   "desc": "Exercise detail bottom sheet (prescription grid, coach notes, demo, last time)",
+   "scrollHeight": 1046
+  },
+  {
+   "file": "workout-start-dark.png",
+   "desc": "Workout start: plan preview + coach note + sticky Start",
+   "scrollHeight": 990
+  },
+  {
+   "file": "workout-start-dark-full.png",
+   "desc": "Workout start: plan preview + coach note + sticky Start (full scroll length, 990px CSS)",
+   "scrollHeight": 990
+  },
+  {
+   "file": "workout-active-dark.png",
+   "desc": "Workout logger active: exercise 1 (warm-up W row + current set highlighted)",
+   "scrollHeight": 1293
+  },
+  {
+   "file": "workout-active-dark-full.png",
+   "desc": "Workout logger active: exercise 1 (warm-up W row + current set highlighted) (full scroll length, 1293px CSS)",
+   "scrollHeight": 1293
+  },
+  {
+   "file": "workout-edit-weight-dark.png",
+   "desc": "Set editor sheet for weight (−/+ 2.5 kg, Use BW, Type it)",
+   "scrollHeight": 1293
+  },
+  {
+   "file": "workout-rest-dark.png",
+   "desc": "After completing the warm-up: rest dock (ring, countdown, −15/+15/Skip) + effort chips",
+   "scrollHeight": 1286
+  },
+  {
+   "file": "workout-rest-ready-dark.png",
+   "desc": "Rest finished: dock pulses, ring fills coral, \"TIME FOR SET 2\"",
+   "scrollHeight": 1286
+  },
+  {
+   "file": "workout-undo-toast-dark.png",
+   "desc": "Swiped a set row left: set removed + Undo toast",
+   "scrollHeight": 1210
+  },
+  {
+   "file": "workout-overview-sheet-dark.png",
+   "desc": "Workout overview sheet (exercise list + Add an exercise)",
+   "scrollHeight": 1286
+  },
+  {
+   "file": "workout-add-sheet-dark.png",
+   "desc": "Add an exercise sheet",
+   "scrollHeight": 1286
+  },
+  {
+   "file": "workout-notes-sheet-dark.png",
+   "desc": "Coach notes sheet",
+   "scrollHeight": 1286
+  },
+  {
+   "file": "workout-demo-sheet-dark.png",
+   "desc": "Demo sheet (placeholder video area)",
+   "scrollHeight": 1286
+  },
+  {
+   "file": "workout-plates-sheet-dark.png",
+   "desc": "Plate calculator sheet (target load, bar choice, plate drawing)",
+   "scrollHeight": 1286
+  },
+  {
+   "file": "workout-options-sheet-dark.png",
+   "desc": "Exercise options sheet (auto-start rest toggle, replace, remove)",
+   "scrollHeight": 1286
+  },
+  {
+   "file": "workout-replace-sheet-dark.png",
+   "desc": "Replace exercise sheet (coach-approved alternatives)",
+   "scrollHeight": 1286
+  },
+  {
+   "file": "workout-best-dark.png",
+   "desc": "Exercise 2 (RDL) after completing set 1 above last time: \"Best yet\" tag + rest dock",
+   "scrollHeight": 1134
+  },
+  {
+   "file": "workout-best-dark-full.png",
+   "desc": "Exercise 2 (RDL) after completing set 1 above last time: \"Best yet\" tag + rest dock (full scroll length, 1134px CSS)",
+   "scrollHeight": 1134
+  },
+  {
+   "file": "workout-timed-dark.png",
+   "desc": "Timed exercise (Wall sit): \"Timed/exercise\" + \"45 sec\" cells and Start 45 s timer button",
+   "scrollHeight": 1209
+  },
+  {
+   "file": "workout-timed-running-dark.png",
+   "desc": "Timed exercise running: coral \"Stop timer\" button, seconds counting down",
+   "scrollHeight": 1209
+  },
+  {
+   "file": "workout-review-dark.png",
+   "desc": "Review workout before finishing (completed vs incomplete per exercise)",
+   "scrollHeight": 905
+  },
+  {
+   "file": "workout-review-dark-full.png",
+   "desc": "Review workout before finishing (completed vs incomplete per exercise) (full scroll length, 905px CSS)",
+   "scrollHeight": 905
+  },
+  {
+   "file": "workout-summary-dark.png",
+   "desc": "Session complete summary: stats, best, 1–10 effort rating, Save",
+   "scrollHeight": 844
+  },
+  {
+   "file": "workout-saved-offline-dark.png",
+   "desc": "Workout saved while offline: \"Saved on this device\" + local status pill",
+   "scrollHeight": 844
+  },
+  {
+   "file": "workout-saved-dark.png",
+   "desc": "Workout saved and synced receipt",
+   "scrollHeight": 844
+  },
+  {
+   "file": "training-resume-banner-dark.png",
+   "desc": "Training tab after closing an unsaved workout: resume banner",
+   "scrollHeight": 1021
+  },
+  {
+   "file": "training-resume-banner-dark-full.png",
+   "desc": "Training tab after closing an unsaved workout: resume banner (full scroll length, 1021px CSS)",
+   "scrollHeight": 1021
+  },
+  {
+   "file": "nutrition-dark.png",
+   "desc": "Nutrition tab: calorie ring hero, meals, daily total, supplements, coach note",
+   "scrollHeight": 1618
+  },
+  {
+   "file": "nutrition-dark-full.png",
+   "desc": "Nutrition tab: calorie ring hero, meals, daily total, supplements, coach note (full scroll length, 1618px CSS)",
+   "scrollHeight": 1618
+  },
+  {
+   "file": "nutrition-meal-expanded-dark.png",
+   "desc": "Nutrition with Breakfast expanded (ingredient rows, chevron rotated 90deg)",
+   "scrollHeight": 1813
+  },
+  {
+   "file": "nutrition-meal-expanded-dark-full.png",
+   "desc": "Nutrition with Breakfast expanded (ingredient rows, chevron rotated 90deg) (full scroll length, 1813px CSS)",
+   "scrollHeight": 1813
+  },
+  {
+   "file": "you-dark.png",
+   "desc": "You tab: profile hero + grouped list (Coaching, Progress, Account) + Sign out + version",
+   "scrollHeight": 1102
+  },
+  {
+   "file": "you-dark-full.png",
+   "desc": "You tab: profile hero + grouped list (Coaching, Progress, Account) + Sign out + version (full scroll length, 1102px CSS)",
+   "scrollHeight": 1102
+  },
+  {
+   "file": "feedback-list-dark.png",
+   "desc": "Weekly feedback landing: start CTA + past weeks list",
+   "scrollHeight": 844
+  },
+  {
+   "file": "feedback-step1-dark.png",
+   "desc": "Weekly feedback step 1 of 5 (Weekly overview): textareas + sticky Back/Continue",
+   "scrollHeight": 844
+  },
+  {
+   "file": "feedback-step2-dark.png",
+   "desc": "Weekly feedback step 2 (Nutrition): Yes/No chips (one selected) + textareas",
+   "scrollHeight": 1191
+  },
+  {
+   "file": "feedback-step2-dark-full.png",
+   "desc": "Weekly feedback step 2 (Nutrition): Yes/No chips (one selected) + textareas (full scroll length, 1191px CSS)",
+   "scrollHeight": 1191
+  },
+  {
+   "file": "feedback-step3-dark.png",
+   "desc": "Weekly feedback step 3 (Training)",
+   "scrollHeight": 1216
+  },
+  {
+   "file": "feedback-step3-dark-full.png",
+   "desc": "Weekly feedback step 3 (Training) (full scroll length, 1216px CSS)",
+   "scrollHeight": 1216
+  },
+  {
+   "file": "feedback-step4-dark.png",
+   "desc": "Weekly feedback step 4 (Wellbeing): 1–10 number chips with 7 selected",
+   "scrollHeight": 874
+  },
+  {
+   "file": "feedback-step4-dark-full.png",
+   "desc": "Weekly feedback step 4 (Wellbeing): 1–10 number chips with 7 selected (full scroll length, 874px CSS)",
+   "scrollHeight": 874
+  },
+  {
+   "file": "feedback-step5-dark.png",
+   "desc": "Weekly feedback step 5 (Feedback): CTA becomes \"Review answers\"",
+   "scrollHeight": 844
+  },
+  {
+   "file": "feedback-leave-sheet-dark.png",
+   "desc": "Leave weekly feedback? sheet (Keep draft / Discard draft)",
+   "scrollHeight": 844
+  },
+  {
+   "file": "feedback-review-dark.png",
+   "desc": "Weekly feedback review: per-step cards with Edit links + Send to coach",
+   "scrollHeight": 2109
+  },
+  {
+   "file": "feedback-review-dark-full.png",
+   "desc": "Weekly feedback review: per-step cards with Edit links + Send to coach (full scroll length, 2109px CSS)",
+   "scrollHeight": 2109
+  },
+  {
+   "file": "feedback-sent-dark.png",
+   "desc": "Weekly feedback sent confirmation",
+   "scrollHeight": 844
+  },
+  {
+   "file": "measurements-dark.png",
+   "desc": "Measurements: Daily/Weekly/Monthly segment, weight line chart, measurement grid, history",
+   "scrollHeight": 1375
+  },
+  {
+   "file": "measurements-dark-full.png",
+   "desc": "Measurements: Daily/Weekly/Monthly segment, weight line chart, measurement grid, history (full scroll length, 1375px CSS)",
+   "scrollHeight": 1375
+  },
+  {
+   "file": "measurements-monthly-dark.png",
+   "desc": "Measurements in Monthly range with chart point 3 selected (r=7, value in header)",
+   "scrollHeight": 1375
+  },
+  {
+   "file": "measurements-sheet-dark.png",
+   "desc": "Add measurements sheet (5 cm steppers)",
+   "scrollHeight": 1375
+  },
+  {
+   "file": "photos-dark.png",
+   "desc": "Progress photos: 2x2 pose grid (2 filled, 2 empty with pose guide) + tip card",
+   "scrollHeight": 982
+  },
+  {
+   "file": "photos-dark-full.png",
+   "desc": "Progress photos: 2x2 pose grid (2 filled, 2 empty with pose guide) + tip card (full scroll length, 982px CSS)",
+   "scrollHeight": 982
+  },
+  {
+   "file": "photos-capture-choose-dark.png",
+   "desc": "Capture sheet: pose guide + Take photo / Choose from library",
+   "scrollHeight": 982
+  },
+  {
+   "file": "photos-capture-preview-dark.png",
+   "desc": "Capture sheet preview: photo with pose overlay + Use this photo / Retake",
+   "scrollHeight": 982
+  },
+  {
+   "file": "photos-capture-uploading-dark.png",
+   "desc": "Capture sheet uploading overlay (74% bar)",
+   "scrollHeight": 982
+  },
+  {
+   "file": "photos-capture-uploaded-dark.png",
+   "desc": "Capture sheet uploaded overlay (white check disc)",
+   "scrollHeight": 982
+  },
+  {
+   "file": "photos-viewer-dark.png",
+   "desc": "Full-screen photo viewer (black), date arrows",
+   "scrollHeight": 844
+  },
+  {
+   "file": "photos-compare-dark.png",
+   "desc": "Photo viewer compare mode: before/after split with handle + range slider",
+   "scrollHeight": 844
+  },
+  {
+   "file": "profile-dark.png",
+   "desc": "Profile: Basic details + Assessment groups, assessment link, Sign out",
+   "scrollHeight": 1134
+  },
+  {
+   "file": "profile-dark-full.png",
+   "desc": "Profile: Basic details + Assessment groups, assessment link, Sign out (full scroll length, 1134px CSS)",
+   "scrollHeight": 1134
+  },
+  {
+   "file": "profile-edit-sheet-dark.png",
+   "desc": "Edit full name sheet",
+   "scrollHeight": 1134
+  },
+  {
+   "file": "profile-signout-sheet-dark.png",
+   "desc": "Sign out? confirmation sheet",
+   "scrollHeight": 1134
+  },
+  {
+   "file": "settings-dark.png",
+   "desc": "Settings: reminders card (daily on, weekly off), appearance segment, version",
+   "scrollHeight": 844
+  },
+  {
+   "file": "settings-permission-sheet-dark.png",
+   "desc": "Turn on reminders? permission explainer sheet",
+   "scrollHeight": 844
+  },
+  {
+   "file": "settings-reminders-on-dark.png",
+   "desc": "Settings with both reminders on (Change time links)",
+   "scrollHeight": 844
+  },
+  {
+   "file": "assessment-overview-dark.png",
+   "desc": "Coaching assessment overview: progress card + 10 sections list",
+   "scrollHeight": 1085
+  },
+  {
+   "file": "assessment-overview-dark-full.png",
+   "desc": "Coaching assessment overview: progress card + 10 sections list (full scroll length, 1085px CSS)",
+   "scrollHeight": 1085
+  },
+  {
+   "file": "assessment-section1-dark.png",
+   "desc": "Assessment section 1 (Your Basic Details): textareas + chips, sticky Back/Save and continue",
+   "scrollHeight": 1039
+  },
+  {
+   "file": "assessment-section1-dark-full.png",
+   "desc": "Assessment section 1 (Your Basic Details): textareas + chips, sticky Back/Save and continue (full scroll length, 1039px CSS)",
+   "scrollHeight": 1039
+  },
+  {
+   "file": "assessment-leave-sheet-dark.png",
+   "desc": "Keep your answers? sheet after unsaved change",
+   "scrollHeight": 1039
+  },
+  {
+   "file": "assessment-section3-dark.png",
+   "desc": "Assessment section 3 (Your Goals): chips, text, stepper, 1–10 scale",
+   "scrollHeight": 966
+  },
+  {
+   "file": "assessment-section3-dark-full.png",
+   "desc": "Assessment section 3 (Your Goals): chips, text, stepper, 1–10 scale (full scroll length, 966px CSS)",
+   "scrollHeight": 966
+  },
+  {
+   "file": "assessment-section4-dark.png",
+   "desc": "Assessment section 4 (Lifestyle Commitment): stepper + chips + text",
+   "scrollHeight": 844
+  },
+  {
+   "file": "assessment-summary-dark.png",
+   "desc": "Assessment answer summary (10 numbered cards with Edit)",
+   "scrollHeight": 3011
+  },
+  {
+   "file": "assessment-summary-dark-full.png",
+   "desc": "Assessment answer summary (10 numbered cards with Edit) (full scroll length, 3011px CSS)",
+   "scrollHeight": 3011
+  }
+ ],
+ "errors": []
+}

@@ -1,0 +1,84 @@
+{
+ "manifest": [
+  {
+   "file": "_font",
+   "desc": "{\"sora\":true,\"family\":\"Sora, sans-serif\"}"
+  },
+  {
+   "file": "auth-signin-light.png",
+   "desc": "Sign in (default auth mode)",
+   "scrollHeight": 844
+  },
+  {
+   "file": "auth-signin-password-visible-light.png",
+   "desc": "Sign in with password typed and eye toggle switched to visible (eyeOff icon)",
+   "scrollHeight": 844
+  },
+  {
+   "file": "auth-signin-errors-light.png",
+   "desc": "Sign in submitted empty: inline field errors (red small text)",
+   "scrollHeight": 844
+  },
+  {
+   "file": "auth-create-light.png",
+   "desc": "Create account form (name, email, phone with country code, password, confirm)",
+   "scrollHeight": 954
+  },
+  {
+   "file": "auth-create-light-full.png",
+   "desc": "Create account form (name, email, phone with country code, password, confirm) (full scroll length, 954px CSS)",
+   "scrollHeight": 954
+  },
+  {
+   "file": "auth-country-sheet-light.png",
+   "desc": "Country code bottom sheet with search and list",
+   "scrollHeight": 954
+  },
+  {
+   "file": "auth-create-mismatch-light.png",
+   "desc": "Create account with mismatched confirm password: error under confirm field",
+   "scrollHeight": 930
+  },
+  {
+   "file": "auth-create-mismatch-light-full.png",
+   "desc": "Create account with mismatched confirm password: error under confirm field (full scroll length, 930px CSS)",
+   "scrollHeight": 930
+  },
+  {
+   "file": "auth-verify-light.png",
+   "desc": "Verify email state (numbered next-steps card + resend + demo verify button)",
+   "scrollHeight": 844
+  },
+  {
+   "file": "auth-verify-resent-light.png",
+   "desc": "Verify email after tapping resend: green success notice",
+   "scrollHeight": 844
+  },
+  {
+   "file": "setup-step1-light.png",
+   "desc": "Setup step 1 of 3: choose a focus (nothing selected, Continue disabled, hint under button)",
+   "scrollHeight": 844
+  },
+  {
+   "file": "setup-step1-selected-light.png",
+   "desc": "Setup step 1 with \"Fat loss\" selected (raised card, inverted icon disc, check)",
+   "scrollHeight": 844
+  },
+  {
+   "file": "setup-step2-light.png",
+   "desc": "Setup step 2 of 3: how it works (01/02/03 explainer card)",
+   "scrollHeight": 844
+  },
+  {
+   "file": "setup-step3-light.png",
+   "desc": "Setup step 3 of 3: Day 1 start choice (Start with a check-in selected) + timezone row",
+   "scrollHeight": 844
+  },
+  {
+   "file": "setup-step3-wait-light.png",
+   "desc": "Setup step 3 with \"Wait for my coach\" selected and timezone toggled to Europe/London; CTA reads \"Go to my Home\"",
+   "scrollHeight": 844
+  }
+ ],
+ "errors": []
+}

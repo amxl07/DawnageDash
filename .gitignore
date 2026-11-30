@@ -9,3 +9,5 @@ vite.config.ts.*
 .env.local
 .env.production
 .vercel
+# Supabase CLI scratch
+supabase/.temp
