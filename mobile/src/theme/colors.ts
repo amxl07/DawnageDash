@@ -130,6 +130,8 @@ export type DesignColors = {
   tab: string;
   tabActive: string;
   tabActiveInk: string;
+  /** Inactive icons and labels on the tab capsule. */
+  tabInk: string;
   success: string;
   danger: string;
   scrim: string;
@@ -152,6 +154,7 @@ const designLight: DesignColors = {
   tab: '#4f4f4f',
   tabActive: '#ffffff',
   tabActiveInk: '#0a0a0a',
+  tabInk: '#ffffff',
   success: '#1b6b40',
   danger: '#b3261e',
   scrim: 'rgba(0,0,0,0.32)',
@@ -174,6 +177,7 @@ const designDark: DesignColors = {
   tab: '#2e2e2e',
   tabActive: '#ffffff',
   tabActiveInk: '#0a0a0a',
+  tabInk: '#ffffff',
   success: '#4cc27f',
   danger: '#ff7a6e',
   scrim: 'rgba(0,0,0,0.6)',

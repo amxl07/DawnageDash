@@ -20,6 +20,8 @@ it.each(['light', 'dark'] as const)('design palette meets contrast in both theme
   expect(contrast(c.brandInk, c.raised)).toBeGreaterThanOrEqual(4.5);
   expect(contrast(c.ink, c.canvas)).toBeGreaterThanOrEqual(7);
   expect(contrast(c.inputEdge, c.sunken)).toBeGreaterThanOrEqual(3); // WCAG 1.4.11 control boundary
+  expect(contrast(c.tabInk, c.tab)).toBeGreaterThanOrEqual(4.5); // inactive tab icons and large-text labels on the capsule
+  expect(contrast(c.brand, c.tabActive)).toBeGreaterThanOrEqual(3); // coral icon on the active pill
 });
 
 it('keeps the prototype values for surfaces and coral', () => {
