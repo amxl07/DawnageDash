@@ -159,3 +159,21 @@ It grows only with distinct dates that have not synced, and blocked items are ke
   - Measured on 2026-12-01: the busiest client has 113 daily check-ins, 67 workouts and 11 weekly check-ins. Every client with check-ins has a `package_start_date`, so Home's programme day never needs the oldest check-in.
 - **Unsent entries at sign-out: kept for that account** (current behaviour). Sign-out removes settings, reminders, photo temp files and in-memory data only.
 - **Shipped as safe-now:** items 1, 2, 3 (cap and problems-only reporting), 4a, 5 (via the sign-out cleanup, which also runs after account deletion), 7, 8 and 10. Skipped: 9 (revision cap: it guards against replayed saves and grows about 19 KB a year) and 11 (no phone ever ran the cache build).
+
+## Owner decision update (2026-12-01): the gym-ready pack
+
+This replaces "online-first, nothing read-only offline". The app stays online-first with no offline mode, but training and the check-in must never be blocked by poor gym signal, and device space must stay minimal.
+
+**What is added to the phone:** one file, `Caches/dawnage-gym-pack.json` (`src/lib/gym-pack.ts`).
+- **Allowlist** (`isPackQuery`): `userProfile` (trimmed to 11 basic fields: no email, phone or questionnaire answers), `coach` (no photo link), `onboardingStep`, `workoutPlanDays` (both plan reads), `mealPlan`, `workoutLogs/pack-days` (ids, dates and plan day numbers for this and last week), `workoutLogs/last-sets` (one set per plan exercise) and `dailyCheckIns/latest` (one row).
+- **Never in it:** workout history, check-in history, charts, photos or signed photo links, measurements, weekly reports, drafts and the outbox.
+- **Limits:** replaced on each write (at most once a second); hard cap 256 KB, over which it drops the meal plan, then the exercise notes, and records an `offline_pack` diagnostic (and writes nothing if still over); `maxAge` 14 days; a buster tied to the app version; only the signed-in account's queries; deleted on sign-out, account deletion and whenever nobody is signed in.
+- **Where it counts:** iOS doesn't count Caches in Documents & Data; Android shows it as Cache. If the OS purges it, one online open rebuilds it.
+
+**Measured size** (`src/lib/gym-pack.test.ts`, 2026-12-01): a heavy fixture, a six-day plan of eight exercises each with long notes and alternatives (stored twice, once per plan read), 40 meal rows, profile, coach, this week's workouts, last sets and the last check-in, is **78.9 KB**, 31% of the cap. A typical client (3–4 day plan, 5 meals) is well under that.
+
+**Other changes in this update:**
+- An offline cold start keeps the session stored on the phone (`readStoredSession`) instead of showing sign-in; auto-refresh renews it on reconnect, or signs out if the server refuses it.
+- TanStack learns the connection from NetInfo. Queries never pause (they fail fast offline into a calm state), but restored pack data isn't refetched on mount while offline. Saves never pause either; the outbox handles offline.
+- A workout started offline is marked `unverifiedDate`; on sync, a same-day row it didn't create returns 409 and the save stays blocked until the client chooses (`persistWorkoutLog(..., { expectNew })`).
+

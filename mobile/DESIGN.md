@@ -254,6 +254,10 @@ The app is being rebuilt to the owner's Figma Make design. A reference copy is i
 - Loops are allowed: the breathing glow on the action button, the rest-timer pulse and the loading shimmer.
 - All looping and decorative motion goes through `useMotion()` and shows a still frame under Reduce Motion.
 
+**Offline (gym-ready pack, see *Records, Offline and Sync*):**
+- No offline mode and no toggle. Pack screens (Training, the logger, Nutrition, the check-in) work normally offline; other screens show a calm "Connect to see your history" with Retry.
+- The v2 offline strip uses the same copy, sits under the logo on tabs, and takes its own space on stack screens.
+
 **Check-in:**
 - The hub plus a full-screen editor, styled as the design.
 - Energy, stress, hunger and nutrition offer four words, saved in the 1–10 columns: Low 2, Steady 5, Good 7, High 9. Older values show the nearest word.
@@ -899,7 +903,13 @@ These require an **iOS 16.2+ development build**. They do not run in Expo Go.
 
 ## Records, Offline and Sync
 
-**The app is online-first** (owner decision, 2026-12-01). It keeps as little as possible on the phone: no offline copy of plans or history, and no read-only offline mode. When the phone has no internet, every screen, sign-in included, shows the `OfflineNotice` banner asking the user to connect. If the sign-in can't be renewed offline, the sign-in screen shows. The only offline protection is the outbox below, so a just-entered record is never lost. Signing out drops the account's data from memory and removes its settings, reminders and photo temp files; its drafts and queued saves stay until the same account signs in again. Photo temp files are also removed whenever the photo sheet closes. See `docs/review/2026-12-01-device-footprint/`.
+**The app is online-first, with a gym-ready pack** (owner decision, updated 2026-12-01). There is no offline mode and no toggle, and the phone keeps as little as possible. What it does keep is a small pack so training and the check-in are never blocked by poor gym signal:
+- **Contents** (an explicit allowlist, refreshed on every successful fetch): this week's training plan (notes, rest, warm-ups, video links, alternatives), the active meal plan and supplements, the last completed work set per plan exercise ("Last time"), profile basics (name, programme start, coach name, plan pointers, coach notes), this and last week's workout ids and dates, and the last daily check-in. Nothing else: no history, charts, photos, measurements or weekly reports.
+- **Storage:** one JSON file in the cache folder (`src/lib/gym-pack.ts`), written by the TanStack persister. Replaced on each write, at most 256 KB (over that it drops the meal plan, then the exercise notes, and records a diagnostic), ignored after 14 days or an app update, holding only the signed-in account's data, and deleted on sign-out and account deletion. If the OS purges it, one online open rebuilds it. Drafts and the outbox stay in AsyncStorage, never in the pack.
+- **Offline behaviour:** a cold start without signal keeps the session stored on the phone. Screens in the pack work normally; restored data isn't refetched until the signal returns. Other screens show "Connect to see your history" with Retry. The offline strip reads "You're offline. Your workout saves on this phone and sends when you're back online."; on stack screens it takes its own space so it never covers controls.
+- **Workouts started offline** begin from the pack's plan day (or blank). If the pack shows the day already has a workout, the logger asks for a connection instead. They save through the outbox marked as started without the day's records: on sync, a same-day row it didn't create blocks the save and asks the client (the "Choose which workout to edit" flow). It never overwrites silently.
+
+Signing out drops the account's data from memory and removes its pack, settings, reminders and photo temp files; its drafts and queued saves stay until the same account signs in again. Photo temp files are also removed whenever the photo sheet closes. See `docs/review/2026-12-01-device-footprint/`.
 
 Every record the client creates (daily check-in, workout, weekly check-in draft, profile) goes through the same lifecycle. It is **local first, delivered by an outbox** (`src/lib/asyncOutbox.ts`, `checkInOutbox.ts`, `outbox.ts`).
 
