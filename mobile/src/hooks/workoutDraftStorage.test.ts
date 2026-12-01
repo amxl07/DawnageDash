@@ -34,3 +34,8 @@ it('discovers the newest account draft after midnight while retaining date and l
   values.set('workout-draft:other:2026-09-15', JSON.stringify({ ...draft, savedAt: draft.savedAt + 10 }));
   expect(await findLatestWorkoutDraft('u')).toEqual({ date: '2026-09-14', logId: 'a', savedAt: draft.savedAt });
 });
+it('deletes expired drafts found while scanning, so they do not stay on the phone', async () => {
+  values.set('workout-draft:u:2026-09-01', JSON.stringify({ ...draft, savedAt: Date.now() - 2 * 24 * 60 * 60 * 1000 }));
+  expect(await findLatestWorkoutDraft('u')).toBeNull();
+  expect(values.has('workout-draft:u:2026-09-01')).toBe(false);
+});

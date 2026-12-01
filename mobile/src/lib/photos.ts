@@ -1,3 +1,4 @@
+import { Directory, Paths } from 'expo-file-system';
 import * as ImageManipulator from 'expo-image-manipulator';
 
 import { supabase } from './supabase';
@@ -44,6 +45,19 @@ export async function compressImage(
   const response = await fetch(result.uri);
   const blob = await response.blob();
   return { uri: result.uri, bytes: blob.size };
+}
+
+/**
+ * Picked photos (full size, up to 10 MB each) and their compressed copies land in these cache folders
+ * and are never removed by the libraries. Nothing reads them once a photo session ends.
+ */
+export async function clearPhotoTempFiles(): Promise<void> {
+  for (const name of ['ImagePicker', 'ImageManipulator']) {
+    try {
+      const folder = new Directory(Paths.cache, name);
+      if (folder.exists) folder.delete();
+    } catch { /* Best effort: the OS also purges caches. */ }
+  }
 }
 
 /** Path shape must match the web exactly: userId/date/label_timestamp.jpg */

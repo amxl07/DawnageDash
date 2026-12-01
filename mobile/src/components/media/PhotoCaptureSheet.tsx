@@ -12,7 +12,7 @@ import {
   type PhotoPayload,
   type PhotoRow,
 } from '@/hooks/useProgressPhotos';
-import { ANGLES, MAX_SOURCE_BYTES, uploadPhoto, type AngleKey } from '@/lib/photos';
+import { ANGLES, MAX_SOURCE_BYTES, clearPhotoTempFiles, uploadPhoto, type AngleKey } from '@/lib/photos';
 import { parseLocalDate } from '@/lib/dates';
 import { spacing, useTheme } from '@/theme';
 import { PhotoSlot, type SlotState } from './PhotoSlot';
@@ -73,6 +73,7 @@ export function PhotoCaptureSheet({ visible, onClose, date, existing, ghost }: P
       if (wasVisibleRef.current) {
         sessionRef.current += 1;
         operationRef.current += 1;
+        void clearPhotoTempFiles(); // the closed session's picks are discarded or already uploaded
       }
       wasVisibleRef.current = false;
       sessionDateRef.current = null;

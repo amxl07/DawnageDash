@@ -42,6 +42,11 @@ export function sanitizeDiagnostic(input: unknown): Diagnostic | null {
   };
 }
 
+/** Successful and queued saves are routine; only blocked saves and errors are sent off the device. */
+export function isReportable(diagnostic: Diagnostic): boolean {
+  return diagnostic.outcome === 'blocked' || diagnostic.outcome === 'error';
+}
+
 export function setDiagnosticSink(next?: (event: Diagnostic) => void): void {
   sink = next;
 }

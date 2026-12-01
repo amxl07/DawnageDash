@@ -18,7 +18,8 @@ import { SafeAreaProvider } from 'react-native-safe-area-context';
 
 import { AppErrorBoundary } from '@/components/AppErrorBoundary';
 import { initializeTelemetry } from '@/lib/telemetry';
-import { AuthProvider } from '@/contexts/AuthContext';
+import { AuthProvider, useAuth } from '@/contexts/AuthContext';
+import { useSignOutCleanup } from '@/features/account/signOutCleanup';
 import { isConfigured } from '@/lib/env';
 import { ThemeProvider, useTheme } from '@/theme';
 import { NativeControlGallery } from '@/testing/NativeControlGallery';
@@ -35,6 +36,12 @@ SplashScreen.preventAutoHideAsync().catch(() => {});
 const queryClient = new QueryClient({
   defaultOptions: { queries: { retry: 1, staleTime: 30_000 } },
 });
+
+function SignOutCleanup() {
+  const { user } = useAuth();
+  useSignOutCleanup(user?.id ?? null);
+  return null;
+}
 
 function RootNavigator() {
   const { colors, isDark } = useTheme();
@@ -90,6 +97,7 @@ export default function RootLayout() {
         <ThemeProvider>
           <QueryClientProvider client={queryClient}>
             <AuthProvider>
+              <SignOutCleanup />
               <NativeSurfaceBootstrap />
               <AppErrorBoundary>
                 <BottomSheetModalProvider>
