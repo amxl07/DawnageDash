@@ -6,7 +6,6 @@ import { Sora_500Medium } from '@expo-google-fonts/sora/500Medium';
 import { Sora_600SemiBold } from '@expo-google-fonts/sora/600SemiBold';
 import { Sora_700Bold } from '@expo-google-fonts/sora/700Bold';
 import { BottomSheetModalProvider } from '@gorhom/bottom-sheet';
-import { QueryClient } from '@tanstack/react-query';
 import { PersistQueryClientProvider } from '@tanstack/react-query-persist-client';
 import { useFonts } from 'expo-font';
 import { Stack } from 'expo-router';
@@ -20,7 +19,7 @@ import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { AppErrorBoundary } from '@/components/AppErrorBoundary';
 import { initializeTelemetry } from '@/lib/telemetry';
 import { AuthProvider, useAuth } from '@/contexts/AuthContext';
-import { persistOptions, usePersistedCacheReset } from '@/lib/query-persistence';
+import { createQueryClient, persistOptions, usePersistedCacheReset } from '@/lib/query-persistence';
 import { isConfigured } from '@/lib/env';
 import { ThemeProvider, useTheme } from '@/theme';
 import { NativeControlGallery } from '@/testing/NativeControlGallery';
@@ -33,9 +32,7 @@ initializeTelemetry();
 
 SplashScreen.preventAutoHideAsync().catch(() => {});
 
-const queryClient = new QueryClient({
-  defaultOptions: { queries: { retry: 1, staleTime: 30_000 } },
-});
+const queryClient = createQueryClient();
 
 /** Offline read cache belongs to one account; see usePersistedCacheReset. */
 function CacheReset() {

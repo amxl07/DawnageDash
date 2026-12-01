@@ -3,7 +3,7 @@ import { act, create } from 'react-test-renderer';
 import { createElement } from 'react';
 
 import { clientInfo } from './app-version';
-import { persistOptions, shouldPersistQuery, usePersistedCacheReset } from './query-persistence';
+import { createQueryClient, persistOptions, shouldPersistQuery, usePersistedCacheReset } from './query-persistence';
 
 const mockStore = new Map<string, string>();
 const mockRemoveItem = jest.fn(async (key: string) => { mockStore.delete(key); });
@@ -17,12 +17,23 @@ jest.mock('@react-native-async-storage/async-storage', () => ({
 }));
 beforeEach(() => { mockStore.clear(); mockRemoveItem.mockClear(); });
 
-const query = (queryKey: unknown[], status = 'success') => ({ queryKey, state: { status } });
+const query = (queryKey: unknown[], status = 'success', data: unknown = [{ id: 'row' }]) => ({ queryKey, state: { status, data } });
 
-it('persists only allowlisted, successful queries', () => {
+it('persists only allowlisted queries that hold data', () => {
   expect(shouldPersistQuery(query(['workoutLogs', 'u1']))).toBe(true);
   expect(shouldPersistQuery(query(['signedProgressPhoto', 'p']))).toBe(false);
-  expect(shouldPersistQuery(query(['userProfile', 'u1'], 'error'))).toBe(false);
+  expect(shouldPersistQuery({ queryKey: ['userProfile', 'u1'], state: { status: 'error' } })).toBe(false); // failed, never had data
+});
+
+it('keeps data that failed to refresh offline, so the next offline start still shows it', () => {
+  // An offline refetch fails: the query keeps its data but its status becomes 'error'.
+  expect(shouldPersistQuery(query(['workoutLogs', 'u1'], 'error'))).toBe(true);
+});
+
+it('keeps cached data in memory as long as the persisted cache lives', () => {
+  // The default 5-minute gcTime would drop unviewed screens from the persisted cache.
+  const defaults = createQueryClient().getDefaultOptions().queries;
+  expect(defaults).toMatchObject({ gcTime: persistOptions.maxAge, retry: 1, staleTime: 30_000 });
 });
 
 it('buster and maxAge discard old caches', () => {

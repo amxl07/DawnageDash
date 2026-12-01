@@ -1,6 +1,6 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { createAsyncStoragePersister } from '@tanstack/query-async-storage-persister';
-import { useQueryClient } from '@tanstack/react-query';
+import { QueryClient, useQueryClient } from '@tanstack/react-query';
 import type { PersistQueryClientOptions } from '@tanstack/react-query-persist-client';
 import { useEffect, useRef } from 'react';
 
@@ -15,8 +15,9 @@ export const PERSISTED_QUERY_ROOTS = [
   'bodyMeasurements', 'weeklyProgressPhotos', 'previousWorkoutData', 'homeAssessment', 'onboardingStep',
 ] as const;
 
-export function shouldPersistQuery(query: { queryKey: readonly unknown[]; state: { status: string } }): boolean {
-  return query.state.status === 'success' && (PERSISTED_QUERY_ROOTS as readonly unknown[]).includes(query.queryKey[0]);
+/** Persist anything holding data, including a query whose offline refetch failed (status 'error', data kept). */
+export function shouldPersistQuery(query: { queryKey: readonly unknown[]; state: { status: string; data?: unknown } }): boolean {
+  return query.state.data !== undefined && (PERSISTED_QUERY_ROOTS as readonly unknown[]).includes(query.queryKey[0]);
 }
 
 export const persistOptions = {
@@ -25,6 +26,11 @@ export const persistOptions = {
   buster: clientInfo, // a different build never reads an older build's cache
   dehydrateOptions: { shouldDehydrateQuery: shouldPersistQuery },
 } satisfies Omit<PersistQueryClientOptions, 'queryClient'>;
+
+/** The app's query client. gcTime matches the persisted cache's lifetime, or unviewed screens drop out of it. */
+export function createQueryClient(): QueryClient {
+  return new QueryClient({ defaultOptions: { queries: { retry: 1, staleTime: 30_000, gcTime: persistOptions.maxAge } } });
+}
 
 /**
  * One account's cached data must never show for another: clear memory and disk on sign-out, on an account
