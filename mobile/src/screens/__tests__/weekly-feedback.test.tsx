@@ -115,6 +115,7 @@ jest.mock('@/contexts/AuthContext', () => ({
 jest.mock('@/hooks/useDashboardData', () => ({
   useDashboardData: () => ({ checkIns: mockCheckIns }),
   useDailyCheckIns: () => ({ data: mockCheckIns }),
+  useRecentCheckIns: () => ({ data: mockCheckIns }),
 }));
 jest.mock('@/features/home/useHomeDate', () => ({ useHomeDate: () => mockToday }));
 

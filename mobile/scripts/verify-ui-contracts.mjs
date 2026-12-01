@@ -101,7 +101,20 @@ function moduleText(node) {
   return node && ts.isStringLiteralLike(node) ? node.text : undefined;
 }
 
+/** v2 code (src/design, any /v2/ folder) is built on the new kit only. */
+function isOldKitModule(value) {
+  return /(^|\/)components\/ui(\/|$)/.test(value) || value === '@/components/ui';
+}
+
+function isV2File(relative) {
+  return relative.startsWith('src/design/') || relative.includes('/v2/');
+}
+
 function containsSkiaImport(sourceFile) {
+  return containsImport(sourceFile, isSkiaModule);
+}
+
+function containsImport(sourceFile, isMatch) {
   let found = false;
 
   function visit(node) {
@@ -109,19 +122,19 @@ function containsSkiaImport(sourceFile) {
 
     if (ts.isImportDeclaration(node) || ts.isExportDeclaration(node)) {
       const value = moduleText(node.moduleSpecifier);
-      if (value !== undefined && isSkiaModule(value)) found = true;
+      if (value !== undefined && isMatch(value)) found = true;
     } else if (
       ts.isImportEqualsDeclaration(node) &&
       ts.isExternalModuleReference(node.moduleReference)
     ) {
       const value = moduleText(node.moduleReference.expression);
-      if (value !== undefined && isSkiaModule(value)) found = true;
+      if (value !== undefined && isMatch(value)) found = true;
     } else if (ts.isCallExpression(node) && node.arguments.length > 0) {
       const isDynamicImport = node.expression.kind === ts.SyntaxKind.ImportKeyword;
       const isRequire =
         ts.isIdentifier(node.expression) && node.expression.text === 'require';
       const value = moduleText(node.arguments[0]);
-      if ((isDynamicImport || isRequire) && value !== undefined && isSkiaModule(value)) {
+      if ((isDynamicImport || isRequire) && value !== undefined && isMatch(value)) {
         found = true;
       }
     }
@@ -286,6 +299,10 @@ export function scanUiContracts(scanRoot = MOBILE_ROOT) {
 
     if (containsSkiaImport(sourceFile)) {
       failures.push(`${relative}: Skia is outside the approved architecture`);
+    }
+
+    if (isV2File(relative) && containsImport(sourceFile, isOldKitModule)) {
+      failures.push(`${relative}: v2 code must not import the old kit (components/ui)`);
     }
 
     if (!allowedColorFiles.has(path.resolve(file)) && containsHardCodedColor(sourceFile)) {

@@ -1,6 +1,6 @@
 import * as Sentry from '@sentry/react-native';
 
-import { setDiagnosticSink } from './diagnostics';
+import { isReportable, setDiagnosticSink } from './diagnostics';
 import { sanitizeTelemetryEvent } from './telemetry-event';
 
 let enabled = false;
@@ -24,11 +24,14 @@ export function initializeTelemetry(): void {
       tracesSampleRate: 0,
       // No breadcrumbs, JS or native: request URLs can carry account IDs.
       maxBreadcrumbs: 0,
+      // Reports waiting for a connection are kept on the phone; keep that small.
+      maxCacheItems: 10,
       beforeBreadcrumb: () => null,
       beforeSend: (event) => sanitizeTelemetryEvent(event as unknown as Record<string, unknown>) as typeof event | null,
     });
     enabled = true;
     setDiagnosticSink((diagnostic) => {
+      if (!isReportable(diagnostic)) return;
       Sentry.captureMessage(`Dawnage ${diagnostic.event}`, { extra: { diagnostic } });
     });
   } catch {

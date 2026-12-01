@@ -128,3 +128,70 @@ export const shadow = {
           default: {},
         }),
 } as const;
+
+/**
+ * Redesign v2 (Figma Make prototype). Sora, one family per weight: fontWeight is never set, because
+ * Android synthesises a weight over a custom family. Sizes, shadows and motion copy
+ * design-reference/figma-make/src/index.css; see DESIGN.md "Redesign v2".
+ */
+export const designFonts = {
+  regular: 'Sora_400Regular',
+  medium: 'Sora_500Medium',
+  semiBold: 'Sora_600SemiBold',
+  bold: 'Sora_700Bold',
+} as const;
+
+const sora = (fontFamily: string, fontSize: number, lineHeight: number, letterSpacing = 0): TextStyle => ({
+  fontFamily,
+  fontSize,
+  lineHeight,
+  letterSpacing,
+  fontVariant: ['tabular-nums'],
+});
+
+export const designType = {
+  greeting: sora(designFonts.medium, 38, 41, -1.2),
+  headline: sora(designFonts.medium, 31, 36, -0.7),
+  question: sora(designFonts.medium, 28, 34, -0.6),
+  title: sora(designFonts.medium, 25, 30, -0.5),
+  value: sora(designFonts.medium, 23, 28, -0.5),
+  section: sora(designFonts.medium, 21, 28, -0.3),
+  button: sora(designFonts.semiBold, 14, 18),
+  list: sora(designFonts.bold, 13, 18),
+  input: sora(designFonts.regular, 13, 18),
+  body: sora(designFonts.regular, 12, 18),
+  bodyStrong: sora(designFonts.semiBold, 12, 18),
+  kicker: { ...sora(designFonts.bold, 12, 18, 0.8), textTransform: 'uppercase' },
+  note: sora(designFonts.regular, 11, 18),
+} satisfies Record<string, TextStyle>;
+
+export type DesignTypeVariant = keyof typeof designType;
+
+/** React Native boxShadow strings (New Architecture). Inset wells need Android 10 (minSdkVersion 29). */
+export const designShadow = {
+  raised: (dark: boolean) =>
+    dark ? '0 12px 30px rgba(0,0,0,0.32), 0 1px 2px rgba(0,0,0,0.4)' : '0 10px 28px rgba(0,0,0,0.07), 0 1px 2px rgba(0,0,0,0.04)',
+  inset: (dark: boolean) =>
+    dark
+      ? 'inset 0 3px 8px rgba(0,0,0,0.55), inset 0 -1px 0 rgba(255,255,255,0.05)'
+      : 'inset 0 2px 6px rgba(0,0,0,0.07), inset 0 -1px 0 rgba(255,255,255,0.55)',
+  tabBar: '0 14px 34px rgba(0,0,0,0.22)',
+  sheet: '0 14px 34px rgba(0,0,0,0.22)',
+  activeTab: '0 3px 10px rgba(0,0,0,0.18)',
+  brandButton: '0 6px 16px rgba(220,100,68,0.27)',
+} as const;
+
+export const designRadius = { chip: 16, input: 20, tile: 22, list: 24, card: 26, sheet: 32, pill: 999 } as const;
+
+export const designSpacing = { gutter: 20, gutterCompact: 16, card: 18, gap: 12, sectionTop: 31, sectionBottom: 13 } as const;
+
+/** Durations in ms. Every loop runs through useMotion() and holds a still frame under Reduce Motion. */
+export const designMotion = {
+  duration: { press: 120, rise: 200, sheet: 240, questionIn: 280, completePop: 450, progress: 250 },
+  easing: 'ease', // CSS ease = cubic-bezier(0.25, 0.1, 0.25, 1); Reanimated's native CSS accepts only predefined names
+  loops: {
+    breathe: { duration: 2400 }, // glow on the brand action button; tune on a device
+    restPulse: { duration: 1200 }, // scale 1 -> 1.015 -> 1
+    shimmer: { duration: 1300 }, // translateX -100% -> 100%
+  },
+} as const;

@@ -4,7 +4,7 @@ import { useCallback, useRef } from 'react';
 
 import { useAuth } from '@/contexts/AuthContext';
 import { useCoach } from '@/hooks/useCoach';
-import { useDailyCheckIns } from '@/hooks/useDashboardData';
+import { useRecentCheckIns } from '@/hooks/useDashboardData';
 import { useUserProfile, useWorkoutPlan } from '@/hooks/usePlans';
 import { weeklyReportingWindow } from '@/features/weekly/selectors';
 import { useWeeklyFeedbackHistory } from '@/features/weekly/useWeeklyFeedbackHistory';
@@ -26,7 +26,7 @@ function section<T>(query: UseQueryResult<T>): HomeSection<T> {
 export function useHomeData(today: string): HomeData {
   const { user } = useAuth();
   const profile = useUserProfile();
-  const checkIns = useDailyCheckIns();
+  const checkIns = useRecentCheckIns();
   const plan = useWorkoutPlan();
   const coach = useCoach();
   const weeklyFeedback = useWeeklyFeedbackHistory();

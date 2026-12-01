@@ -576,6 +576,12 @@ Auth screens: `login` (sign in, sign up and forgot password) and `reset-password
 - The tabs map to today's routes: `index`, `check-in`, `plans` (Training), `nutrition` and `more` (You). No deep links change.
 - You holds Profile, Settings, Measurements, Photos, the Weekly check-in, the assessment, Delete account and the privacy link.
 - The tab bar is the custom floating capsule described in "Redesign v2" above.
+- **Built (Phase 2), behind the `shell` design setting:**
+  - `src/features/shell/v2/DesignTabs.tsx` holds the JS tabs navigator and the capsule (`tabBarMetrics`). `AppTabs.tsx` picks it when `useDesign('shell')` is `v2`; otherwise the native tabs stay.
+  - `src/features/shell/v2/AppHeader.tsx` is the logo header (72 + the safe area, with a 24-tall fade).
+  - `FloatingTabBarContext` is the only source of the tab clearance. `Screen archetype="root"` reads it; no screen computes tab heights.
+  - The `OfflineNotice` strip takes the prototype's dark pill in v2. It sits below the header while the tabs show, and at the top elsewhere.
+  - Dev and preview builds have Settings → **Redesign preview**, which switches every ready screen to v2. Store builds never show it and ignore overrides.
 
 ### Home / Today **[Built; becomes "Today" in Phase 7]**
 - **Greeting:** "Good morning/afternoon/evening, {first name}." First use shows "Welcome, {first name}." The date, program day and coach context appear when available.
@@ -892,6 +898,8 @@ These require an **iOS 16.2+ development build**. They do not run in Expo Go.
 ---
 
 ## Records, Offline and Sync
+
+**The app is online-first** (owner decision, 2026-12-01). It keeps as little as possible on the phone: no offline copy of plans or history, and no read-only offline mode. When the phone has no internet, every screen, sign-in included, shows the `OfflineNotice` banner asking the user to connect. If the sign-in can't be renewed offline, the sign-in screen shows. The only offline protection is the outbox below, so a just-entered record is never lost. Signing out drops the account's data from memory and removes its settings, reminders and photo temp files; its drafts and queued saves stay until the same account signs in again. Photo temp files are also removed whenever the photo sheet closes. See `docs/review/2026-12-01-device-footprint/`.
 
 Every record the client creates (daily check-in, workout, weekly check-in draft, profile) goes through the same lifecycle. It is **local first, delivered by an outbox** (`src/lib/asyncOutbox.ts`, `checkInOutbox.ts`, `outbox.ts`).
 

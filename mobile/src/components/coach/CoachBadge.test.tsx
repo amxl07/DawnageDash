@@ -162,7 +162,7 @@ describe('CoachBadge', () => {
     expect(portrait.props).toMatchObject({
       source: { uri: 'https://example.com/amal.jpg' },
       contentFit: 'cover',
-      cachePolicy: 'memory-disk',
+      cachePolicy: 'memory',
       accessible: false,
     });
   });

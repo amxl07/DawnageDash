@@ -1,6 +1,6 @@
 import NetInfo from '@react-native-community/netinfo';
 import { useFocusEffect } from 'expo-router/react-navigation';
-import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { useInfiniteQuery, useQueryClient } from '@tanstack/react-query';
 import { useRouter } from 'expo-router';
 import { AppState, Text as NativeText } from 'react-native';
 
@@ -15,7 +15,7 @@ jest.mock('expo-router/react-navigation', () => ({
   useFocusEffect: jest.fn(),
   useScrollToTop: jest.fn(),
 }));
-jest.mock('@tanstack/react-query', () => ({ useQuery: jest.fn(), useQueryClient: jest.fn() }));
+jest.mock('@tanstack/react-query', () => ({ useInfiniteQuery: jest.fn(), useQueryClient: jest.fn() }));
 jest.mock('expo-router', () => ({ useRouter: jest.fn() }));
 jest.mock('lucide-react-native', () => ({
   CalendarDays: () => null,
@@ -214,8 +214,8 @@ describe('WorkoutHistory outbox ownership', () => {
     jest.mocked(useAuth).mockReturnValue({ user: { id: 'user-1' } } as never);
     jest.mocked(useRouter).mockReturnValue({ push: jest.fn() } as never);
     jest.mocked(useQueryClient).mockReturnValue({ invalidateQueries: jest.fn() } as never);
-    jest.mocked(useQuery).mockReturnValue({
-      data: [],
+    jest.mocked(useInfiniteQuery).mockReturnValue({
+      data: { pages: [{ rows: [], total: 0 }], pageParams: [0] },
       isLoading: false,
       isError: false,
       refetch: jest.fn(),
@@ -315,15 +315,52 @@ describe('WorkoutHistory outbox ownership', () => {
     expect(renderer.root.findByProps({ children: "Couldn't read workouts saved on this device." })).toBeTruthy();
     expect(renderer.root.findByProps({ accessibilityLabel: 'Reload saved workouts' })).toBeTruthy();
   });
+  it('loads workout history 30 at a time, newest first, and counts every workout once', async () => {
+    let renderer!: ReturnType<typeof create>;
+    await act(async () => { renderer = create(<WorkoutHistory />); mounted.add(renderer); await Promise.resolve(); });
+    const options = jest.mocked(useInfiniteQuery).mock.calls[0][0] as unknown as {
+      queryFn: (context: { pageParam: number }) => Promise<{ rows: unknown[]; total: number }>;
+      getNextPageParam: (last: { rows: unknown[]; total: number }, pages: { rows: unknown[]; total: number }[]) => number | undefined;
+    };
+    const calls: unknown[][] = [];
+    const builder = {
+      select: (...args: unknown[]) => { calls.push(['select', ...args]); return builder; },
+      eq: () => builder,
+      order: (...args: unknown[]) => { calls.push(['order', ...args]); return builder; },
+      range: (...args: unknown[]) => { calls.push(['range', ...args]); return Promise.resolve({ data: [{ id: 'w' }], error: null, count: 45 }); },
+    };
+    jest.requireMock<{ supabase: { from?: unknown } }>('@/lib/supabase').supabase.from = () => builder;
+    expect(await options.queryFn({ pageParam: 30 })).toEqual({ rows: [{ id: 'w' }], total: 45 });
+    expect(calls).toContainEqual(['range', 30, 59]);
+    expect(calls).toContainEqual(['order', 'date', { ascending: false }]);
+    const page = (n: number) => ({ rows: Array.from({ length: n }), total: 45 });
+    expect(options.getNextPageParam(page(30), [page(30)])).toBe(30);
+    expect(options.getNextPageParam(page(15), [page(30), page(15)])).toBeUndefined();
+  });
+
+  it('asks for the next page when the list reaches its end', async () => {
+    const fetchNextPage = jest.fn();
+    jest.mocked(useInfiniteQuery).mockReturnValue({
+      data: { pages: [{ rows: [{ id: 'a', date: '2026-09-10', title: 'Legs', content: '{}' }], total: 45 }], pageParams: [0] },
+      isLoading: false, isError: false, refetch: jest.fn(), hasNextPage: true, isFetchingNextPage: false, fetchNextPage,
+    } as never);
+    let renderer!: ReturnType<typeof create>;
+    await act(async () => { renderer = create(<WorkoutHistory />); mounted.add(renderer); await Promise.resolve(); });
+    const list = renderer.root.find((node) => typeof node.props.onEndReached === 'function');
+    act(() => list.props.onEndReached());
+    expect(fetchNextPage).toHaveBeenCalledTimes(1);
+    expect(renderer.root.findByProps({ label: 'All workouts' }).props.value).toBe('45');
+  });
+
   it('keeps local records visible while remote history is unavailable', async () => {
-    jest.mocked(useQuery).mockReturnValue({ data: undefined, isLoading: false, isError: true, refetch: jest.fn() } as never);
+    jest.mocked(useInfiniteQuery).mockReturnValue({ data: undefined, isLoading: false, isError: true, refetch: jest.fn() } as never);
     jest.mocked(readOutbox).mockResolvedValue([{ id: 'q', user_id: 'user-1', date: '2026-09-10', title: 'Offline workout', content: '{}', existingLogId: null, queuedAt: 1 }]);
     let renderer!: ReturnType<typeof create>;
     await act(async () => { renderer = create(<WorkoutHistory />); mounted.add(renderer); await Promise.resolve(); });
     expect(renderer.root.findByProps({ children: 'Offline workout' })).toBeTruthy();
   });
   it('keeps local read-error recovery visible while remote history also fails', async () => {
-    jest.mocked(useQuery).mockReturnValue({ data: undefined, isLoading: false, isError: true, refetch: jest.fn() } as never);
+    jest.mocked(useInfiniteQuery).mockReturnValue({ data: undefined, isLoading: false, isError: true, refetch: jest.fn() } as never);
     jest.mocked(readOutbox).mockRejectedValue(new Error('unreadable'));
     let renderer!: ReturnType<typeof create>;
     await act(async () => { renderer = create(<WorkoutHistory />); mounted.add(renderer); await Promise.resolve(); });

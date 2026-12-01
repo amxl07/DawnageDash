@@ -1,5 +1,5 @@
 import NetInfo from '@react-native-community/netinfo';
-import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { useInfiniteQuery, useQueryClient } from '@tanstack/react-query';
 import { format, startOfWeek } from 'date-fns';
 import { useRouter } from 'expo-router';
 import { useFocusEffect, useScrollToTop } from 'expo-router/react-navigation';
@@ -193,6 +193,8 @@ export function LocalWorkoutCard({ item, onOpen }: { item: OutboxItem; onOpen: (
   );
 }
 
+const HISTORY_PAGE = 30;
+
 export function WorkoutHistory({ header }: { header?: ReactNode }) {
   const { colors } = useTheme();
   const listMotion = useListMotion();
@@ -208,20 +210,30 @@ export function WorkoutHistory({ header }: { header?: ReactNode }) {
 
   useScrollToTop(listRef);
 
-  const { data: logs, isLoading, isError, refetch } = useQuery({
+  // Newest first, HISTORY_PAGE at a time as the list scrolls; the first page also counts every workout.
+  const history = useInfiniteQuery({
     queryKey: ['workoutLogs', user?.id],
-    queryFn: async (): Promise<LogRow[]> => {
-      if (!user?.id) return [];
-      const { data, error } = await supabase
+    initialPageParam: 0,
+    queryFn: async ({ pageParam }: { pageParam: number }): Promise<{ rows: LogRow[]; total: number }> => {
+      if (!user?.id) return { rows: [], total: 0 };
+      const { data, error, count } = await supabase
         .from('workout_logs')
-        .select('id, date, title, content')
+        .select('id, date, title, content', pageParam === 0 ? { count: 'exact' } : undefined)
         .eq('user_id', user.id)
-        .order('date', { ascending: false });
+        .order('date', { ascending: false })
+        .order('id', { ascending: false }) // a stable order, so pages never repeat or skip a workout
+        .range(pageParam, pageParam + HISTORY_PAGE - 1);
       if (error) throw error;
-      return (data ?? []) as LogRow[];
+      return { rows: (data ?? []) as LogRow[], total: count ?? 0 };
+    },
+    getNextPageParam: (last: { rows: LogRow[]; total: number }, pages: { rows: LogRow[]; total: number }[]) => {
+      const loaded = pages.reduce((sum, page) => sum + page.rows.length, 0);
+      return last.rows.length === HISTORY_PAGE && loaded < pages[0].total ? loaded : undefined;
     },
     enabled: !!user?.id,
   });
+  const { isLoading, isError, refetch } = history;
+  const logs = useMemo(() => history.data?.pages.flatMap((page) => page.rows), [history.data]);
 
   const refreshPending = useCallback(() => {
     const userId = user?.id;
@@ -272,10 +284,10 @@ export function WorkoutHistory({ header }: { header?: ReactNode }) {
     const all = logs ?? [];
     const weekStart = startOfWeek(new Date(), { weekStartsOn: 1 });
     return {
-      total: all.length,
+      total: history.data?.pages[0]?.total ?? all.length,
       thisWeek: all.filter((log) => parseLocalDate(log.date) >= weekStart).length,
     };
-  }, [logs]);
+  }, [history.data, logs]);
   const visibleRecords = localOwnerIdRef.current === user?.id ? localRecords : [];
   const visibleError = localOwnerIdRef.current === user?.id ? localError : null;
   const queuedCount = visibleRecords.filter((item) => item.failure?.retryable !== false).length;
@@ -362,6 +374,8 @@ export function WorkoutHistory({ header }: { header?: ReactNode }) {
             />
           )
         }
+        onEndReached={() => { if (history.hasNextPage && !history.isFetchingNextPage) void history.fetchNextPage(); }}
+        onEndReachedThreshold={0.5}
         showsVerticalScrollIndicator={false}
         initialNumToRender={8}
         windowSize={7}

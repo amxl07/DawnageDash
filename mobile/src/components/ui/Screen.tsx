@@ -3,7 +3,7 @@ import { forwardRef, useImperativeHandle, useRef, type Ref } from 'react';
 import { useScrollToTop } from 'expo-router/react-navigation';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
-import { useNativeHeader, useNativeTabs } from '@/components/navigation/NavigationChrome';
+import { useFloatingTabBarClearance, useNativeHeader, useNativeTabs } from '@/components/navigation/NavigationChrome';
 import { useResponsiveLayout } from '@/hooks/useResponsiveLayout';
 import { screenContentPadding, spacing, useTheme, type ScreenArchetype } from '@/theme';
 
@@ -59,10 +59,13 @@ export const Screen = forwardRef<ScrollView, Props>(function Screen(
 
   const nativeTabs = useNativeTabs();
   const nativeHeader = useNativeHeader();
+  // v2 shell: the logo header owns the top safe area and the floating bar sets the bottom clearance.
+  const floatingClearance = useFloatingTabBarClearance();
+  const floatingRoot = floatingClearance !== null && archetype === 'root';
   const nativeRoot = nativeTabs && archetype === 'root';
   const automatic = Platform.OS === 'ios' && scroll && nativeRoot;
   const archetypePadding = screenContentPadding(archetype, insets);
-  const footerPadding = archetype === 'editor' && footerHeight > 0
+  const footerPadding = floatingRoot ? floatingClearance : archetype === 'editor' && footerHeight > 0
     ? spacing.lg + footerHeight
     : automatic ? spacing.lg : nativeRoot ? (Platform.OS === 'android' ? 0 : insets.bottom) + spacing.lg : Platform.OS === 'web' && archetype === 'root' ? spacing.lg : archetypePadding.paddingBottom + footerHeight;
 
@@ -76,7 +79,7 @@ export const Screen = forwardRef<ScrollView, Props>(function Screen(
     maxWidth: maxContentWidth,
     alignSelf: 'center' as const,
     flex: scroll ? undefined : 1,
-    paddingTop: automatic || nativeHeader || !includeTopSafeArea ? spacing.base : archetypePadding.paddingTop,
+    paddingTop: floatingRoot || automatic || nativeHeader || !includeTopSafeArea ? spacing.base : archetypePadding.paddingTop,
     paddingBottom: footerPadding + bottomInset,
   };
 

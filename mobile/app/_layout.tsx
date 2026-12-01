@@ -1,6 +1,10 @@
 import { Inter_400Regular } from '@expo-google-fonts/inter/400Regular';
 import { Inter_500Medium } from '@expo-google-fonts/inter/500Medium';
 import { Inter_600SemiBold } from '@expo-google-fonts/inter/600SemiBold';
+import { Sora_400Regular } from '@expo-google-fonts/sora/400Regular';
+import { Sora_500Medium } from '@expo-google-fonts/sora/500Medium';
+import { Sora_600SemiBold } from '@expo-google-fonts/sora/600SemiBold';
+import { Sora_700Bold } from '@expo-google-fonts/sora/700Bold';
 import { BottomSheetModalProvider } from '@gorhom/bottom-sheet';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { useFonts } from 'expo-font';
@@ -14,11 +18,14 @@ import { SafeAreaProvider } from 'react-native-safe-area-context';
 
 import { AppErrorBoundary } from '@/components/AppErrorBoundary';
 import { initializeTelemetry } from '@/lib/telemetry';
-import { AuthProvider } from '@/contexts/AuthContext';
+import { AuthProvider, useAuth } from '@/contexts/AuthContext';
+import { useSignOutCleanup } from '@/features/account/signOutCleanup';
 import { isConfigured } from '@/lib/env';
 import { ThemeProvider, useTheme } from '@/theme';
 import { NativeControlGallery } from '@/testing/NativeControlGallery';
+import { DesignGallery } from '@/design/DesignGallery';
 import { MissingConfigScreen } from '@/components/MissingConfigScreen';
+import { OfflineNotice } from '@/components/OfflineNotice';
 import { ReleaseGate } from '@/components/ReleaseGate';
 import { NativeSurfaceBootstrap } from '@/features/native-surfaces/hooks';
 
@@ -30,6 +37,12 @@ const queryClient = new QueryClient({
   defaultOptions: { queries: { retry: 1, staleTime: 30_000 } },
 });
 
+function SignOutCleanup() {
+  const { user } = useAuth();
+  useSignOutCleanup(user?.id ?? null);
+  return null;
+}
+
 function RootNavigator() {
   const { colors, isDark } = useTheme();
 
@@ -37,6 +50,7 @@ function RootNavigator() {
     void SystemUI.setBackgroundColorAsync(colors.background).catch(() => {});
   }, [colors.background]);
 
+  if (__DEV__ && process.env.EXPO_PUBLIC_UI_GALLERY === 'design') return <DesignGallery />;
   if (__DEV__ && process.env.EXPO_PUBLIC_UI_GALLERY === '1') return <NativeControlGallery />;
   if (!isConfigured) return <MissingConfigScreen />;
 
@@ -53,6 +67,7 @@ function RootNavigator() {
         <Stack.Screen name="(auth)" />
         <Stack.Screen name="(app)" />
       </Stack>
+      <OfflineNotice />
     </ReleaseGate>
   );
 }
@@ -62,6 +77,11 @@ export default function RootLayout() {
     Inter_400Regular,
     Inter_500Medium,
     Inter_600SemiBold,
+    // Redesign v2 (design tokens: designFonts)
+    Sora_400Regular,
+    Sora_500Medium,
+    Sora_600SemiBold,
+    Sora_700Bold,
   });
 
   useEffect(() => {
@@ -77,6 +97,7 @@ export default function RootLayout() {
         <ThemeProvider>
           <QueryClientProvider client={queryClient}>
             <AuthProvider>
+              <SignOutCleanup />
               <NativeSurfaceBootstrap />
               <AppErrorBoundary>
                 <BottomSheetModalProvider>

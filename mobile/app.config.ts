@@ -35,6 +35,8 @@ export default function appConfig({ config }: ConfigContext): ExpoConfig {
       background: false,
     }],
     'react-native-health-connect',
+    // Inset (neumorphic) boxShadow renders from Android 10; below that the design's wells would be flat.
+    ['expo-build-properties', { android: { minSdkVersion: 29 } }],
     './plugins/with-health-access',
     ['expo-widgets', {
       bundleIdentifier: `com.dawnage.app${suffix}.widgets`,

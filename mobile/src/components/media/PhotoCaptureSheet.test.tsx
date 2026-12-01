@@ -16,6 +16,7 @@ jest.mock('@/hooks/usePrivatePhotoUrl', () => ({ usePrivatePhotoUrl: (reference:
 let mockUserId = 'user-1';
 let mockSignedDisplay: string | null = null;
 const mockUploadPhoto = jest.fn();
+const mockClearPhotoTemp = jest.fn(async () => undefined);
 const mockMutateAsync = jest.fn();
 let mockPhotoDatabase = new PostgrestClient('https://fixture.supabase.co/rest/v1');
 
@@ -59,6 +60,7 @@ jest.mock('@/lib/photos', () => ({
   MAX_SOURCE_BYTES: 10 * 1024 * 1024,
   uploadPhoto: (...args: unknown[]) => mockUploadPhoto(...args),
 }));
+jest.mock('@/lib/photoTempFiles', () => ({ clearPhotoTempFiles: () => mockClearPhotoTemp() }));
 
 jest.mock('@/components/ui', () => {
   const Native = jest.requireActual('react-native') as typeof import('react-native');
@@ -570,6 +572,13 @@ describe('PhotoCaptureSheet', () => {
       uri: 'https://example.com/replacement.jpg',
     });
     expect(mockMutateAsync).not.toHaveBeenCalled();
+  });
+
+  it('removes picked photo temp files when the sheet closes', () => {
+    const { update } = renderSheet();
+    mockClearPhotoTemp.mockClear();
+    update(false, null);
+    expect(mockClearPhotoTemp).toHaveBeenCalledTimes(1);
   });
 
   it('ignores a stale upload completion after the pending selection is discarded', async () => {

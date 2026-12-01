@@ -20,7 +20,7 @@ export function CoachStatusCard({ lookup }: Props) {
         source={{ uri: lookup.coach.avatar_url }}
         style={{ width: 48, height: 48 }}
         contentFit="cover"
-        cachePolicy="memory-disk"
+        cachePolicy="memory"
         accessible={false}
       />
     ) : lookup.kind === 'assigned' ? (

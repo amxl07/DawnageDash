@@ -5,7 +5,7 @@ import { useScrollToTop } from 'expo-router/react-navigation';
 import { act, create, type ReactTestInstance } from 'react-test-renderer';
 
 import { useResponsiveLayout } from '@/hooks/useResponsiveLayout';
-import { NativeTabsContext, NativeHeaderContext } from '@/components/navigation/NavigationChrome';
+import { FloatingTabBarContext, NativeTabsContext, NativeHeaderContext } from '@/components/navigation/NavigationChrome';
 import { Screen } from './Screen';
 
 jest.mock('react-native-safe-area-context', () => ({
@@ -77,6 +77,24 @@ describe('Screen', () => {
       </Screen>,
     );
 
+    expectToHaveStyle(getByTestId('screen-content'), { paddingTop: 63 });
+  });
+
+  it('pads a tab root to clear the v2 floating tab bar, under the v2 header', () => {
+    const { getByTestId } = render(
+      <FloatingTabBarContext value={122}>
+        <Screen archetype="root" testID="screen-content"><Text>Home</Text></Screen>
+      </FloatingTabBarContext>,
+    );
+    expectToHaveStyle(getByTestId('screen-content'), { paddingTop: 16, paddingBottom: 122 });
+  });
+
+  it('leaves child screens alone inside the v2 shell', () => {
+    const { getByTestId } = render(
+      <FloatingTabBarContext value={122}>
+        <Screen testID="screen-content"><Text>Child</Text></Screen>
+      </FloatingTabBarContext>,
+    );
     expectToHaveStyle(getByTestId('screen-content'), { paddingTop: 63 });
   });
 

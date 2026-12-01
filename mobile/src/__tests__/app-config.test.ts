@@ -61,3 +61,8 @@ it('ships OTA updates keyed to the native fingerprint, only when the EAS project
   const linked = appConfig({ ...context, config: { ...context.config, extra: { eas: { projectId: 'p-1' } } } });
   expect(linked.updates?.url).toBe('https://u.expo.dev/p-1');
 });
+it('Android minimum is 10 so inset shadows render', () => {
+  const plugins = appConfig(context).plugins ?? [];
+  const buildProperties = plugins.find((p) => Array.isArray(p) && p[0] === 'expo-build-properties') as [string, { android?: { minSdkVersion?: number } }] | undefined;
+  expect(buildProperties?.[1].android?.minSdkVersion).toBe(29);
+});

@@ -73,7 +73,10 @@ export async function findLatestWorkoutDraft(userId: string): Promise<{ date: st
     const raw = await AsyncStorage.getItem(storageKey);
     if (!raw) continue;
     const draft = parseDraft(raw);
-    if (Date.now() - draft.savedAt > DRAFT_EXPIRY_MS) continue;
+    if (Date.now() - draft.savedAt > DRAFT_EXPIRY_MS) {
+      await AsyncStorage.removeItem(storageKey);
+      continue;
+    }
     if (suffix.length > 10 && suffix !== `${date}:log:${encodeURIComponent(draft.existingLogId ?? '')}`) {
       throw new Error('Workout draft identity is unreadable');
     }

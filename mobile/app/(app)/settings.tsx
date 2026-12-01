@@ -5,6 +5,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { AppState, Linking, Platform, Switch, View } from 'react-native';
 
 import { Button, Card, OptionRow, PageHeader, Screen, Sheet, Text } from '@/components/ui';
+import { designOverridesAllowed, setDesignOverride, useDesign } from '@/design/variant';
 import {
   DEFAULT_SETTINGS,
   applyReminderSettings,
@@ -240,6 +241,8 @@ export default function SettingsScreen() {
             />
           ))}
         </Card>
+
+        {designOverridesAllowed() ? <RedesignPreview /> : null}
       </View>
 
       {/* Contextual pre-permission explainer, shown BEFORE the OS prompt. */}
@@ -332,4 +335,28 @@ function CompactReminderTime({ label, hour, minute, disabled, onChange }: {
     <DateTimePicker mode="time" display="compact" value={value} disabled={disabled} accessibilityLabel={label}
       onChange={(event, selected) => { if (event.type === 'set' && selected && !disabled) onChange(selected.getHours(), selected.getMinutes()); }} />
   </View>;
+}
+
+/** Development and preview builds only: compare the Figma redesign (v2) with the current screens on this phone. */
+function RedesignPreview() {
+  const { colors } = useTheme();
+  const on = useDesign('shell') === 'v2';
+  return (
+    <Card style={{ gap: spacing.base }}>
+      <View style={{ flexDirection: 'row', alignItems: 'center', minHeight: HIT_SLOP_MIN }}>
+        <View style={{ flex: 1 }}>
+          <Text>Redesign preview</Text>
+          <Text variant="bodySm" tone="muted">Test builds only. Shows the new design where it is ready.</Text>
+        </View>
+        <Switch
+          value={on}
+          onValueChange={(value) => { void setDesignOverride('global', value ? 'v2' : null); }}
+          accessibilityRole="switch"
+          accessibilityLabel="Redesign preview"
+          accessibilityState={{ checked: on }}
+          trackColor={{ true: colors.primaryFill, false: colors.borderStrong }}
+        />
+      </View>
+    </Card>
+  );
 }

@@ -5,3 +5,7 @@ export const NativeTabsContext = createContext(false);
 export const NativeHeaderContext = createContext(false);
 export const useNativeTabs = () => useContext(NativeTabsContext);
 export const useNativeHeader = () => useContext(NativeHeaderContext);
+
+/** v2 shell: how far tab roots must pad their bottom to clear the floating tab bar (null outside it). */
+export const FloatingTabBarContext = createContext<number | null>(null);
+export const useFloatingTabBarClearance = () => useContext(FloatingTabBarContext);

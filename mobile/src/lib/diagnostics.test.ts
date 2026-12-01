@@ -1,4 +1,4 @@
-import { recordDiagnostic, setDiagnosticSink } from './diagnostics';
+import { isReportable, recordDiagnostic, setDiagnosticSink } from './diagnostics';
 
 afterEach(() => setDiagnosticSink());
 
@@ -30,4 +30,11 @@ it('detaches a sink and caps unusually large durations', () => {
   setDiagnosticSink();
   recordDiagnostic({ event: 'screen_error', area: 'app', outcome: 'error' });
   expect(sink).toHaveBeenCalledTimes(1);
+});
+
+it('only problems are worth reporting off the device', () => {
+  expect(isReportable({ event: 'delivery_attempt', area: 'checkin', outcome: 'acknowledged' })).toBe(false);
+  expect(isReportable({ event: 'delivery_attempt', area: 'checkin', outcome: 'queued' })).toBe(false);
+  expect(isReportable({ event: 'delivery_attempt', area: 'workout', outcome: 'blocked' })).toBe(true);
+  expect(isReportable({ event: 'screen_error', area: 'app', outcome: 'error' })).toBe(true);
 });

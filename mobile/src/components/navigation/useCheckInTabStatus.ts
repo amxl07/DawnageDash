@@ -1,8 +1,8 @@
-import { useDailyCheckIns } from '@/hooks/useDashboardData';
+import { useRecentCheckIns } from '@/hooks/useDashboardData';
 import { useHomeDate } from '@/features/home/useHomeDate';
 
 export function useCheckInTabStatus() {
-  const { data, isSuccess } = useDailyCheckIns();
+  const { data, isSuccess } = useRecentCheckIns();
   const today = useHomeDate();
   const synced = Boolean(data?.some((entry) => entry.date === today));
   return {

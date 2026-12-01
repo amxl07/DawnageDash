@@ -85,7 +85,7 @@ export function CoachBadge({
           source={{ uri: coach.avatar_url }}
           style={{ width: size, height: size }}
           contentFit="cover"
-          cachePolicy="memory-disk"
+          cachePolicy="memory"
           accessible={false}
         />
       ) : (
