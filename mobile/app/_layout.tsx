@@ -6,7 +6,7 @@ import { Sora_500Medium } from '@expo-google-fonts/sora/500Medium';
 import { Sora_600SemiBold } from '@expo-google-fonts/sora/600SemiBold';
 import { Sora_700Bold } from '@expo-google-fonts/sora/700Bold';
 import { BottomSheetModalProvider } from '@gorhom/bottom-sheet';
-import { PersistQueryClientProvider } from '@tanstack/react-query-persist-client';
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { useFonts } from 'expo-font';
 import { Stack } from 'expo-router';
 import * as SplashScreen from 'expo-splash-screen';
@@ -18,8 +18,7 @@ import { SafeAreaProvider } from 'react-native-safe-area-context';
 
 import { AppErrorBoundary } from '@/components/AppErrorBoundary';
 import { initializeTelemetry } from '@/lib/telemetry';
-import { AuthProvider, useAuth } from '@/contexts/AuthContext';
-import { createQueryClient, persistOptions, usePersistedCacheReset } from '@/lib/query-persistence';
+import { AuthProvider } from '@/contexts/AuthContext';
 import { isConfigured } from '@/lib/env';
 import { ThemeProvider, useTheme } from '@/theme';
 import { NativeControlGallery } from '@/testing/NativeControlGallery';
@@ -32,14 +31,9 @@ initializeTelemetry();
 
 SplashScreen.preventAutoHideAsync().catch(() => {});
 
-const queryClient = createQueryClient();
-
-/** Offline read cache belongs to one account; see usePersistedCacheReset. */
-function CacheReset() {
-  const { user } = useAuth();
-  usePersistedCacheReset(user?.id ?? null);
-  return null;
-}
+const queryClient = new QueryClient({
+  defaultOptions: { queries: { retry: 1, staleTime: 30_000 } },
+});
 
 function RootNavigator() {
   const { colors, isDark } = useTheme();
@@ -92,9 +86,8 @@ export default function RootLayout() {
     <GestureHandlerRootView style={{ flex: 1 }}>
       <SafeAreaProvider>
         <ThemeProvider>
-          <PersistQueryClientProvider client={queryClient} persistOptions={persistOptions}>
+          <QueryClientProvider client={queryClient}>
             <AuthProvider>
-              <CacheReset />
               <NativeSurfaceBootstrap />
               <AppErrorBoundary>
                 <BottomSheetModalProvider>
@@ -102,7 +95,7 @@ export default function RootLayout() {
                 </BottomSheetModalProvider>
               </AppErrorBoundary>
             </AuthProvider>
-          </PersistQueryClientProvider>
+          </QueryClientProvider>
         </ThemeProvider>
       </SafeAreaProvider>
     </GestureHandlerRootView>

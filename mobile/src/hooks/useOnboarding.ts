@@ -1,4 +1,4 @@
-import { useIsRestoring, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 
 import { useAuth } from '@/contexts/AuthContext';
 import { supabase } from '@/lib/supabase';
@@ -7,9 +7,6 @@ import { supabase } from '@/lib/supabase';
 export function useOnboarding() {
   const { user } = useAuth();
   const queryClient = useQueryClient();
-  // While the persisted offline cache restores, queries don't fetch; count that as loading so the
-  // app gate never routes a signed-in user to onboarding mid-restore.
-  const isRestoring = useIsRestoring();
 
   const query = useQuery({
     queryKey: ['onboardingStep', user?.id],
@@ -44,7 +41,7 @@ export function useOnboarding() {
 
   return {
     step: query.data ?? 0,
-    isLoading: query.isLoading || isRestoring,
+    isLoading: query.isLoading,
     isError: query.isError,
     refetch: query.refetch,
     updateStep: updateStep.mutateAsync,
