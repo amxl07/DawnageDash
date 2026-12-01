@@ -1,6 +1,6 @@
 import { Tabs, type BottomTabBarProps } from 'expo-router/js-tabs';
 import { useEffect, useState } from 'react';
-import { Keyboard, Platform, Pressable, View, useWindowDimensions } from 'react-native';
+import { Keyboard, Platform, Pressable, View, useWindowDimensions, type ViewStyle } from 'react-native';
 import Animated from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
@@ -56,7 +56,8 @@ export function DesignTabBar({ state, navigation }: BottomTabBarProps) {
 
   const metrics = tabBarMetrics(fontScale, insets.bottom, width);
   const transition = reduced ? undefined : {
-    transitionProperty: ['minWidth', 'backgroundColor'],
+    // satisfies keeps the literal names Reanimated's type needs (string[] only passes where Expo's web types are loaded).
+    transitionProperty: ['minWidth', 'backgroundColor'] satisfies (keyof ViewStyle)[],
     transitionDuration: designMotion.duration.rise,
     transitionTimingFunction: designMotion.easing,
   };

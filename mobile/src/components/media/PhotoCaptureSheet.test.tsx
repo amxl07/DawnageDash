@@ -59,8 +59,8 @@ jest.mock('@/lib/photos', () => ({
   ],
   MAX_SOURCE_BYTES: 10 * 1024 * 1024,
   uploadPhoto: (...args: unknown[]) => mockUploadPhoto(...args),
-  clearPhotoTempFiles: () => mockClearPhotoTemp(),
 }));
+jest.mock('@/lib/photoTempFiles', () => ({ clearPhotoTempFiles: () => mockClearPhotoTemp() }));
 
 jest.mock('@/components/ui', () => {
   const Native = jest.requireActual('react-native') as typeof import('react-native');

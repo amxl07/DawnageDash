@@ -13,7 +13,7 @@ jest.mock('@react-native-async-storage/async-storage', () => ({
 const mockCancelAll = jest.fn(async () => undefined);
 jest.mock('@/lib/reminders', () => ({ cancelAll: () => mockCancelAll() }));
 const mockClearPhotoTemp = jest.fn(async () => undefined);
-jest.mock('@/lib/photos', () => ({ clearPhotoTempFiles: () => mockClearPhotoTemp() }));
+jest.mock('@/lib/photoTempFiles', () => ({ clearPhotoTempFiles: () => mockClearPhotoTemp() }));
 
 function mount(client: QueryClient, userId: string | null) {
   function Harness({ id }: { id: string | null }) { useSignOutCleanup(id); return null; }

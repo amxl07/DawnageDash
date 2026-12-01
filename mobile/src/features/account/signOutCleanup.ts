@@ -2,7 +2,7 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import { useQueryClient } from '@tanstack/react-query';
 import { useEffect, useRef } from 'react';
 
-import { clearPhotoTempFiles } from '@/lib/photos';
+import { clearPhotoTempFiles } from '@/lib/photoTempFiles';
 import { cancelAll } from '@/lib/reminders';
 
 /**

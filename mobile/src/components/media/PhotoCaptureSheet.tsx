@@ -12,7 +12,8 @@ import {
   type PhotoPayload,
   type PhotoRow,
 } from '@/hooks/useProgressPhotos';
-import { ANGLES, MAX_SOURCE_BYTES, clearPhotoTempFiles, uploadPhoto, type AngleKey } from '@/lib/photos';
+import { ANGLES, MAX_SOURCE_BYTES, uploadPhoto, type AngleKey } from '@/lib/photos';
+import { clearPhotoTempFiles } from '@/lib/photoTempFiles';
 import { parseLocalDate } from '@/lib/dates';
 import { spacing, useTheme } from '@/theme';
 import { PhotoSlot, type SlotState } from './PhotoSlot';
