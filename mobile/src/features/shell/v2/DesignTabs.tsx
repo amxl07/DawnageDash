@@ -7,7 +7,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { FloatingTabBarContext } from '@/components/navigation/NavigationChrome';
 import { useCheckInTabStatus } from '@/components/navigation/useCheckInTabStatus';
 import { Icon, Text, useDesignTheme, type IconName } from '@/design';
-import { useMotion } from '@/theme';
+import { getResponsiveMode, useMotion } from '@/theme';
 import { designMotion, designRadius, designShadow } from '@/theme/tokens';
 import { AppHeader } from './AppHeader';
 
@@ -24,9 +24,12 @@ const TABS: { name: string; label: string; icon: IconName; testID: string }[] = 
   { name: 'more', label: 'You', icon: 'user', testID: 'tab-you' },
 ];
 
-/** Capsule size and position; `clearance` is how far tab roots pad their bottom. */
-export function tabBarMetrics(fontScale: number, safeBottom: number) {
-  const labelAll = fontScale >= 1.3;
+/**
+ * Capsule size and position; `clearance` is how far tab roots pad their bottom. Large text, or a screen under
+ * 360 wide where the icon-plus-pill row cannot fit, labels every tab and gives each an equal share.
+ */
+export function tabBarMetrics(fontScale: number, safeBottom: number, width: number) {
+  const labelAll = getResponsiveMode(width, fontScale) === 'compact';
   const height = labelAll ? 76 : 64;
   const bottom = Math.max(safeBottom - 8, 16);
   return { height, side: labelAll ? 12 : 20, bottom, clearance: height + bottom + 32, labelAll };
@@ -45,13 +48,13 @@ function useKeyboardVisible(): boolean {
 export function DesignTabBar({ state, navigation }: BottomTabBarProps) {
   const { colors } = useDesignTheme();
   const { reduced } = useMotion();
-  const { fontScale } = useWindowDimensions();
+  const { fontScale, width } = useWindowDimensions();
   const insets = useSafeAreaInsets();
   const { needsCheckIn } = useCheckInTabStatus();
   const keyboardVisible = useKeyboardVisible();
   if (keyboardVisible) return null;
 
-  const metrics = tabBarMetrics(fontScale, insets.bottom);
+  const metrics = tabBarMetrics(fontScale, insets.bottom, width);
   const transition = reduced ? undefined : {
     transitionProperty: ['minWidth', 'backgroundColor'],
     transitionDuration: designMotion.duration.rise,
@@ -73,6 +76,9 @@ export function DesignTabBar({ state, navigation }: BottomTabBarProps) {
         const focused = state.index === index;
         const dot = tab.name === 'check-in' && needsCheckIn && !focused;
         const showLabel = focused || metrics.labelAll;
+        const spoken = dot ? `${tab.label}, due today` : tab.label;
+        // iOS ignores the tab role (React Navigation does the same): a button that says its position.
+        const ios = Platform.OS === 'ios';
         const onPress = () => {
           const event = navigation.emit({ type: 'tabPress', target: route.key, canPreventDefault: true });
           if (!focused && !event.defaultPrevented) navigation.navigate(route.name, route.params);
@@ -81,12 +87,12 @@ export function DesignTabBar({ state, navigation }: BottomTabBarProps) {
           <Pressable
             key={route.key}
             testID={tab.testID}
-            accessibilityRole="tab"
+            accessibilityRole={ios ? 'button' : 'tab'}
             accessibilityState={{ selected: focused }}
-            accessibilityLabel={dot ? `${tab.label}, due today` : tab.label}
+            accessibilityLabel={ios ? `${spoken}, tab, ${index + 1} of ${state.routes.length}` : spoken}
             onPress={onPress}
             onLongPress={() => navigation.emit({ type: 'tabLongPress', target: route.key })}
-            style={({ pressed }) => ({ flex: metrics.labelAll ? 1 : undefined, transform: pressed && !reduced ? [{ scale: 0.98 }] : undefined })}
+            style={({ pressed }) => ({ flex: metrics.labelAll ? 1 : undefined, flexShrink: 1, transform: pressed && !reduced ? [{ scale: 0.98 }] : undefined })}
           >
             <Animated.View
               style={[{
@@ -102,7 +108,8 @@ export function DesignTabBar({ state, navigation }: BottomTabBarProps) {
             >
               <View>
                 <Icon name={tab.icon} color={focused ? colors.brand : colors.tabInk} />
-                {dot ? <View testID="tab-checkin-dot" style={{ position: 'absolute', right: -4, top: -3, width: 6, height: 6, borderRadius: 3, backgroundColor: colors.brand }} /> : null}
+                {/* A 6pt coral dot with a white ring: coral alone is under 3:1 on the light capsule. */}
+                {dot ? <View testID="tab-checkin-dot" style={{ position: 'absolute', right: -5.5, top: -4.5, width: 9, height: 9, borderRadius: 4.5, backgroundColor: colors.brand, borderWidth: 1.5, borderColor: colors.tabInk }} /> : null}
               </View>
               {showLabel ? (
                 <Text
@@ -124,13 +131,13 @@ export function DesignTabBar({ state, navigation }: BottomTabBarProps) {
 }
 
 export function DesignTabs() {
-  const { fontScale } = useWindowDimensions();
+  const { fontScale, width } = useWindowDimensions();
   const insets = useSafeAreaInsets();
   const { colors } = useDesignTheme();
   return (
     <View style={{ flex: 1, backgroundColor: colors.canvas }}>
       <AppHeader />
-      <FloatingTabBarContext value={tabBarMetrics(fontScale, insets.bottom).clearance}>
+      <FloatingTabBarContext value={tabBarMetrics(fontScale, insets.bottom, width).clearance}>
         <Tabs screenOptions={{ headerShown: false, animation: 'none' }} tabBar={(props) => <DesignTabBar {...props} />}>
           {TABS.map((tab) => <Tabs.Screen key={tab.name} name={tab.name} options={{ title: tab.label }} />)}
         </Tabs>
