@@ -893,6 +893,8 @@ These require an **iOS 16.2+ development build**. They do not run in Expo Go.
 
 ## Records, Offline and Sync
 
+**The app is online-first** (owner decision, 2026-12-01). It keeps as little as possible on the phone: no offline copy of plans or history, and no read-only offline mode. When the phone has no internet, every screen, sign-in included, shows the `OfflineNotice` banner asking the user to connect. If the sign-in can't be renewed offline, the sign-in screen shows. The only offline protection is the outbox below, so a just-entered record is never lost.
+
 Every record the client creates (daily check-in, workout, weekly check-in draft, profile) goes through the same lifecycle. It is **local first, delivered by an outbox** (`src/lib/asyncOutbox.ts`, `checkInOutbox.ts`, `outbox.ts`).
 
 | State | Words shown (`RecordStatus` and the week strip) | Tone |

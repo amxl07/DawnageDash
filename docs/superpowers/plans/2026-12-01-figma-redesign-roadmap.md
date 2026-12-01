@@ -121,7 +121,7 @@ Document example queries alongside them.
 - **"Best yet":** a completed work set (not a warm-up) that beats every earlier completed work set of the same exercise by that client.
   - Beating means a heavier weight, or the same weight for more reps. For timed exercises, a longer duration.
   - It needs at least one earlier session of that exercise.
-  - The phone works it out from cached history, so the tag shows offline.
+  - The phone works it out from the history it has already loaded.
   - The database has the final say: it recomputes the client's affected exercises in date order whenever a log is added, edited or deleted.
 - **Duration** comes from timestamps, not a JS counter, so it survives the app being closed and restored.
 - **Security:**
@@ -152,9 +152,9 @@ Each screen task cites the matching screenshot.
 
 | Phase | Scope | Exit check | Detailed plan |
 |---|---|---|---|
-| 0 | Offline read cache (persisted TanStack Query) | Cached plans and history show offline; sign-out clears the cache | [phase-0-1](2026-12-01-figma-redesign-phase-0-1.md) |
+| 0 | **Changed 2026-12-01 (owner): online-first.** No offline read cache; it was built, then removed. An app-wide "You're offline" banner (`OfflineNotice`) asks people to connect, sign-in included. Only the outbox keeps a just-entered check-in or workout until it sends | Banner shows when offline, sign-in shows when the session can't renew; nothing read-only offline | [phase-0-1](2026-12-01-figma-redesign-phase-0-1.md) |
 | 1 | Design tokens (palette with both coral tiers, Sora, shadows, type, motion tokens and loops), the `src/design` kit, the v1/v2 switch, the gallery, the `verify:ui` rule, Android 10 minimum, capture and diff tooling | Gallery on a device matches the prototype; `npm run verify` green | [phase-0-1](2026-12-01-figma-redesign-phase-0-1.md) |
-| 2 | App shell to the tab bar spec: header with logo, offline banner | Device check on the owner's iPhone with an EAS dev build; `tab-*` testIDs and labels kept | Written next |
+| 2 | App shell to the tab bar spec: header with logo, offline banner restyled in v2 | Device check on the owner's iPhone with an EAS dev build; `tab-*` testIDs and labels kept | Written next |
 | 3 | Proving screens: Nutrition, You, Training (plan and history), plus "Export my data" in You | Screenshot diff within threshold vs the `nutrition-*`, `you-*` and `training-*` captures | Written after Phase 2 |
 | 4 | First the workout details logic slice (migration 17, `content` v3, parsers, trigger, views, tests). Then Home, Check-in hub and editor (decisions 3–5, 15) and the Workout logger (6, 7). Extract `useHomeModel` and `useLoggerController` first, with no visual change | `CheckInJourney` and `workoutRecovery` integration suites ported and green; Maestro `home-checkin` and `workout-interruption` pass on a preview build; owner approves migration 17 | Written after Phase 3 |
 | 5 | Weekly feedback, Measurements, Progress photos (512 px thumbnails, WebP, batched signing with a 1 h TTL, path-keyed cache), Profile/Assessment, Settings | Diffs within threshold; photo egress check | Written after Phase 4 |

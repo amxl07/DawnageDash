@@ -13,7 +13,7 @@ This is the entry point. Every report, plan and status review is linked here wit
 | 2026-11-29 | [Pre-UI-rework status](../mobile/docs/review/2026-11-29-pre-ui-rework/README.md) | What is done and live, what is open |
 | 2026-11-30 | [Figma design replication report](../mobile/docs/research/2026-11-27-backend-architecture/reports/Figma%20design%20replication%20plan.md) | Feasibility, folder choice, technology, 15 decisions, 15 prototype bugs |
 | 2026-12-01 | [Figma redesign roadmap](superpowers/plans/2026-12-01-figma-redesign-roadmap.md) | The redesign in 8 phases, with decision status |
-| 2026-12-01 | [Redesign Phase 0–1 plan](superpowers/plans/2026-12-01-figma-redesign-phase-0-1.md) | Task-by-task plan: offline cache, tokens, Sora, kit, switch, gallery, diff tooling |
+| 2026-12-01 | [Redesign Phase 0–1 plan](superpowers/plans/2026-12-01-figma-redesign-phase-0-1.md) | Task-by-task plan: tokens (offline cache removed: online-first), Sora, kit, switch, gallery, diff tooling |
 
 The research notes behind each report are in `mobile/docs/research/2026-11-27-backend-architecture/research_notes/`, including 270 design screenshots.
 

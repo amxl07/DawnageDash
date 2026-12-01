@@ -24,6 +24,7 @@ import { ThemeProvider, useTheme } from '@/theme';
 import { NativeControlGallery } from '@/testing/NativeControlGallery';
 import { DesignGallery } from '@/design/DesignGallery';
 import { MissingConfigScreen } from '@/components/MissingConfigScreen';
+import { OfflineNotice } from '@/components/OfflineNotice';
 import { ReleaseGate } from '@/components/ReleaseGate';
 import { NativeSurfaceBootstrap } from '@/features/native-surfaces/hooks';
 
@@ -59,6 +60,7 @@ function RootNavigator() {
         <Stack.Screen name="(auth)" />
         <Stack.Screen name="(app)" />
       </Stack>
+      <OfflineNotice />
     </ReleaseGate>
   );
 }

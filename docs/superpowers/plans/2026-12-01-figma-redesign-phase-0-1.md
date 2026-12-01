@@ -2,8 +2,10 @@
 
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
+> **Changed 2026-12-01 (owner decision): the app is online-first and keeps minimal data on the phone.** Task 1 (the offline read cache) was built and then reverted. In its place an app-wide offline banner asks people to connect. Offline, the sign-in screen shows when the session can't renew; there is no read-only mode. The outbox for just-entered check-ins and workouts stays.
+
 **Goal:**
-- Plans and history stay readable offline.
+- ~~Plans and history stay readable offline.~~ (removed, see above)
 - The app gains the Figma design's foundations: tokens, Sora, shadows, the kit primitives, a v1/v2 switch, a gallery and diff tooling.
 - No user-visible screen changes yet.
 
