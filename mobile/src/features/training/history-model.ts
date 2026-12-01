@@ -39,5 +39,6 @@ export function logSummary(content: string | null): LogSummary {
 export function historyDetail(summary: LogSummary): string {
   if (summary.text !== null) return 'Notes only';
   if (!summary.sets) return 'No sets completed';
-  return summary.volume ? `${summary.sets} sets · ${formatAmount(summary.volume)} kg volume` : `${summary.sets} sets`;
+  const sets = `${summary.sets} ${summary.sets === 1 ? 'set' : 'sets'}`;
+  return summary.volume ? `${sets} · ${formatAmount(summary.volume)} kg volume` : sets;
 }

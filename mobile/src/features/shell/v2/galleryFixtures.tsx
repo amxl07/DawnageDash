@@ -1,7 +1,12 @@
 import type { ReactNode } from 'react';
 
 import { NutritionView, type NutritionViewProps } from '@/features/nutrition/v2/NutritionView';
+import { format, subDays } from 'date-fns';
+
+import { logSummary } from '@/features/training/history-model';
 import { ExerciseSheet } from '@/features/training/v2/ExerciseSheet';
+import { HistoryPreview } from '@/features/training/v2/HistoryList';
+import { WorkoutSummaryView } from '@/features/training/v2/WorkoutSummaryView';
 import { PlanView, type PlanDayItem, type PlanViewProps } from '@/features/training/v2/PlanView';
 import { TrainingDayFooter, TrainingDayView, type TrainingDayViewProps } from '@/features/training/v2/TrainingDayView';
 import { YouView, type YouViewProps } from '@/features/you/v2/YouView';
@@ -55,7 +60,19 @@ const day: TrainingDayViewProps = {
   coachName: 'Riya', onBack: noop, onShowExercise: noop,
 };
 
+const sampleLog = (sets: number, weight: number, reps: number) => JSON.stringify({ version: 2, planDayNumber: 2, exercises: [
+  { name: 'Back squat', tracking: 'weight-reps', sets: Array.from({ length: sets }, (_, i) => ({ setNumber: i + 1, weight: String(weight), reps: String(reps), rpe: '', completed: true })) },
+] });
+const daysAgo = (days: number) => format(subDays(new Date(), days), 'yyyy-MM-dd');
+const historyLogs = [
+  { id: 'h1', date: daysAgo(0), title: 'Day 2 — Lower', content: sampleLog(18, 54, 5) },
+  { id: 'h2', date: daysAgo(4), title: 'Day 1 — Upper', content: sampleLog(20, 41, 5) },
+  { id: 'h3', date: daysAgo(10), title: 'Full body', content: sampleLog(16, 47, 5) },
+];
+
 export const GALLERY_SCREENS: GalleryScreen[] = [
+  { name: 'training-history', render: () => <HistoryPreview logs={historyLogs} /> },
+  { name: 'training-workout-summary', render: () => <WorkoutSummaryView state={{ kind: 'ready', title: 'Day 2 — Lower', date: daysAgo(0), summary: logSummary(JSON.stringify({ version: 2, planDayNumber: 2, exercises: ['Back squat', 'Romanian deadlift', 'Walking lunge', 'Leg curl', 'Wall sit'].map((name, n) => ({ name, tracking: 'weight-reps', sets: Array.from({ length: n ? 3 : 4 }, (_, i) => ({ setNumber: i + 1, weight: '60', reps: '8', rpe: '', completed: true })) })) })) }} onBack={noop} onEdit={noop} /> },
   { name: 'training-plan', render: () => <PlanView {...plan} /> },
   { name: 'training-resume-banner', render: () => <PlanView {...plan} resume={{ title: 'Day 3 — Full body', onPress: noop }} days={plan.days.map((item) => item.number === 3 ? { ...item, state: 'active' } : item)} /> },
   { name: 'training-day-detail', render: () => <><TrainingDayView {...day} /><TrainingDayFooter state="next" onStart={noop} /></> },
