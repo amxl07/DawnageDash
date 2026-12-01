@@ -188,7 +188,7 @@ export const designSpacing = { gutter: 20, gutterCompact: 16, card: 18, gap: 12,
 /** Durations in ms. Every loop runs through useMotion() and holds a still frame under Reduce Motion. */
 export const designMotion = {
   duration: { press: 120, rise: 200, sheet: 240, questionIn: 280, completePop: 450, progress: 250 },
-  easing: 'cubic-bezier(0.25, 0.1, 0.25, 1)',
+  easing: 'ease', // CSS ease = cubic-bezier(0.25, 0.1, 0.25, 1); Reanimated's native CSS accepts only predefined names
   loops: {
     breathe: { duration: 2400 }, // glow on the brand action button; tune on a device
     restPulse: { duration: 1200 }, // scale 1 -> 1.015 -> 1

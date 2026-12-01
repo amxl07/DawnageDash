@@ -38,3 +38,9 @@ it('motion tokens match the design', () => {
   expect(designMotion.loops.restPulse.duration).toBe(1200);
   expect(designMotion.loops.shimmer.duration).toBe(1300);
 });
+
+it('motion easing is a timing function Reanimated accepts on device', () => {
+  // Reanimated 4 native CSS normaliser throws on any other string (e.g. 'cubic-bezier(...)'); Jest never runs it.
+  const predefined = ['linear', 'ease', 'ease-in', 'ease-out', 'ease-in-out', 'step-start', 'step-end'];
+  expect(predefined).toContain(designMotion.easing);
+});
