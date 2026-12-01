@@ -24,6 +24,14 @@ jest.mock('@/components/ui', () => {
   return { Text, Card: View, Screen: View, PageHeader: () => null, Sheet: ({ visible, children }: { visible: boolean; children: React.ReactNode }) => visible ? <View>{children}</View> : null, OptionRow: () => null,
     Button: ({ label, onPress }: { label: string; onPress: () => void }) => <Pressable accessibilityRole="button" accessibilityLabel={label} onPress={onPress}><Text>{label}</Text></Pressable> };
 });
+let mockOverridesAllowed = true;
+let mockShell = 'v1';
+const mockSetOverride = jest.fn(async () => undefined);
+jest.mock('@/design/variant', () => ({
+  useDesign: () => mockShell,
+  designOverridesAllowed: () => mockOverridesAllowed,
+  setDesignOverride: (...args: unknown[]) => mockSetOverride(...(args as [])),
+}));
 jest.mock('@/lib/reminders', () => ({
   DEFAULT_SETTINGS: { dailyEnabled: false, dailyHour: 8, dailyMinute: 0, weeklyEnabled: false, weeklyWeekday: 1, weeklyHour: 18, weeklyMinute: 0 },
   DAILY_ID: 'daily-checkin-reminder', WEEKLY_ID: 'weekly-checkin-reminder',
@@ -167,4 +175,21 @@ it('keeps a requested reminder pending when native scheduling fails', async () =
   expect(view.getByText(/^Requested:/)).toBeTruthy();
   expect(view.getByRole('button', { name: 'Retry reminder setup' })).toBeTruthy();
   expect(mockRequest).not.toHaveBeenCalled();
+});
+
+it('offers the redesign preview in development builds only', async () => {
+  mockOverridesAllowed = true;
+  mockShell = 'v1';
+  const view = await render(<SettingsScreen />);
+  await act(async () => { await Promise.resolve(); });
+  const preview = view.getByRole('switch', { name: 'Redesign preview' });
+  expect(preview.props.value).toBe(false);
+  await fireEvent(preview, 'valueChange', true);
+  expect(mockSetOverride).toHaveBeenCalledWith('global', 'v2');
+  view.unmount();
+
+  mockOverridesAllowed = false;
+  const production = await render(<SettingsScreen />);
+  await act(async () => { await Promise.resolve(); });
+  expect(production.queryByRole('switch', { name: 'Redesign preview' })).toBeNull();
 });

@@ -16,6 +16,9 @@ export const BUILD_DESIGN: DesignVersion = process.env.EXPO_PUBLIC_DESIGN === 'v
 const isProduction = () => (Constants.expoConfig?.extra as { appVariant?: string } | undefined)?.appVariant === 'production';
 const listeners = new Set<() => void>();
 
+/** Dev and preview builds may switch designs on the device; store builds may not. */
+export const designOverridesAllowed = (): boolean => !isProduction();
+
 async function readOverrides(): Promise<Overrides> {
   try {
     return JSON.parse((await AsyncStorage.getItem(KEY)) ?? '{}') as Overrides;

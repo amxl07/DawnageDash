@@ -4,9 +4,16 @@ import { useReducedTransparency } from '@/hooks/useReducedTransparency';
 import { useCheckInTabStatus } from './useCheckInTabStatus';
 import { useTheme } from '@/theme';
 import { NativeTabsContext } from './NavigationChrome';
+import { useDesign } from '@/design/variant';
+import { DesignTabs } from '@/features/shell/v2/DesignTabs';
+
+/** Redesign v2 shell when the design setting says so; otherwise the native tabs. */
+export function AppTabs() {
+  return useDesign('shell') === 'v2' ? <DesignTabs /> : <NativeAppTabs />;
+}
 
 /** SDK 57 native navigation. Guarded editors are parent-stack destinations. */
-export function AppTabs() {
+function NativeAppTabs() {
   const { colors } = useTheme();
   const checkIn = useCheckInTabStatus();
   const reduceTransparency = useReducedTransparency();
