@@ -576,6 +576,12 @@ Auth screens: `login` (sign in, sign up and forgot password) and `reset-password
 - The tabs map to today's routes: `index`, `check-in`, `plans` (Training), `nutrition` and `more` (You). No deep links change.
 - You holds Profile, Settings, Measurements, Photos, the Weekly check-in, the assessment, Delete account and the privacy link.
 - The tab bar is the custom floating capsule described in "Redesign v2" above.
+- **Built (Phase 2), behind the `shell` design setting:**
+  - `src/features/shell/v2/DesignTabs.tsx` holds the JS tabs navigator and the capsule (`tabBarMetrics`). `AppTabs.tsx` picks it when `useDesign('shell')` is `v2`; otherwise the native tabs stay.
+  - `src/features/shell/v2/AppHeader.tsx` is the logo header (72 + the safe area, with a 24-tall fade).
+  - `FloatingTabBarContext` is the only source of the tab clearance. `Screen archetype="root"` reads it; no screen computes tab heights.
+  - The `OfflineNotice` strip takes the prototype's dark pill in v2. It sits below the header while the tabs show, and at the top elsewhere.
+  - Dev and preview builds have Settings → **Redesign preview**, which switches every ready screen to v2. Store builds never show it and ignore overrides.
 
 ### Home / Today **[Built; becomes "Today" in Phase 7]**
 - **Greeting:** "Good morning/afternoon/evening, {first name}." First use shows "Welcome, {first name}." The date, program day and coach context appear when available.
