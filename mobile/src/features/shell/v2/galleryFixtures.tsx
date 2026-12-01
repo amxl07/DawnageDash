@@ -1,6 +1,7 @@
 import type { ReactNode } from 'react';
 
 import { NutritionView, type NutritionViewProps } from '@/features/nutrition/v2/NutritionView';
+import { YouView, type YouViewProps } from '@/features/you/v2/YouView';
 import type { Meal } from '@/hooks/usePlans';
 
 /**
@@ -28,9 +29,16 @@ const nutrition: NutritionViewProps = {
   coachNote: { text: 'Keep meals simple this week. Aim to include a protein source each time you eat, and drink water with every meal.', coachName: 'Riya' },
 };
 
+const you: YouViewProps = {
+  name: 'Asha Rao', programLabel: 'Day 12 of your program', coachAssigned: true, onOpen: noop, onPrivacyPolicy: noop,
+  exporting: false, onExport: noop, deleting: false, onSignOut: noop, onDelete: noop, version: '1.4.2',
+};
+
 export const GALLERY_SCREENS: GalleryScreen[] = [
   { name: 'nutrition', render: () => <NutritionView {...nutrition} /> },
   { name: 'nutrition-loading', render: () => <NutritionView {...nutrition} state={{ kind: 'loading' }} /> },
   { name: 'nutrition-empty', render: () => <NutritionView {...nutrition} state={{ kind: 'empty' }} supplements={{ kind: 'none' }} coachNote={null} /> },
+  { name: 'you', render: () => <YouView {...you} /> },
+  { name: 'you-exporting', render: () => <YouView {...you} exporting /> },
   { name: 'nutrition-error', render: () => <NutritionView {...nutrition} state={{ kind: 'error', title: 'Meal plan didn’t load', onRetry: noop }} supplements={{ kind: 'none' }} coachNote={null} /> },
 ];
