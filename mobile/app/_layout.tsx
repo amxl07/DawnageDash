@@ -26,6 +26,7 @@ import { createQueryClient, wireOnlineManager } from '@/lib/query-client';
 import { ThemeProvider, useTheme } from '@/theme';
 import { NativeControlGallery } from '@/testing/NativeControlGallery';
 import { DesignGallery } from '@/design/DesignGallery';
+import { ScreenGallery } from '@/features/shell/v2/ScreenGallery';
 import { MissingConfigScreen } from '@/components/MissingConfigScreen';
 import { OfflineNotice } from '@/components/OfflineNotice';
 import { ReleaseGate } from '@/components/ReleaseGate';
@@ -52,6 +53,7 @@ function RootNavigator() {
   }, [colors.background]);
 
   if (__DEV__ && process.env.EXPO_PUBLIC_UI_GALLERY === 'design') return <DesignGallery />;
+  if (__DEV__ && process.env.EXPO_PUBLIC_UI_GALLERY === 'screens') return <ScreenGallery />;
   if (__DEV__ && process.env.EXPO_PUBLIC_UI_GALLERY === '1') return <NativeControlGallery />;
   if (!isConfigured) return <MissingConfigScreen />;
 

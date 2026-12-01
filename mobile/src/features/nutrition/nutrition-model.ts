@@ -27,3 +27,12 @@ export function summarizeMeals(meals: Meal[], targetCalories: number): MealSumma
     difference: calories.complete && isListedAmount(targetCalories) ? calories.total - targetCalories : null,
   };
 }
+
+/** A coach's meal description as lines: the first is the meal's name, the rest are its items (empty lines dropped). */
+export function mealLines(description: string | null): { first: string | null; rest: string[] } {
+  const lines = (description ?? '').split('\n').map((line) => line.trim()).filter(Boolean);
+  return { first: lines[0] ?? null, rest: lines.slice(1) };
+}
+
+const numberFormat = new Intl.NumberFormat();
+export const formatAmount = (value: number) => numberFormat.format(value);
