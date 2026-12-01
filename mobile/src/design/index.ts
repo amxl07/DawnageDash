@@ -13,3 +13,4 @@ export { Segmented } from './Segmented';
 export { Avatar, initial } from './Avatar';
 export { Skeleton } from './Skeleton';
 export { StateCard } from './StateCard';
+export { DesignSheet } from './Sheet';
