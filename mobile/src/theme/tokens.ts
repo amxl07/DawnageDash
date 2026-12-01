@@ -162,6 +162,8 @@ export const designType = {
   body: sora(designFonts.regular, 12, 18),
   bodyStrong: sora(designFonts.semiBold, 12, 18),
   kicker: { ...sora(designFonts.bold, 12, 18, 0.8), textTransform: 'uppercase' },
+  /** Page-heading eyebrow and small labels ("Assigned by Riya", "Daily target"). */
+  label: sora(designFonts.medium, 12, 18, 0.6),
   note: sora(designFonts.regular, 11, 18),
 } satisfies Record<string, TextStyle>;
 

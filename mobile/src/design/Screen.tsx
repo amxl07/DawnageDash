@@ -1,0 +1,70 @@
+import { useScrollToTop } from 'expo-router/react-navigation';
+import { useRef, useState, type ReactNode } from 'react';
+import { RefreshControl, ScrollView, View, useWindowDimensions } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
+
+import { useFloatingTabBarClearance } from '@/components/navigation/NavigationChrome';
+import { OFFLINE_MESSAGE, useInlineOfflineNotice } from '@/lib/offline-state';
+import { getResponsiveMode } from '@/theme';
+import { designRadius, designShadow, designSpacing } from '@/theme/tokens';
+import { Icon } from './Icon';
+import { Text } from './Text';
+import { useDesignTheme } from './theme';
+
+/** Padding for a v2 screen. Tab roots sit under the logo header and clear the floating bar; subpages own the safe areas. */
+export function useDesignScreenInsets(root: boolean, footerHeight = 0): { paddingTop: number; paddingBottom: number; paddingHorizontal: number } {
+  const clearance = useFloatingTabBarClearance();
+  const safe = useSafeAreaInsets();
+  const { width, fontScale } = useWindowDimensions();
+  const paddingHorizontal = getResponsiveMode(width, fontScale) === 'compact' ? designSpacing.gutterCompact : designSpacing.gutter;
+  return root
+    ? { paddingTop: 4, paddingBottom: clearance ?? 32, paddingHorizontal }
+    : { paddingTop: safe.top + 16, paddingBottom: safe.bottom + 32 + footerHeight, paddingHorizontal };
+}
+
+/** The v2 offline strip inside a subpage's own layout, so it never covers a control. */
+function InlineOffline() {
+  const { colors } = useDesignTheme();
+  return (
+    <View testID="inline-offline-notice" role="alert" accessibilityLiveRegion="polite" style={{ minHeight: 36, borderRadius: designRadius.pill, backgroundColor: colors.ink, flexDirection: 'row', alignItems: 'center', gap: 7, paddingVertical: 6, paddingHorizontal: 13, marginBottom: 14 }}>
+      <Icon name="clock" size={15} color={colors.canvas} />
+      <Text variant="body" style={{ color: colors.canvas, flexShrink: 1 }}>{OFFLINE_MESSAGE}</Text>
+    </View>
+  );
+}
+
+export function DesignScreen({ children, root = false, footer, refreshing = false, onRefresh, testID }: {
+  children: ReactNode; root?: boolean; footer?: ReactNode; refreshing?: boolean; onRefresh?: () => void; testID?: string;
+}) {
+  const { colors } = useDesignTheme();
+  const safe = useSafeAreaInsets();
+  const scrollRef = useRef<ScrollView>(null);
+  useScrollToTop(scrollRef);
+  const [footerHeight, setFooterHeight] = useState(0);
+  const insets = useDesignScreenInsets(root, footer ? footerHeight : 0);
+  const offline = useInlineOfflineNotice(!root);
+  return (
+    <View style={{ flex: 1, backgroundColor: colors.canvas }}>
+      <ScrollView
+        ref={scrollRef}
+        testID={testID}
+        style={{ flex: 1 }}
+        contentContainerStyle={insets}
+        keyboardShouldPersistTaps="handled"
+        showsVerticalScrollIndicator={false}
+        refreshControl={onRefresh ? <RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor={colors.muted} /> : undefined}
+      >
+        {offline ? <InlineOffline /> : null}
+        {children}
+      </ScrollView>
+      {footer ? (
+        <View
+          onLayout={(event) => setFooterHeight(event.nativeEvent.layout.height)}
+          style={{ position: 'absolute', left: 0, right: 0, bottom: 0, backgroundColor: colors.canvas, boxShadow: designShadow.sheet, paddingTop: 14, paddingHorizontal: insets.paddingHorizontal, paddingBottom: safe.bottom + 16 }}
+        >
+          {footer}
+        </View>
+      ) : null}
+    </View>
+  );
+}

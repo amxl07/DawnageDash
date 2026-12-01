@@ -34,6 +34,7 @@ const paths = {
   eye: <><Path d="M2 12s3.5-6 10-6 10 6 10 6-3.5 6-10 6S2 12 2 12Z" /><Circle cx="12" cy="12" r="2.5" /></>,
   eyeOff: <><Path d="m3 3 18 18" /><Path d="M10.5 6.2A10.8 10.8 0 0 1 12 6c6.5 0 10 6 10 6a16 16 0 0 1-2.1 2.8M6.6 6.6C3.6 8.4 2 12 2 12s3.5 6 10 6c1.7 0 3.2-.4 4.5-1" /><Path d="M9.9 9.9a3 3 0 0 0 4.2 4.2" /></>,
   search: <><Circle cx="11" cy="11" r="7" /><Path d="m20 20-4-4" /></>,
+  download: <Path d="M12 3v12M7 10l5 5 5-5M5 21h14" />,
 } satisfies Record<string, ReactNode>;
 
 export type IconName = keyof typeof paths;
