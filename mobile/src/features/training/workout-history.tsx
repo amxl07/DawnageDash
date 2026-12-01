@@ -1,11 +1,9 @@
-import NetInfo from '@react-native-community/netinfo';
-import { useInfiniteQuery, useQueryClient } from '@tanstack/react-query';
-import { format, startOfWeek } from 'date-fns';
+import { format } from 'date-fns';
 import { useRouter } from 'expo-router';
-import { useFocusEffect, useScrollToTop } from 'expo-router/react-navigation';
+import { useScrollToTop } from 'expo-router/react-navigation';
 import { CalendarDays, Dumbbell, Plus } from 'lucide-react-native';
-import { memo, useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
-import { AppState, FlatList, Pressable, View } from 'react-native';
+import { memo, useMemo, useRef, useState, type ReactNode } from 'react';
+import { FlatList, Pressable, View } from 'react-native';
 import Animated, { FadeInDown, FadeOutUp, LinearTransition } from 'react-native-reanimated';
 
 import { MetricCard } from '@/components/dashboard/MetricCard';
@@ -24,14 +22,12 @@ import {
   Text,
   useListMotion,
 } from '@/components/ui';
-import { useAuth } from '@/contexts/AuthContext';
 import { localDateString, parseLocalDate } from '@/lib/dates';
-import { flushOutbox, readOutbox, type OutboxItem } from '@/lib/outbox';
-import { supabase } from '@/lib/supabase';
+import type { OutboxItem } from '@/lib/outbox';
 import { parseWorkoutContent } from '@/lib/workout-content';
 import { iconSize, spacing, useTheme } from '@/theme';
 
-type LogRow = { id: string; date: string; title: string | null; content: string | null };
+import { useWorkoutHistory, type LogRow } from './useWorkoutHistory';
 
 function loggedSetText(
   set: {
@@ -193,105 +189,14 @@ export function LocalWorkoutCard({ item, onOpen }: { item: OutboxItem; onOpen: (
   );
 }
 
-const HISTORY_PAGE = 30;
-
 export function WorkoutHistory({ header }: { header?: ReactNode }) {
   const { colors } = useTheme();
   const listMotion = useListMotion();
   const listRef = useRef<FlatList<LogRow>>(null);
   const router = useRouter();
-  const { user } = useAuth();
-  const activeUserIdRef = useRef(user?.id);
-  activeUserIdRef.current = user?.id;
-  const queryClient = useQueryClient();
-  const [localRecords, setLocalRecords] = useState<OutboxItem[]>([]);
-  const [localError, setLocalError] = useState<string | null>(null);
-  const localOwnerIdRef = useRef<string | undefined>(undefined);
-
   useScrollToTop(listRef);
-
-  // Newest first, HISTORY_PAGE at a time as the list scrolls; the first page also counts every workout.
-  const history = useInfiniteQuery({
-    queryKey: ['workoutLogs', user?.id],
-    initialPageParam: 0,
-    queryFn: async ({ pageParam }: { pageParam: number }): Promise<{ rows: LogRow[]; total: number }> => {
-      if (!user?.id) return { rows: [], total: 0 };
-      const { data, error, count } = await supabase
-        .from('workout_logs')
-        .select('id, date, title, content', pageParam === 0 ? { count: 'exact' } : undefined)
-        .eq('user_id', user.id)
-        .order('date', { ascending: false })
-        .order('id', { ascending: false }) // a stable order, so pages never repeat or skip a workout
-        .range(pageParam, pageParam + HISTORY_PAGE - 1);
-      if (error) throw error;
-      return { rows: (data ?? []) as LogRow[], total: count ?? 0 };
-    },
-    getNextPageParam: (last: { rows: LogRow[]; total: number }, pages: { rows: LogRow[]; total: number }[]) => {
-      const loaded = pages.reduce((sum, page) => sum + page.rows.length, 0);
-      return last.rows.length === HISTORY_PAGE && loaded < pages[0].total ? loaded : undefined;
-    },
-    enabled: !!user?.id,
-  });
-  const { isLoading, isError, refetch } = history;
-  const logs = useMemo(() => history.data?.pages.flatMap((page) => page.rows), [history.data]);
-
-  const refreshPending = useCallback(() => {
-    const userId = user?.id;
-    if (!userId) {
-      localOwnerIdRef.current = undefined;
-      setLocalRecords([]);
-      setLocalError(null);
-      return;
-    }
-    if (localOwnerIdRef.current !== userId) {
-      localOwnerIdRef.current = userId;
-      setLocalRecords([]);
-      setLocalError(null);
-    }
-    void readOutbox(userId).then((items) => {
-      if (activeUserIdRef.current === userId) {
-        setLocalRecords(items);
-        setLocalError(null);
-      }
-    }).catch(() => {
-      if (activeUserIdRef.current === userId) setLocalError("Couldn't read workouts saved on this device.");
-    });
-  }, [user?.id]);
-
-  useFocusEffect(refreshPending);
-  useEffect(() => {
-    refreshPending();
-    const flushPending = () => {
-      if (!user?.id) return;
-      void flushOutbox(user.id).then((count) => {
-        refreshPending();
-        if (count > 0) void queryClient.invalidateQueries({ queryKey: ['workoutLogs'] });
-      }).catch(refreshPending);
-    };
-    const appSub = AppState.addEventListener('change', (state) => {
-      if (state === 'active') flushPending();
-    });
-    const netSub = NetInfo.addEventListener((state) => {
-      if (state.isConnected) flushPending();
-    });
-    return () => {
-      appSub.remove();
-      netSub();
-    };
-  }, [queryClient, refreshPending, user?.id]);
-
-  const metrics = useMemo(() => {
-    const all = logs ?? [];
-    const weekStart = startOfWeek(new Date(), { weekStartsOn: 1 });
-    return {
-      total: history.data?.pages[0]?.total ?? all.length,
-      thisWeek: all.filter((log) => parseLocalDate(log.date) >= weekStart).length,
-    };
-  }, [history.data, logs]);
-  const visibleRecords = localOwnerIdRef.current === user?.id ? localRecords : [];
-  const visibleError = localOwnerIdRef.current === user?.id ? localError : null;
-  const queuedCount = visibleRecords.filter((item) => item.failure?.retryable !== false).length;
-  const blockedCount = visibleRecords.length - queuedCount;
+  const { logs, total, thisWeek, isLoading, isError, refetch, loadMore, localRecords: visibleRecords, localError: visibleError, queuedCount, blockedCount, reloadLocal: refreshPending } = useWorkoutHistory();
+  const metrics = { total, thisWeek };
 
   const openLocalRecord = (item: OutboxItem) => router.push({
     pathname: '/(app)/logger',
@@ -374,7 +279,7 @@ export function WorkoutHistory({ header }: { header?: ReactNode }) {
             />
           )
         }
-        onEndReached={() => { if (history.hasNextPage && !history.isFetchingNextPage) void history.fetchNextPage(); }}
+        onEndReached={loadMore}
         onEndReachedThreshold={0.5}
         showsVerticalScrollIndicator={false}
         initialNumToRender={8}
