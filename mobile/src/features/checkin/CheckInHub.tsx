@@ -3,7 +3,7 @@ import { useLocalSearchParams, useRouter } from 'expo-router';
 import { View } from 'react-native';
 
 import { Button, Card, ErrorState, PageHeader, Screen, SkeletonCard, Text } from '@/components/ui';
-import { useDailyCheckIns } from '@/hooks/useDashboardData';
+import { useDailyCheckIns, useRecentCheckIns } from '@/hooks/useDashboardData';
 import { useHomeDate } from '@/features/home/useHomeDate';
 import { useHomeLocal } from '@/features/home/useHomeLocal';
 import { processCheckInHistory, type RawDailyCheckIn } from '@/lib/checkin-utils';
@@ -18,9 +18,11 @@ export function CheckInHub() {
   const router = useRouter();
   const { date: requestedDate, history: requestedHistory, edit: requestedEdit } = useLocalSearchParams<CheckInEntryParams>();
   const today = useHomeDate();
-  const history = useDailyCheckIns();
+  const history = useRecentCheckIns();
   const local = useHomeLocal(today);
   const [historyVisible, setHistoryVisible] = useState(false);
+  // Full history downloads only once the history sheet opens; recent days show while it loads.
+  const fullHistory = useDailyCheckIns(historyVisible);
   const consumed = useRef<string | null>(null);
   const entry = useMemo(() => resolveCheckInEntry({ date: requestedDate, history: requestedHistory, edit: requestedEdit }, today), [requestedDate, requestedEdit, requestedHistory, today]);
   const entryKey = JSON.stringify(entry);
@@ -33,7 +35,7 @@ export function CheckInHub() {
     if (entry.destination === 'editor') router.push({ pathname: '/(app)/daily-check-in', params: entry.params });
     else setHistoryVisible(true);
   }, [entry, entryKey, router]);
-  const processed = useMemo(() => processCheckInHistory((history.data ?? []) as RawDailyCheckIn[]), [history.data]);
+  const processed = useMemo(() => processCheckInHistory((fullHistory.data ?? history.data ?? []) as RawDailyCheckIn[]), [fullHistory.data, history.data]);
   const localDays = useMemo(() => localCheckInDays(local.data?.checkIns ?? []), [local.data?.checkIns]);
   const saved = history.data?.find((row) => row.date === today);
   const pending = localDays.find((row) => row.date === today);

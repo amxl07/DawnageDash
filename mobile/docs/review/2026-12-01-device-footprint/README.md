@@ -149,3 +149,13 @@ It grows only with distinct dates that have not synced, and blocked items are ke
 - The Supabase project's API "Max rows" setting (dashboard only).
 - The real OTA bundle size (`dist/` is empty).
 - Live device byte counts. All sizes are serialised estimates.
+
+## Owner decisions and what shipped (2026-12-01)
+
+- **History limits: now.**
+  - Daily check-ins: the tab bar, Home, the weekly report and the Check In page load the last 35 days (`useRecentCheckIns`). Full history (`useDailyCheckIns`) loads only in the history sheet, the editor and Progress, and is fetched newest first so a server row cap can't drop today.
+  - Workout history: 30 at a time as the list scrolls (`useInfiniteQuery`); the total comes from a server count.
+  - Weekly check-ins: unchanged. The week number counts every past weekly check-in, and the rows are about 2 KB each.
+  - Measured on 2026-12-01: the busiest client has 113 daily check-ins, 67 workouts and 11 weekly check-ins. Every client with check-ins has a `package_start_date`, so Home's programme day never needs the oldest check-in.
+- **Unsent entries at sign-out: kept for that account** (current behaviour). Sign-out removes settings, reminders, photo temp files and in-memory data only.
+- **Shipped as safe-now:** items 1, 2, 3 (cap and problems-only reporting), 4a, 5 (via the sign-out cleanup, which also runs after account deletion), 7, 8 and 10. Skipped: 9 (revision cap: it guards against replayed saves and grows about 19 KB a year) and 11 (no phone ever ran the cache build).

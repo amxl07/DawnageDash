@@ -5,7 +5,7 @@ import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } fr
 import { AccessibilityInfo, Alert, findNodeHandle, Platform, ScrollView, View } from 'react-native';
 import { WEEKLY_STEPS, emptyWeekly } from '@/components/weekly/steps';
 import { useAuth } from '@/contexts/AuthContext';
-import { useDailyCheckIns } from '@/hooks/useDashboardData';
+import { useRecentCheckIns } from '@/hooks/useDashboardData';
 import { useWeeklyFeedbackDraft } from '@/hooks/useWeeklyFeedbackDraft';
 import { useHomeDate } from '@/features/home/useHomeDate';
 import { validateWeeklyStep, type WeeklyFeedbackErrors, type WeeklyFeedbackForm, type WeeklyReportSnapshot } from '@/lib/weekly-feedback';
@@ -38,7 +38,7 @@ export function useWeeklyFeedbackController() {
   const { user } = useAuth();
   const flowIdentity = useMemo(() => ({ userId: user?.id }), [user?.id]);
   const activeFlowIdentityRef = useRef(flowIdentity);
-  const { data: checkIns, isError: dailyRecordsError, refetch: retryDailyRecords } = useDailyCheckIns();
+  const { data: checkIns, isError: dailyRecordsError, refetch: retryDailyRecords } = useRecentCheckIns();
   const scrollRef = useRef<ScrollView>(null);
   const errorSummaryRef = useRef<View>(null);
   const stepTitleRef = useRef<View>(null);
