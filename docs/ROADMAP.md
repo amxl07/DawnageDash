@@ -30,7 +30,7 @@ The phases come from the architecture report.
 | 4 Authorization | **Done:** migrations 12 and 15. Clients can no longer write plans or coaching fields, anon is locked out, and the policies went from 89 to 58. **Open:** staff MFA (each person enrols) and cleaning up old sessions |
 | 5 Integrity | **Partly done:** `week_start_date` is now set on new weekly reports, and the dashboard reads both status spellings. **Open (owner decisions):** 19 duplicate plan days, 23 plan pointers that fall back to a global template, 767 old status spellings, 107 weekly reports without a week date, the `workout_logs` unique `(user_id, date)` constraint (after the 18 duplicate days are resolved), `updated_at` triggers, and `plan_assignments` |
 | 6 Events | **Done:** migration 16 (the notifications inbox, the dashboard bell, client push, and pg_cron jobs for dispatch, tickets, coach alerts and housekeeping). **Open:** trimming the realtime publication |
-| 7 Media | **Done:** storage cut from 0.93 GB to 0.28 GB, the upload limit (migration 09) and the replaced-photo leak fix. **Open (in the redesign):** thumbnails, WebP, batched signing, export-my-data |
+| 7 Media | **Done:** storage cut from 0.93 GB to 0.28 GB, the upload limit (migration 09) and the replaced-photo leak fix. **Done in the redesign (Phase 3):** export-my-data (You → Export my data, a JSON file through the share sheet, photo links for 24 hours). **Open (in the redesign):** thumbnails, WebP, batched signing. Was: export-my-data |
 | 8 AI | Not started. Coach-approved drafts only, if wanted |
 | 9 Contract | **Open (owner):** drop `dedupe_backup_2026_11_22` and the dead tables `progress_photos` and `user_goals` |
 

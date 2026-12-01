@@ -254,6 +254,12 @@ The app is being rebuilt to the owner's Figma Make design. A reference copy is i
 - Loops are allowed: the breathing glow on the action button, the rest-timer pulse and the loading shimmer.
 - All looping and decorative motion goes through `useMotion()` and shows a still frame under Reduce Motion.
 
+**Built in Phase 3 (2026-12-02):**
+- Kit (`src/design`): `DesignScreen` (tab roots clear the floating bar; subpages own the safe areas and show the offline strip in their layout), `PageHeading`, `SubpageHeading`, `SectionTitle`, `StatusPill`, `ListGroup`/`ListRow`, `Segmented`, `Avatar`, `Skeleton`, `StateCard` (calm "Connect to see your history" offline), `DesignSheet`.
+- Screens behind the per-screen switch: Nutrition, You (with Export my data), Training plan and history, plus two full-screen subpages, `/(app)/training-day` and `/(app)/workout-summary`, which have native back and no tab bar over their footers.
+- Not shown until the data exists (Phase 4): "about N min", session effort, duration, Load, Tempo and "Last time" in the exercise sheet. The calorie ring is drawn whole (a target, not progress). No "Synced" pill.
+- Dev gallery: `EXPO_PUBLIC_UI_GALLERY=screens npx expo start --dev-client` shows each v2 screen with the prototype's data, to compare with the screenshots.
+
 **Offline (gym-ready pack, see *Records, Offline and Sync*):**
 - No offline mode and no toggle. Pack screens (Training, the logger, Nutrition, the check-in) work normally offline; other screens show a calm "Connect to see your history" with Retry.
 - The v2 offline strip uses the same copy, sits under the logo on tabs, and takes its own space on stack screens.
