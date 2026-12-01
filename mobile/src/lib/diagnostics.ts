@@ -1,7 +1,7 @@
-const EVENTS = ['delivery_attempt', 'delivery_storage', 'screen_error'] as const;
+const EVENTS = ['delivery_attempt', 'delivery_storage', 'screen_error', 'offline_pack'] as const;
 const AREAS = ['checkin', 'workout', 'app'] as const;
 const OUTCOMES = ['acknowledged', 'queued', 'blocked', 'error'] as const;
-const REASONS = ['transport', 'temporary-server', 'auth', 'permission', 'conflict', 'validation', 'unknown', 'local-storage'] as const;
+const REASONS = ['transport', 'temporary-server', 'auth', 'permission', 'conflict', 'validation', 'unknown', 'local-storage', 'size'] as const;
 
 export type DiagnosticArea = typeof AREAS[number];
 export type Diagnostic = {
@@ -11,6 +11,8 @@ export type Diagnostic = {
   reason?: typeof REASONS[number];
   durationMs?: number;
   ageMs?: number;
+  /** offline_pack only: the gym-ready pack's size before trimming. */
+  sizeKb?: number;
 };
 
 let sink: ((event: Diagnostic) => void) | undefined;
@@ -32,6 +34,7 @@ export function sanitizeDiagnostic(input: unknown): Diagnostic | null {
   if (!member(EVENTS, value.event) || !member(AREAS, value.area) || !member(OUTCOMES, value.outcome)) return null;
   const durationMs = timing(value.durationMs, 86_400_000);
   const ageMs = timing(value.ageMs, 2_592_000_000);
+  const sizeKb = timing(value.sizeKb, 1_000_000);
   return {
     event: value.event,
     area: value.area,
@@ -39,6 +42,7 @@ export function sanitizeDiagnostic(input: unknown): Diagnostic | null {
     ...(member(REASONS, value.reason) ? { reason: value.reason } : {}),
     ...(durationMs !== undefined ? { durationMs } : {}),
     ...(ageMs !== undefined ? { ageMs } : {}),
+    ...(sizeKb !== undefined ? { sizeKb } : {}),
   };
 }
 

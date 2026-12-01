@@ -7,6 +7,8 @@ import { unregisterPushToken } from '@/lib/push';
 import {
   clearCorruptAuthData,
   isInvalidRefreshTokenError,
+  isOfflineAuthError,
+  readStoredSession,
   startAuthAutoRefresh,
   supabase,
 } from '@/lib/supabase';
@@ -66,7 +68,10 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
           await clearCorruptAuthData();
           if (active) setSession(null);
         } else {
-          const next = signingOut.current ? null : eventSession === undefined ? data.session : eventSession;
+          let next = signingOut.current ? null : eventSession === undefined ? data.session : eventSession;
+          // No signal at a cold start: keep the session stored on the phone so the gym-ready pack works.
+          if (!next && eventSession === undefined && !signingOut.current && isOfflineAuthError(error)) next = await readStoredSession();
+          if (!active) return;
           setSession(next);
           if (recovery === '1' && next) setRecoveryState(true);
         }

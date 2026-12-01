@@ -1,5 +1,5 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
-import { createClient } from '@supabase/supabase-js';
+import { createClient, isAuthRetryableFetchError, type Session } from '@supabase/supabase-js';
 import { AppState } from 'react-native';
 
 import { clientInfo } from './app-version';
@@ -44,6 +44,27 @@ export function isInvalidRefreshTokenError(error: unknown): boolean {
     message.includes('refresh token not found') ||
     message.includes('already used')
   );
+}
+
+/** A session that could not renew because the network is unreachable, not because it was refused. */
+export function isOfflineAuthError(error: unknown): boolean {
+  return isAuthRetryableFetchError(error);
+}
+
+/**
+ * The session Supabase keeps on the phone (its default storage key). An expired one can't renew without
+ * signal, but its user is still signed in here: the gym-ready pack needs it for an offline cold start.
+ * Auto-refresh renews it as soon as the connection returns, or signs out if the server refuses it.
+ */
+export async function readStoredSession(): Promise<Session | null> {
+  if (!isConfigured) return null;
+  try {
+    const raw = await AsyncStorage.getItem(`sb-${new URL(supabaseUrl).hostname.split('.')[0]}-auth-token`);
+    const parsed = raw ? (JSON.parse(raw) as Partial<Session> | null) : null;
+    return parsed?.access_token && parsed.refresh_token && parsed.user?.id ? (parsed as Session) : null;
+  } catch {
+    return null;
+  }
 }
 
 /**

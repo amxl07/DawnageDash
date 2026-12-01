@@ -1,4 +1,4 @@
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { useIsRestoring, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 
 import { useAuth } from '@/contexts/AuthContext';
 import { supabase } from '@/lib/supabase';
@@ -8,6 +8,9 @@ export function useOnboarding() {
   const { user } = useAuth();
   const queryClient = useQueryClient();
 
+  // While the gym-ready pack restores, queries wait; count that as loading so the app gate never routes a
+  // signed-in client to setup mid-restore.
+  const isRestoring = useIsRestoring();
   const query = useQuery({
     queryKey: ['onboardingStep', user?.id],
     queryFn: async () => {
@@ -41,7 +44,7 @@ export function useOnboarding() {
 
   return {
     step: query.data ?? 0,
-    isLoading: query.isLoading,
+    isLoading: query.isLoading || isRestoring,
     isError: query.isError,
     refetch: query.refetch,
     updateStep: updateStep.mutateAsync,

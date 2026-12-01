@@ -6,7 +6,7 @@ import { Sora_500Medium } from '@expo-google-fonts/sora/500Medium';
 import { Sora_600SemiBold } from '@expo-google-fonts/sora/600SemiBold';
 import { Sora_700Bold } from '@expo-google-fonts/sora/700Bold';
 import { BottomSheetModalProvider } from '@gorhom/bottom-sheet';
-import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { PersistQueryClientProvider } from '@tanstack/react-query-persist-client';
 import { useFonts } from 'expo-font';
 import { Stack } from 'expo-router';
 import * as SplashScreen from 'expo-splash-screen';
@@ -21,6 +21,8 @@ import { initializeTelemetry } from '@/lib/telemetry';
 import { AuthProvider, useAuth } from '@/contexts/AuthContext';
 import { useSignOutCleanup } from '@/features/account/signOutCleanup';
 import { isConfigured } from '@/lib/env';
+import { packPersistOptions } from '@/lib/gym-pack';
+import { createQueryClient, wireOnlineManager } from '@/lib/query-client';
 import { ThemeProvider, useTheme } from '@/theme';
 import { NativeControlGallery } from '@/testing/NativeControlGallery';
 import { DesignGallery } from '@/design/DesignGallery';
@@ -33,13 +35,12 @@ initializeTelemetry();
 
 SplashScreen.preventAutoHideAsync().catch(() => {});
 
-const queryClient = new QueryClient({
-  defaultOptions: { queries: { retry: 1, staleTime: 30_000 } },
-});
+wireOnlineManager();
+const queryClient = createQueryClient();
 
 function SignOutCleanup() {
-  const { user } = useAuth();
-  useSignOutCleanup(user?.id ?? null);
+  const { user, loading } = useAuth();
+  useSignOutCleanup(user?.id ?? null, !loading);
   return null;
 }
 
@@ -95,7 +96,7 @@ export default function RootLayout() {
     <GestureHandlerRootView style={{ flex: 1 }}>
       <SafeAreaProvider>
         <ThemeProvider>
-          <QueryClientProvider client={queryClient}>
+          <PersistQueryClientProvider client={queryClient} persistOptions={packPersistOptions}>
             <AuthProvider>
               <SignOutCleanup />
               <NativeSurfaceBootstrap />
@@ -105,7 +106,7 @@ export default function RootLayout() {
                 </BottomSheetModalProvider>
               </AppErrorBoundary>
             </AuthProvider>
-          </QueryClientProvider>
+          </PersistQueryClientProvider>
         </ThemeProvider>
       </SafeAreaProvider>
     </GestureHandlerRootView>

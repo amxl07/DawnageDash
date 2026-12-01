@@ -21,12 +21,18 @@ let records: unknown;
 let local: unknown;
 let recordsFailed = false;
 let plan: unknown;
+let pack: unknown;
+let baseFlag: unknown;
 beforeEach(() => {
   jest.clearAllMocks();
   jest.mocked(useUserProfile).mockReturnValue({ data: { active_workout_plan: '{"level":"Beginner"}' }, isSuccess: true, isFetching: false, isError: false, refetch: jest.fn() } as never);
-  records = []; local = { draft: null, queued: null }; recordsFailed = false; plan = undefined;
+  records = []; local = { draft: null, queued: null }; recordsFailed = false; plan = undefined; pack = undefined; baseFlag = false;
   mockAssociateDraft.mockResolvedValue(true); mockClearDraft.mockResolvedValue(true); mockLocalRefetch.mockResolvedValue(undefined);
-  jest.mocked(useQuery).mockImplementation(({ queryKey }: any) => ({ data: queryKey[0] === 'workoutSessionRecords' ? records : local, isError: queryKey[0] === 'workoutSessionRecords' && recordsFailed, refetch: queryKey[0] === 'workoutSessionLocal' ? mockLocalRefetch : jest.fn() }) as any);
+  jest.mocked(useQuery).mockImplementation(({ queryKey }: any) => {
+    const isRecords = queryKey[0] === 'workoutSessionRecords';
+    const data = isRecords ? records : queryKey[2] === 'pack-days' ? pack : queryKey[0] === 'workoutBaseDraftFlag' ? baseFlag : local;
+    return { data, isError: isRecords && recordsFailed, isSuccess: isRecords ? !recordsFailed && records !== undefined : data !== undefined, isFetching: false, refetch: queryKey[0] === 'workoutSessionLocal' ? mockLocalRefetch : jest.fn() } as any;
+  });
   jest.mocked(useWorkoutPlan).mockImplementation(() => ({ data: plan, isPending: plan === undefined, isError: false, refetch: jest.fn() }) as any);
 });
 const assigned = { days: [{ id: 'day', day_number: 1, focus: 'Push', exercises: [{ id: 'bench', name: 'Bench', sets: 3, reps: '8', warmupSets: 0 }] }] };
@@ -571,4 +577,46 @@ it('can deliberately retry the refreshed blocked predecessor revision again', as
   local = { draft: null, queued: refreshed[0], related: refreshed }; await view.rerender(undefined);
   await act(async () => { expect(await view.result.current.recoverSavedVersions('a')).toEqual({ logId: 'a', outboxId: undefined }); });
   expect(retryWorkoutRecovery).toHaveBeenLastCalledWith(expect.objectContaining({ predecessor: { id: 'source', revision: 6 }, viewed: { id: 'source', revision: 6 } }));
+});
+
+describe('starting a workout without signal', () => {
+  const emptyToday = { from: '2026-09-07', rows: [] };
+  it('starts today\'s plan when the pack shows no workout yet, and saves it as new-only', async () => {
+    plan = assigned; records = undefined; recordsFailed = true; pack = emptyToday;
+    jest.mocked(saveWorkoutLog).mockResolvedValue({ status: 'offline', logId: null });
+    const view = await renderHook(() => useWorkoutSession(scope));
+    expect(view.result.current.entry).toEqual({ kind: 'ready', source: 'plan' });
+    expect(view.result.current.state.exercises[0].name).toBe('Bench');
+    await act(() => { view.result.current.edit({ type: 'UPDATE_SET', payload: { exerciseIndex: 0, setIndex: 0, field: 'reps', value: '8' } }); });
+    await act(async () => { await view.result.current.save(); });
+    expect(saveWorkoutLog).toHaveBeenCalledWith(expect.objectContaining({ existingLogId: null, unverifiedDate: true }), expect.any(Function));
+    expect(mockSaveDraftNow).not.toHaveBeenCalledWith(expect.objectContaining({ unverifiedDate: false }));
+  });
+
+  it('asks for a connection when the pack shows today already has a workout', async () => {
+    plan = assigned; records = undefined; recordsFailed = true;
+    pack = { from: '2026-09-07', rows: [{ id: 'saved', date: scope.date, planDayNumber: 1 }] };
+    const view = await renderHook(() => useWorkoutSession(scope));
+    expect(view.result.current.entry).toEqual({ kind: 'error', reason: 'needs-connection' });
+  });
+
+  it('becomes an ordinary save once the day\'s records load and show it empty', async () => {
+    plan = assigned; records = undefined; recordsFailed = true; pack = emptyToday;
+    jest.mocked(saveWorkoutLog).mockResolvedValue({ status: 'synced', logId: 'new' });
+    const view = await renderHook(() => useWorkoutSession(scope));
+    await act(() => { view.result.current.edit({ type: 'UPDATE_SET', payload: { exerciseIndex: 0, setIndex: 0, field: 'reps', value: '8' } }); });
+    records = []; recordsFailed = false; await view.rerender(undefined);
+    await act(async () => { await view.result.current.save(); });
+    expect(jest.mocked(saveWorkoutLog).mock.calls[0][0]).not.toHaveProperty('unverifiedDate');
+  });
+
+  it('asks which workout to edit before an unfinished offline start joins a same-day row', async () => {
+    plan = assigned; baseFlag = true; records = [{ id: 'coach', title: 'Coach entry', content: '{"version":2,"exercises":[]}' }];
+    const draft = { workoutTitle: 'Day 1 — Push', exercises: [], selectedPlanId: '1', existingLogId: null, savedAt: 1, unverifiedDate: true };
+    local = { draft, queued: null };
+    const view = await renderHook(() => useWorkoutSession(scope));
+    expect(view.result.current.entry).toEqual({ kind: 'choose-log', ids: ['coach'], reason: 'offline-conflict' });
+    await act(async () => { expect(await view.result.current.selectLog('coach')).toEqual({ logId: 'coach' }); });
+    expect(mockAssociateDraft).toHaveBeenCalledWith('coach', expect.objectContaining({ existingLogId: 'coach', unverifiedDate: undefined }), expect.any(Function));
+  });
 });

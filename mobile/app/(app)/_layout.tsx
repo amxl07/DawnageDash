@@ -16,6 +16,13 @@ import { resolveAppGate } from '@/features/onboarding/routing';
 import { setupDestination, hydrateSetup } from '@/features/onboarding/setup-model';
 import { useUserProfile } from '@/hooks/usePlans';
 import { NativeWorkoutRestBridge } from '@/features/native-surfaces/hooks';
+import { useGymReadyPack } from '@/hooks/usePackData';
+
+/** Keeps the gym-ready pack's reads fetched while the client is in the app (see src/lib/gym-pack.ts). */
+function GymReadyPack() {
+  useGymReadyPack();
+  return null;
+}
 
 function CompletedSetupRedirect() {
   const profile = useUserProfile();
@@ -88,6 +95,7 @@ export default function AppLayout() {
     <NativeHeaderContext value={nativeHeader}>
     <RestTimerProvider key={session.user.id} userId={session.user.id}>
       <NativeWorkoutRestBridge userId={session.user.id} />
+      <GymReadyPack />
       <Stack
         screenOptions={{ headerShown: Platform.OS !== 'web', headerTintColor: colors.foreground, headerStyle: { backgroundColor: colors.background }, headerShadowVisible: false, contentStyle: { backgroundColor: colors.background } }}
       >

@@ -316,6 +316,21 @@ describe('workout outbox durability', () => {
   });
 });
 
+it('delivers an offline-started workout as new-only, and stops expecting new once it targets a row', async () => {
+  const memory = new Map<string, string>();
+  mockStorage.getItem.mockImplementation(async (key) => memory.get(key) ?? null);
+  mockStorage.setItem.mockImplementation(async (key, value) => { memory.set(key, value); });
+  mockPersistWorkoutLog.mockReset();
+  mockPersistWorkoutLog.mockRejectedValueOnce(Object.assign(new Error('Choose which workout to edit'), { status: 409 }));
+  await expect(saveWorkoutLog({ ...payload('Offline start'), unverifiedDate: true })).resolves.toMatchObject({ status: 'blocked', failure: { kind: 'conflict', retryable: false } });
+  expect(mockPersistWorkoutLog).toHaveBeenLastCalledWith(expect.objectContaining({ title: 'Offline start' }), null, undefined, { expectNew: true });
+  const [blocked] = await readOutbox('user-1');
+  expect(blocked).toMatchObject({ unverifiedDate: true, failure: { kind: 'conflict' } });
+
+  const chosen = await associateWorkoutOutbox({ userId: 'user-1', date: '2026-08-30', outboxId: blocked.id, revision: blocked.revision ?? 0, logId: 'server-row', title: 'Offline start', content: blocked.content });
+  expect(chosen.unverifiedDate).toBeUndefined();
+});
+
 it('preserves two existing records on one date as separate durable targets', async () => {
   const memory = new Map<string, string>();
   mockStorage.getItem.mockImplementation(async (key) => memory.get(key) ?? null);

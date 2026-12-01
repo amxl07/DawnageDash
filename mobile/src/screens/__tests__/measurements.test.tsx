@@ -174,7 +174,7 @@ jest.mock('@/components/ui', () => {
   };
 });
 
-jest.mock('@/hooks/useDashboardData', () => ({
+jest.mock('@/hooks/useDashboardData', () => ({ useLatestCheckIn: () => ({ data: undefined }),
   useDashboardData: () => ({ checkIns: [] }),
   useDailyCheckIns: () => ({ data: [] }),
 }));

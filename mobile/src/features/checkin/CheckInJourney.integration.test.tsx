@@ -28,7 +28,7 @@ jest.mock('expo-router', () => ({ useRouter: () => mockRouter, useLocalSearchPar
 jest.mock('expo-router/react-navigation', () => ({ useNavigation: () => ({ dispatch: jest.fn() }), usePreventRemove: () => {}, useFocusEffect: (callback: () => void) => { require('react').useEffect(callback, [callback]); } }));
 jest.mock('@/contexts/AuthContext', () => ({ useAuth: () => ({ user: { id: 'u' } }) }));
 jest.mock('@/hooks/usePlans', () => ({ useUserProfile: () => ({ data: { package_start_date: '2026-09-01' }, isError: false }), useWorkoutPlan: () => ({ data: { source: 'none', days: [] } }) }));
-jest.mock('@/hooks/useDashboardData', () => ({ useDailyCheckIns: () => ({ data: mockRows, isLoading: false, isError: mockQueryError, refetch: mockRefetch }), useRecentCheckIns: () => ({ data: mockRows, isLoading: false, isError: mockQueryError, refetch: mockRefetch }) }));
+jest.mock('@/hooks/useDashboardData', () => ({ useLatestCheckIn: () => ({ data: undefined }), useDailyCheckIns: () => ({ data: mockRows, isLoading: false, isError: mockQueryError, refetch: mockRefetch }), useRecentCheckIns: () => ({ data: mockRows, isLoading: false, isError: mockQueryError, refetch: mockRefetch }) }));
 jest.mock('@/hooks/useCheckInMutation', () => ({ useCheckInMutation: () => ({ mutateAsync: mockSave }), findPreviousCheckIn: () => ({ date: '2026-09-13', morning_weight: 70.6, calorie_intake: 2000 }) }));
 jest.mock('@/hooks/useCheckInDraft', () => ({ clearCheckInDraftIfUnchanged: jest.fn(async () => true), useCheckInDraft: (_user: string, date: string) => require('react').useMemo(() => ({ loadDraft: () => mockLoad(date), saveDraft: mockSaveDraft, saveDraftNow: mockNow, clearDraft: mockClear, draftStatus: 'saved' }), [date]) }));
 jest.mock('./checkInOutbox', () => ({

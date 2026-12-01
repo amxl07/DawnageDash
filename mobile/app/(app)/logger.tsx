@@ -24,6 +24,8 @@ import { useWorkoutSession } from '@/features/workout/useWorkoutSession';
 import { reviewWorkout } from '@/features/workout/workout-review';
 import { useWorkoutActivity } from '@/features/native-surfaces/hooks';
 import { workoutIsLive } from '@/features/native-surfaces/model';
+import { historyFromLastSets } from '@/features/offline/pack-model';
+import { useLastSets } from '@/hooks/usePackData';
 import type { PlanExercise } from '@/hooks/usePlans';
 import { isDateKeyStrict, localDateString, parseLocalDate } from '@/lib/dates';
 import { flushOutbox } from '@/lib/outbox';
@@ -93,7 +95,7 @@ function WorkoutEditor({ userId, date, logId, outboxId, initialDay }: { userId: 
   const { width, height, fontScale } = useWindowDimensions();
   const compactHeader = width < 360 || fontScale > 1.3;
   const inlineFooter = keyboardVisible || height < 650 || fontScale > 1.3;
-  const { data: previous } = useQuery({
+  const { data: fullPrevious } = useQuery({
     queryKey: ['previousWorkoutData', userId, date],
     queryFn: async () => {
       const { data, error } = await supabase.from('workout_logs').select('date, content').eq('user_id', userId).lt('date', date).order('date', { ascending: false }).limit(10);
@@ -101,6 +103,9 @@ function WorkoutEditor({ userId, date, logId, outboxId, initialDay }: { userId: 
       return buildExerciseHistory(data ?? []);
     }, retry: false,
   });
+  // Without signal, "Last time" comes from the gym-ready pack's last set per plan exercise.
+  const { data: lastSets } = useLastSets();
+  const previous = fullPrevious ?? (lastSets ? historyFromLastSets(lastSets) : undefined);
 
   useEffect(() => {
     const show = Keyboard.addListener('keyboardDidShow', () => setKeyboardVisible(true));
@@ -188,10 +193,10 @@ function WorkoutEditor({ userId, date, logId, outboxId, initialDay }: { userId: 
   if (session.entry.kind !== 'ready') return <Screen>
     <Button label="Close workout" variant="ghost" onPress={() => router.back()} />
     {session.entry.kind === 'loading' ? <SkeletonCard lines={4} /> : session.entry.kind === 'choose-log' ? <View style={{ gap: spacing.base }}>
-      <Text variant="h1">Choose your workout</Text><Text variant="bodySm" tone="muted">{outboxId ? 'Choose which saved workout should receive the recovered content. Review it before retrying the save.' : 'There is more than one saved workout for this date.'}</Text>
+      <Text variant="h1">Choose your workout</Text><Text variant="bodySm" tone="muted">{outboxId ? 'Choose which saved workout should receive the recovered content. Review it before retrying the save.' : session.entry.reason === 'offline-conflict' ? 'This day already has a saved workout. Choose the one that should receive what you logged offline, then review it before saving.' : 'There is more than one saved workout for this date.'}</Text>
       {session.entry.ids.map((id) => <Button key={id} label={session.records?.find((row) => row.id === id)?.title || 'Open workout'} variant="secondary" onPress={() => { void session.selectLog(id).then((target) => { if (target) router.setParams({ logId: target.logId, outboxId: target.outboxId ?? '' }); }); }} />)}
       {session.error ? <Text variant="bodySm" tone="destructive" accessibilityLiveRegion="polite">{session.error}</Text> : null}
-    </View> : <View style={{ gap: spacing.base }}><Text variant="h1">Couldn’t open this workout</Text><Text variant="bodySm" tone="muted">{session.entry.reason === 'missing-log' ? 'This workout is missing or no longer available to your account. Choose a record from Training History.' : session.entry.reason === 'draft-unreadable' ? 'Your saved local workout could not be read. Retry without replacing it.' : 'Workout data is unavailable. Your saved work has not been replaced.'}</Text><Button label="Retry loading workout" onPress={session.retry} /><Button label="Back to history" variant="secondary" onPress={() => router.replace('/(app)/logs')} /></View>}
+    </View> : <View style={{ gap: spacing.base }}><Text variant="h1">Couldn’t open this workout</Text><Text variant="bodySm" tone="muted">{session.entry.reason === 'missing-log' ? 'This workout is missing or no longer available to your account. Choose a record from Training History.' : session.entry.reason === 'draft-unreadable' ? 'Your saved local workout could not be read. Retry without replacing it.' : session.entry.reason === 'needs-connection' ? 'Today’s workout is already saved. Connect to the internet to open it.' : 'Workout data is unavailable. Your saved work has not been replaced.'}</Text><Button label="Retry loading workout" onPress={session.retry} /><Button label="Back to history" variant="secondary" onPress={() => router.replace('/(app)/logs')} /></View>}
   </Screen>;
 
   if (session.legacyText !== undefined) return <Screen><Button label="Close workout" variant="ghost" onPress={() => router.back()} /><Text variant="h1">{state.title}</Text><Card><Text>{session.legacyText}</Text><Text variant="bodySm" tone="muted">This historical note is preserved in Training history. Structured set editing is unavailable for this note.</Text></Card></Screen>;

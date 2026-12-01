@@ -112,7 +112,7 @@ jest.mock('@/contexts/AuthContext', () => ({
   useAuth: () => ({ user: mockUser }),
 }));
 
-jest.mock('@/hooks/useDashboardData', () => ({
+jest.mock('@/hooks/useDashboardData', () => ({ useLatestCheckIn: () => ({ data: undefined }),
   useDashboardData: () => ({ checkIns: mockCheckIns }),
   useDailyCheckIns: () => ({ data: mockCheckIns }),
   useRecentCheckIns: () => ({ data: mockCheckIns }),

@@ -12,6 +12,9 @@ jest.mock('@react-native-async-storage/async-storage', () => ({
 }));
 const mockCancelAll = jest.fn(async () => undefined);
 jest.mock('@/lib/reminders', () => ({ cancelAll: () => mockCancelAll() }));
+const mockDeletePack = jest.fn();
+const mockSetPackOwner = jest.fn();
+jest.mock('@/lib/gym-pack', () => ({ deletePack: () => mockDeletePack(), setPackOwner: (id: string | null) => mockSetPackOwner(id) }));
 const mockClearPhotoTemp = jest.fn(async () => undefined);
 jest.mock('@/lib/photoTempFiles', () => ({ clearPhotoTempFiles: () => mockClearPhotoTemp() }));
 
@@ -22,7 +25,17 @@ function mount(client: QueryClient, userId: string | null) {
   return (next: string | null) => act(() => { tree.update(<QueryClientProvider client={client}><Harness id={next} /></QueryClientProvider>); });
 }
 
-beforeEach(() => { mockStore.clear(); mockCancelAll.mockClear(); mockClearPhotoTemp.mockClear(); });
+beforeEach(() => { mockStore.clear(); mockCancelAll.mockClear(); mockClearPhotoTemp.mockClear(); mockDeletePack.mockClear(); mockSetPackOwner.mockClear(); });
+
+it('deletes the gym-ready pack on sign-out and keeps it owned by the signed-in account', async () => {
+  const client = new QueryClient();
+  const update = mount(client, 'a');
+  expect(mockSetPackOwner).toHaveBeenLastCalledWith('a');
+  expect(mockDeletePack).not.toHaveBeenCalled();
+  await update(null);
+  expect(mockSetPackOwner).toHaveBeenLastCalledWith(null);
+  expect(mockDeletePack).toHaveBeenCalled();
+});
 
 it('on sign-out, forgets the account in memory and removes its settings, reminders and photo temp files', async () => {
   for (const key of ['rest-timer:a', 'workout-rest-preference:a', 'plans-last-seen:a', 'assessment-section:a', 'reminder-settings', 'check-in-draft:a:2026-12-01', 'checkin-outbox', 'theme-preference']) mockStore.set(key, 'x');

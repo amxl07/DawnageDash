@@ -11,6 +11,7 @@ const mockClear = jest.fn();
 const mockStopRefresh = jest.fn();
 const mockUnsubscribe = jest.fn();
 const mockSignOut = jest.fn();
+const mockReadStoredSession = jest.fn();
 let mockAuthEvent: (event: string, session: Session | null) => void;
 jest.mock('expo-router', () => {
   const { Text } = jest.requireActual<typeof import('react-native')>('react-native');
@@ -27,6 +28,8 @@ jest.mock('@/lib/env', () => ({ isConfigured: true }));
 jest.mock('@/lib/supabase', () => ({
   clearCorruptAuthData: () => mockClear(),
   isInvalidRefreshTokenError: () => false,
+  isOfflineAuthError: (error: { name?: string } | null) => error?.name === 'AuthRetryableFetchError',
+  readStoredSession: () => mockReadStoredSession(),
   startAuthAutoRefresh: () => mockStopRefresh,
   supabase: { auth: {
     getSession: () => mockGetSession(), getUser: () => mockGetUser(),
@@ -51,6 +54,26 @@ beforeEach(() => {
   mockStorageRead.mockResolvedValue(null);
   mockSignOut.mockResolvedValue(undefined);
   mockGetSession.mockResolvedValue({ data: { session: session('a', 'client') }, error: null });
+  mockReadStoredSession.mockResolvedValue(null);
+});
+
+describe('a cold start without signal', () => {
+  it('keeps the session stored on the phone, so training works offline', async () => {
+    mockGetSession.mockResolvedValue({ data: { session: null }, error: { name: 'AuthRetryableFetchError', status: 0 } });
+    mockReadStoredSession.mockResolvedValue(session('a', 'client'));
+    const { result } = await renderHook(useAuth, { wrapper: AuthProvider });
+    await act(async () => { await Promise.resolve(); });
+    expect(result.current.user?.id).toBe('a');
+    expect(result.current.role).toBe('client');
+  });
+
+  it('still shows sign-in when the session was refused rather than unreachable', async () => {
+    mockGetSession.mockResolvedValue({ data: { session: null }, error: { name: 'AuthApiError', status: 400 } });
+    mockReadStoredSession.mockResolvedValue(session('a', 'client'));
+    const { result } = await renderHook(useAuth, { wrapper: AuthProvider });
+    await act(async () => { await Promise.resolve(); });
+    expect(result.current.user).toBeNull();
+  });
 });
 
 it('closes the authenticated route immediately while recovery sign-out is pending', async () => {

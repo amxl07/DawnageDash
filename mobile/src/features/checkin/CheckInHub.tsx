@@ -3,7 +3,7 @@ import { useLocalSearchParams, useRouter } from 'expo-router';
 import { View } from 'react-native';
 
 import { Button, Card, ErrorState, PageHeader, Screen, SkeletonCard, Text } from '@/components/ui';
-import { useDailyCheckIns, useRecentCheckIns } from '@/hooks/useDashboardData';
+import { useDailyCheckIns, useLatestCheckIn, useRecentCheckIns } from '@/hooks/useDashboardData';
 import { useHomeDate } from '@/features/home/useHomeDate';
 import { useHomeLocal } from '@/features/home/useHomeLocal';
 import { processCheckInHistory, type RawDailyCheckIn } from '@/lib/checkin-utils';
@@ -19,6 +19,8 @@ export function CheckInHub() {
   const { date: requestedDate, history: requestedHistory, edit: requestedEdit } = useLocalSearchParams<CheckInEntryParams>();
   const today = useHomeDate();
   const history = useRecentCheckIns();
+  // Without signal, the gym-ready pack's last check-in still says whether today is done.
+  const latest = useLatestCheckIn();
   const local = useHomeLocal(today);
   const [historyVisible, setHistoryVisible] = useState(false);
   // Full history downloads only once the history sheet opens; recent days show while it loads.
@@ -37,7 +39,7 @@ export function CheckInHub() {
   }, [entry, entryKey, router]);
   const processed = useMemo(() => processCheckInHistory((fullHistory.data ?? history.data ?? []) as RawDailyCheckIn[]), [fullHistory.data, history.data]);
   const localDays = useMemo(() => localCheckInDays(local.data?.checkIns ?? []), [local.data?.checkIns]);
-  const saved = history.data?.find((row) => row.date === today);
+  const saved = history.data?.find((row) => row.date === today) ?? (latest.data?.date === today ? latest.data : undefined);
   const pending = localDays.find((row) => row.date === today);
   const draft = local.data?.checkInDraft;
   const open = (date: string) => router.push({ pathname: '/(app)/daily-check-in', params: { date } });
@@ -49,7 +51,7 @@ export function CheckInHub() {
     <Screen archetype="root" testID="checkin-hub">
       <View style={{ gap: spacing.lg }}>
         <PageHeader title="Check In" subtitle={dateLabel} />
-        {local.isLoading || history.isLoading ? <SkeletonCard lines={4} /> : <Card style={{ gap: spacing.base }}>
+        {local.isLoading || (history.isLoading && latest.data === undefined) ? <SkeletonCard lines={4} /> : <Card style={{ gap: spacing.base }}>
           <Text variant="h2">{title}</Text>
           {detail ? <Text tone="muted">{detail}</Text> : null}
           <Button label={pending || saved ? 'View today’s record' : draft?.date === today ? 'Continue check-in' : 'Check in for today'} onPress={() => open(today)} testID="checkin-start" />
@@ -59,8 +61,8 @@ export function CheckInHub() {
           <Text variant="bodySm" tone="muted">Your check-in for {draft.date} is saved on this device.</Text>
           <Button label="Continue saved draft" variant="secondary" onPress={() => open(draft.date)} />
         </Card> : null}
-        {local.isError ? <ErrorState title="Saved records are unavailable" message="Retry before starting another check-in to recover any unfinished draft." onRetry={() => { void local.refetch(); }} /> : null}
-        {history.isError ? <Text variant="bodySm" tone="muted">Recent synced records are unavailable. You can open a day to recover its local record.</Text> : null}
+        {local.isError ? <ErrorState kind="local" title="Saved records are unavailable" message="Retry before starting another check-in to recover any unfinished draft." onRetry={() => { void local.refetch(); }} /> : null}
+        {history.isError && latest.data === undefined ? <Text variant="bodySm" tone="muted">Recent synced records are unavailable. You can open a day to recover its local record.</Text> : null}
         <View style={{ gap: spacing.xs }}>
           <Text variant="h2">Your history</Text>
           <Text tone="muted">Review a previous day or fill in a missed check-in.</Text>

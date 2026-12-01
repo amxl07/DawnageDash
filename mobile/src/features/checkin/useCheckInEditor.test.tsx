@@ -21,7 +21,7 @@ let mockDeliveryListener: ((event: any) => void) | undefined;
 const mockSaveDraft = jest.fn();
 const mockRefetch = jest.fn();
 jest.mock('@/contexts/AuthContext', () => ({ useAuth: () => ({ user: { id: mockUser } }) }));
-jest.mock('@/hooks/useDashboardData', () => ({ useDailyCheckIns: () => ({ data: mockRows, isLoading: false, isError: false, refetch: mockRefetch }) }));
+jest.mock('@/hooks/useDashboardData', () => ({ useLatestCheckIn: () => ({ data: undefined }), useDailyCheckIns: () => ({ data: mockRows, isLoading: false, isError: false, refetch: mockRefetch }) }));
 jest.mock('@/hooks/useCheckInMutation', () => ({ useCheckInMutation: () => ({ mutateAsync: mockSave }) }));
 jest.mock('@/hooks/useCheckInDraft', () => ({ clearCheckInDraftIfUnchanged: (...args: unknown[]) => mockConditionalClear(...args), useCheckInDraft: () => ({ loadDraft: mockLoad, saveDraft: mockSaveDraft, saveDraftNow: mockNow, clearDraft: mockClear, draftStatus: 'idle' }) }));
 jest.mock('./checkInOutbox', () => ({

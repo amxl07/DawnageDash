@@ -16,6 +16,8 @@ export type DraftData = {
   /** Local source protection; never part of the workout wire format. */
   sourceKind?: 'structured' | 'text' | 'unknown';
   legacyText?: string;
+  /** Started without confirming the day's records (offline); see OutboxItem.unverifiedDate. */
+  unverifiedDate?: boolean;
 };
 
 const DRAFT_EXPIRY_MS = 24 * 60 * 60 * 1000;
@@ -33,6 +35,7 @@ function parseDraft(raw: string): DraftData {
       !(value.existingLogId === null || typeof value.existingLogId === 'string') ||
       (value.sourceKind !== undefined && !['structured', 'text', 'unknown'].includes(value.sourceKind)) ||
       (value.legacyText !== undefined && typeof value.legacyText !== 'string') ||
+      (value.unverifiedDate !== undefined && typeof value.unverifiedDate !== 'boolean') ||
       (value.sourceKind === 'text' && value.legacyText === undefined) ||
       value.exercises.some((ex) => !ex || typeof ex.name !== 'string' || !Array.isArray(ex.sets) ||
         ex.sets.some((set) => !set || ['weight', 'reps', 'rpe'].some((field) => typeof set[field as 'weight'] !== 'string')))) {

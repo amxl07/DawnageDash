@@ -20,6 +20,8 @@ export type OutboxItem = {
   queuedAt: number;
   revision?: number;
   failure?: DeliveryFailure;
+  /** Started without confirming the day's records (offline): an unexpected same-day row blocks and asks. */
+  unverifiedDate?: boolean;
 };
 export type WorkoutReceipt = { id: string; revision: number; existingLogId: string | null };
 export type WorkoutDeliveryEvent =
@@ -73,7 +75,13 @@ const workoutOutbox = createAsyncOutbox<WorkoutSaveInput, OutboxItem>({
 
 export function readOutbox(userId: string): Promise<OutboxItem[]> { return workoutOutbox.read(userId); }
 export function enqueue(item: WorkoutSaveInput): Promise<void> { return workoutOutbox.enqueue(item); }
-const deliver = (item: OutboxItem): Promise<string> => persistWorkoutLog({ user_id: item.user_id, date: item.date, title: item.title, content: item.content }, item.existingLogId ?? item.retryLogId ?? null);
+const deliver = (item: OutboxItem): Promise<string> => {
+  const target = item.existingLogId ?? item.retryLogId ?? null;
+  const payload = { user_id: item.user_id, date: item.date, title: item.title, content: item.content };
+  return !target && item.unverifiedDate === true
+    ? persistWorkoutLog(payload, null, undefined, { expectNew: true })
+    : persistWorkoutLog(payload, target);
+};
 
 /** Durably supersedes the same owned log's intent before attempting delivery. */
 export function saveWorkoutLog(item: WorkoutSaveInput, onQueued?: (receipt: WorkoutReceipt) => void): Promise<WorkoutSaveResult> {
@@ -88,7 +96,7 @@ export function saveWorkoutLog(item: WorkoutSaveInput, onQueued?: (receipt: Work
 export function associateWorkoutOutbox(input: { userId: string; date: string; outboxId: string; revision: number; logId: string; title: string; content: string }): Promise<OutboxItem> {
   return workoutOutbox.retarget(input.userId, input.outboxId, input.revision, (item) => {
     if (item.date !== input.date || item.existingLogId !== null) throw new Error('This saved workout cannot be reassociated');
-    const attached: OutboxItem = { ...item, title: input.title, content: input.content, existingLogId: input.logId, queuedAt: Date.now(), failure: { kind: 'conflict', retryable: false, code: 'review-required' } };
+    const attached: OutboxItem = { ...item, title: input.title, content: input.content, existingLogId: input.logId, unverifiedDate: undefined, queuedAt: Date.now(), failure: { kind: 'conflict', retryable: false, code: 'review-required' } };
     return { ...attached, id: targetId(attached) };
   });
 }

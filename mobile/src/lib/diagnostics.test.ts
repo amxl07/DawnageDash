@@ -1,4 +1,4 @@
-import { isReportable, recordDiagnostic, setDiagnosticSink } from './diagnostics';
+import { isReportable, recordDiagnostic, sanitizeDiagnostic, setDiagnosticSink } from './diagnostics';
 
 afterEach(() => setDiagnosticSink());
 
@@ -37,4 +37,9 @@ it('only problems are worth reporting off the device', () => {
   expect(isReportable({ event: 'delivery_attempt', area: 'checkin', outcome: 'queued' })).toBe(false);
   expect(isReportable({ event: 'delivery_attempt', area: 'workout', outcome: 'blocked' })).toBe(true);
   expect(isReportable({ event: 'screen_error', area: 'app', outcome: 'error' })).toBe(true);
+});
+
+it('accepts the gym-ready pack size diagnostic with a bounded size only', () => {
+  expect(sanitizeDiagnostic({ event: 'offline_pack', area: 'app', outcome: 'error', reason: 'size', sizeKb: 300.4, path: '/Caches/pack.json' }))
+    .toEqual({ event: 'offline_pack', area: 'app', outcome: 'error', reason: 'size', sizeKb: 300 });
 });
