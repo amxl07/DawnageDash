@@ -246,8 +246,8 @@ export default function WeeklyFeedbackScreen() {
             </Text>
 
             {inferredReportDate ? <Text variant="bodySm" tone="muted">This older draft did not store its original reporting dates. Review the displayed week before submitting; your answers are unchanged.</Text> : null}
-            {!historyReady ? <ErrorState title="Check submitted reports before sending" message="You can keep editing. Retry history before sending to avoid submitting this report twice." onRetry={() => void refetch()} retryLabel="Retry submitted history" /> : null}
-            {dailyRecordsError ? <ErrorState title="Daily records couldn’t refresh" message="Your answers are still here. Review them or retry your daily records." onRetry={() => void retryDailyRecords()} /> : null}
+            {!historyReady ? <ErrorState kind="local" title="Check submitted reports before sending" message="You can keep editing. Retry history before sending to avoid submitting this report twice." onRetry={() => void refetch()} retryLabel="Retry submitted history" /> : null}
+            {dailyRecordsError ? <ErrorState kind="local" title="Daily records couldn’t refresh" message="Your answers are still here. Review them or retry your daily records." onRetry={() => void retryDailyRecords()} /> : null}
 
             <ProgressBar
               value={(step + 1) / WEEKLY_STEPS.length}

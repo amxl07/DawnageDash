@@ -42,6 +42,7 @@ export function NutritionScreen() {
           ) : null}
           {profile && !isError && supplementResult.kind === 'invalid' ? (
             <ErrorState
+              kind="local"
               title="Supplements couldn’t be read"
               onRetry={() => void refetch()}
               retryLabel="Retry supplements"
