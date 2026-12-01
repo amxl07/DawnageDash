@@ -106,6 +106,8 @@ export default function AppLayout() {
             The header X is the way out. */}
         <Stack.Screen name="daily-check-in" options={{ gestureEnabled: false, headerShown: false }} />
         <Stack.Screen name="logger" options={{ gestureEnabled: false, headerShown: false }} />
+        {/* v2 subpages draw their own heading with Back; native back swipe stays on. */}
+        <Stack.Screen name="training-day" options={{ headerShown: false }} />
       </Stack>
     </RestTimerProvider>
     </NativeHeaderContext>

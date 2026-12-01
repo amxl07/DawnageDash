@@ -1,8 +1,11 @@
 import type { ReactNode } from 'react';
 
 import { NutritionView, type NutritionViewProps } from '@/features/nutrition/v2/NutritionView';
+import { ExerciseSheet } from '@/features/training/v2/ExerciseSheet';
+import { PlanView, type PlanDayItem, type PlanViewProps } from '@/features/training/v2/PlanView';
+import { TrainingDayFooter, TrainingDayView, type TrainingDayViewProps } from '@/features/training/v2/TrainingDayView';
 import { YouView, type YouViewProps } from '@/features/you/v2/YouView';
-import type { Meal } from '@/hooks/usePlans';
+import type { Meal, PlanExercise } from '@/hooks/usePlans';
 
 /**
  * Dev-only: the v2 screens filled with the prototype's own sample data, to compare side by side with the
@@ -34,7 +37,32 @@ const you: YouViewProps = {
   exporting: false, onExport: noop, deleting: false, onSignOut: noop, onDelete: noop, version: '1.4.2',
 };
 
+const planDay = (number: number, title: string, meta: string, state: PlanDayItem['state']): PlanDayItem => ({ key: `d${number}`, number, title, meta, state, onOpen: noop, onStart: noop });
+const plan: PlanViewProps = {
+  state: { kind: 'ready' }, refreshErrors: [], changedNote: null, templateNote: false, resume: null,
+  days: [planDay(1, 'Day 1 — Upper', '6 exercises', 'done'), planDay(2, 'Day 2 — Lower', '5 exercises', 'done'), planDay(3, 'Day 3 — Full body', '6 exercises', 'next'), planDay(4, 'Day 4 — Conditioning', '5 exercises', 'later')],
+  notes: { training: null, cardio: null, steps: null, coachName: 'Riya' },
+};
+const loggerExercises: PlanExercise[] = [
+  { name: 'Back squat', sets: 4, reps: '8', warmupSets: 1, restSeconds: 90, notes: 'Brace before every rep. Move smoothly and stop if your position changes.', videoLink: 'https://example.com/technique', substitutions: [] },
+  { name: 'Romanian deadlift', sets: 3, reps: '10', warmupSets: 0, restSeconds: 90, substitutions: [] },
+  { name: 'Walking lunge', sets: 3, reps: '12', warmupSets: 0, restSeconds: 60, substitutions: [] },
+  { name: 'Leg curl', sets: 3, reps: '12', warmupSets: 0, restSeconds: 60, substitutions: [] },
+  { name: 'Wall sit', sets: 3, reps: '', duration: '45 sec', warmupSets: 0, restSeconds: 45, substitutions: [] },
+];
+const day: TrainingDayViewProps = {
+  day: { title: 'Day 3 — Full body', notes: 'Keep every rep controlled today. Leave two good reps in reserve and focus on strong positions.', exercises: loggerExercises, state: 'next' },
+  coachName: 'Riya', onBack: noop, onShowExercise: noop,
+};
+
 export const GALLERY_SCREENS: GalleryScreen[] = [
+  { name: 'training-plan', render: () => <PlanView {...plan} /> },
+  { name: 'training-resume-banner', render: () => <PlanView {...plan} resume={{ title: 'Day 3 — Full body', onPress: noop }} days={plan.days.map((item) => item.number === 3 ? { ...item, state: 'active' } : item)} /> },
+  { name: 'training-day-detail', render: () => <><TrainingDayView {...day} /><TrainingDayFooter state="next" onStart={noop} /></> },
+  { name: 'training-exercise-sheet', render: () => <ExerciseSheet exercise={loggerExercises[0]} coachName="Riya" onClose={noop} /> },
+  { name: 'training-loading', render: () => <PlanView {...plan} state={{ kind: 'loading' }} /> },
+  { name: 'training-empty', render: () => <PlanView {...plan} state={{ kind: 'empty' }} /> },
+  { name: 'training-error', render: () => <PlanView {...plan} state={{ kind: 'error', title: 'Your plan couldn’t load.', message: 'Your daily record is still available.', onRetry: noop }} /> },
   { name: 'nutrition', render: () => <NutritionView {...nutrition} /> },
   { name: 'nutrition-loading', render: () => <NutritionView {...nutrition} state={{ kind: 'loading' }} /> },
   { name: 'nutrition-empty', render: () => <NutritionView {...nutrition} state={{ kind: 'empty' }} supplements={{ kind: 'none' }} coachNote={null} /> },
