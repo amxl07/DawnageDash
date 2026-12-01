@@ -6,6 +6,9 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { iconSize, radius, spacing, useTheme } from '@/theme';
 import { Text } from './ui';
 
+/** Where the v2 strip sits: below the logo header while it shows (Task 3 fills this in). */
+export function setOfflineNoticeTop(_top: number | null): void {}
+
 const MESSAGE = "You're offline. Connect to the internet to sign in and keep using Dawnage.";
 
 /**
