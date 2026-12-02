@@ -23,6 +23,8 @@ const mockBack = jest.fn();
 const mockRouter = { canGoBack: () => true, back: mockBack, replace: jest.fn(), navigate: mockNavigate, setParams: mockSetParams };
 const mockReadQueue = jest.fn(async () => mockQueue);
 
+jest.mock('@/design/variant', () => ({ useDesign: () => 'v1' }));
+jest.mock('./v2/CheckInFlowV2', () => ({ CheckInFlowV2: () => null }));
 jest.mock('lucide-react-native', () => ({ Check: () => null, Clock3: () => null, CircleAlert: () => null, ClipboardCheck: () => null }));
 jest.mock('expo-router', () => ({ useRouter: () => mockRouter, useLocalSearchParams: () => mockParams }));
 jest.mock('expo-router/react-navigation', () => ({ useNavigation: () => ({ dispatch: jest.fn() }), usePreventRemove: () => {}, useFocusEffect: (callback: () => void) => { require('react').useEffect(callback, [callback]); } }));

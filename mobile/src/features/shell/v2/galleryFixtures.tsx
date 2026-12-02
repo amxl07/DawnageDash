@@ -1,4 +1,11 @@
-import { CheckInHubView } from '@/features/checkin/v2/CheckInHubView';
+import { PillButton } from '@/design';
+import { EMPTY_FORM } from '@/features/checkin/model';
+import { CHECK_IN_NUMBERS, CHECK_IN_QUESTIONS } from '@/features/checkin/v2/checkin-questions';
+import { CheckInReview } from '@/features/checkin/v2/CheckInReview';
+import { CheckInHubView, RecordedSummary } from '@/features/checkin/v2/CheckInHubView';
+import { NumberStepper } from '@/features/checkin/v2/NumberSheet';
+import { NumbersCard } from '@/features/checkin/v2/NumbersCard';
+import { QuestionCard } from '@/features/checkin/v2/QuestionCard';
 import { hubFixture } from '@/features/checkin/v2/checkinFixtures';
 import { HomeView } from '@/features/home/v2/HomeView';
 import { homeFixture } from '@/features/home/v2/homeFixture';
@@ -23,6 +30,8 @@ import type { Meal, PlanExercise } from '@/hooks/usePlans';
 export type GalleryScreen = { name: string; render: () => ReactNode };
 
 const noop = () => undefined;
+const reviewForm = { ...EMPTY_FORM, energyLevel: 7, stressLevel: 2, hungerLevel: 5, digestion: 'none' as const, workoutStatus: 'done' as const, workoutPerformance: 9, nutritionScore: 7,
+  morningWeight: 72.6, sleepHours: 7.5, dailySteps: 8500, waterLiters: 2.4, calorieIntake: 2100 };
 const prototypeMeals: Meal[] = [
   { meal_type: 'Breakfast', description: 'Greek yogurt bowl\nGreek yogurt · 250 g\nBlueberries · 100 g\nGranola · 45 g\nHoney · 1 tsp', calories: 480, protein: 35, carbs: 52, fats: 14 },
   { meal_type: 'Lunch', description: 'Chicken, rice and greens\nChicken breast · 160 g\nBasmati rice · 180 g cooked\nMixed greens · 2 cups\nOlive oil · 1 tsp', calories: 620, protein: 48, carbs: 67, fats: 17 },
@@ -79,6 +88,11 @@ export const GALLERY_SCREENS: GalleryScreen[] = [
   { name: 'checkin-resume', render: () => <CheckInHubView {...hubFixture} state={{ kind: 'resume', answered: 3, total: 8 }} /> },
   { name: 'checkin-recorded', render: () => <CheckInHubView {...hubFixture} state={{ kind: 'recorded', dayNumber: 12, pending: null }} /> },
   { name: 'checkin-recorded-offline', render: () => <CheckInHubView {...hubFixture} state={{ kind: 'recorded', dayNumber: 12, pending: 'queued' }} /> },
+  { name: 'checkin-question', render: () => <QuestionCard question={CHECK_IN_QUESTIONS[0]} value={7} onChoose={noop} confirming={false} /> },
+  { name: 'checkin-numbers', render: () => <NumbersCard form={{ ...EMPTY_FORM, morningWeight: 72.6, sleepHours: 7.5 }} last={{ morningWeight: 72.8, sleepHours: 7, dailySteps: 8500, waterLiters: 2.4, calorieIntake: 2100 }} showMacros={false} onShowMacros={noop} onOpen={noop} onSameAsLast={noop} onContinue={noop} /> },
+  { name: 'checkin-number-sheet', render: () => <NumberStepper row={CHECK_IN_NUMBERS[0]} value={null} last={72.8} onUse={noop} /> },
+  { name: 'checkin-review', render: () => <CheckInReview form={reviewForm} onJump={noop} onNote={noop} /> },
+  { name: 'checkin-done', render: () => <RecordedSummary title="Day 12 recorded" message="A clear picture of today, saved." dayNumber={12} week={hubFixture.week} blocked={null} celebrate><PillButton label="Back to Home" onPress={noop} /></RecordedSummary> },
   { name: 'home', render: () => <HomeView {...homeFixture} /> },
   { name: 'home-attention', render: () => <HomeView {...homeFixture} coach={null} attention={{ title: 'A saved record needs attention', message: 'Your values are kept on this phone. Open it to review and retry.', onOpen: noop }} /> },
   { name: 'home-no-plan', render: () => <HomeView {...homeFixture} goal={null} session={null} coach={null} weekly={{ sessions: null, checkIns: { done: 1, elapsed: 5 } }} metrics={{ steps: null, weight: null }} /> },

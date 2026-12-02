@@ -1,3 +1,4 @@
+import type { ReactNode } from 'react';
 import { Pressable, View } from 'react-native';
 
 import { Icon, ListGroup, ListRow, PageHeading, PillButton, ProgressTrack, SectionTitle, Skeleton, StateCard, Surface, Text, useDesignTheme } from '@/design';
@@ -55,7 +56,7 @@ function DayPill({ day }: { day: number }) {
   );
 }
 
-function Link({ label, onPress }: { label: string; onPress: () => void }) {
+export function Link({ label, onPress }: { label: string; onPress: () => void }) {
   return (
     <Pressable onPress={onPress} accessibilityRole="button" accessibilityLabel={label} style={{ minHeight: 44, alignItems: 'center', justifyContent: 'center' }}>
       <Text variant="bodyStrong" tone="brandInk">{label}</Text>
@@ -63,8 +64,45 @@ function Link({ label, onPress }: { label: string; onPress: () => void }) {
   );
 }
 
-function Today({ props }: { props: CheckInHubViewProps }) {
+/** The recorded day (inventory §1.4 "Submitted / summary"): shared by the hub and the editor's done view. */
+export function RecordedSummary({ title, message, dayNumber, week, blocked, celebrate = false, children }: {
+  title: string; message: string; dayNumber: number | null; week: CheckInHubViewProps['week'] | null; blocked: (() => void) | null; celebrate?: boolean; children: ReactNode;
+}) {
   const { colors } = useDesignTheme();
+  const done = week?.filter((day) => day.done).length ?? 0;
+  return (
+    <View style={{ alignItems: 'center' }} testID="checkin-receipt">
+      {blocked ? (
+        <View style={{ alignSelf: 'stretch' }}>
+          <StateCard kind="local" icon="bell" title="Your record needs attention" message="Your values are kept on this phone. Open it to review and retry." actionLabel="Review" onAction={blocked} />
+        </View>
+      ) : null}
+      <View style={{ marginTop: 10, marginBottom: 13, borderRadius: 34, boxShadow: celebrate ? `0 0 0 10px ${colors.soft}` : undefined }}><Mark size={68} /></View>
+      {dayNumber ? <DayPill day={dayNumber} /> : null}
+      <Text variant="title" accessibilityRole="header" style={{ marginTop: 12, textAlign: 'center' }}>{title}</Text>
+      <Text tone="muted" style={{ textAlign: 'center', marginTop: 6, maxWidth: 290 }}>{message}</Text>
+      {week ? (
+        <Surface variant="raised" style={{ padding: 18, marginTop: 18, alignSelf: 'stretch' }}>
+          <View style={{ flexDirection: 'row', gap: 6 }}>
+            {week.map((day, index) => (
+              <View key={index} style={{ flex: 1, alignItems: 'center', gap: 6 }} accessible accessibilityLabel={`${day.date}, ${day.done ? 'checked in' : day.today ? 'today' : 'no check-in'}`}>
+                <Text tone="muted">{day.letter}</Text>
+                <View style={{ width: 28, height: 28, borderRadius: 14, alignItems: 'center', justifyContent: 'center',
+                  backgroundColor: day.done ? (day.today ? colors.brandFill : colors.ink) : colors.sunken }}>
+                  {day.done ? <Icon name="check" size={11} color={day.today ? colors.onBrandFill : colors.canvas} /> : <Text tone="muted">{day.date}</Text>}
+                </View>
+              </View>
+            ))}
+          </View>
+          <Text variant="value" style={{ marginTop: 14, fontSize: 21 }}>{`${done} `}<Text tone="muted">of 7 days this week</Text></Text>
+        </Surface>
+      ) : null}
+      <View style={{ alignSelf: 'stretch', marginTop: 17, gap: 9 }}>{children}</View>
+    </View>
+  );
+}
+
+function Today({ props }: { props: CheckInHubViewProps }) {
   const { state } = props;
   if (state.kind === 'loading') return <><Skeleton height={190} /><Skeleton height={60} /></>;
   if (state.kind === 'resume') {
@@ -85,39 +123,17 @@ function Today({ props }: { props: CheckInHubViewProps }) {
     );
   }
   if (state.kind === 'recorded') {
-    const done = props.week.filter((day) => day.done).length;
     return (
-      <View style={{ alignItems: 'center' }}>
-        {state.pending === 'blocked' ? (
-          <View style={{ alignSelf: 'stretch' }}>
-            <StateCard kind="local" icon="bell" title="Your record needs attention" message="Your values are kept on this phone. Open it to review and retry." actionLabel="Review" onAction={props.onStart} />
-          </View>
-        ) : null}
-        <View style={{ marginTop: 10, marginBottom: 13 }}><Mark size={68} /></View>
-        {state.dayNumber ? <DayPill day={state.dayNumber} /> : null}
-        <Text variant="title" accessibilityRole="header" style={{ marginTop: 12, textAlign: 'center' }}>Today is recorded.</Text>
-        <Text tone="muted" style={{ textAlign: 'center', marginTop: 6, maxWidth: 290 }}>
-          {state.pending === 'queued' ? 'Saved on this device. It sends when you’re back online.' : 'Your check-in is ready for your coach.'}
-        </Text>
-        <Surface variant="raised" style={{ padding: 18, marginTop: 18, alignSelf: 'stretch' }}>
-          <View style={{ flexDirection: 'row', gap: 6 }}>
-            {props.week.map((day, index) => (
-              <View key={index} style={{ flex: 1, alignItems: 'center', gap: 6 }} accessible accessibilityLabel={`${day.date}, ${day.done ? 'checked in' : day.today ? 'today' : 'no check-in'}`}>
-                <Text tone="muted">{day.letter}</Text>
-                <View style={{ width: 28, height: 28, borderRadius: 14, alignItems: 'center', justifyContent: 'center',
-                  backgroundColor: day.done ? (day.today ? colors.brandFill : colors.ink) : colors.sunken }}>
-                  {day.done ? <Icon name="check" size={11} color={day.today ? colors.onBrandFill : colors.canvas} /> : <Text tone="muted">{day.date}</Text>}
-                </View>
-              </View>
-            ))}
-          </View>
-          <Text variant="value" style={{ marginTop: 14, fontSize: 21 }}>{`${done} `}<Text tone="muted">of 7 days this week</Text></Text>
-        </Surface>
-        <View style={{ alignSelf: 'stretch', marginTop: 17, gap: 9 }}>
-          <PillButton label="Start today’s session" variant="secondary" onPress={props.onSession} />
-          <Link label="Edit today’s check-in" onPress={props.onEdit} />
-        </View>
-      </View>
+      <RecordedSummary
+        title="Today is recorded."
+        message={state.pending === 'queued' ? 'Saved on this device. It sends when you’re back online.' : 'Your check-in is ready for your coach.'}
+        dayNumber={state.dayNumber}
+        week={props.week}
+        blocked={state.pending === 'blocked' ? props.onStart : null}
+      >
+        <PillButton label="Start today’s session" variant="secondary" onPress={props.onSession} />
+        <Link label="Edit today’s check-in" onPress={props.onEdit} />
+      </RecordedSummary>
     );
   }
   return (
