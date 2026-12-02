@@ -3,6 +3,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useAuth } from '@/contexts/AuthContext';
 import { supabase } from '@/lib/supabase';
 import { supabaseUrl } from '@/lib/env';
+import { thumbnailPath } from '@/lib/photos';
 import { PHOTO_BUCKET, photoReferencesForSave, replacedPhotoPaths } from '../../../shared/progress-photos';
 
 export type PhotoRow = {
@@ -70,7 +71,7 @@ export function usePhotoMutation() {
         throw new Error('Photo set was not acknowledged as saved. Try again.');
       }
       // Best effort: a replaced photo is otherwise orphaned forever. The save itself already succeeded.
-      const replaced = replacedPhotoPaths(existing, row, supabaseUrl, user.id);
+      const replaced = replacedPhotoPaths(existing, row, supabaseUrl, user.id).flatMap((path) => [path, thumbnailPath(path)]);
       if (replaced.length) await supabase.storage.from(PHOTO_BUCKET).remove(replaced).catch(() => undefined);
     },
     onSuccess: () => {
