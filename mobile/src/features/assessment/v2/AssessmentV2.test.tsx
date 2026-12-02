@@ -5,7 +5,7 @@ import { AssessmentV2 } from './AssessmentV2';
 import { answerLine, sectionTitle, stepAnswer } from './AssessmentViews';
 
 let mockA: Record<string, unknown>;
-jest.mock('../useAssessment', () => ({ useAssessment: () => mockA }));
+jest.mock('../useAssessment', () => ({ useAssessment: () => mockA, focusAssessmentTitle: jest.fn() }));
 jest.mock('@/hooks/useCoach', () => ({ useCoach: () => ({ data: { kind: 'assigned', coach: { full_name: 'Riya Shah' } } }) }));
 jest.mock('@/lib/supabase', () => ({ supabase: {} }));
 jest.mock('expo-router/react-navigation', () => ({ useScrollToTop: () => {} }));

@@ -78,10 +78,10 @@ export function AssessmentOverview({ done, sections, onOpen, onSummary, onBack }
   );
 }
 
-function Chip({ label, selected, onPress, role }: { label: string; selected: boolean; onPress: () => void; role: 'radio' | 'checkbox' }) {
+function Chip({ label, selected, onPress }: { label: string; selected: boolean; onPress: () => void }) {
   const { colors, shadow } = useDesignTheme();
   return (
-    <Pressable onPress={onPress} accessibilityRole={role} accessibilityLabel={label} accessibilityState={role === 'radio' ? { selected } : { checked: selected }}
+    <Pressable onPress={onPress} accessibilityRole="radio" accessibilityLabel={label} accessibilityState={{ selected }}
       style={{ minHeight: 48, paddingHorizontal: 15, borderRadius: designRadius.pill, flexDirection: 'row', alignItems: 'center', gap: 6,
         backgroundColor: selected ? colors.ink : colors.raised, boxShadow: selected ? undefined : shadow.raised }}>
       {selected ? <Icon name="check" size={14} color={colors.canvas} /> : null}
@@ -98,17 +98,7 @@ export function AssessmentField({ question, value, error, onChange }: { question
   if (question.type === 'radio' || question.type === 'select') {
     control = (
       <View accessibilityRole="radiogroup" accessibilityLabel={question.text} style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
-        {(question.options ?? []).map((option) => <Chip key={option} role="radio" label={option} selected={value === option} onPress={() => onChange(option)} />)}
-      </View>
-    );
-  } else if (question.type === 'multiselect') {
-    const chosen = Array.isArray(value) ? (value as string[]) : [];
-    control = (
-      <View accessibilityLabel={question.text} style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
-        {(question.options ?? []).map((option) => (
-          <Chip key={option} role="checkbox" label={option} selected={chosen.includes(option)}
-            onPress={() => onChange(chosen.includes(option) ? chosen.filter((item) => item !== option) : [...chosen, option])} />
-        ))}
+        {(question.options ?? []).map((option) => <Chip key={option} label={option} selected={value === option} onPress={() => onChange(option)} />)}
       </View>
     );
   } else if (question.type === 'rating') {

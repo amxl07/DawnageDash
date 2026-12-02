@@ -1,9 +1,9 @@
-import { useState } from 'react';
+import { useLayoutEffect, useState } from 'react';
 
 import { DesignScreen } from '@/design';
 import { useCoach } from '@/hooks/useCoach';
 import { questionnaireSections, validCompletedSections, visibleQuestions } from '@/lib/questionnaire-data';
-import { useAssessment, type AssessmentExitGuard } from '../useAssessment';
+import { focusAssessmentTitle, useAssessment, type AssessmentExitGuard } from '../useAssessment';
 import {
   answerLine, AssessmentFooter, AssessmentLeaveSheet, AssessmentLoadError, AssessmentLoading, AssessmentOverview, AssessmentSection, AssessmentSummary, sectionTitle,
 } from './AssessmentViews';
@@ -14,6 +14,8 @@ export function AssessmentV2({ onBack, onGuardChange }: { onBack: () => void; on
   const { data: coach } = useCoach();
   const coachName = coach?.kind === 'assigned' ? coach.coach.full_name?.trim().split(/\s+/)[0] || null : null;
   const [inSection, setInSection] = useState(false);
+  // v1 moves focus when the index changes; here a section also opens from the overview at the same index.
+  useLayoutEffect(() => { if (inSection) focusAssessmentTitle(a.sectionTitleRef.current); }, [inSection, a.sectionTitleRef]);
   const openSection = (index: number) => { a.setShowSummary(false); a.showSection(index); setInSection(true); };
   const leaveSheet = (
     <AssessmentLeaveSheet visible={Boolean(a.pendingExit) && a.dirty} saving={a.saving}

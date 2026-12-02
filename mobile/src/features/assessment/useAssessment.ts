@@ -14,7 +14,7 @@ import { useMotion } from '@/theme';
 export type AssessmentExitGuard = (exit: () => void) => void;
 type FocusTarget = View & { focus?: () => void };
 
-function focusAssessmentTitle(target: FocusTarget | null) {
+export function focusAssessmentTitle(target: FocusTarget | null) {
   if (!target) return;
   if (Platform.OS === 'web') {
     if (typeof target.focus === 'function') target.focus();
