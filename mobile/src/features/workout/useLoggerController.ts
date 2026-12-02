@@ -5,7 +5,7 @@ import { usePreventRemove, type NavigationAction } from 'expo-router/react-navig
 import { useEffect, useRef, useState } from 'react';
 import { AccessibilityInfo, Alert, Keyboard } from 'react-native';
 
-import { useRestPreference } from '@/components/logger/RestDock';
+import { useRestPreference } from './useRestPreference';
 import { useRestTimerActions } from '@/components/logger/useRestTimer';
 import { useWorkoutActivity } from '@/features/native-surfaces/hooks';
 import { workoutIsLive } from '@/features/native-surfaces/model';

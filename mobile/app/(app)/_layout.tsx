@@ -12,6 +12,9 @@ import { registerPushToken } from '@/lib/push';
 import { useOnboarding } from '@/hooks/useOnboarding';
 import { useTheme } from '@/theme';
 import { Button, Screen, Text } from '@/components/ui';
+import { useDesignTheme } from '@/design';
+import { useDesign } from '@/design/variant';
+import { AccessRecoveryV2, BootingV2, ClientOnlyV2 } from '@/features/shell/v2/GateScreens';
 import { resolveAppGate } from '@/features/onboarding/routing';
 import { setupDestination, hydrateSetup } from '@/features/onboarding/setup-model';
 import { useUserProfile } from '@/hooks/usePlans';
@@ -30,7 +33,11 @@ function CompletedSetupRedirect() {
   return <Redirect href={setupDestination(hydrateSetup(profile.data?.profile_data, 'UTC').startPreference)} />;
 }
 
-function AccessRecovery({ role, retry, signOut }: { role: boolean; retry: () => Promise<unknown>; signOut: () => Promise<void> }) {
+function AccessRecovery(props: { role: boolean; retry: () => Promise<unknown>; signOut: () => Promise<void> }) {
+  return useDesign('shell') === 'v2' ? <AccessRecoveryV2 {...props} /> : <AccessRecoveryV1 {...props} />;
+}
+
+function AccessRecoveryV1({ role, retry, signOut }: { role: boolean; retry: () => Promise<unknown>; signOut: () => Promise<void> }) {
   const [busy, setBusy] = useState(false);
   const [failed, setFailed] = useState(false);
   return <Screen><View style={{ gap: 20, paddingTop: 64 }}>
@@ -47,6 +54,10 @@ function AccessRecovery({ role, retry, signOut }: { role: boolean; retry: () => 
 }
 
 function Booting() {
+  return useDesign('shell') === 'v2' ? <BootingV2 /> : <BootingV1 />;
+}
+
+function BootingV1() {
   const { colors } = useTheme();
   // The one place a bare spinner is allowed: auth boot, before any UI exists.
   return (
@@ -66,7 +77,11 @@ function Booting() {
 export default function AppLayout() {
   const { session, loading, role, passwordRecoveryPending, retryRole, signOut } = useAuth();
   const { colors } = useTheme();
+  const design = useDesignTheme();
   const pathname = usePathname();
+  const shellV2 = useDesign('shell') === 'v2';
+  // v2 subpages draw their own heading with Back, so their native header is hidden.
+  const subpages = { settings: useDesign('settings'), profile: useDesign('profile'), measurements: useDesign('measurements'), media: useDesign('photos'), 'weekly-feedback': useDesign('weekly') };
 
   // Hooks must run unconditionally; the query itself is gated on user id.
   const { step, isLoading: onboardingLoading, isError: onboardingError, refetch } = useOnboarding();
@@ -82,7 +97,7 @@ export default function AppLayout() {
   if (gate === 'sign-in' || !session) return <Redirect href="/(auth)/login" />;
 
   // Coaches/admins belong on the web dashboard.
-  if (gate === 'client-only') return <ClientOnlyGate />;
+  if (gate === 'client-only') return shellV2 ? <ClientOnlyV2 role={role} signOut={signOut} /> : <ClientOnlyGate />;
   if (gate === 'role-recovery') return <AccessRecovery role retry={retryRole} signOut={signOut} />;
   if (gate === 'setup-recovery') return <AccessRecovery role={false} retry={() => refetch({ throwOnError: true })} signOut={signOut} />;
 
@@ -97,7 +112,7 @@ export default function AppLayout() {
       <NativeWorkoutRestBridge userId={session.user.id} />
       <GymReadyPack />
       <Stack
-        screenOptions={{ headerShown: Platform.OS !== 'web', headerTintColor: colors.foreground, headerStyle: { backgroundColor: colors.background }, headerShadowVisible: false, contentStyle: { backgroundColor: colors.background } }}
+        screenOptions={{ headerShown: Platform.OS !== 'web', headerTintColor: colors.foreground, headerStyle: { backgroundColor: colors.background }, headerShadowVisible: false, contentStyle: { backgroundColor: shellV2 ? design.colors.canvas : colors.background } }}
       >
         <Stack.Screen name="(tabs)" options={{ headerShown: false }} />
         <Stack.Screen name="onboarding" options={{ gestureEnabled: false, headerShown: false }} />
@@ -109,6 +124,7 @@ export default function AppLayout() {
         {/* v2 subpages draw their own heading with Back; native back swipe stays on. */}
         <Stack.Screen name="training-day" options={{ headerShown: false }} />
         <Stack.Screen name="workout-summary" options={{ headerShown: false }} />
+        {Object.entries(subpages).map(([name, version]) => <Stack.Screen key={name} name={name} options={version === 'v2' ? { headerShown: false } : {}} />)}
       </Stack>
     </RestTimerProvider>
     </NativeHeaderContext>

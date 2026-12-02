@@ -33,7 +33,7 @@ jest.mock('@/components/logger/useRestTimer', () => {
   const timer = { running: false, paused: false, complete: false, remaining: 0, duration: 0, start: jest.fn(), reset: jest.fn(), toggle: jest.fn(), skip: jest.fn(), extend: jest.fn() };
   return { useRestTimer: () => timer, useRestTimerActions: () => timer };
 });
-jest.mock('@/components/logger/RestDock', () => ({ useRestPreference: () => ({ preference: { autoStart: false, seconds: null }, change: jest.fn(), error: null }) }));
+jest.mock('@/features/workout/useRestPreference', () => ({ useRestPreference: () => ({ preference: { autoStart: false, seconds: null }, change: jest.fn(), error: null }) }));
 jest.mock('@/components/logger/SwipeableSlide', () => ({ SwipeableSlide: ({ children }: any) => children }));
 jest.mock('@react-native-async-storage/async-storage', () => ({ __esModule: true, default: { getItem: async () => null, setItem: async () => undefined } }));
 jest.mock('@/theme', () => ({ ...jest.requireActual('@/theme'), useTheme: () => ({ isDark: false }), useMotion: () => ({ reduced: true, enabled: false }) }));

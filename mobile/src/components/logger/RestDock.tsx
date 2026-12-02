@@ -1,6 +1,5 @@
 import { HIT_SLOP_MIN } from '@/theme/tokens';
-import AsyncStorage from '@react-native-async-storage/async-storage';
-import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { Pressable, View, type LayoutChangeEvent } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useResponsiveLayout } from '@/hooks/useResponsiveLayout';
@@ -9,35 +8,8 @@ import { SegmentedControl } from '@/components/ui/SegmentedControl';
 import { Button, Text } from '@/components/ui';
 import { DisclosureChevron } from '@/components/ui/DisclosureChevron';
 import { radius, spacing, useTheme } from '@/theme';
+import type { RestPreference } from '@/features/workout/useRestPreference';
 import { REST_PRESETS, useRestTimer } from './useRestTimer';
-
-type Preference = { autoStart: boolean; seconds: number | null };
-const defaults: Preference = { autoStart: false, seconds: null };
-export function useRestPreference(userId: string) {
-  const owner = useRef(userId); owner.current = userId;
-  const [value, setValue] = useState<{ owner: string; preference: Preference }>({ owner: userId, preference: defaults });
-  const [error, setError] = useState<string | null>(null);
-  const version = useRef(0);
-  useEffect(() => {
-    const currentVersion = ++version.current;
-    setError(null); setValue({ owner: userId, preference: defaults });
-    void AsyncStorage.getItem(`workout-rest-preference:${userId}`).then((raw) => {
-      if (!raw || owner.current !== userId || version.current !== currentVersion) return;
-      const parsed = JSON.parse(raw) as Preference;
-      if (typeof parsed.autoStart !== 'boolean' || (parsed.seconds !== null && (!Number.isFinite(parsed.seconds) || parsed.seconds <= 0))) throw new Error('Invalid rest preference');
-      setValue({ owner: userId, preference: parsed });
-    }).catch(() => { if (owner.current === userId) setError('Couldn’t read your rest preference. Auto-start is off.'); });
-    return () => { version.current += 1; };
-  }, [userId]);
-  const change = useCallback(async (preference: Preference) => {
-    const currentVersion = ++version.current;
-    try {
-      await AsyncStorage.setItem(`workout-rest-preference:${userId}`, JSON.stringify(preference));
-      if (owner.current === userId && version.current === currentVersion) { setValue({ owner: userId, preference }); setError(null); }
-    } catch { if (owner.current === userId) setError('Couldn’t save your rest preference. Try again.'); }
-  }, [userId]);
-  return { preference: value.owner === userId ? value.preference : defaults, change, error: value.owner === userId ? error : null };
-}
 
 export function WorkoutRestFooter({ children, onHeightChange }: { children: ReactNode; onHeightChange?: (height: number) => void }) {
   const { colors } = useTheme();
@@ -60,8 +32,8 @@ export function WorkoutRestFooter({ children, onHeightChange }: { children: Reac
 /** The only ticking subscriber in the workout route. Expanded controls are deliberate. */
 export function RestDock({ prescribedSeconds, preference, onPreferenceChange, preferenceError }: {
   prescribedSeconds?: number;
-  preference: Preference;
-  onPreferenceChange: (preference: Preference) => void;
+  preference: RestPreference;
+  onPreferenceChange: (preference: RestPreference) => void;
   preferenceError?: string | null;
 }) {
   const { colors } = useTheme();

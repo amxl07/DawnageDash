@@ -80,7 +80,7 @@ export function GoalOptions({ value, disabled, onChange }: { value: PrimaryGoal 
 }
 
 /** Step 2 (Ruling 9). */
-export function SetupRhythm({ onGuide, guideRef }: { onGuide: () => void; guideRef?: RefObject<View | null> }) {
+export function SetupRhythm({ onGuide }: { onGuide: () => void }) {
   const { colors, shadow } = useDesignTheme();
   return (
     <View>
@@ -98,7 +98,7 @@ export function SetupRhythm({ onGuide, guideRef }: { onGuide: () => void; guideR
         ))}
       </Surface>
       <Text variant="label" tone="muted" style={{ textAlign: 'center', marginVertical: 20, letterSpacing: 0 }}>No perfect days required. Just a clearer picture of you.</Text>
-      <Pressable ref={guideRef} onPress={onGuide} accessibilityRole="button" style={{ minHeight: 48, alignItems: 'center', justifyContent: 'center' }}>
+      <Pressable onPress={onGuide} accessibilityRole="button" style={{ minHeight: 48, alignItems: 'center', justifyContent: 'center' }}>
         <Text variant="bodyStrong" tone="brandInk">Try a practice check-in</Text>
       </Pressable>
     </View>

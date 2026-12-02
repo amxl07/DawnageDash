@@ -6,7 +6,7 @@ import { SetupV2 } from './SetupV2';
 let mockSetup: Record<string, any>;
 const mockReplace = jest.fn();
 jest.mock('../useSetupController', () => ({ useSetupController: () => mockSetup }));
-jest.mock('@/features/program/CheckInGuideSheet', () => ({ CheckInGuideSheet: () => null }));
+jest.mock('@/features/program/v2/CheckInGuideSheetV2', () => ({ CheckInGuideSheetV2: () => null }));
 jest.mock('@/features/pickers/v2/Pickers', () => {
   const { Text } = jest.requireActual('react-native');
   return { TimezonePickerV2: ({ visible }: { visible: boolean }) => (visible ? <Text>Timezone picker</Text> : null) };

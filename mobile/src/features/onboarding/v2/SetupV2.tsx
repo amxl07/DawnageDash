@@ -5,7 +5,7 @@ import { AccessibilityInfo, AppState, View, type ScrollView } from 'react-native
 
 import { DesignScreen, PillButton, Skeleton, Text } from '@/design';
 import { TimezonePickerV2 } from '@/features/pickers/v2/Pickers';
-import { CheckInGuideSheet } from '@/features/program/CheckInGuideSheet';
+import { CheckInGuideSheetV2 } from '@/features/program/v2/CheckInGuideSheetV2';
 import { focusHeader } from '@/lib/focusHeader';
 import { setupDestination } from '../setup-model';
 import { useSetupController } from '../useSetupController';
@@ -18,7 +18,6 @@ export function SetupV2() {
   const scrollRef = useRef<ScrollView>(null);
   const titleRef = useRef<View>(null);
   const timezoneRef = useRef<View>(null);
-  const guideRef = useRef<View>(null);
   const [timezoneOpen, setTimezoneOpen] = useState(false);
   const [guide, setGuide] = useState(false);
   useEffect(() => { setGuide(false); }, [setup.stage]);
@@ -58,10 +57,10 @@ export function SetupV2() {
         </View>
       ) : setup.loading ? <Skeleton height={380} radius="list" />
         : stage === 0 ? <GoalOptions value={values.primaryGoal} disabled={setup.isSaving} onChange={setup.setGoal} />
-        : stage === 1 ? <SetupRhythm onGuide={() => setGuide(true)} guideRef={guideRef} />
+        : stage === 1 ? <SetupRhythm onGuide={() => setGuide(true)} />
         : <StartChoices value={values.startPreference} timezone={values.timezone} disabled={setup.isSaving} onChange={setup.setStartPreference} onTimezone={() => setTimezoneOpen(true)} timezoneRef={timezoneRef} />}
       <TimezonePickerV2 visible={timezoneOpen} onClose={() => setTimezoneOpen(false)} selected={values.timezone} onSelect={setup.setTimezone} />
-      <CheckInGuideSheet visible={guide} onClose={() => setGuide(false)} returnFocusRef={guideRef} />
+      <CheckInGuideSheetV2 visible={guide} onClose={() => setGuide(false)} />
     </DesignScreen>
   );
 }

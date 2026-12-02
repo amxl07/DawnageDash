@@ -21,7 +21,8 @@ jest.mock('@/features/workout/v2/LoggerScreenV2', () => ({ LoggerScreenV2: () =>
 jest.mock('@/contexts/AuthContext', () => ({ useAuth: () => ({ user: { id: 'u' } }) }));
 jest.mock('@/features/workout/useWorkoutSession', () => ({ useWorkoutSession: jest.fn() }));
 jest.mock('@/components/logger/useRestTimer', () => ({ useRestTimerActions: () => ({ start: mockRestStart, reset: mockRestReset }) }));
-jest.mock('@/components/logger/RestDock', () => ({ RestDock: () => null, WorkoutRestFooter: ({ children }: any) => { const { View } = require('react-native'); return <View testID="workout-rest-footer">{children}</View>; }, useRestPreference: () => ({ preference: mockRestPreference, change: jest.fn() }) }));
+jest.mock('@/components/logger/RestDock', () => ({ RestDock: () => null, WorkoutRestFooter: ({ children }: any) => { const { View } = require('react-native'); return <View testID="workout-rest-footer">{children}</View>; } }));
+jest.mock('@/features/workout/useRestPreference', () => ({ useRestPreference: () => ({ preference: mockRestPreference, change: jest.fn() }) }));
 jest.mock('@/components/logger/PlanDayButton', () => ({ PlanDayButton: () => null }));
 jest.mock('@/components/ui/DisclosureChevron', () => ({ DisclosureChevron: () => null }));
 jest.mock('@/components/ui/MotionReveal', () => ({ MotionReveal: ({ children }: any) => children }));
