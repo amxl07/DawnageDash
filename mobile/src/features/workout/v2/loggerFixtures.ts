@@ -23,7 +23,7 @@ export const loggerFixture: LoggerViewProps = {
   title: 'Day 3 — Lower', elapsed: '19:02', exerciseNumber: 1, exerciseCount: 6, doneSets: 3, totalSets: 20,
   exercise: { name: 'Back squat', target: '4 × 8 · rest 90 s', lastTime: lastTimeText(history), timed: false, notes: true, demo: false },
   sets: setViews(squat, history, undefined), status: null, timer: null, canPrev: false, canNext: true,
-  onClose: noop, onOverview: noop, onPrev: noop, onNext: noop, onEdit: noop, onCheck: noop, onAddSet: noop, onRemoveSet: noop,
+  onClose: noop, onOverview: noop, onAddExercise: noop, onPrev: noop, onNext: noop, onEdit: noop, onCheck: noop, onAddSet: noop, onRemoveSet: noop,
   onPlates: noop, onOptions: noop, onNotes: noop, onDemo: noop, onTimer: noop, onFinish: noop,
 };
 

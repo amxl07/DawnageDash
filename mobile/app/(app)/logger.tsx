@@ -14,7 +14,9 @@ import { Button, Card, Input, RecordStatus, Screen, SkeletonCard, Text } from '@
 import { DisclosureChevron } from '@/components/ui/DisclosureChevron';
 import { MotionReveal } from '@/components/ui/MotionReveal';
 import { useAuth } from '@/contexts/AuthContext';
+import { useDesign } from '@/design/variant';
 import { useLoggerController } from '@/features/workout/useLoggerController';
+import { LoggerNoticeV2, LoggerScreenV2 } from '@/features/workout/v2/LoggerScreenV2';
 import { isDateKeyStrict, localDateString, parseLocalDate } from '@/lib/dates';
 import { HIT_SLOP_MIN, iconSize, radius, spacing, useTheme } from '@/theme';
 
@@ -23,14 +25,18 @@ export default function LoggerScreen() {
   const router = useRouter();
   const params = useLocalSearchParams<{ date?: string; day?: string; logId?: string; outboxId?: string }>();
   const frozenToday = useRef(localDateString()).current;
+  const v2 = useDesign('logger') === 'v2';
   const date = params.date ?? frozenToday;
   if (typeof date !== 'string' || !isDateKeyStrict(date) || date > localDateString()) {
+    if (v2) return <LoggerNoticeV2 title="This workout date is unavailable" message="Open a workout for today or a previous reporting date." actionLabel="Back to history" onAction={() => router.replace('/(app)/logs')} />;
     return <Screen><Text variant="h1">This workout date is unavailable</Text><Text variant="bodySm" tone="muted">Open a workout for today or a previous reporting date.</Text><Button label="Back to history" onPress={() => router.replace('/(app)/logs')} /></Screen>;
   }
-  if (!user?.id) return <Screen><Text>Sign in to open your workout.</Text></Screen>;
+  if (!user?.id) return v2 ? <LoggerNoticeV2 title="Sign in to open your workout." /> : <Screen><Text>Sign in to open your workout.</Text></Screen>;
   const logId = typeof params.logId === 'string' && params.logId ? params.logId : null;
   const outboxId = typeof params.outboxId === 'string' && params.outboxId ? params.outboxId : undefined;
-  return <WorkoutEditor key={`${user.id}:${date}:${logId ?? ''}:${outboxId ?? ''}`} userId={user.id} date={date} logId={logId} outboxId={outboxId} initialDay={Number(params.day) || undefined} />;
+  const key = `${user.id}:${date}:${logId ?? ''}:${outboxId ?? ''}`;
+  const scope = { userId: user.id, date, logId, outboxId, initialDay: Number(params.day) || undefined };
+  return v2 ? <LoggerScreenV2 key={key} {...scope} /> : <WorkoutEditor key={key} {...scope} />;
 }
 
 function WorkoutEditor({ userId, date, logId, outboxId, initialDay }: { userId: string; date: string; logId: string | null; outboxId?: string; initialDay?: number }) {

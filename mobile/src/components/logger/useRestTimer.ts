@@ -313,20 +313,21 @@ export function RestTimerProvider({ children, userId }: { children: ReactNode; u
     persist(null);
   }, [advanceGeneration, persist]);
 
+  /** Adds time, or with negative seconds shortens it (never below one second left). */
   const extend = useCallback((seconds: number) => {
-    if (!Number.isFinite(seconds) || seconds <= 0) return;
+    if (!Number.isFinite(seconds) || seconds === 0) return;
     if (pausedRemainingMs !== null) {
-      const next = pausedRemainingMs + seconds * 1000;
+      const next = Math.max(1000, pausedRemainingMs + seconds * 1000);
       interactionVersionRef.current += 1;
       setPausedRemainingMs(next); setRemaining(Math.ceil(next / 1000));
       persist({ version: 1, duration, endsAt: null, pausedRemainingMs: next });
     } else if (endsAt !== null) {
-      const next = Math.max(Date.now(), endsAt) + seconds * 1000;
+      const next = Math.max(Date.now() + 1000, Math.max(Date.now(), endsAt) + seconds * 1000);
       interactionVersionRef.current += 1; advanceGeneration();
       endsAtRef.current = next; firedRef.current = false;
       setEndsAt(next); setRemaining(remainingAt(next, Date.now())); setComplete(false);
       persist({ version: 1, duration, endsAt: next, pausedRemainingMs: null });
-    } else start(seconds);
+    } else if (seconds > 0) start(seconds);
   }, [advanceGeneration, duration, endsAt, pausedRemainingMs, persist, start]);
 
   // This value excludes countdown state. Set editors can start rest without

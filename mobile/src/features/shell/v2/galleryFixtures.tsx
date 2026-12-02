@@ -20,6 +20,10 @@ import { HistoryPreview } from '@/features/training/v2/HistoryList';
 import { WorkoutSummaryView } from '@/features/training/v2/WorkoutSummaryView';
 import { PlanView, type PlanDayItem, type PlanViewProps } from '@/features/training/v2/PlanView';
 import { TrainingDayFooter, TrainingDayView, type TrainingDayViewProps } from '@/features/training/v2/TrainingDayView';
+import { LoggerReview, LoggerSaved, LoggerSummary } from '@/features/workout/v2/LoggerFinish';
+import { dockFixture, loggerFixture } from '@/features/workout/v2/loggerFixtures';
+import { LoggerDock, LoggerView } from '@/features/workout/v2/LoggerView';
+import { SET_FIELD_ROWS } from '@/features/workout/v2/SetEditorSheet';
 import { YouView, type YouViewProps } from '@/features/you/v2/YouView';
 import type { Meal, PlanExercise } from '@/hooks/usePlans';
 
@@ -76,6 +80,9 @@ const day: TrainingDayViewProps = {
 const sampleLog = (sets: number, weight: number, reps: number) => JSON.stringify({ version: 2, planDayNumber: 2, exercises: [
   { name: 'Back squat', tracking: 'weight-reps', sets: Array.from({ length: sets }, (_, i) => ({ setNumber: i + 1, weight: String(weight), reps: String(reps), rpe: '', completed: true })) },
 ] });
+const reviewRows = [{ name: 'Back squat', done: 5, total: 5 }, { name: 'Romanian deadlift', done: 3, total: 3 }, { name: 'Walking lunge', done: 1, total: 3 }];
+const summary = { firstName: 'Asha', elapsed: '48:12', sets: 17, volume: 4860, best: { name: 'Romanian deadlift', detail: '55 kg × 10', gain: '2.5 kg above your last session.' },
+  incompleteSets: 2, excludedSets: 0, effort: 7, sending: false, error: null, onEffort: noop, onSave: noop, onSkip: noop, onBack: noop };
 const daysAgo = (days: number) => format(subDays(new Date(), days), 'yyyy-MM-dd');
 const historyLogs = [
   { id: 'h1', date: daysAgo(0), title: 'Day 2 — Lower', content: sampleLog(18, 54, 5) },
@@ -107,6 +114,14 @@ export const GALLERY_SCREENS: GalleryScreen[] = [
   { name: 'training-loading', render: () => <PlanView {...plan} state={{ kind: 'loading' }} /> },
   { name: 'training-empty', render: () => <PlanView {...plan} state={{ kind: 'empty' }} /> },
   { name: 'training-error', render: () => <PlanView {...plan} state={{ kind: 'error', title: 'Your plan couldn’t load.', message: 'Your daily record is still available.', onRetry: noop }} /> },
+  { name: 'logger-active', render: () => <LoggerView {...loggerFixture} /> },
+  { name: 'logger-rest', render: () => <><LoggerView {...loggerFixture} /><LoggerDock {...dockFixture} /></> },
+  { name: 'logger-ready', render: () => <LoggerDock {...dockFixture} effort={null} rest={{ clock: '0:00', paused: false, ready: true, nextSet: 'set 3' }} /> },
+  { name: 'logger-undo', render: () => <LoggerDock {...dockFixture} effort={null} rest={null} undo /> },
+  { name: 'logger-editor', render: () => <NumberStepper row={SET_FIELD_ROWS.weight} value={62.5} last={60} onUse={noop} /> },
+  { name: 'logger-review', render: () => <LoggerReview exercises={reviewRows} onJump={noop} onBack={noop} onContinue={noop} /> },
+  { name: 'logger-summary', render: () => <LoggerSummary {...summary} /> },
+  { name: 'logger-saved-offline', render: () => <LoggerSaved status="queued" dayLabel="Day 3 — Lower" summary="17 sets · 4,860 kg volume" time="48:12" error={null} onDone={noop} onRetry={noop} onEdit={noop} /> },
   { name: 'nutrition', render: () => <NutritionView {...nutrition} /> },
   { name: 'nutrition-loading', render: () => <NutritionView {...nutrition} state={{ kind: 'loading' }} /> },
   { name: 'nutrition-empty', render: () => <NutritionView {...nutrition} state={{ kind: 'empty' }} supplements={{ kind: 'none' }} coachNote={null} /> },

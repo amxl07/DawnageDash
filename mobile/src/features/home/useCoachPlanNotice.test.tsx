@@ -31,7 +31,9 @@ test('dismiss marks read and hides the card at once', async () => {
   const { result } = await renderHook(() => useCoachPlanNotice(), { wrapper });
   await waitFor(() => expect(result.current.notice).toEqual({ id: 'n1' }), { timeout: 5000 });
   await act(async () => { result.current.dismiss(); });
-  expect(result.current.notice).toBeNull();
+  // The cache is cleared synchronously; TanStack schedules the re-render on a timer, which can land late under load.
+  expect(client.getQueryData(['notifications', 'u1', 'plan-updated'])).toBeNull();
+  await waitFor(() => expect(result.current.notice).toBeNull());
   expect(mockUpdate).toHaveBeenCalledWith({ read_at: expect.any(String) }, [['eq', 'user_id', 'u1'], ['eq', 'kind', 'plan_updated'], ['is', 'read_at', null]]);
 });
 

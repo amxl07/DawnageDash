@@ -183,6 +183,13 @@ export const designShadow = {
   brandButton: '0 6px 16px rgba(220,100,68,0.27)',
 } as const;
 
+/** Plate colours for the v2 plate calculator (inventory §1.7): 20 kg brand, 10 kg green, 5 kg yellow; other sizes are neutral. */
+export const designPlates: Record<number, { fill: string; ink: string }> = {
+  20: { fill: '#dc6444', ink: '#ffffff' },
+  10: { fill: '#1b6b40', ink: '#ffffff' },
+  5: { fill: '#e2b84b', ink: '#0a0a0a' },
+};
+
 export const designRadius = { chip: 16, input: 20, tile: 22, list: 24, card: 26, sheet: 32, pill: 999 } as const;
 
 export const designSpacing = { gutter: 20, gutterCompact: 16, card: 18, gap: 12, sectionTop: 31, sectionBottom: 13 } as const;

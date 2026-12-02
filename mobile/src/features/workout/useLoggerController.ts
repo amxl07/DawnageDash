@@ -150,7 +150,7 @@ export function useLoggerController({ userId, date, logId, outboxId, initialDay 
     setSubmittedReview(true);
     setResult(reviewWorkout(state));
     setReceiptRevision((revision) => revision + 1);
-    await session.save();
+    return session.save();
   };
   const status = session.deliveryState;
 
@@ -188,11 +188,11 @@ export function useLoggerController({ userId, date, logId, outboxId, initialDay 
   };
 
   return {
-    session, state, edit, status, restActions, rest, activity, day,
+    session, state, edit, status, restActions, rest, activity, day, previous,
     index, setIndex, current, prescription, history, exerciseSuggestions, localStatus, localError,
     newExercise, setNewExercise, overview, setOverview, sessionDetails, setSessionDetails,
     review, setReview, submittedReview, receiptRevision, result,
-    addExercise, chooseDay, finish, continueLabel, continueWorkout, save,
+    addExercise, chooseDay, finish, continueLabel, continueWorkout, nextUnfinishedIndex, save,
     updateSet, completeSet, toggleSet, addSet, removeSet, restoreSet, substitute,
   };
 }

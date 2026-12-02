@@ -25,6 +25,7 @@ export type LoggerViewProps = {
   canNext: boolean;
   onClose: () => void;
   onOverview: () => void;
+  onAddExercise: () => void;
   onPrev: () => void;
   onNext: () => void;
   onEdit: (setId: string, field: SetField) => void;
@@ -189,7 +190,7 @@ export function LoggerView(props: LoggerViewProps) {
       ) : (
         <Surface variant="raised" style={{ padding: 22, marginTop: 24, gap: 14 }}>
           <Text tone="muted">No assigned workout is available yet. Add an exercise to start your session.</Text>
-          <PillButton label="Add your first exercise" onPress={props.onOverview} testID="workout-empty-add" />
+          <PillButton label="Add your first exercise" onPress={props.onAddExercise} testID="workout-empty-add" />
         </Surface>
       )}
     </View>
