@@ -28,7 +28,7 @@ let mockOverridesAllowed = true;
 let mockShell = 'v1';
 const mockSetOverride = jest.fn(async () => undefined);
 jest.mock('@/design/variant', () => ({
-  useDesign: () => mockShell,
+  useDesign: (screen: string) => (screen === 'settings' ? 'v1' : mockShell),
   designOverridesAllowed: () => mockOverridesAllowed,
   setDesignOverride: (...args: unknown[]) => mockSetOverride(...(args as [])),
 }));
