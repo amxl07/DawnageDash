@@ -139,7 +139,8 @@ export function LoggerScreenV2(scope: LoggerScope) {
   const backToWorkout = () => { c.activity.resume(); c.setReview(false); setStage('review'); };
 
   if (c.review) {
-    if (c.submittedReview && (status === 'queued' || status === 'blocked')) {
+    // A queued save that syncs in the background has no new log id to open, so it stays here as "saved and synced".
+    if (c.submittedReview && (status === 'queued' || status === 'blocked' || (status === 'synced' && !synced && !state.isDirty && !error))) {
       const finished = state.session.finishedAt ? Date.parse(state.session.finishedAt) : NaN;
       return (
         <DesignScreen>
@@ -190,7 +191,12 @@ export function LoggerScreenV2(scope: LoggerScope) {
   const check = (setId: string) => {
     const view = views.find((candidate) => candidate.id === setId);
     if (!view || !current) return;
-    if (view.completed) { c.toggleSet(setId); if (lastCompleted?.setId === setId) setLastCompleted(null); return; }
+    if (view.completed) {
+      if (advance.current) clearTimeout(advance.current);
+      c.toggleSet(setId);
+      if (lastCompleted?.setId === setId) setLastCompleted(null);
+      return;
+    }
     if (c.completeSet(setId, view.suggestion)) afterComplete(setId);
     else setEditing({ setId, field: current.tracking === 'duration' ? 'duration' : 'reps' });
   };
@@ -288,7 +294,7 @@ export function LoggerScreenV2(scope: LoggerScope) {
           onNotes={() => setSheet('notes')}
           onDemo={() => { if (video) void Linking.openURL(video); }}
           onTimer={runTimer}
-          onFinish={c.finish}
+          onFinish={() => { if (advance.current) clearTimeout(advance.current); c.finish(); }}
         />
       </DesignScreen>
       <SetEditorSheet

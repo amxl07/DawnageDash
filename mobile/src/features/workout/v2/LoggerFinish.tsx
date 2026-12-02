@@ -155,9 +155,9 @@ export function LoggerSummary(props: LoggerSummaryProps) {
   );
 }
 
-/** Inventory §1.7 "Stage saved", for a save that has not reached the coach yet (queued) or was refused (blocked, v1 copy). */
+/** Inventory §1.7 "Stage saved": queued, refused (blocked, v1 copy), or synced later in the background. */
 export function LoggerSaved({ status, dayLabel, summary, time, error, onDone, onRetry, onEdit }: {
-  status: 'queued' | 'blocked';
+  status: 'queued' | 'blocked' | 'synced';
   dayLabel: string;
   summary: string;
   time: string | null;
@@ -171,10 +171,10 @@ export function LoggerSaved({ status, dayLabel, summary, time, error, onDone, on
     <View style={{ paddingTop: 110, alignItems: 'center' }} testID="workout-receipt-reveal">
       <Check />
       <Text variant="headline" accessibilityRole="header" style={{ fontSize: 28, lineHeight: 34, textAlign: 'center', marginTop: 4, marginBottom: 7 }}>
-        {blocked ? 'Couldn’t sync workout' : 'Saved on this device'}
+        {blocked ? 'Couldn’t sync workout' : status === 'synced' ? 'Workout saved and synced' : 'Saved on this device'}
       </Text>
       <Text tone="muted" style={{ textAlign: 'center' }}>
-        {blocked ? 'Your recorded work is kept on this device. Review the issue below, then retry.' : 'It will sync when you are back online.'}
+        {blocked ? 'Your recorded work is kept on this device. Review the issue below, then retry.' : status === 'synced' ? 'Your coach can now see today’s session.' : 'It will sync when you are back online.'}
       </Text>
       <Surface variant="raised" style={{ alignSelf: 'stretch', padding: 20, marginTop: 26, marginBottom: 17 }}>
         <Text variant="kicker" tone="muted">{dayLabel}</Text>

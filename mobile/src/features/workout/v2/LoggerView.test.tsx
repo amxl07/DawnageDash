@@ -2,6 +2,7 @@ import { fireEvent, render, screen } from '@testing-library/react-native';
 
 import { loggerFixture, dockFixture } from './loggerFixtures';
 import { LoggerDock, LoggerView } from './LoggerView';
+import { LoggerSaved } from './LoggerFinish';
 import { SetEditorSheet } from './SetEditorSheet';
 
 jest.mock('@react-native-async-storage/async-storage', () => ({ __esModule: true, default: { getItem: async () => null, setItem: async () => undefined } }));
@@ -45,11 +46,10 @@ test('best yet shows only on the set that earned it', async () => {
 test('remove keeps one set: the action exists only with two or more', async () => {
   const onRemoveSet = jest.fn();
   const { rerender } = await render(<LoggerView {...loggerFixture} onRemoveSet={onRemoveSet} />);
-  const row = screen.getByRole('button', { name: 'Complete set 3' }).parent!;
-  await fireEvent(row, 'accessibilityAction', { nativeEvent: { actionName: 'remove' } });
+  await fireEvent(screen.getByRole('button', { name: 'Complete set 3' }), 'accessibilityAction', { nativeEvent: { actionName: 'remove' } });
   expect(onRemoveSet).toHaveBeenCalledWith('s3');
   await rerender(<LoggerView {...loggerFixture} sets={[loggerFixture.sets[3]]} onRemoveSet={onRemoveSet} />);
-  expect(screen.getByRole('button', { name: 'Complete set 3' }).parent!.props.accessibilityActions).toEqual([]);
+  expect(screen.getByRole('button', { name: 'Complete set 3' }).props.accessibilityActions).toEqual([]);
 });
 
 test('effort chips select, and the dock offers Undo after a removal', async () => {
@@ -79,4 +79,12 @@ test('set editor: the stepper clamps, Use BW and Remove are there', async () => 
   await fireEvent.press(screen.getByRole('button', { name: 'Use BW' }));
   expect(onBodyweight).toHaveBeenCalled();
   expect(screen.getByRole('button', { name: 'Remove this set' })).toBeTruthy();
+});
+
+test('a queued save that synced later says so and offers Back to Training', async () => {
+  const onDone = jest.fn();
+  await render(<LoggerSaved status="synced" dayLabel="Day 1" summary="2 sets" time={null} error={null} onDone={onDone} onRetry={jest.fn()} onEdit={jest.fn()} />);
+  expect(screen.getByText('Workout saved and synced')).toBeTruthy();
+  await fireEvent.press(screen.getByRole('button', { name: 'Back to Training' }));
+  expect(onDone).toHaveBeenCalled();
 });

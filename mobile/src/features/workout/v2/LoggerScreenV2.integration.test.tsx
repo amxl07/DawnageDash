@@ -153,3 +153,17 @@ it('editing a saved log keeps its times', async () => {
   expect(sent()).toEqual(expect.objectContaining({ startedAt: saved.startedAt, finishedAt: saved.finishedAt, durationSeconds: 3600 }));
   expect(sent().exercises[0].sets[0].completedAt).toBe('2026-09-15T07:10:00.000Z');
 });
+
+it('un-checking the last set within 650 ms cancels the move to the next exercise', async () => {
+  local = { draft: { workoutTitle: 'Day 1 — Legs', exercises: [
+    { id: 'sq', name: 'Back squat', tracking: 'weight-reps', sets: [set('s1')] },
+    { id: 'rdl', name: 'Romanian deadlift', tracking: 'weight-reps', sets: [set('r1')] },
+  ], selectedPlanId: '1', existingLogId: null, savedAt: 1, session: { startedAt: STARTED } }, queued: null };
+  await render(<LoggerScreenV2 userId="u" date={DATE} logId={null} />);
+  await fireEvent.press(await screen.findByTestId('logger-check-current'));
+  await fireEvent.press(screen.getByRole('button', { name: 'Mark set 1 incomplete' }));
+  await act(async () => { await new Promise((done) => setTimeout(done, 750)); });
+  expect(screen.getByRole('header', { name: 'Back squat' })).toBeTruthy();
+  await fireEvent.press(screen.getByTestId('logger-check-current'));
+  await waitFor(() => expect(screen.getByRole('header', { name: 'Romanian deadlift' })).toBeTruthy());
+});

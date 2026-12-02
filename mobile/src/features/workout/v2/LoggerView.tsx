@@ -91,8 +91,6 @@ function SetRow({ set, timed, canRemove, onEdit, onCheck, onRemove }: {
   return (
     <GestureDetector gesture={swipe}>
       <View
-        accessibilityActions={canRemove ? [{ name: 'remove', label: 'Remove set' }] : []}
-        onAccessibilityAction={(event) => { if (event.nativeEvent.actionName === 'remove') onRemove(); }}
         style={{ minHeight: set.current ? 84 : set.completed ? 61 : 68, borderRadius: designRadius.tile, flexDirection: 'row', alignItems: 'center', gap: 4,
           paddingLeft: 10, paddingRight: 8, opacity: set.warmup ? 0.72 : 1,
           backgroundColor: set.current ? colors.soft : set.completed ? colors.raised : colors.sunken,
@@ -103,6 +101,9 @@ function SetRow({ set, timed, canRemove, onEdit, onCheck, onRemove }: {
         {cell(timed ? 'duration' : 'weight', set.primary)}
         {set.secondary ? cell('reps', set.secondary) : <View style={{ flex: 1 }} />}
         <Pressable onPress={onCheck} accessibilityRole="button" testID={set.current ? 'logger-check-current' : undefined}
+          // On the check, not the row: a container that isn't itself accessible never receives actions on iOS.
+          accessibilityActions={canRemove ? [{ name: 'remove', label: 'Remove set' }] : []}
+          onAccessibilityAction={(event) => { if (event.nativeEvent.actionName === 'remove') onRemove(); }}
           accessibilityLabel={set.completed ? `Mark ${name} incomplete` : `Complete ${name}`}
           style={{ width: 48, height: 48, borderRadius: 24, alignItems: 'center', justifyContent: 'center',
             backgroundColor: set.completed ? colors.ink : 'transparent', borderWidth: set.completed ? 0 : 2, borderColor: colors.ink }}>
