@@ -82,6 +82,8 @@ test('typing 78,4 or 300 is an error and nothing is saved; a valid save shows th
   await fireEvent.press(screen.getByTestId('measurement-save'));
   expect(screen.getByText('That looks off — expected 20–250 cm.')).toBeTruthy();
   expect(mockMutateAsync).not.toHaveBeenCalled();
+  await fireEvent.changeText(screen.getByLabelText('Waist (cm)'), '250');
+  expect(screen.getByRole('button', { name: 'Increase Waist' })).toBeDisabled();
   await fireEvent.changeText(screen.getByLabelText('Waist (cm)'), '78.4');
   await fireEvent.press(screen.getByRole('button', { name: 'Decrease Waist' }));
   await fireEvent.press(screen.getByTestId('measurement-save'));

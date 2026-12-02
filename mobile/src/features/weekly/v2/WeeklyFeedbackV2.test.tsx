@@ -62,7 +62,7 @@ test('a step shows its real questions; the last step validates before the review
   expect(mockController.updateField).toHaveBeenCalledWith('nutrition_adherence', 'No');
   await fireEvent.press(screen.getByTestId('weekly-continue'));
   expect(mockController.continueForward).toHaveBeenCalled();
-  expect(screen.getByText('Draft saved on this device')).toBeTruthy();
+  expect(screen.getByText('Draft saved on this device.')).toBeTruthy();
 
   mockController = controller({ started: true, step: 4, validateCurrentStep: jest.fn(() => false) });
   await view.rerender(<WeeklyFeedbackV2 />);
@@ -83,6 +83,21 @@ test('review: edit a step, return to the review, send', async () => {
   await fireEvent.press(screen.getByRole('button', { name: 'Back to review' }));
   await fireEvent.press(screen.getByTestId('weekly-send'));
   expect(mockController.submit).toHaveBeenCalled();
+});
+
+test('Back from a step opened from the review drops the shortcut, so the step is validated again going forward', async () => {
+  mockController = controller({ started: true, step: 4 });
+  const view = await render(<WeeklyFeedbackV2 />);
+  await fireEvent.press(screen.getByRole('button', { name: 'Review answers' }));
+  await fireEvent.press(screen.getByRole('button', { name: 'Edit Training' }));
+  mockController = { ...mockController, step: 2 };
+  await view.rerender(<WeeklyFeedbackV2 />);
+  expect(screen.getByRole('button', { name: 'Back to review' })).toBeTruthy();
+  await fireEvent.press(screen.getByRole('button', { name: 'Back' }));
+  expect(mockController.moveToStep).toHaveBeenLastCalledWith(1);
+  mockController = { ...mockController, step: 1 };
+  await view.rerender(<WeeklyFeedbackV2 />);
+  expect(screen.queryByRole('button', { name: 'Back to review' })).toBeNull();
 });
 
 test('sent: names the coach and links on', async () => {

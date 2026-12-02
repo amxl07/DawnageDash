@@ -37,6 +37,7 @@ export function MeasurementSheetV2({ visible, editing, previous, onSaved, onClos
       {MEASUREMENT_FIELDS.map((field, index) => {
         const text = editor.draft[field.key];
         const step = (delta: number) => { const next = stepMeasurement(text, delta); if (next !== null) editor.setField(field.key, next); };
+        const stuck = (delta: number) => { const next = stepMeasurement(text, delta); return next === null || Number(next) === Number(text); };
         const error = editor.errors[field.key];
         return (
           <View key={field.key} style={{ minHeight: 62, paddingVertical: 8, borderTopWidth: index ? 1 : 0, borderTopColor: colors.line }}>
@@ -45,14 +46,14 @@ export function MeasurementSheetV2({ visible, editing, previous, onSaved, onClos
                 <Text>{field.label}</Text>
                 {editor.hintFor(field.key) ? <Text tone="muted">{editor.hintFor(field.key)}</Text> : null}
               </View>
-              {round(`Decrease ${field.label}`, 'minus', () => step(-0.1), stepMeasurement(text, -0.1) === null)}
+              {round(`Decrease ${field.label}`, 'minus', () => step(-0.1), stuck(-0.1))}
               <View style={{ width: 80, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 3 }}>
                 <BottomSheetTextInput value={text} onChangeText={(value) => editor.setField(field.key, value)} onBlur={() => editor.checkField(field.key)}
                   keyboardType="decimal-pad" placeholder="0.0" placeholderTextColor={colors.muted} accessibilityLabel={`${field.label} (cm)`}
                   style={{ ...designType.bodyStrong, fontSize: 14, color: colors.ink, minWidth: 44, minHeight: 44, textAlign: 'right', borderRadius: designRadius.chip }} />
                 <Text tone="muted">cm</Text>
               </View>
-              {round(`Increase ${field.label}`, 'plus', () => step(0.1), stepMeasurement(text, 0.1) === null)}
+              {round(`Increase ${field.label}`, 'plus', () => step(0.1), stuck(0.1))}
             </View>
             {error ? <Text tone="danger" accessibilityLiveRegion="polite">{error}</Text> : null}
           </View>

@@ -29,7 +29,8 @@ export function weekLabel(entry: Pick<WeeklyCheckIn, 'week_start_date' | 'create
   return entry.created_at ? format(new Date(entry.created_at), 'd MMM yyyy') : 'Date unavailable';
 }
 
-const DRAFT_STATUS = { idle: null, saving: 'Saving on this device…', saved: 'Draft saved on this device', error: 'Couldn’t save the draft on this device' } as const;
+/** v1's StatusPill copy. */
+const DRAFT_STATUS = { idle: null, saving: 'Saving…', saved: 'Draft saved on this device.', error: 'Couldn’t save' } as const;
 
 /** Weekly feedback in the new design over `useWeeklyFeedbackController` (Phase 5a). Dialogs and recovery keep v1's copy. */
 export function WeeklyFeedbackV2() {
@@ -101,7 +102,7 @@ export function WeeklyFeedbackV2() {
       <DesignScreen>
         <WeeklyLanding coachName={coachName} reportLabel={c.report.label} history={c.isError ? 'error' : 'ready'}
           weeks={history.map((entry) => ({ id: entry.id, label: weekLabel(entry), detail: `Shared with ${coachName ?? 'your coach'}` }))}
-          onStart={c.start} onOpenWeek={setOpenWeek} onRetryHistory={() => void c.refetch()} onBack={back} />
+          onStart={() => { setReviewing(false); setFromReview(false); c.start(); }} onOpenWeek={setOpenWeek} onRetryHistory={() => void c.refetch()} onBack={back} />
         <WeeklyAnswersSheet week={week ? { label: weekLabel(week), sections: weeklySections(week, true) } : null} onClose={() => setOpenWeek(null)} />
       </DesignScreen>
     );
@@ -128,11 +129,12 @@ export function WeeklyFeedbackV2() {
   }
 
   const current = WEEKLY_STEPS[c.step];
+  // Back skips validation, so it also drops the shortcut: the edited step is checked again on the way forward.
   const toReview = () => { if (c.validateCurrentStep()) { setFromReview(false); setReviewing(true); } };
   const hint = (field: WeeklyField) => field.type === 'scale' || field.prefill ? weeklyObservationHint(c.report, field.key) : undefined;
   return (
     <DesignScreen scrollRef={c.scrollRef} footer={(
-      <WeeklyFooter status={DRAFT_STATUS[c.draftStatus]} backLabel={c.step > 0 ? 'Back' : null} onBack={() => c.moveToStep(c.step - 1)}
+      <WeeklyFooter status={DRAFT_STATUS[c.draftStatus]} backLabel={c.step > 0 ? 'Back' : null} onBack={() => { setFromReview(false); c.moveToStep(c.step - 1); }}
         primaryLabel={c.step === last ? 'Review answers' : 'Continue'} onPrimary={c.step === last ? toReview : c.continueForward} />
     )}>
       <WeeklyStep step={c.step} total={WEEKLY_STEPS.length} title={current.title} fields={current.fields} form={c.form} errors={c.errors}
