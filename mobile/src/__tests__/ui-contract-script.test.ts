@@ -113,6 +113,21 @@ describe('UI contract verifier', () => {
     expect(result.stderr).not.toContain('src/features/home/Home.tsx');
   });
 
+  it('verify-ui rejects the old kit reached from v2 through a chain, and prints the chain', () => {
+    const root = createFixtureRoot();
+    writeFixture(root, 'src/features/home/v2/Home.tsx', "import { Guide } from '@/features/home/Guide';\nexport const Home = Guide;\n");
+    writeFixture(root, 'src/features/home/Guide.tsx', "export { Sheet as Guide } from './sheets';\n");
+    writeFixture(root, 'src/features/home/sheets/index.ts', "export { Sheet } from '@/components/ui';\n");
+    writeFixture(root, 'src/features/home/Legacy.tsx', "export { Button } from '@/components/ui';\n");
+    writeFixture(root, 'src/components/ui/index.ts', 'export const Sheet = 1;\nexport const Button = 2;\n');
+
+    const result = runVerifier(root);
+
+    expect(result.status).toBe(1);
+    expect(result.stderr).toContain('src/features/home/sheets/index.ts: reachable from v2 but imports the old kit (src/features/home/v2/Home.tsx -> src/features/home/Guide.tsx -> src/features/home/sheets/index.ts)');
+    expect(result.stderr).not.toContain('src/features/home/Legacy.tsx');
+  });
+
   it('rejects color literals and all static BlurView intensity forms above 20', () => {
     const root = createFixtureRoot();
     writeFixture(root, 'app/ColorScreen.tsx', "export const accent = '#123abc';\n");

@@ -27,7 +27,12 @@ export default function appConfig({ config }: ConfigContext): ExpoConfig {
     }
   }
 
-  const plugins = [...(config.plugins ?? [])];
+  // Phase 7 Ruling 6: v2 builds open on the design canvas, so there is no flash before the first screen.
+  const nodeEnvironment = process.env; // read at config time, not inlined by Babel
+  const designSplash = nodeEnvironment.EXPO_PUBLIC_DESIGN === 'v2';
+  const plugins = (config.plugins ?? []).map((plugin) => designSplash && Array.isArray(plugin) && plugin[0] === 'expo-splash-screen'
+    ? ['expo-splash-screen', { ...plugin[1], backgroundColor: '#e8e8e8', dark: { ...plugin[1]?.dark, backgroundColor: '#151515' } }] as [string, unknown]
+    : plugin);
   plugins.push(
     ['@kingstinct/react-native-healthkit', {
       NSHealthShareUsageDescription: 'Dawnage reads your weight, steps, food intake and water for you to review. Chosen values enter your daily check-in and are shared with your coach when you submit.',
