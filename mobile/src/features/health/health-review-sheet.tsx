@@ -4,9 +4,9 @@ import { Platform, Pressable, View } from 'react-native';
 import { Button, Sheet, SheetScrollView, Text } from '@/components/ui';
 import { HIT_SLOP_MIN, iconSize, radius, spacing, useTheme } from '@/theme';
 import { HEALTH_ACCESS_EXPLANATION, HEALTH_FIELDS, healthFieldDefinition, healthFieldLabel, type HealthField } from './health-model';
+import type { HealthReviewState } from './health-review';
 
 export { HEALTH_ACCESS_EXPLANATION };
-import type { HealthReviewState } from './health-review';
 
 const displayValue = (field: HealthField, value: number) => `${value.toLocaleString(undefined, { maximumFractionDigits: healthFieldDefinition(field).precision ?? 0 })} ${healthFieldDefinition(field).unit}`;
 export function HealthReviewSheet({ state, onRead, onClose, onToggle, onApply, returnFocusRef }: {

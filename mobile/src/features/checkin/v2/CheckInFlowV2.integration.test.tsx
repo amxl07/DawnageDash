@@ -34,7 +34,7 @@ jest.mock('@/hooks/useCheckInDraft', () => ({
     draftStatus: 'saved',
   }), [date]),
 }));
-jest.mock('@/features/health/health-import', () => ({ HealthImport: () => null }));
+jest.mock('@/features/health/v2/HealthImportV2', () => ({ HealthImportV2: () => null }));
 jest.mock('../checkInOutbox', () => ({ readCheckInOutbox: async () => [], subscribeCheckInDelivery: () => () => {} }));
 jest.mock('../checkInExitGuard', () => ({ registerCheckInExitGuard: (next: any) => { mockGuard = next; return () => { if (mockGuard === next) mockGuard = null; }; } }));
 jest.mock('@/lib/dates', () => ({ ...jest.requireActual('@/lib/dates'), localDateString: (date?: Date) => date ? jest.requireActual('@/lib/dates').localDateString(date) : '2026-09-16' }));

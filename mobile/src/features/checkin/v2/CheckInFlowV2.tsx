@@ -9,7 +9,7 @@ import { DesignScreen, PillButton, ProgressTrack, Skeleton, StateCard, Text } fr
 import { resolveProgramStatus } from '@/features/program/program-status';
 import { findPreviousCheckIn } from '@/hooks/useCheckInMutation';
 import { useAuth } from '@/contexts/AuthContext';
-import { HealthImport } from '@/features/health/health-import';
+import { HealthImportV2 } from '@/features/health/v2/HealthImportV2';
 import { useUserProfile } from '@/hooks/usePlans';
 import { useMotion } from '@/theme';
 import { validateCheckIn } from '@/lib/checkin-validation';
@@ -365,7 +365,7 @@ export function CheckInFlowV2() {
           </View>
         </GestureDetector>
         {!isReview && step === numbersIndex && user?.id ? (
-          <HealthImport key={`${user.id}:${editor.date}`} editor={editor} accountId={user.id} beforeOpen={() => true} onApplied={() => undefined} disabled={editor.isSubmitting || discarding} />
+          <HealthImportV2 key={`${user.id}:${editor.date}`} editor={editor} accountId={user.id} beforeOpen={() => true} onApplied={() => undefined} disabled={editor.isSubmitting || discarding} />
         ) : null}
         {!isReview && returnToReview.current ? <Link label="Back to review" onPress={backToReview} />
           : step > 0 ? <Link label="Back" onPress={back} />
