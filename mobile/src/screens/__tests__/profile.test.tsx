@@ -86,6 +86,8 @@ jest.mock('expo-image', () => ({ Image: 'ExpoImage' }));
 jest.mock('expo-router', () => ({ useRouter: () => ({ back: mockRouterBack }), useLocalSearchParams: () => ({}) }));
 jest.mock('lucide-react-native', () => ({ ChevronDown: () => null, Clock: () => null }));
 jest.mock('@/components/auth/CountryPicker', () => ({ CountryPicker: () => null }));
+jest.mock('@/design/variant', () => ({ useDesign: () => 'v1' }));
+jest.mock('@/features/profile/v2/ProfileV2', () => ({ ProfileV2: () => null }));
 jest.mock('@/components/onboarding/TimezonePicker', () => ({ TimezonePicker: () => null }));
 jest.mock('@/components/questionnaire', () => ({ QuestionnaireWizard: () => null }));
 jest.mock('@/components/ui', () => ({

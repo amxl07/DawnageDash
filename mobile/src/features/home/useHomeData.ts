@@ -3,12 +3,12 @@ import { useFocusEffect } from 'expo-router';
 import { useCallback, useRef } from 'react';
 
 import { useAuth } from '@/contexts/AuthContext';
+import { useAssessmentProgress } from '@/features/assessment/useAssessmentProgress';
 import { useCoach } from '@/hooks/useCoach';
 import { useRecentCheckIns } from '@/hooks/useDashboardData';
 import { useUserProfile, useWorkoutPlan } from '@/hooks/usePlans';
 import { weeklyReportingWindow } from '@/features/weekly/selectors';
 import { useWeeklyFeedbackHistory } from '@/features/weekly/useWeeklyFeedbackHistory';
-import { questionnaireSections, parseAnswers, validCompletedSections } from '@/lib/questionnaire-data';
 import { supabase } from '@/lib/supabase';
 import { parseWorkoutContent } from '@/lib/workout-content';
 import type { HomeData, HomeSection, HomeWorkoutRecord } from './types';
@@ -31,17 +31,7 @@ export function useHomeData(today: string): HomeData {
   const coach = useCoach();
   const weeklyFeedback = useWeeklyFeedbackHistory();
   const { from: weekStart } = weeklyReportingWindow(today);
-  const assessment = useQuery({
-    queryKey: ['homeAssessment', user?.id], enabled: Boolean(user?.id),
-    queryFn: async () => {
-      const { data, error } = await supabase.from('onboarding_questionnaire').select('answers, completed_sections').eq('user_id', user!.id).maybeSingle();
-      if (error) throw error;
-      const completed: unknown = data?.completed_sections ? JSON.parse(data.completed_sections) : [];
-      if (!Array.isArray(completed)) throw new Error('Assessment progress is unavailable');
-      const ids = new Set(questionnaireSections.map((entry) => entry.id));
-      return { completed: validCompletedSections(parseAnswers(data?.answers), completed.filter((id): id is string => typeof id === 'string'), questionnaireSections).length, total: ids.size };
-    },
-  });
+  const assessment = useAssessmentProgress();
   const workouts = useQuery({
     queryKey: ['workoutLogs', user?.id, 'home-week-records', weekStart, today], enabled: Boolean(user?.id),
     queryFn: async (): Promise<HomeWorkoutRecord[]> => {

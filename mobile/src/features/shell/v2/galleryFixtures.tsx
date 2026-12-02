@@ -27,6 +27,7 @@ import { SET_FIELD_ROWS } from '@/features/workout/v2/SetEditorSheet';
 import { MeasurementsView, type MeasurementsViewProps } from '@/features/measurements/v2/MeasurementsView';
 import { PhotosView, POSES, type PhotosViewProps } from '@/features/photos/v2/PhotosView';
 import { SettingsView } from '@/features/settings/v2/SettingsView';
+import { ProfileView } from '@/features/profile/v2/ProfileView';
 import { AssessmentOverview, AssessmentSection, AssessmentSummary, sectionTitle } from '@/features/assessment/v2/AssessmentViews';
 import { questionnaireSections } from '@/lib/questionnaire-data';
 import { WEEKLY_STEPS } from '@/components/weekly/steps';
@@ -153,6 +154,10 @@ export const GALLERY_SCREENS: GalleryScreen[] = [
   { name: 'assessment', render: () => <AssessmentOverview done={4} onOpen={noop} onSummary={noop} onBack={noop} sections={questionnaireSections.map((section, index) => ({ id: section.id, title: sectionTitle(section.title), complete: index < 4 }))} /> },
   { name: 'assessment-section', render: () => <AssessmentSection index={2} total={10} title={sectionTitle(questionnaireSections[2].title)} coachName="Riya" questions={questionnaireSections[2].questions.slice(0, 4)} answers={{}} errors={{}} saveError={null} onChange={noop} onBack={noop} /> },
   { name: 'assessment-summary', render: () => <AssessmentSummary onEdit={noop} onBack={noop} sections={questionnaireSections.slice(0, 3).map((section) => ({ title: sectionTitle(section.title), rows: section.questions.slice(0, 3).map((question, index) => ({ question: question.text, answer: index ? null : 'Asha Rao' })) }))} /> },
+  { name: 'profile', render: () => <ProfileView disabled={false} notice={null} assessmentProgress="4 of 10 sections completed" program={{ start: '2 Nov 2026', end: '2 Feb 2027' }}
+    onAssessment={noop} onSignOut={noop} onBack={noop}
+    basics={[{ key: 'name', label: 'Full name', value: 'Asha Rao', onPress: noop }, { key: 'email', label: 'Email', value: 'asha.rao@example.com', hint: 'Can’t be changed here' }, { key: 'phone', label: 'Phone', value: '+91 98765 43210', onPress: noop }, { key: 'country', label: 'Country', value: 'India', onPress: noop }, { key: 'timezone', label: 'Timezone', value: 'Asia/Kolkata', onPress: noop }]}
+    assessment={[{ key: 'goal', label: 'Goal', value: 'Fat loss', onPress: noop }, { key: 'days', label: 'Workout days per week', value: '4 days', onPress: noop }, { key: 'injuries', label: 'Injuries', value: 'Previous right knee pain', onPress: noop }, { key: 'medical', label: 'Medical conditions', value: 'None', onPress: noop }, { key: 'allergies', label: 'Food allergies', value: '', onPress: noop }]} /> },
   { name: 'settings', render: () => <SettingsView disabled={false} appearance="system" version="1.4.0" onToggle={noop} onChangeTime={noop} onChangeDay={noop} onAppearance={noop} onBack={noop}
     notices={[{ text: 'Times follow your device timezone.', tone: 'muted' }]}
     reminders={[{ key: 'daily', name: 'Daily check-in', when: '8:00 pm', status: 'Scheduled on this device', on: true }, { key: 'weekly', name: 'Weekly check-in', when: 'Off', status: 'Not scheduled', on: false }]} /> },

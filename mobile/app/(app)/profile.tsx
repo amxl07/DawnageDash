@@ -21,13 +21,19 @@ import {
   Text,
 } from '@/components/ui';
 import { useAuth } from '@/contexts/AuthContext';
+import { useDesign } from '@/design/variant';
+import { ProfileV2 } from '@/features/profile/v2/ProfileV2';
 import { useProfileEditor } from '@/features/profile/useProfileEditor';
 import { useResponsiveLayout } from '@/hooks/useResponsiveLayout';
 import { parseLocalDate } from '@/lib/dates';
 import { HIT_SLOP_MIN, iconSize, radius, spacing, useTheme } from '@/theme';
 
 type Tab = 'basic' | 'assessment';
-export default function ProfileScreen() {
+export default function ProfileRoute() {
+  return useDesign('profile') === 'v2' ? <ProfileV2 /> : <ProfileScreen />;
+}
+
+function ProfileScreen() {
   const { colors } = useTheme();
   const router = useRouter();
   const params = useLocalSearchParams<{ assessment?: string }>();
