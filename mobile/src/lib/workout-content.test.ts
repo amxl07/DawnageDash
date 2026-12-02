@@ -324,3 +324,16 @@ describe('session and set details (decision 7)', () => {
     expect(edited.session).toMatchObject({ sessionEffort: 8, durationSeconds: 3134 });
   });
 });
+
+describe('the shared number rule (migration 17 uses the same)', () => {
+  const { workoutNumber } = require('./workout-content') as typeof import('./workout-content');
+  it('reads up to 6 digits and 2 decimals, optionally negative', () => {
+    expect(['72.5', ' 8 ', '-32', '0', '999999.99'].map((value) => workoutNumber(value))).toEqual([72.5, 8, -32, 0, 999999.99]);
+    expect(['', '.5', '60.', '62.125', '1e2', '0x10', '20kg', 'I0', '1234567'].map((value) => workoutNumber(value))).toEqual(Array(9).fill(null));
+  });
+  it('volume skips assistance, unreadable values and fractional reps, as the database does', () => {
+    const set = (weight: string, reps: string) => ({ setNumber: 1, weight, reps, rpe: '', completed: true });
+    const exercises = [{ name: 'Row', sets: [set('50', '10'), set('-30', '8'), set('20kg', '10'), set('.5', '10'), set('40', '8.5'), set('1e2', '2')] }];
+    expect(totalVolume(exercises as never)).toBe(500);
+  });
+});

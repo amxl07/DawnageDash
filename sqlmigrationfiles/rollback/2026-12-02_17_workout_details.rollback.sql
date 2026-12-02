@@ -12,6 +12,7 @@ drop function if exists public.workout_logs_derive();
 drop function if exists public.workout_session_from_content(text);
 drop function if exists public.workout_sets_from_content(text);
 drop function if exists public.workout_timestamptz(text);
+drop function if exists public.workout_blank(text);
 drop function if exists public.workout_number(text);
 drop table if exists public.workout_log_sets;
 alter table public.workout_logs

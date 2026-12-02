@@ -11,8 +11,9 @@
 -- Nobody writes workout_log_sets directly. Clients read their own rows, coaches their clients', admins all.
 --
 -- APPLY ONLY after the owner approves the PR and the nightly backup has run
--- (docs/review/2026-12-02-migration-17-runbook.md). The backfill at the end rewrites every existing log's
--- content to itself once, which emits one realtime change event per log (953 on 2026-12-02).
+-- (docs/review/2026-12-02-migration-17-runbook.md). Run it at a quiet time: the ALTER TABLE holds an exclusive
+-- lock on workout_logs until the migration commits, so app and web workout reads and saves wait for the backfill
+-- (about 6 s for 953 logs on a slow local machine).
 -- Rollback: sqlmigrationfiles/rollback/2026-12-02_17_workout_details.rollback.sql
 
 -- 1. Summary columns, derived from content by the trigger below.
@@ -26,7 +27,7 @@ alter table public.workout_logs
   add column if not exists plan_day_number integer;
 comment on column public.workout_logs.duration_seconds is 'Running time of the session, excluding paused time. From content; null when not recorded.';
 comment on column public.workout_logs.session_effort is 'How hard the session was, 1 to 10. From content; null when skipped.';
-comment on column public.workout_logs.total_volume_kg is 'Sum of weight x reps over completed sets with numeric values (as the app computes it).';
+comment on column public.workout_logs.total_volume_kg is 'Sum of weight x reps over completed sets whose weight is zero or more (the shared number rule, as the app computes it).';
 
 -- 2. One row per logged set.
 create table if not exists public.workout_log_sets (
@@ -47,26 +48,39 @@ create table if not exists public.workout_log_sets (
   effort text check (effort in ('easy', 'good', 'hard', 'max')),
   completed boolean not null,
   completed_at timestamptz,
+  best_score numeric,
   is_best_yet boolean not null default false,
   unique (log_id, exercise_order, set_number)
 );
 comment on table public.workout_log_sets is 'One row per set in workout_logs.content, rebuilt by trigger on every save. Read-only to everyone; analysis only.';
-comment on column public.workout_log_sets.exercise_key is 'Lowercased, trimmed exercise name with spaces collapsed: the stable key (plan exercise ids are not always present).';
+comment on column public.workout_log_sets.exercise_key is 'The exercise name with whitespace collapsed and trimmed, lowercased: the stable key (plan exercise ids are not always present). Names are kept to 200 characters.';
+comment on column public.workout_log_sets.weight_kg is 'Negative for assisted exercises (the assistance), as clients log it. Null when blank or unreadable.';
+comment on column public.workout_log_sets.best_score is 'What best yet compares: weight x 10^7 + reps (a blank weight counts as 0), or seconds for timed sets. Null when the set cannot take part: not completed, a warm-up, or a number that cannot be read.';
 comment on column public.workout_log_sets.rpe is 'The old numeric RPE, kept for older logs.';
 create index if not exists workout_log_sets_user_exercise on public.workout_log_sets (user_id, exercise_key, log_date);
 
 -- 3. Pure helpers. Junk never fails a save: anything that isn't a clean value is null.
+--    The number rule is shared with workoutNumber in mobile/src/lib/workout-content.ts: up to 6 digits and
+--    2 decimals, optionally negative (assisted exercises log their assistance as a negative weight).
+--    [0-9], not \d: \d can match other scripts' digits under an ICU locale, and the cast would then fail.
 create or replace function public.workout_number(value text)
  returns numeric language sql immutable set search_path to ''
 as $function$
-  select case when btrim(coalesce(value, '')) ~ '^\d{1,6}(\.\d{1,2})?$' then btrim(value)::numeric end;
+  select case when value ~ '^[[:space:]]*-?[0-9]{1,6}(\.[0-9]{1,2})?[[:space:]]*$'
+    then regexp_replace(value, '^[[:space:]]+|[[:space:]]+$', '', 'g')::numeric end;
+$function$;
+
+create or replace function public.workout_blank(value text)
+ returns boolean language sql immutable set search_path to ''
+as $function$
+  select coalesce(value, '') ~ '^[[:space:]]*$';
 $function$;
 
 create or replace function public.workout_timestamptz(value text)
  returns timestamptz language plpgsql stable set search_path to ''
 as $function$
 begin
-  if value is null or value !~ '^\d{4}-\d{2}-\d{2}T' then return null; end if;
+  if value is null or value !~ '^[0-9]{4}-[0-9]{2}-[0-9]{2}T' then return null; end if;
   return value::timestamptz;
 exception when others then
   return null;
@@ -78,7 +92,8 @@ $function$;
 create or replace function public.workout_sets_from_content(content text)
  returns table (
    exercise_order integer, exercise_name text, exercise_key text, tracking text, set_number integer, set_kind text,
-   reps integer, weight_kg numeric, duration_seconds integer, rpe numeric, effort text, completed boolean, completed_at timestamptz
+   reps integer, weight_kg numeric, duration_seconds integer, rpe numeric, effort text, completed boolean, completed_at timestamptz,
+   best_score numeric
  )
  language plpgsql stable set search_path to ''
 as $function$
@@ -95,7 +110,7 @@ declare
   mode text;
   n numeric;
 begin
-  if content is null or btrim(content) = '' then return; end if;
+  if public.workout_blank(content) then return; end if;
   begin
     doc := content::jsonb;
   exception when others then
@@ -113,14 +128,15 @@ begin
   for entry in select value from jsonb_array_elements(entries) loop
     entry_index := entry_index + 1;
     continue when jsonb_typeof(entry) is distinct from 'object' or jsonb_typeof(entry->'sets') is distinct from 'array';
-    name := btrim(coalesce(entry->>'name', entry->>'exercise', entry->>'Exercise', ''));
+    -- Collapse and trim whitespace, then keep 200 characters: an unbounded name would overflow the index.
+    name := left(btrim(regexp_replace(coalesce(entry->>'name', entry->>'exercise', entry->>'Exercise', ''), '[[:space:]]+', ' ', 'g')), 200);
     if name = '' then name := 'Exercise ' || entry_index; end if;
     sets := entry->'sets';
     mode := case
       when entry->>'tracking' in ('duration', 'weight-reps') then entry->>'tracking'
       when exists (select 1 from jsonb_array_elements(sets) x where jsonb_typeof(x) = 'object' and x ? 'duration' and x->'duration' <> 'null'::jsonb)
         and not exists (select 1 from jsonb_array_elements(sets) x where jsonb_typeof(x) = 'object'
-          and (btrim(coalesce(x->>'reps', '')) <> '' or btrim(coalesce(x->>'weight', '')) <> ''))
+          and (not public.workout_blank(x->>'reps') or not public.workout_blank(x->>'weight')))
         then 'duration'
       else 'weight-reps' end;
     set_index := 0;
@@ -129,22 +145,29 @@ begin
       if jsonb_typeof(item) is distinct from 'object' then item := '{}'::jsonb; end if;
       exercise_order := entry_index;
       exercise_name := name;
-      exercise_key := lower(regexp_replace(name, '\s+', ' ', 'g'));
+      exercise_key := lower(name);
       tracking := mode;
       set_number := set_index;
       set_kind := case when item->>'kind' = 'warmup' then 'warmup' else 'work' end;
       n := public.workout_number(item->>'reps');
-      reps := case when n = trunc(n) and n <= 10000 then n::integer end;
+      reps := case when n >= 0 and n = trunc(n) and n <= 10000 then n::integer end;
       weight_kg := public.workout_number(item->>'weight');
       n := public.workout_number(item->>'duration');
-      duration_seconds := case when n <= 86400 then round(n)::integer end;
+      duration_seconds := case when n >= 0 and n <= 86400 then round(n)::integer end;
       n := public.workout_number(item->>'rpe');
-      rpe := case when n <= 10 then round(n, 1) end;
+      rpe := case when n >= 0 and n <= 10 then round(n, 1) end;
       effort := case when item->>'effort' in ('easy', 'good', 'hard', 'max') then item->>'effort' end;
       -- coalesce: a set without a "completed" key compares as null, and null must mean "not completed".
       completed := coalesce(item->'completed' = 'true'::jsonb, false)
-        or (not is_v2 and btrim(coalesce(item->>'reps', '')) <> '' and btrim(coalesce(item->>'weight', '')) <> '');
+        or (not is_v2 and not public.workout_blank(item->>'reps') and not public.workout_blank(item->>'weight'));
       completed_at := public.workout_timestamptz(item->>'completedAt');
+      -- Same rule as isBestYet (mobile/src/features/workout/bestYet.ts). Reps are at most 10000 and weights move in
+      -- steps of 0.01, so weight x 10^7 + reps orders by weight first, then reps.
+      best_score := case when completed and set_kind = 'work' then
+        case when mode = 'duration' then duration_seconds::numeric
+             when reps is not null and public.workout_blank(item->>'weight') then reps::numeric
+             when reps is not null and weight_kg is not null then weight_kg * 10000000 + reps end
+      end;
       return next;
     end loop;
   end loop;
@@ -169,10 +192,10 @@ begin
     return;
   end if;
   return query select
-    case when jsonb_typeof(doc->'planDayNumber') = 'number' and doc->>'planDayNumber' ~ '^[1-9]\d{0,3}$' then (doc->>'planDayNumber')::integer end,
+    case when jsonb_typeof(doc->'planDayNumber') = 'number' and doc->>'planDayNumber' ~ '^[1-9][0-9]{0,3}$' then (doc->>'planDayNumber')::integer end,
     public.workout_timestamptz(doc->>'startedAt'),
     public.workout_timestamptz(doc->>'finishedAt'),
-    case when jsonb_typeof(doc->'durationSeconds') = 'number' and doc->>'durationSeconds' ~ '^\d{1,5}$'
+    case when jsonb_typeof(doc->'durationSeconds') = 'number' and doc->>'durationSeconds' ~ '^[0-9]{1,5}$'
       and (doc->>'durationSeconds')::integer <= 86400 then (doc->>'durationSeconds')::integer end,
     case when jsonb_typeof(doc->'sessionEffort') = 'number' and doc->>'sessionEffort' ~ '^([1-9]|10)$' then (doc->>'sessionEffort')::smallint end;
 end;
@@ -192,24 +215,21 @@ begin
   new.duration_seconds := session.duration_seconds;
   new.session_effort := session.session_effort;
   select count(*) filter (where s.completed)::integer,
-         least(coalesce(sum(s.weight_kg * s.reps) filter (where s.completed and s.weight_kg is not null and s.reps is not null), 0), 9999999999.99)
+         least(coalesce(sum(s.weight_kg * s.reps) filter (where s.completed and s.weight_kg >= 0 and s.reps is not null), 0), 9999999999.99)
     into new.completed_sets, new.total_volume_kg
     from public.workout_sets_from_content(new.content) s;
   return new;
 end;
 $function$;
 
--- 7. Best yet for one client's exercises, in date order. Weight and reps compare lexicographically
---    (weight x 10^7 + reps; reps are capped at 10000 when parsed); timed sets compare duration.
+-- 7. Best yet for one client's exercises, in date order, from each set's best_score. A set is best yet when
+--    it beats every earlier scored set (none earlier also counts) and an earlier session of the exercise exists.
 create or replace function public.recompute_best_yet(p_user uuid, p_keys text[])
  returns void language sql security definer set search_path to ''
 as $function$
   with ordered as (
     select s.id, s.exercise_key, s.tracking,
-      case when s.completed and s.set_kind = 'work' then
-        case when s.tracking = 'duration' then s.duration_seconds::numeric
-             when s.reps is not null then coalesce(s.weight_kg, 0) * 10000000 + s.reps end
-      end as score,
+      s.best_score as score,
       row_number() over (partition by s.exercise_key, s.tracking order by l.date, l.created_at, l.id, s.exercise_order, s.set_number) as position,
       dense_rank() over (partition by s.exercise_key, s.tracking order by l.date, l.created_at, l.id) as session
     from public.workout_log_sets s
@@ -217,8 +237,8 @@ as $function$
     where s.user_id = p_user and s.exercise_key = any (p_keys)
   ), judged as (
     select o.id,
-      o.score is not null and o.session > 1 and o.score > coalesce(max(o.score) over (
-        partition by o.exercise_key, o.tracking order by o.position rows between unbounded preceding and 1 preceding), -1) as best
+      o.score is not null and o.session > 1 and coalesce(o.score > max(o.score) over (
+        partition by o.exercise_key, o.tracking order by o.position rows between unbounded preceding and 1 preceding), true) as best
     from ordered o
   )
   update public.workout_log_sets t set is_best_yet = j.best
@@ -234,14 +254,19 @@ declare
   old_keys text[] := '{}';
   new_keys text[];
 begin
+  -- One save per client at a time: each later statement then sees the other save's committed sets, so best yet
+  -- never rests on a stale view, and two saves can't deadlock. Both owners, in order, when a log changes hands.
+  perform pg_advisory_xact_lock(hashtextextended(owner::text, 17))
+    from (select distinct x as owner from unnest(array[new.user_id, case when tg_op = 'UPDATE' then old.user_id end]) x
+          where x is not null order by 1) owners;
   if tg_op = 'UPDATE' then
     select coalesce(array_agg(distinct s.exercise_key), '{}') into old_keys from public.workout_log_sets s where s.log_id = old.id;
     delete from public.workout_log_sets where log_id = old.id;
   end if;
   insert into public.workout_log_sets (log_id, user_id, log_date, exercise_name, exercise_key, exercise_order, set_number,
-    set_kind, tracking, reps, weight_kg, duration_seconds, rpe, effort, completed, completed_at)
+    set_kind, tracking, reps, weight_kg, duration_seconds, rpe, effort, completed, completed_at, best_score)
   select new.id, new.user_id, new.date, p.exercise_name, p.exercise_key, p.exercise_order, p.set_number,
-    p.set_kind, p.tracking, p.reps, p.weight_kg, p.duration_seconds, p.rpe, p.effort, p.completed, p.completed_at
+    p.set_kind, p.tracking, p.reps, p.weight_kg, p.duration_seconds, p.rpe, p.effort, p.completed, p.completed_at, p.best_score
   from public.workout_sets_from_content(new.content) p;
   select coalesce(array_agg(distinct s.exercise_key), '{}') into new_keys from public.workout_log_sets s where s.log_id = new.id;
   if tg_op = 'UPDATE' and old.user_id is distinct from new.user_id then
@@ -259,6 +284,7 @@ as $function$
 declare
   keys text[];
 begin
+  perform pg_advisory_xact_lock(hashtextextended(old.user_id::text, 17));
   select coalesce(array_agg(distinct s.exercise_key), '{}') into keys from public.workout_log_sets s where s.log_id = old.id;
   delete from public.workout_log_sets where log_id = old.id;
   perform public.recompute_best_yet(old.user_id, keys);
@@ -268,6 +294,7 @@ $function$;
 
 revoke execute on function public.workout_number(text) from public, anon, authenticated;
 revoke execute on function public.workout_timestamptz(text) from public, anon, authenticated;
+revoke execute on function public.workout_blank(text) from public, anon, authenticated;
 revoke execute on function public.workout_sets_from_content(text) from public, anon, authenticated;
 revoke execute on function public.workout_session_from_content(text) from public, anon, authenticated;
 revoke execute on function public.workout_logs_derive() from public, anon, authenticated;
@@ -292,9 +319,11 @@ create or replace view public.workout_session_summary with (security_invoker = o
   from public.workout_logs;
 create or replace view public.exercise_best_over_time with (security_invoker = on) as
   select user_id, exercise_key, max(exercise_name) as exercise_name, log_date,
-         max(weight_kg) filter (where completed and set_kind = 'work') as top_weight_kg,
-         max(reps) filter (where completed and set_kind = 'work') as top_reps,
-         max(duration_seconds) filter (where completed and set_kind = 'work') as top_duration_seconds,
+         max(weight_kg) filter (where completed and set_kind = 'work' and tracking = 'weight-reps') as top_weight_kg,
+         -- The reps done at the top weight, not the most reps at any weight.
+         (array_agg(reps order by weight_kg desc nulls last, reps desc nulls last)
+           filter (where completed and set_kind = 'work' and tracking = 'weight-reps'))[1] as top_reps,
+         max(duration_seconds) filter (where completed and set_kind = 'work' and tracking = 'duration') as top_duration_seconds,
          bool_or(is_best_yet) as best_yet
   from public.workout_log_sets
   group by user_id, exercise_key, log_date;

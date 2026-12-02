@@ -1,6 +1,6 @@
 # Migration 17 (workout details): how to apply it
 
-**Status:** written and tested on a throwaway local database (13 tests pass). **It is not applied to the live database.** Apply it only after you approve the pull request and confirm last night's backup ran.
+**Status:** written and tested on a throwaway local database (16 tests pass, including two saves at the same moment). Reviewed; the review's fixes are in. **It is not applied to the live database.** Apply it only after you approve the pull request and confirm last night's backup ran.
 
 ## What it adds
 
@@ -14,8 +14,10 @@ The workout content stays the single source of truth. The app, offline replays a
 
 ## Size and side effects
 
-- On 2 December 2026: 953 workouts from 61 clients, which becomes about 16,100 set rows.
-- The backfill rewrites each workout's content to itself once. Any open coach dashboard receives **one realtime update per workout** (953) and refreshes. Run it at a quiet time.
+- On 2 December 2026: 953 workouts from 61 clients, which becomes about 16,100 set rows. The longest exercise name is 60 characters (names are kept to 200).
+- **Workouts pause while it runs.** The migration locks `workout_logs` until it finishes, so app and web workout reads and saves wait for the backfill: about 6 seconds for 953 logs on a slow local machine. Run it at a quiet time. Nothing subscribes to realtime changes on `workout_logs`, so no screen refreshes 953 times.
+- **Numbers follow one rule**, shared by the app and the database: up to 6 digits and 2 decimals, optionally negative. 15 live sets have weights outside it. Negative ones (for example `-32`, assisted pull-ups) are read as assistance: they compare for best yet (less assistance is better) but add nothing to volume. Typos such as `I0` stay in the workout as typed but don't count for best yet or volume.
+- Saves for one client run one at a time inside these triggers, so best yet is never computed from a stale view and two saves can't deadlock.
 - Nothing existing is removed or renamed.
 
 ## Steps
@@ -36,13 +38,14 @@ Run `sqlmigrationfiles/rollback/2026-12-02_17_workout_details.rollback.sql`. It 
 
 ## How it was tested
 
-`sh scripts/db-tests/with-local-pg.sh scripts/db-tests/workout-details.mjs` starts a throwaway local Postgres. It loads the live permission functions and `workout_logs` rules, applies the migration over a pre-existing log, and runs 13 checks:
+`sh scripts/db-tests/with-local-pg.sh scripts/db-tests/workout-details.mjs` starts a throwaway local Postgres. It loads the live permission functions and `workout_logs` rules, applies the migration over a pre-existing log, and runs 16 checks:
 - legacy and app formats;
 - the app's completion rule;
 - volume matching the app;
 - no invented values;
 - replays;
-- junk values;
+- junk values, very long names and unreadable or negative weights;
+- two saves for one client at the same moment;
 - best yet, including after edits, deletes and moves;
 - read and write permissions through the table and the views;
 - the backfill and the rollback.

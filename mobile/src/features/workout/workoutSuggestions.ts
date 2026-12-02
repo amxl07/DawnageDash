@@ -21,7 +21,8 @@ export type ExerciseHistory = {
   names: string[];
 };
 
-export const normalizeExerciseName = (value: string) => value.trim().toLowerCase();
+/** Same key as migration 17's exercise_key: whitespace collapsed and trimmed, lowercased. */
+export const normalizeExerciseName = (value: string) => value.replace(/\s+/g, ' ').trim().toLowerCase();
 
 const finiteString = (value: string | undefined, minimum: number): string | undefined => {
   const trimmed = value?.trim();

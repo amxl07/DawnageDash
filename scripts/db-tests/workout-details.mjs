@@ -3,7 +3,7 @@
 // Loads the Supabase stub, inserts a pre-existing log, applies the migration (so its backfill runs), then
 // runs each test inside a transaction that is rolled back. Ends by checking the rollback file.
 import assert from 'node:assert/strict';
-import { randomUUID } from 'node:crypto';
+import { randomBytes, randomUUID } from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 import pg from 'pg';
@@ -212,6 +212,59 @@ await test('backfill derives every existing log once', async () => {
   assert.deepEqual(await summary(preExisting), { completed_sets: 2, volume: 800, plan_day_number: null, started: null, duration_seconds: null, session_effort: null });
 });
 
+await test('a very long exercise name never fails a save, and keys ignore extra whitespace', async () => {
+  const long = randomBytes(4500).toString('hex');
+  const logId = await log(id.A, '2026-12-01', legacy([[long, [[40, 8]]], ['\tBench   Press ', [[60, 5]]]]));
+  const rows = (await q(`select length(exercise_name) as n, exercise_key from public.workout_log_sets where log_id = $1 order by exercise_order`, [logId])).rows;
+  assert.equal(rows[0].n, 200);
+  assert.equal(rows[1].exercise_key, 'bench press');
+});
+
+await test('unreadable weights never count as best yet; assistance weights compare; volume skips them', async () => {
+  await log(id.A, '2026-12-01', legacy([['Row', [['I0', 8]]]]));
+  await log(id.A, '2026-12-02', legacy([['Row', [['20kg', 10]]]]));
+  await log(id.A, '2026-12-03', legacy([['Row', [[20, 8.5]]]]));
+  assert.deepEqual((await bestOf(id.A, 'row')).map((row) => row.best), [false, false, false]);
+  await log(id.A, '2026-12-01', legacy([['Assisted Pull Up', [[-32, 8]]]]));
+  const better = await log(id.A, '2026-12-02', legacy([['Assisted Pull Up', [[-30, 8]]]]));
+  assert.deepEqual((await bestOf(id.A, 'assisted pull up')).map((row) => [row.weight, row.best]), [[-32, false], [-30, true]]);
+  assert.equal((await summary(better)).volume, 0);
+  const plank = await log(id.A, '2026-12-01', v2([{ name: 'Plank', tracking: 'duration', sets: [{ duration: '60.4' }, { duration: '-5' }] }]));
+  assert.deepEqual((await setsOf(plank)).map((row) => row.duration_seconds), [60, null]);
+});
+
+// Two saves for one client at the same moment (committed data: its own client, cleaned up after).
+await (async () => {
+  const name = 'concurrent saves for one client keep best yet right';
+  const user = randomUUID();
+  const one = new pg.Client({ connectionString: url });
+  const two = new pg.Client({ connectionString: url });
+  await one.connect(); await two.connect();
+  const add = (client, date, kg) => client.query(`insert into public.workout_logs (user_id, date, title, content) values ($1, $2, 'W', $3) returning id`, [user, date, legacy([['Squat', [[kg, 5]]]])]);
+  try {
+    const first = (await add(one, '2026-12-01', 100)).rows[0].id;
+    await add(one, '2026-12-02', 105);
+    await add(one, '2026-12-03', 103);
+    await one.query('begin');
+    await one.query(`update public.workout_logs set content = $2 where id = $1`, [first, legacy([['Squat', [[110, 5]]]])]);
+    await two.query('begin');
+    const pending = add(two, '2026-12-04', 107);
+    await new Promise((resolve) => setTimeout(resolve, 300));
+    await one.query('commit');
+    await pending;
+    await two.query('commit');
+    assert.deepEqual((await bestOf(user, 'squat')).map((row) => [row.weight, row.best]), [[110, false], [105, false], [103, false], [107, false]]);
+    console.log(`ok - ${name}`);
+  } catch (error) {
+    failed += 1;
+    console.log(`not ok - ${name}\n  ${String(error.stack).split('\n').slice(0, 4).join('\n  ')}`);
+    await one.query('rollback').catch(() => {}); await two.query('rollback').catch(() => {});
+  } finally {
+    await one.query(`delete from public.workout_logs where user_id = $1`, [user]);
+    await one.end(); await two.end();
+  }
+})();
+
 await test('rollback removes everything the migration added', async () => {
   await q(read('sqlmigrationfiles/rollback/2026-12-02_17_workout_details.rollback.sql'));
   const leftovers = (await q(`
@@ -219,7 +272,7 @@ await test('rollback removes everything the migration added', async () => {
     union all select 'column', column_name from information_schema.columns where table_schema = 'public' and table_name = 'workout_logs'
       and column_name in ('started_at', 'finished_at', 'duration_seconds', 'session_effort', 'completed_sets', 'total_volume_kg', 'plan_day_number')
     union all select 'function', proname from pg_proc p join pg_namespace n on n.oid = p.pronamespace where n.nspname = 'public'
-      and proname in ('workout_number', 'workout_timestamptz', 'workout_sets_from_content', 'workout_session_from_content', 'workout_logs_derive', 'recompute_best_yet', 'workout_logs_sets_sync', 'workout_logs_sets_remove')
+      and proname in ('workout_number', 'workout_blank', 'workout_timestamptz', 'workout_sets_from_content', 'workout_session_from_content', 'workout_logs_derive', 'recompute_best_yet', 'workout_logs_sets_sync', 'workout_logs_sets_remove')
     union all select 'trigger', tgname from pg_trigger where tgrelid = 'public.workout_logs'::regclass and not tgisinternal`)).rows;
   assert.deepEqual(leftovers, []);
   assert.equal((await q(`select count(*)::int as n from public.workout_logs where id = $1 and content is not null`, [preExisting])).rows[0].n, 1);

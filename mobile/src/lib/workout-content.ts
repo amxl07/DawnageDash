@@ -200,20 +200,29 @@ export function parseWorkoutContent(content: unknown): ParsedContent {
   return { kind: 'exercises', exercises: parseExercises(parsed) };
 }
 
-const finiteNumber = (value: string): number | null => {
-  if (!isFilled(value)) return null;
-  const number = Number(value);
-  return Number.isFinite(number) ? number : null;
-};
+/**
+ * The one number rule, shared with public.workout_number (migration 17): up to 6 digits and 2 decimals,
+ * optionally negative (assisted exercises log their assistance as a negative weight). Anything else is null.
+ */
+export function workoutNumber(value: string): number | null {
+  const match = /^\s*(-?\d{1,6}(\.\d{1,2})?)\s*$/.exec(value);
+  return match ? Number(match[1]) : null;
+}
 
-/** Σ weight × reps over completed sets where both values are finite numbers. */
+/** Whole reps from 0 to 10000, as the database stores them. */
+export function workoutReps(value: string): number | null {
+  const reps = workoutNumber(value);
+  return reps !== null && Number.isInteger(reps) && reps >= 0 && reps <= 10000 ? reps : null;
+}
+
+/** Σ weight × reps over completed sets with a weight of zero or more and whole reps (the database's rule). */
 export function totalVolume(exercises: ParsedExercise[]): number {
   let total = 0;
   for (const ex of exercises) {
     for (const s of ex.sets) {
-      const w = finiteNumber(s.weight);
-      const r = finiteNumber(s.reps);
-      if (s.completed && w !== null && r !== null) total += w * r;
+      const w = workoutNumber(s.weight);
+      const r = workoutReps(s.reps);
+      if (s.completed && w !== null && w >= 0 && r !== null) total += w * r;
     }
   }
   return Math.round(total);
@@ -230,7 +239,7 @@ const isCompletedMetricSet = (set: MetricSet): boolean =>
 
 export function maxWeightFor(sets: MetricSet[]): number {
   return sets.reduce((max, s) => {
-    const w = finiteNumber(s.weight);
+    const w = workoutNumber(s.weight);
     return isCompletedMetricSet(s) && w !== null && w > max ? w : max;
   }, 0);
 }

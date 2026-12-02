@@ -32,3 +32,12 @@ it('timed sets compare duration', () => {
   expect(isBestYet(hold('65'), [hold('60'), hold('45')], true)).toBe(true);
   expect(isBestYet(hold('60'), [hold('60')], true)).toBe(false);
 });
+
+it('uses the database number rule: unreadable weights never count, assistance weights compare', () => {
+  expect(isBestYet(lift('20kg', '10'), [lift('I0', '8')], true)).toBe(false);
+  expect(isBestYet(lift('20', '8.5'), [lift('10', '8')], true)).toBe(false);
+  expect(isBestYet(lift('-30', '8'), [lift('-32', '8')], true)).toBe(true);
+  expect(isBestYet(lift('62.125', '8'), [lift('60', '8')], true)).toBe(false);
+  expect(isBestYet(hold('60.4'), [hold('60')], true)).toBe(false);
+  expect(isBestYet(lift('105', '5'), [lift('I0', '8')], true)).toBe(true);
+});
