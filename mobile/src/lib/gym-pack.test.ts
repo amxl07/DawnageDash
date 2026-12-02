@@ -188,3 +188,14 @@ it('holds only the signed-in account, and nothing (no write at all) while nobody
   await saveWith(client);
   expect(stored()).not.toBeNull(); // left alone until sign-out deletes it
 });
+
+it('restores a query saved after a failed refresh as usable data, not as an error', async () => {
+  const client = new QueryClient();
+  seed(client);
+  const query = client.getQueryCache().find({ queryKey: ['onboardingStep', USER] })!;
+  query.setState({ status: 'error', error: new Error('TypeError: Network request failed'), fetchFailureCount: 2, fetchFailureReason: new Error('x') });
+  const persister = await saveWith(client);
+  const restored = new QueryClient();
+  await persistQueryClientRestore({ queryClient: restored, persister, maxAge: PACK_MAX_AGE_MS, buster: 'dawnage-mobile/1.0.0+7 ios' });
+  expect(restored.getQueryState(['onboardingStep', USER])).toMatchObject({ status: 'success', data: 3, error: null, fetchFailureCount: 0 });
+});

@@ -159,7 +159,11 @@ export function createAsyncOutbox<TInput, TItem extends DurableOutboxItem>(
       if (firstFailure.kind === 'auth' && config.refreshAuth) {
         try {
           await config.refreshAuth();
-        } catch {
+        } catch (refreshError) {
+          // The sign-in couldn't renew because the network (or auth service) is briefly unreachable, as on a
+          // reconnect after an offline start: keep the save queued for the next flush instead of blocking it.
+          const unreachable = classifyDeliveryFailure(refreshError).retryable || (refreshError as { name?: unknown } | null)?.name === 'AuthRetryableFetchError';
+          if (unreachable) return { result: { status: 'offline', value: null }, failure: { ...firstFailure, retryable: true } };
           return { result: { status: 'blocked', value: null, failure: firstFailure }, failure: firstFailure };
         }
         try {

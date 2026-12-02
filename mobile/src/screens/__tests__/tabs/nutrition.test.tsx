@@ -16,6 +16,8 @@ let mockProfileMissing = false;
 let mockSupplementPayload: string | null = null;
 
 let mockDesign = 'v1';
+let mockOnline = true;
+jest.mock('@/lib/query-client', () => ({ useIsOnline: () => mockOnline }));
 jest.mock('@/design/variant', () => ({ useDesign: () => mockDesign }));
 jest.mock('@/features/nutrition/v2/NutritionScreenV2', () => ({ NutritionScreenV2: () => { const { Text } = jest.requireActual('react-native'); return <Text testID="nutrition-v2">v2</Text>; } }));
 jest.mock('lucide-react-native', () => ({ Utensils: () => null }));
@@ -294,4 +296,14 @@ it('renders the v2 screen when the nutrition design is v2', () => {
   act(() => { tree = create(<NutritionScreen />); });
   expect(tree.root.findAll((node) => node.props.testID === 'nutrition-v2').length).toBeGreaterThan(0);
   mockDesign = 'v1';
+});
+
+it('offline, a meal plan that failed to refresh keeps showing without a "couldn’t refresh" card', () => {
+  mockMealError = true;
+  mockOnline = false;
+  let tree!: ReturnType<typeof create>;
+  act(() => { tree = create(<NutritionScreen />); });
+  expect(tree.root.findAll((node) => node.props.children === 'Meal plan couldn’t refresh')).toHaveLength(0);
+  mockOnline = true;
+  mockMealError = false;
 });

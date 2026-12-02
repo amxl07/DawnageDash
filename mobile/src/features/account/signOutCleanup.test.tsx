@@ -15,6 +15,8 @@ jest.mock('@/lib/reminders', () => ({ cancelAll: () => mockCancelAll() }));
 const mockDeletePack = jest.fn();
 const mockSetPackOwner = jest.fn();
 jest.mock('@/lib/gym-pack', () => ({ deletePack: () => mockDeletePack(), setPackOwner: (id: string | null) => mockSetPackOwner(id) }));
+const mockClearExports = jest.fn();
+jest.mock('@/features/account/exportMyData', () => ({ clearExportFiles: () => mockClearExports() }));
 const mockClearPhotoTemp = jest.fn(async () => undefined);
 jest.mock('@/lib/photoTempFiles', () => ({ clearPhotoTempFiles: () => mockClearPhotoTemp() }));
 
@@ -35,6 +37,7 @@ it('deletes the gym-ready pack on sign-out and keeps it owned by the signed-in a
   await update(null);
   expect(mockSetPackOwner).toHaveBeenLastCalledWith(null);
   expect(mockDeletePack).toHaveBeenCalled();
+  expect(mockClearExports).toHaveBeenCalled();
 });
 
 it('on sign-out, forgets the account in memory and removes its settings, reminders and photo temp files', async () => {

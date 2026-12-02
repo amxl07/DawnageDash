@@ -9,6 +9,7 @@ import {
   isInvalidRefreshTokenError,
   isOfflineAuthError,
   readStoredSession,
+  setSignedInHint,
   startAuthAutoRefresh,
   supabase,
 } from '@/lib/supabase';
@@ -99,6 +100,8 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       stopAutoRefresh();
     };
   }, [setPasswordRecoveryPending]);
+
+  useEffect(() => { setSignedInHint(Boolean(session)); }, [session]);
 
   const signOut = useCallback(async () => {
     signingOut.current = true;

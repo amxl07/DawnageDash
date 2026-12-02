@@ -30,6 +30,7 @@ jest.mock('@/lib/supabase', () => ({
   isInvalidRefreshTokenError: () => false,
   isOfflineAuthError: (error: { name?: string } | null) => error?.name === 'AuthRetryableFetchError',
   readStoredSession: () => mockReadStoredSession(),
+  setSignedInHint: () => undefined,
   startAuthAutoRefresh: () => mockStopRefresh,
   supabase: { auth: {
     getSession: () => mockGetSession(), getUser: () => mockGetUser(),

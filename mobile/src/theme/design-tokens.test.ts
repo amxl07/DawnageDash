@@ -2,7 +2,7 @@ import { designFonts, designMotion, designRadius, designShadow, designType } fro
 
 const expectedFamily: Record<string, keyof typeof designFonts> = {
   greeting: 'medium', headline: 'medium', question: 'medium', title: 'medium', value: 'medium', section: 'medium',
-  button: 'semiBold', list: 'bold', input: 'regular', body: 'regular', bodyStrong: 'semiBold', kicker: 'bold', note: 'regular',
+  button: 'semiBold', list: 'bold', input: 'regular', body: 'regular', bodyStrong: 'semiBold', kicker: 'bold', label: 'medium', note: 'regular',
 };
 
 it('every design type variant uses a Sora family matching its weight', () => {

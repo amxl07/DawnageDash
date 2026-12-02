@@ -2,6 +2,7 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import { useQueryClient } from '@tanstack/react-query';
 import { useEffect, useRef } from 'react';
 
+import { clearExportFiles } from '@/features/account/exportMyData';
 import { deletePack, setPackOwner } from '@/lib/gym-pack';
 import { clearPhotoTempFiles } from '@/lib/photoTempFiles';
 import { cancelAll } from '@/lib/reminders';
@@ -26,6 +27,7 @@ export function useSignOutCleanup(userId: string | null, authSettled = true): vo
     if (!before || before === userId) return;
     queryClient.clear();
     deletePack();
+    clearExportFiles();
     void AsyncStorage.multiRemove([
       `rest-timer:${before}`,
       `workout-rest-preference:${before}`,

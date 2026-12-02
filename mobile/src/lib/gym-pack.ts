@@ -60,8 +60,13 @@ function pick(value: unknown, fields: readonly string[]): unknown {
   return Object.fromEntries(fields.filter((field) => field in source).map((field) => [field, source[field]]));
 }
 
-/** Trim what the pack screens don't read before anything touches the disk. */
-function sanitize(query: PackQuery): PackQuery {
+/**
+ * Trim what the pack screens don't read before anything touches the disk, and store every query as
+ * plain usable data: a refresh that failed before the phone went offline must not come back from the
+ * pack as an error, or an offline start would show "couldn't load" (or the setup screen) instead of it.
+ */
+function sanitize(stored: PackQuery): PackQuery {
+  const query: PackQuery = { ...stored, state: { ...stored.state, status: 'success', error: null, fetchFailureCount: 0, fetchFailureReason: null } };
   const data = query.state.data;
   if (rootOf(query) === 'userProfile') return { ...query, state: { ...query.state, data: pick(data, PACK_PROFILE_FIELDS) } };
   if (rootOf(query) === 'coach' && data && typeof data === 'object' && 'coach' in data) {

@@ -1,4 +1,4 @@
-import { File, Paths } from 'expo-file-system';
+import { Directory, File, Paths } from 'expo-file-system';
 import * as Sharing from 'expo-sharing';
 import { useCallback, useRef, useState } from 'react';
 import { Alert } from 'react-native';
@@ -89,10 +89,22 @@ export async function collectMyData(userId: string, now: Date = new Date()): Pro
   };
 }
 
+const EXPORT_PREFIX = 'dawnage-my-data-';
+
+/** Removes any export file left in the cache (for example by an app killed while the share sheet was open). */
+export function clearExportFiles(): void {
+  try {
+    for (const entry of new Directory(Paths.cache).list()) {
+      if (entry instanceof File && entry.name.startsWith(EXPORT_PREFIX)) entry.delete();
+    }
+  } catch { /* Best effort: the OS also purges caches. */ }
+}
+
 /** Writes the export to the cache folder, shares it, and always deletes it afterwards. */
 export async function shareMyData(data: MyDataExport, now: Date = new Date()): Promise<void> {
   if (!(await Sharing.isAvailableAsync())) throw new Error('Sharing is not available on this device');
-  const file = new File(Paths.cache, `dawnage-my-data-${localDateString(now)}.json`);
+  clearExportFiles();
+  const file = new File(Paths.cache, `${EXPORT_PREFIX}${localDateString(now)}.json`);
   try {
     if (file.exists) file.delete();
     file.create();

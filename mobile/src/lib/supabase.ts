@@ -5,6 +5,30 @@ import { AppState } from 'react-native';
 import { clientInfo } from './app-version';
 import { isConfigured, supabaseAnonKey, supabaseUrl } from './env';
 
+let signedIn = false;
+/** Set by AuthContext: whether someone is signed in on this phone (even with a token still renewing). */
+export function setSignedInHint(value: boolean): void {
+  signedIn = value;
+}
+
+/**
+ * While someone is signed in, a data request must carry their token. supabase-js falls back to the
+ * anonymous key when the session can't renew yet (for a minute after an offline start); such a request
+ * would come back empty or refused, so it fails here like a network error and is retried once signed in.
+ */
+export function guardedFetch(base: typeof fetch, anonKey: string): typeof fetch {
+  return async (input, init) => {
+    if (signedIn) {
+      const url = typeof input === 'string' ? input : input instanceof URL ? input.href : input.url;
+      const headers = new Headers(init?.headers ?? (typeof input === 'object' && 'headers' in input ? input.headers : undefined));
+      if (/\/(rest|storage|functions)\/v1\//.test(url) && headers.get('Authorization') === `Bearer ${anonKey}`) {
+        throw new TypeError('Network request failed');
+      }
+    }
+    return base(input, init);
+  };
+}
+
 export const supabase = createClient(
   // Placeholders keep createClient from throwing when env is missing; the UI
   // gates on isConfigured before any call is made.
@@ -18,7 +42,7 @@ export const supabase = createClient(
       // No URL to parse on native; recovery links are handled by expo-linking.
       detectSessionInUrl: false,
     },
-    global: { headers: { 'X-Client-Info': clientInfo } },
+    global: { headers: { 'X-Client-Info': clientInfo }, fetch: guardedFetch((...args) => fetch(...args), isConfigured ? supabaseAnonKey : 'public-anon-key') },
   },
 );
 

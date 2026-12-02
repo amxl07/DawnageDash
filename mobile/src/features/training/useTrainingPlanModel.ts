@@ -4,6 +4,7 @@ import { useCallback, useEffect } from 'react';
 import { useUserProfile, useWorkoutPlan, type PlanDay } from '@/hooks/usePlans';
 import { usePlanProgress, type PlanDayStatus } from '@/hooks/usePlanProgress';
 import { usePlanProvenance } from '@/hooks/usePlanProvenance';
+import { useIsOnline } from '@/lib/query-client';
 
 export type ActivePlan = {
   level: string;
@@ -51,9 +52,13 @@ export function useTrainingPlanModel(): TrainingPlanModel {
   const { hasChanged, markSeen, ready: provenanceReady, updatedAt } = usePlanProvenance(plan?.days);
   const progress = usePlanProgress(plan?.days ?? []);
   const pointer = parseActivePlan(profile?.active_workout_plan);
+  const online = useIsOnline();
+  // A failed refresh that kept its data (offline in the gym) doesn't stop the plan from working.
+  const profileFailed = profileQuery.isError && !profile;
+  const planFailed = planQuery.isError && !plan;
 
   const rendered =
-    !profileQuery.isLoading && !planQuery.isLoading && !progress.isLoading && !profileQuery.isError && !planQuery.isError &&
+    !profileQuery.isLoading && !planQuery.isLoading && !progress.isLoading && !profileFailed && !planFailed &&
     plan?.source === 'user' && !progress.isError && provenanceReady && Boolean(pointer && plan.days.length);
   useEffect(() => {
     // Seeing the plan clears the "coach updated your plan" marker.
@@ -62,8 +67,8 @@ export function useTrainingPlanModel(): TrainingPlanModel {
 
   const days = plan?.days ?? [];
   const progressReady =
-    !profileQuery.isLoading && !profileQuery.isFetching && profileQuery.fetchStatus !== 'paused' && !profileQuery.isError &&
-    !planQuery.isLoading && !planQuery.isFetching && planQuery.fetchStatus !== 'paused' && !planQuery.isError &&
+    !profileQuery.isLoading && !profileQuery.isFetching && profileQuery.fetchStatus !== 'paused' && !profileFailed &&
+    !planQuery.isLoading && !planQuery.isFetching && planQuery.fetchStatus !== 'paused' && !planFailed &&
     !progress.isLoading && !progress.isFetching && progress.fetchStatus !== 'paused' && !progress.isError;
   const statusOf = (dayNumber: number): PlanDayStatus | 'unknown' =>
     plan?.source !== 'user' || !progressReady ? 'unknown' : progress.statuses[dayNumber] ?? 'upcoming';
@@ -72,9 +77,10 @@ export function useTrainingPlanModel(): TrainingPlanModel {
     : undefined;
 
   const startDay = useCallback((day: PlanDay) => router.push({ pathname: '/(app)/logger', params: { day: String(day.day_number) } }), [router]);
+  // Offline, a stale-but-present plan is expected (the gym-ready pack): no "couldn't refresh" card for it.
   const errors: TrainingPlanError[] = [
-    ...(profileQuery.isError ? [{ key: 'profile' as const, hasData: Boolean(profile), retry: () => { void profileQuery.refetch(); } }] : []),
-    ...(planQuery.isError ? [{ key: 'plan' as const, hasData: Boolean(plan), retry: () => { void planQuery.refetch(); } }] : []),
+    ...(profileQuery.isError && (online || !profile) ? [{ key: 'profile' as const, hasData: Boolean(profile), retry: () => { void profileQuery.refetch(); } }] : []),
+    ...(planQuery.isError && (online || !plan) ? [{ key: 'plan' as const, hasData: Boolean(plan), retry: () => { void planQuery.refetch(); } }] : []),
     ...(progress.isError ? [{ key: 'progress' as const, hasData: false, retry: () => { void progress.refetch(); } }] : []),
   ];
   const phase: TrainingPlanModel['phase'] =

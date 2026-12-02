@@ -45,7 +45,8 @@ export function useOnboarding() {
   return {
     step: query.data ?? 0,
     isLoading: query.isLoading || isRestoring,
-    isError: query.isError,
+    // A failed refresh that still has the saved step (offline, or a flaky reconnect) is not a setup error.
+    isError: query.isError && query.data === undefined,
     refetch: query.refetch,
     updateStep: updateStep.mutateAsync,
     isUpdating: updateStep.isPending,

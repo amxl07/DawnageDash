@@ -2,7 +2,7 @@ import { act, renderHook } from '@testing-library/react-native';
 import { Alert } from 'react-native';
 import * as Sharing from 'expo-sharing';
 
-import { collectMyData, EXPORT_TABLES, shareMyData, useExportMyData, type MyDataExport } from './exportMyData';
+import { clearExportFiles, collectMyData, EXPORT_TABLES, shareMyData, useExportMyData, type MyDataExport } from './exportMyData';
 
 const USER = '11111111-1111-4111-8111-111111111111';
 const PROJECT = 'https://abcdefghij.supabase.co';
@@ -45,8 +45,14 @@ jest.mock('expo-file-system', () => {
     create() { files.set(this.uri, ''); }
     write(text: string) { files.set(this.uri, text); }
     delete() { files.delete(this.uri); }
+    get name() { return this.uri.split('/').pop() ?? ''; }
   }
-  return { File, Paths: { cache: { uri: 'file:///Caches' } }, mockFiles: files };
+  class Directory {
+    uri: string;
+    constructor(dir: { uri: string }) { this.uri = dir.uri; }
+    list() { return [...files.keys()].filter((uri) => uri.startsWith(`${this.uri}/`)).map((uri) => new File({ uri: this.uri }, uri.slice(this.uri.length + 1))); }
+  }
+  return { File, Directory, Paths: { cache: { uri: 'file:///Caches' } }, mockFiles: files };
 });
 const { mockFiles } = jest.requireMock('expo-file-system') as { mockFiles: Map<string, string> };
 
@@ -136,4 +142,11 @@ it('shows one plain message when the export fails and ignores a second press whi
   expect(alert).toHaveBeenCalledTimes(1);
   expect(alert).toHaveBeenCalledWith('Couldn’t export your data', 'Check your connection and try again.');
   expect(result.current.exporting).toBe(false);
+});
+
+it('clears an export left behind by an app killed mid-share, and nothing else', () => {
+  mockFiles.set('file:///Caches/dawnage-my-data-2026-11-30.json', '{}');
+  mockFiles.set('file:///Caches/dawnage-gym-pack.json', '{}');
+  clearExportFiles();
+  expect([...mockFiles.keys()]).toEqual(['file:///Caches/dawnage-gym-pack.json']);
 });

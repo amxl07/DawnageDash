@@ -3,6 +3,7 @@ import { format } from 'date-fns';
 import { DesignScreen } from '@/design';
 import { useCoach } from '@/hooks/useCoach';
 import { useMealPlan, useUserProfile } from '@/hooks/usePlans';
+import { useIsOnline } from '@/lib/query-client';
 import { readSupplements } from '@/lib/supplements';
 import { NutritionView, type NutritionViewProps } from './NutritionView';
 
@@ -20,7 +21,9 @@ export function NutritionScreenV2() {
         : profile.isError && !profile.data ? { kind: 'error', title: 'Nutrition couldn’t load', onRetry: () => { void profile.refetch(); } }
           : !meal.data?.pointer ? { kind: 'empty' }
             : { kind: 'ready', calories: meal.data.pointer.calories, dietType: meal.data.pointer.dietType, meals: meal.data.meals };
-  const refreshError = meal.isError && meal.data ? { title: 'Meal plan couldn’t refresh', onRetry: () => { void meal.refetch(); } } : null;
+  const online = useIsOnline();
+  // Offline, saved data from the gym-ready pack is expected to be stale: no "couldn't refresh" card for it.
+  const refreshError = meal.isError && meal.data && online ? { title: 'Meal plan couldn’t refresh', onRetry: () => { void meal.refetch(); } } : null;
   const supplements: NutritionViewProps['supplements'] =
     supplementResult.kind === 'invalid' ? { kind: 'invalid', onRetry: () => { void profile.refetch(); } }
       : supplementResult.kind === 'ready' ? { kind: 'ready', items: supplementResult.items } : { kind: 'none' };
