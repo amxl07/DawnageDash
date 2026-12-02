@@ -15,7 +15,7 @@ test('older values show the nearest word, ties go lower', () => {
   expect(selectedChoice(energy, null)).toBe(-1);
   const digestion = CHECK_IN_QUESTIONS.find((question) => question.id === 'digestion')!;
   expect(selectedChoice(digestion, 'diarrhea')).toBe(3);
-  expect(selectedChoice(digestion, 'unknown')).toBe(-1);
+  expect(selectedChoice(digestion, 'unknown' as never)).toBe(-1);
 });
 
 test('How did it go? only after Done or Cardio', () => {

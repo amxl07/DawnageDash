@@ -14,10 +14,16 @@ import { WeekRecordStrip } from '@/features/home/WeekRecordStrip';
 import { recentRecordSummary } from '@/features/home/selectors';
 import { pendingRecordRoute } from '@/features/home/home-state';
 import { useHomeModel } from '@/features/home/useHomeModel';
+import { HomeScreenV2 } from '@/features/home/v2/HomeScreenV2';
+import { useDesign } from '@/design/variant';
 import { ProgramWelcome } from '@/features/program/ProgramWelcome';
 import { spacing, useTheme } from '@/theme';
 
-export default function HomeScreen() {
+export default function HomeRoute() {
+  return useDesign('home') === 'v2' ? <HomeScreenV2 /> : <HomeScreen />;
+}
+
+function HomeScreen() {
   const router = useRouter();
   const { colors } = useTheme();
   const { today, data, local, profile, rows, plan, assigned, pending, needsAttention, pendingDays, trainingCurrent, nextSession, queuedToday, action, program, sessionInHero, showWelcome, showDailySummary, week, refresh, weeklyIsOptional } = useHomeModel();

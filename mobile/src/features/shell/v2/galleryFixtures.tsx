@@ -1,3 +1,5 @@
+import { HomeView } from '@/features/home/v2/HomeView';
+import { homeFixture } from '@/features/home/v2/homeFixture';
 import type { ReactNode } from 'react';
 
 import { NutritionView, type NutritionViewProps } from '@/features/nutrition/v2/NutritionView';
@@ -71,6 +73,11 @@ const historyLogs = [
 ];
 
 export const GALLERY_SCREENS: GalleryScreen[] = [
+  { name: 'home', render: () => <HomeView {...homeFixture} /> },
+  { name: 'home-attention', render: () => <HomeView {...homeFixture} coach={null} attention={{ title: 'A saved record needs attention', message: 'Your values are kept on this phone. Open it to review and retry.', onOpen: noop }} /> },
+  { name: 'home-no-plan', render: () => <HomeView {...homeFixture} goal={null} session={null} coach={null} weekly={{ sessions: null, checkIns: { done: 1, elapsed: 5 } }} metrics={{ steps: null, weight: null }} /> },
+  { name: 'home-loading', render: () => <HomeView {...homeFixture} state={{ kind: 'loading' }} /> },
+  { name: 'home-error', render: () => <HomeView {...homeFixture} state={{ kind: 'error', onRetry: noop }} /> },
   { name: 'training-history', render: () => <HistoryPreview logs={historyLogs} /> },
   { name: 'training-workout-summary', render: () => <WorkoutSummaryView state={{ kind: 'ready', title: 'Day 2 — Lower', date: daysAgo(0), summary: logSummary(JSON.stringify({ version: 2, planDayNumber: 2, exercises: ['Back squat', 'Romanian deadlift', 'Walking lunge', 'Leg curl', 'Wall sit'].map((name, n) => ({ name, tracking: 'weight-reps', sets: Array.from({ length: n ? 3 : 4 }, (_, i) => ({ setNumber: i + 1, weight: '60', reps: '8', rpe: '', completed: true })) })) })) }} onBack={noop} onEdit={noop} /> },
   { name: 'training-plan', render: () => <PlanView {...plan} /> },

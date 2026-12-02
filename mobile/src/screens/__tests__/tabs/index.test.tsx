@@ -10,6 +10,8 @@ const mockData = jest.fn();
 const mockLocal = jest.fn();
 jest.mock('lucide-react-native', () => Object.fromEntries(['ArrowUpRight', 'ChevronDown', 'ClipboardList', 'ChevronRight', 'RefreshCw', 'UserRound', 'Dumbbell', 'Check', 'Clock3', 'Pencil', 'TriangleAlert'].map((name) => [name, () => null])));
 jest.mock('expo-router', () => ({ useRouter: () => ({ push: mockPush }) }));
+jest.mock('@/design/variant', () => ({ useDesign: () => 'v1' }));
+jest.mock('@/features/home/v2/HomeScreenV2', () => ({ HomeScreenV2: () => null }));
 jest.mock('@/features/home/useHomeData', () => ({ useHomeData: () => mockData() }));
 jest.mock('@/features/home/useHomeLocal', () => ({ useHomeLocal: () => mockLocal() }));
 jest.mock('@/features/home/useHomeDate', () => ({ useHomeDate: () => '2026-09-15' }));
