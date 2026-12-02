@@ -1,7 +1,7 @@
 import * as ImageManipulator from 'expo-image-manipulator';
 
 import { supabase } from './supabase';
-import { PHOTO_BUCKET, photoStoragePath } from '../../../shared/progress-photos';
+import { PHOTO_BUCKET, photoStoragePath, thumbnailPath } from '../../../shared/progress-photos';
 
 export const BUCKET = PHOTO_BUCKET;
 export const MAX_WIDTH = 1200;
@@ -51,13 +51,35 @@ export function storagePath(userId: string, dateStr: string, label: string): str
   return photoStoragePath(userId, dateStr, label);
 }
 
+export const THUMBNAIL_WIDTH = 512;
+
+/** The grid's 512 px WebP copy, stored next to its original (Phase 5b Ruling 6). */
+export { thumbnailPath };
+
+/** Best effort: a missing thumbnail falls back to the original, so a failure never fails the save. */
+async function uploadThumbnail(uri: string, path: string): Promise<boolean> {
+  try {
+    const thumb = await ImageManipulator.manipulateAsync(uri, [{ resize: { width: THUMBNAIL_WIDTH } }], {
+      compress: 0.7,
+      format: ImageManipulator.SaveFormat.WEBP,
+    });
+    const body = await (await fetch(thumb.uri)).arrayBuffer();
+    const { error } = await supabase.storage
+      .from(BUCKET)
+      .upload(thumbnailPath(path), body, { upsert: false, contentType: 'image/webp', cacheControl: '0' });
+    return !error;
+  } catch {
+    return false;
+  }
+}
+
 export async function uploadPhoto(
   localUri: string,
   userId: string,
   dateStr: string,
   label: string,
   dimensions?: { width: number; height: number },
-): Promise<{ objectPath: string; bytes: number }> {
+): Promise<{ objectPath: string; bytes: number; thumbnail: boolean }> {
   const path = storagePath(userId, dateStr, label);
   const { uri, bytes } = await compressImage(localUri, dimensions?.width, dimensions?.height);
 
@@ -70,5 +92,6 @@ export async function uploadPhoto(
     .upload(path, arrayBuffer, { upsert: false, contentType: 'image/jpeg', cacheControl: '0' });
   if (error) throw error;
 
-  return { objectPath: path, bytes };
+  const thumbnail = await uploadThumbnail(uri, path);
+  return { objectPath: path, bytes, thumbnail };
 }

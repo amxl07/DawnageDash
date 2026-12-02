@@ -1,21 +1,17 @@
 import { useIsFocused } from 'expo-router/react-navigation';
 import { useEffect } from 'react';
-import { Image, View } from 'react-native';
+import { View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Svg, { Defs, LinearGradient, Rect, Stop } from 'react-native-svg';
 
 import { setOfflineNoticeTop } from '@/components/OfflineNotice';
-import { useDesignTheme } from '@/design';
+import { BrandLogo, useDesignTheme } from '@/design';
 
 export const HEADER_HEIGHT = 72;
-const LOGO_HEIGHT = 20;
-const LOGO_WIDTH = (LOGO_HEIGHT * 872) / 120; // source files are 872×120
-const BLACK_LOGO = require('../../../../assets/images/dawnage-logo-black.png');
-const WHITE_LOGO = require('../../../../assets/images/dawnage-logo-white.png');
 
 /** The prototype's top bar (.topbar, index.css line 320): the logo on the canvas, fading into the content below. */
 export function AppHeader() {
-  const { colors, isDark } = useDesignTheme();
+  const { colors } = useDesignTheme();
   const { top } = useSafeAreaInsets();
   const focused = useIsFocused();
   const bottomEdge = HEADER_HEIGHT + top;
@@ -30,7 +26,7 @@ export function AppHeader() {
       testID="app-header"
       style={{ height: bottomEdge, paddingTop: 16 + top, paddingHorizontal: 20, paddingBottom: 8, backgroundColor: colors.canvas, flexDirection: 'row', alignItems: 'center', zIndex: 5 }}
     >
-      <Image source={isDark ? WHITE_LOGO : BLACK_LOGO} accessibilityRole="image" accessibilityLabel="Dawnage" resizeMode="contain" style={{ height: LOGO_HEIGHT, width: LOGO_WIDTH }} />
+      <BrandLogo />
       <View pointerEvents="none" style={{ position: 'absolute', left: 0, right: 0, top: bottomEdge, height: 24 }}>
         <Svg width="100%" height="100%">
           <Defs>

@@ -162,6 +162,8 @@ export const designType = {
   body: sora(designFonts.regular, 12, 18),
   bodyStrong: sora(designFonts.semiBold, 12, 18),
   kicker: { ...sora(designFonts.bold, 12, 18, 0.8), textTransform: 'uppercase' },
+  /** Page-heading eyebrow and small labels ("Assigned by Riya", "Daily target"). */
+  label: sora(designFonts.medium, 12, 18, 0.6),
   note: sora(designFonts.regular, 11, 18),
 } satisfies Record<string, TextStyle>;
 
@@ -181,6 +183,13 @@ export const designShadow = {
   brandButton: '0 6px 16px rgba(220,100,68,0.27)',
 } as const;
 
+/** Plate colours for the v2 plate calculator (inventory §1.7): 20 kg brand, 10 kg green, 5 kg yellow; other sizes are neutral. */
+export const designPlates: Record<number, { fill: string; ink: string }> = {
+  20: { fill: '#dc6444', ink: '#ffffff' },
+  10: { fill: '#1b6b40', ink: '#ffffff' },
+  5: { fill: '#e2b84b', ink: '#0a0a0a' },
+};
+
 export const designRadius = { chip: 16, input: 20, tile: 22, list: 24, card: 26, sheet: 32, pill: 999 } as const;
 
 export const designSpacing = { gutter: 20, gutterCompact: 16, card: 18, gap: 12, sectionTop: 31, sectionBottom: 13 } as const;
@@ -194,4 +203,15 @@ export const designMotion = {
     restPulse: { duration: 1200 }, // scale 1 -> 1.015 -> 1
     shimmer: { duration: 1300 }, // translateX -100% -> 100%
   },
+} as const;
+
+/** The black photo viewer and photo captions (inventory §1.12); the same in light and dark. */
+export const designPhoto = {
+  viewer: '#0b0b0b',
+  stage: '#171717',
+  control: '#222222',
+  caption: '#aaaaaa',
+  onPhoto: '#ffffff',
+  shade: 'rgba(0,0,0,0.78)',
+  busy: 'rgba(0,0,0,0.48)',
 } as const;

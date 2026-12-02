@@ -2,6 +2,8 @@ import { act, create } from 'react-test-renderer';
 
 import MediaScreen from '../../../app/(app)/media';
 
+jest.mock('@/design/variant', () => ({ useDesign: () => 'v1' }));
+jest.mock('@/features/photos/v2/PhotosV2', () => ({ PhotosV2: () => null }));
 jest.mock('@/contexts/AuthContext', () => ({ useAuth: () => ({ user: { id: 'user-1' } }) }));
 jest.mock('@/hooks/usePrivatePhotoUrl', () => ({ usePrivatePhotoUrl: (reference: string) => ({ url: reference, loading: false, refresh: jest.fn() }) }));
 

@@ -15,7 +15,7 @@ const mockRows: never[] = [];
 jest.mock('@/contexts/AuthContext', () => ({ useAuth: () => ({ user: { id: 'fictional-user' } }) }));
 jest.mock('@/hooks/useCheckInDraft', () => ({ useCheckInDraft: () => ({ loadDraft: mockLoad, saveDraft: mockSaveDraft, saveDraftNow: async () => true, clearDraft: async () => true }), clearCheckInDraftIfUnchanged: jest.fn() }));
 jest.mock('@/hooks/useCheckInMutation', () => ({ useCheckInMutation: () => ({ mutateAsync: mockSubmit }) }));
-jest.mock('@/hooks/useDashboardData', () => ({ useDailyCheckIns: () => ({ data: mockRows, refetch: jest.fn() }), useRecentCheckIns: () => ({ data: mockRows, refetch: jest.fn() }) }));
+jest.mock('@/hooks/useDashboardData', () => ({ useLatestCheckIn: () => ({ data: undefined }), useDailyCheckIns: () => ({ data: mockRows, refetch: jest.fn() }), useRecentCheckIns: () => ({ data: mockRows, refetch: jest.fn() }) }));
 jest.mock('@/features/checkin/checkInOutbox', () => ({ readCheckInOutbox: () => mockOutbox(), subscribeCheckInDelivery: () => () => {} }));
 jest.mock('./health-service', () => ({ readHealthDay: (...args: unknown[]) => mockRead(...args) }));
 jest.mock('@/features/checkin/components/HistoryCaption', () => ({ HistoryCaption: () => null }));

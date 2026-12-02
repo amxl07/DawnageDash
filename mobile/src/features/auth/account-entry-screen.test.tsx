@@ -19,6 +19,8 @@ jest.mock('@/lib/supabase', () => ({
 jest.mock('@/lib/password-reset', () => ({
   requestPasswordReset: (...args: unknown[]) => mockResetPassword(...args),
 }));
+jest.mock('@/design/variant', () => ({ useDesign: () => 'v1' }));
+jest.mock('@/features/auth/v2/AuthV2', () => ({ AuthV2: () => null, ResetPasswordV2: () => null }));
 jest.mock('@/components/brand', () => ({ DawnGlow: () => null, Logo: () => null }));
 jest.mock('@/components/ui/MotionReveal', () => ({
   MotionReveal: ({ children }: { children: React.ReactNode }) => children,

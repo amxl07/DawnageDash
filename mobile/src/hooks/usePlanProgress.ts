@@ -5,9 +5,11 @@ import { useQuery } from '@tanstack/react-query';
 
 import { useAuth } from '@/contexts/AuthContext';
 import { localDateString } from '@/lib/dates';
-import { supabase } from '@/lib/supabase';
+import { readOutbox } from '@/lib/outbox';
 import { parseWorkoutContent } from '@/lib/workout-content';
 import { readWorkoutDraft, type DraftData } from './useWorkoutDraft';
+import { planDayFromContent } from '@/features/offline/pack-model';
+import { usePackWorkoutDays } from './usePackData';
 import type { PlanDay } from './usePlans';
 
 export type PlanDayStatus = 'today' | 'active' | 'complete' | 'upcoming';
@@ -78,31 +80,25 @@ export function usePlanProgress(days: readonly PlanDay[]) {
   const weekStart = localDateString(startOfWeek(new Date(), { weekStartsOn: 1 }));
   const weekEnd = localDateString(endOfWeek(new Date(), { weekStartsOn: 1 }));
 
-  const query = useQuery({
-    queryKey: ['workoutLogs', user?.id, 'plan-progress', weekStart, today],
-    queryFn: async (): Promise<PlanProgress> => {
-      if (!user?.id) return { activeDay: null, completedDays: [] };
-
-      const [logsResult, draft] = await Promise.all([
-        supabase
-          .from('workout_logs')
-          .select('content')
-          .eq('user_id', user.id)
-          .gte('date', weekStart)
-          .lte('date', weekEnd),
-        readWorkoutDraft(user.id, today),
-      ]);
-      if (logsResult.error) throw logsResult.error;
-
+  // Server days come from the gym-ready pack, so a plan opened without signal still knows this week.
+  const packDays = usePackWorkoutDays();
+  // Phone-only work: today's draft is the active day, and workouts waiting to send count as done.
+  const local = useQuery({
+    queryKey: ['workoutLogs', user?.id, 'local-progress', today],
+    queryFn: async (): Promise<{ activeDay: number | null; queuedDays: number[] }> => {
+      if (!user?.id) return { activeDay: null, queuedDays: [] };
+      const [draft, queued] = await Promise.all([readWorkoutDraft(user.id, today), readOutbox(user.id)]);
       return {
         activeDay: planDayNumberFromDraft(draft),
-        completedDays: completedPlanDaysFromLogs(logsResult.data ?? []),
+        queuedDays: queued.filter((item) => item.date >= weekStart && item.date <= weekEnd)
+          .map((item) => planDayFromContent(item.content)).filter((day): day is number => day !== null),
       };
     },
     enabled: Boolean(user?.id),
+    networkMode: 'always',
   });
-  const refetchRef = useRef(query.refetch);
-  refetchRef.current = query.refetch;
+  const refetchRef = useRef(() => Promise.all([packDays.refetch(), local.refetch()]));
+  refetchRef.current = () => Promise.all([packDays.refetch(), local.refetch()]);
 
   useFocusEffect(
     useCallback(() => {
@@ -119,9 +115,25 @@ export function usePlanProgress(days: readonly PlanDay[]) {
     }, []),
   );
 
-  const dayNumbers = days.map((day) => day.day_number);
-  const progress = query.data ?? { activeDay: null, completedDays: [] };
-  const statuses = derivePlanDayStatuses(dayNumbers, progress);
+  const serverDays = (packDays.data?.rows ?? [])
+    .filter((row) => row.date >= weekStart && row.date <= weekEnd)
+    .map((row) => row.planDayNumber)
+    .filter((day): day is number => day !== null);
+  const progress: PlanProgress = {
+    activeDay: local.data?.activeDay ?? null,
+    completedDays: [...new Set([...serverDays, ...(local.data?.queuedDays ?? [])])],
+  };
+  const statuses = derivePlanDayStatuses(days.map((day) => day.day_number), progress);
+  // A failed refresh that still has the pack's days is not an error: the plan keeps working offline.
+  const serverMissing = packDays.data === undefined;
 
-  return { ...query, statuses };
+  return {
+    data: progress,
+    statuses,
+    isLoading: (serverMissing && packDays.isLoading) || local.isLoading,
+    isFetching: packDays.isFetching || local.isFetching,
+    fetchStatus: packDays.fetchStatus,
+    isError: (serverMissing && packDays.isError) || local.isError,
+    refetch: () => refetchRef.current(),
+  };
 }

@@ -17,7 +17,7 @@ let mockUser = 'user-1';
 jest.mock('@/contexts/AuthContext', () => ({ useAuth: () => ({ user: mockUser ? { id: mockUser } : null }) }));
 jest.mock('expo-router', () => ({ useFocusEffect: () => undefined }));
 jest.mock('@/hooks/useCoach', () => ({ useCoach: () => ({ ...mockQuery, data: { kind: 'unassigned' } }) }));
-jest.mock('@/hooks/useDashboardData', () => ({ useDailyCheckIns: () => mockQuery, useRecentCheckIns: () => mockQuery }));
+jest.mock('@/hooks/useDashboardData', () => ({ useLatestCheckIn: () => ({ data: undefined }), useDailyCheckIns: () => mockQuery, useRecentCheckIns: () => mockQuery }));
 jest.mock('@/hooks/usePlans', () => ({ useUserProfile: () => ({ ...mockQuery, data: null }), useWorkoutPlan: () => ({ ...mockQuery, data: { days: [], source: 'none' } }) }));
 jest.mock('@/features/weekly/useWeeklyFeedbackHistory', () => ({ useWeeklyFeedbackHistory: () => mockQuery }));
 jest.mock('@/lib/supabase', () => ({ supabase: { from: (...args: unknown[]) => mockFrom(...args) } }));

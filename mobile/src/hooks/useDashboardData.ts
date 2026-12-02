@@ -61,3 +61,24 @@ export function useRecentCheckIns() {
 // Compatibility for existing imports: every measurement observer uses the same
 // newest-first query contract. New consumers import useMeasurements directly.
 export { useMeasurements as useBodyMeasurementHistory } from './useMeasurements';
+
+/** The newest daily check-in, or null when there is none: prefill and today's done state. */
+export function useLatestCheckIn() {
+  const { user } = useAuth();
+  // In the gym-ready pack (src/lib/gym-pack.ts).
+  return useQuery({
+    queryKey: ['dailyCheckIns', user?.id, 'latest'],
+    queryFn: async (): Promise<DailyCheckIn | null> => {
+      const { data, error } = await supabase
+        .from('daily_check_ins')
+        .select('*')
+        .eq('user_id', user!.id)
+        .order('date', { ascending: false })
+        .limit(1)
+        .maybeSingle();
+      if (error) throw error;
+      return (data as DailyCheckIn | null) ?? null;
+    },
+    enabled: Boolean(user?.id),
+  });
+}

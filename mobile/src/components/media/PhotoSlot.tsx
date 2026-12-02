@@ -8,19 +8,11 @@ import { ANGLES } from '@/lib/photos';
 import { HIT_SLOP_MIN, iconSize, radius, spacing, useMotion, useTheme } from '@/theme';
 
 import { PoseGuide } from './PoseGuide';
+import type { SlotState } from '@/features/photos/usePhotoSetEditor';
 import { PrivatePhoto } from './PrivatePhoto';
 
-export type SlotState = {
-  /** Canonical object reference, never a signed display URL. */
-  url: string | null;
-  uploading: boolean;
-  error: string | null;
-  /** Omitted error kinds are treated as upload failures for existing callers. */
-  errorKind?: 'selection' | 'upload' | null;
-  /** Kept on failure so retry never requires another photo selection. */
-  pendingUri: string | null;
-  pendingDims?: { width: number; height: number };
-};
+export type { SlotState };
+
 
 type Props = {
   angle: AngleKey;

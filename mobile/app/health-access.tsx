@@ -2,10 +2,16 @@ import { Stack } from 'expo-router';
 import { Platform, View } from 'react-native';
 import { Screen, Text } from '@/components/ui';
 import { spacing, useTheme } from '@/theme';
-import { HEALTH_ACCESS_EXPLANATION } from '@/features/health/health-review-sheet';
+import { useDesign } from '@/design/variant';
+import { HEALTH_ACCESS_EXPLANATION } from '@/features/health/health-model';
+import { HealthAccessV2 } from '@/features/shell/v2/GateScreens';
 
 /** Public by design: Android's permission rationale must work before sign-in. */
-export default function HealthAccessScreen() {
+export default function HealthAccessRoute() {
+  return useDesign('shell') === 'v2' ? <HealthAccessV2 /> : <HealthAccessScreen />;
+}
+
+function HealthAccessScreen() {
   const { colors } = useTheme();
   return <Screen archetype="child" includeTopSafeArea={false}>
     <Stack.Screen options={{ title: 'Health access', headerShown: true, headerTintColor: colors.foreground, headerStyle: { backgroundColor: colors.background }, headerShadowVisible: false }} />

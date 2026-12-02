@@ -27,6 +27,8 @@ import {
   useListMotion,
 } from '@/components/ui';
 import { useAuth } from '@/contexts/AuthContext';
+import { useDesign } from '@/design/variant';
+import { MeasurementsV2 } from '@/features/measurements/v2/MeasurementsV2';
 import { useDailyCheckIns } from '@/hooks/useDashboardData';
 import { useMeasurements } from '@/hooks/useMeasurements';
 import { calculateWeeklyAverages } from '@/lib/checkin-utils';
@@ -49,7 +51,8 @@ function MeasurementMetricSkeleton() {
 
 export default function MeasurementsScreen() {
   const { user } = useAuth();
-  return <MeasurementsContent key={user?.id ?? 'signed-out'} />;
+  const v2 = useDesign('measurements') === 'v2';
+  return v2 ? <MeasurementsV2 key={user?.id ?? 'signed-out'} /> : <MeasurementsContent key={user?.id ?? 'signed-out'} />;
 }
 
 function MeasurementsContent() {

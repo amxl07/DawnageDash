@@ -22,6 +22,7 @@ export function PillButton({ label, onPress, variant = 'primary', disabled = fal
     <Pressable
       testID={testID}
       accessibilityRole="button"
+      accessibilityLabel={label}
       accessibilityState={{ disabled }}
       disabled={disabled}
       onPress={onPress}

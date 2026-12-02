@@ -13,7 +13,8 @@
       "bundleIdentifier": "com.dawnage.app",
       "infoPlist": {
         "NSCameraUsageDescription": "Dawnage uses your camera to take weekly progress photos for your coach.",
-        "NSPhotoLibraryUsageDescription": "Dawnage lets you pick progress photos from your library to share with your coach."
+        "NSPhotoLibraryUsageDescription": "Dawnage lets you pick progress photos from your library to share with your coach.",
+        "ITSAppUsesNonExemptEncryption": false
       }
     },
     "android": {

@@ -1,0 +1,91 @@
+import { format, subDays } from 'date-fns';
+import { useRouter } from 'expo-router';
+
+import { DesignScreen } from '@/design';
+import { dayTitle } from '@/features/training/plan-labels';
+import { parseLocalDate } from '@/lib/dates';
+import { num } from '@/types/db';
+import { pendingRecordRoute } from '../home-state';
+import { useCoachPlanNotice } from '../useCoachPlanNotice';
+import { useHomeModel } from '../useHomeModel';
+import { HomeView, type HomeViewProps, type WeekDayState } from './HomeView';
+
+const greetingFor = (hour: number) => hour < 12 ? 'Good morning' : hour < 18 ? 'Good afternoon' : 'Good evening';
+
+/** Maps Home's shared model to the new design. Navigation matches the v1 screen. */
+export function HomeScreenV2() {
+  const router = useRouter();
+  const model = useHomeModel();
+  const { today, data, profile, rows, assigned, needsAttention, pendingDays, trainingCurrent, nextSession, action, program, week, refresh } = model;
+  const plan = useCoachPlanNotice();
+  const openTraining = () => router.push({ pathname: '/(app)/(tabs)/plans', params: { view: 'plan' } });
+  const openCheckIn = () => router.push('/(app)/(tabs)/check-in');
+
+  const loggedThisWeek = new Set([...(data.loggedPlanDays.state === 'ready' ? data.loggedPlanDays.data : []), ...pendingDays]);
+  // Ruling 6: no number until the week's sessions are known (not "0 of 4" while loading or offline).
+  const goal = assigned.length && data.loggedPlanDays.state === 'ready' ? { done: Math.min(assigned.filter((day) => loggedThisWeek.has(day.day_number)).length, assigned.length), planned: assigned.length } : null;
+  const coachName = data.coach.state === 'ready' && data.coach.data.kind === 'assigned' ? data.coach.data.coach.full_name?.trim().split(/\s+/)[0] : undefined;
+
+  const byDateDesc = [...rows].sort((a, b) => b.date.localeCompare(a.date));
+  const stepsRow = byDateDesc.find((row) => row.daily_steps !== null && row.date <= today);
+  const yesterday = format(subDays(parseLocalDate(today), 1), 'yyyy-MM-dd');
+  const weights = byDateDesc.flatMap((row) => {
+    const value = row.morning_weight === null ? NaN : num(row.morning_weight);
+    return row.date <= today && Number.isFinite(value) && value >= 20 && value <= 400 ? [value] : [];
+  }).slice(0, 7).reverse();
+
+  const syncedDates = new Set(rows.map((row) => row.date));
+  const weekDays = week.map((day) => {
+    // A draft on an already checked-in day (an edit in progress) is still a checked-in day.
+    const state: WeekDayState = day.state === 'synced' || day.state === 'queued' || (day.state === 'draft' && syncedDates.has(day.date)) ? 'done'
+      : day.state === 'blocked' ? 'attention'
+        : day.date === today ? 'today' : day.date < today ? 'miss' : 'future';
+    const date = parseLocalDate(day.date);
+    return { label: format(date, 'EEEE'), short: format(date, 'EEE'), date: date.getDate(), state };
+  });
+  const elapsed = week.filter((day) => day.date <= today).length;
+
+  const problems: NonNullable<HomeViewProps['problems']> = [
+    ...(data.plan.state === 'error' ? [{ title: 'Your plan couldn’t load', onRetry: data.plan.retry }] : []),
+    ...(data.checkIns.state === 'error' ? [{ title: 'Your check-ins couldn’t load', onRetry: data.checkIns.retry }] : []),
+  ];
+  const state: HomeViewProps['state'] = data.profile.state === 'loading' && data.checkIns.state === 'loading' ? { kind: 'loading' }
+    : data.profile.state === 'error' && data.checkIns.state === 'error' && data.plan.state === 'error' ? { kind: 'error', onRetry: refresh }
+      : { kind: 'ready' };
+
+  return (
+    <DesignScreen root refreshing={data.refreshing} onRefresh={refresh} testID="home-screen">
+      <HomeView
+        state={state}
+        dateLabel={format(parseLocalDate(today), 'EEEE, d MMMM')}
+        greeting={greetingFor(new Date().getHours())}
+        firstName={profile?.full_name?.trim().split(/\s+/)[0] || 'there'}
+        dayNumber={program.kind === 'active' ? program.day : null}
+        goal={goal}
+        action={action ? { label: action.title, onPress: () => { if (action.route === '/(app)/(tabs)/plans') openTraining(); else router.push(action.route); } } : null}
+        attention={needsAttention ? { title: 'A saved record needs attention', message: 'Your values are kept on this phone. Open it to review and retry.', onOpen: () => router.push(pendingRecordRoute(needsAttention)) } : null}
+        problems={problems}
+        coach={plan.notice && coachName ? { name: coachName, onDismiss: plan.dismiss, onOpen: () => { plan.dismiss(); openTraining(); } } : null}
+        session={nextSession && trainingCurrent ? {
+          title: dayTitle(nextSession),
+          detail: `${nextSession.exercises.length} ${nextSession.exercises.length === 1 ? 'exercise' : 'exercises'}`,
+          onStart: () => router.push({ pathname: '/(app)/logger', params: { day: String(nextSession.day_number) } }),
+        } : null}
+        week={weekDays}
+        metrics={{
+          steps: stepsRow && stepsRow.daily_steps !== null ? { value: stepsRow.daily_steps, when: stepsRow.date === today ? 'Today' : stepsRow.date === yesterday ? 'Yesterday' : format(parseLocalDate(stepsRow.date), 'EEE d MMM') } : null,
+          weight: weights.length ? { value: weights[weights.length - 1], bars: weights } : null,
+        }}
+        weekly={{ sessions: goal, checkIns: { done: weekDays.filter((day, index) => day.state === 'done' && week[index].date <= today).length, elapsed } }}
+        assessment={data.assessment.state === 'ready' && data.assessment.data.completed < data.assessment.data.total ? data.assessment.data : null}
+        onProfile={() => router.push('/(app)/(tabs)/more')}
+        onCheckIn={openCheckIn}
+        onTraining={openTraining}
+        onNutrition={() => router.push('/(app)/(tabs)/nutrition')}
+        onProgress={() => router.push('/(app)/measurements')}
+        onHistory={() => router.push({ pathname: '/(app)/(tabs)/check-in', params: { history: '1' } })}
+        onAssessment={() => router.push({ pathname: '/(app)/profile', params: { assessment: '1' } })}
+      />
+    </DesignScreen>
+  );
+}

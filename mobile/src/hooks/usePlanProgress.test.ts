@@ -23,15 +23,16 @@ type MockQueryOptions = {
   queryKey: readonly unknown[];
   queryFn: () => Promise<unknown>;
 };
-const mockUseQuery = jest.fn((_options: MockQueryOptions) => ({
-  data: { activeDay: null, completedDays: [] },
-  isError: false,
-  isLoading: false,
-  refetch: mockRefetch,
+type MockResult = { data: unknown; isError: boolean; isLoading: boolean; isFetching: boolean; fetchStatus: string; refetch: typeof mockRefetch };
+let mockResults: Record<string, Partial<MockResult>> = {};
+const mockUseQuery = jest.fn((options: MockQueryOptions): MockResult => ({
+  data: undefined, isError: false, isLoading: false, isFetching: false, fetchStatus: 'idle', refetch: mockRefetch,
+  ...mockResults[String(options.queryKey[2])],
 }));
+const mockReadOutbox = jest.fn(async (_userId: string): Promise<{ date: string; content: string }[]> => []);
 let mockFocusCallback: (() => void) | undefined;
-const mockLte = jest.fn(async () => ({ data: [], error: null }));
-const mockGte = jest.fn(() => ({ lte: mockLte }));
+const mockOrder = jest.fn(async () => ({ data: [], error: null }));
+const mockGte = jest.fn(() => ({ order: mockOrder }));
 const mockEq = jest.fn(() => ({ gte: mockGte }));
 const mockSelect = jest.fn(() => ({ eq: mockEq }));
 const mockFrom = jest.fn((_table: string) => ({ select: mockSelect }));
@@ -50,6 +51,7 @@ jest.mock('@/contexts/AuthContext', () => ({
 jest.mock('@/lib/supabase', () => ({
   supabase: { from: (table: string) => mockFrom(table) },
 }));
+jest.mock('@/lib/outbox', () => ({ readOutbox: (userId: string) => mockReadOutbox(userId) }));
 
 function renderHook<T>(hook: () => T) {
   let current: T | undefined;
@@ -185,31 +187,18 @@ describe('plan progress data', () => {
   });
 });
 
-describe('usePlanProgress refresh lifecycle', () => {
-  const planDays = [
-    {
-      id: 'day-1',
-      day_number: 1,
-      focus: null,
-      exercises: [],
-      notes: null,
-      updated_at: null,
-    },
-  ];
+describe('usePlanProgress', () => {
+  const planDays = [1, 2, 3].map((day) => ({ id: `day-${day}`, day_number: day, focus: null, exercises: [], notes: null, updated_at: null }));
+  const v2 = (day: number) => JSON.stringify({ version: 2, planDayNumber: day, exercises: [] });
 
   beforeEach(() => {
     jest.useFakeTimers();
     jest.setSystemTime(new Date('2026-08-30T08:00:00.000Z'));
     jest.clearAllMocks();
     mockFocusCallback = undefined;
-    mockUseQuery.mockReturnValue({
-      data: { activeDay: null, completedDays: [] },
-      isError: false,
-      isLoading: false,
-      refetch: mockRefetch,
-    });
+    mockResults = {};
     mockStorage.getItem.mockResolvedValue(null);
-    mockLte.mockResolvedValue({ data: [], error: null });
+    mockReadOutbox.mockResolvedValue([]);
   });
 
   afterEach(() => {
@@ -224,15 +213,38 @@ describe('usePlanProgress refresh lifecycle', () => {
     expect(mockRefetch).not.toHaveBeenCalled();
 
     act(() => mockFocusCallback?.());
-    expect(mockRefetch).toHaveBeenCalledTimes(1);
+    expect(mockRefetch).toHaveBeenCalledTimes(2); // the pack's days and the phone's saves
     unmount();
   });
 
-  it('keys and reads progress by local date, refreshing the query identity after midnight', async () => {
+  it('counts this week\'s pack days and workouts waiting to send as done', () => {
+    mockResults = {
+      'pack-days': { data: { from: '2026-08-17', rows: [
+        { id: 'old', date: '2026-08-21', planDayNumber: 3 }, // last week: not done this week
+        { id: 'a', date: '2026-08-25', planDayNumber: 1 },
+      ] } },
+      'local-progress': { data: { activeDay: null, queuedDays: [2] } },
+    };
+    const { result, unmount } = renderHook(() => usePlanProgress(planDays));
+    expect(result.current.statuses).toEqual({ 1: 'complete', 2: 'complete', 3: 'today' });
+    unmount();
+  });
+
+  it('keeps working offline when a refresh fails but the pack still has the days', () => {
+    mockResults = {
+      'pack-days': { data: { from: '2026-08-17', rows: [{ id: 'a', date: '2026-08-25', planDayNumber: 1 }] }, isError: true },
+      'local-progress': { data: { activeDay: 2, queuedDays: [] } },
+    };
+    const { result, unmount } = renderHook(() => usePlanProgress(planDays));
+    expect(result.current.isError).toBe(false);
+    expect(result.current.statuses).toEqual({ 1: 'complete', 2: 'active', 3: 'upcoming' });
+    unmount();
+  });
+
+  it('reads the phone\'s draft and queued workouts by local date, refreshing after midnight', async () => {
     const { rerender, unmount } = renderHook(() => usePlanProgress(planDays));
-    expect(mockUseQuery.mock.calls.at(-1)?.[0]).toMatchObject({
-      queryKey: ['workoutLogs', 'user-1', 'plan-progress', '2026-08-24', '2026-08-30'],
-    });
+    const localKey = () => mockUseQuery.mock.calls.map(([options]) => options).filter((options) => options.queryKey[2] === 'local-progress').at(-1)!;
+    expect(localKey().queryKey).toEqual(['workoutLogs', 'user-1', 'local-progress', '2026-08-30']);
     if (!mockFocusCallback) throw new Error('Focus callback was not registered');
     act(() => mockFocusCallback?.());
 
@@ -240,18 +252,13 @@ describe('usePlanProgress refresh lifecycle', () => {
     act(() => mockFocusCallback?.());
     rerender();
 
-    const options = mockUseQuery.mock.calls.at(-1)![0];
-    expect(options.queryKey).toEqual([
-      'workoutLogs',
-      'user-1',
-      'plan-progress',
-      '2026-08-31',
-      '2026-08-31',
+    const options = localKey();
+    expect(options.queryKey).toEqual(['workoutLogs', 'user-1', 'local-progress', '2026-08-31']);
+    mockReadOutbox.mockResolvedValueOnce([
+      { date: '2026-08-31', content: v2(2) },
+      { date: '2026-08-30', content: v2(3) }, // the previous week
     ]);
-
-    await options.queryFn();
-    expect(mockGte).toHaveBeenCalledWith('date', '2026-08-31');
-    expect(mockLte).toHaveBeenCalledWith('date', '2026-09-06');
+    await expect(options.queryFn()).resolves.toEqual({ activeDay: null, queuedDays: [2] });
     expect(mockStorage.getItem).toHaveBeenCalledWith('workout-draft:user-1:2026-08-31');
     expect(mockRefetch).not.toHaveBeenCalled();
     unmount();

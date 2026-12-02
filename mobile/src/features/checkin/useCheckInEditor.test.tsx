@@ -21,7 +21,7 @@ let mockDeliveryListener: ((event: any) => void) | undefined;
 const mockSaveDraft = jest.fn();
 const mockRefetch = jest.fn();
 jest.mock('@/contexts/AuthContext', () => ({ useAuth: () => ({ user: { id: mockUser } }) }));
-jest.mock('@/hooks/useDashboardData', () => ({ useDailyCheckIns: () => ({ data: mockRows, isLoading: false, isError: false, refetch: mockRefetch }) }));
+jest.mock('@/hooks/useDashboardData', () => ({ useLatestCheckIn: () => ({ data: undefined }), useDailyCheckIns: () => ({ data: mockRows, isLoading: false, isError: false, refetch: mockRefetch }) }));
 jest.mock('@/hooks/useCheckInMutation', () => ({ useCheckInMutation: () => ({ mutateAsync: mockSave }) }));
 jest.mock('@/hooks/useCheckInDraft', () => ({ clearCheckInDraftIfUnchanged: (...args: unknown[]) => mockConditionalClear(...args), useCheckInDraft: () => ({ loadDraft: mockLoad, saveDraft: mockSaveDraft, saveDraftNow: mockNow, clearDraft: mockClear, draftStatus: 'idle' }) }));
 jest.mock('./checkInOutbox', () => ({
@@ -260,4 +260,12 @@ it('cleans only the unchanged old-date snapshot when delivery finishes after a d
   expect(result.current.deliveryState).toBe('idle');
   expect(mockClear).not.toHaveBeenCalled();
   expect(mockConditionalClear).toHaveBeenCalledWith('u', '2026-09-14', validForm);
+});
+
+it('submits without notes or macros when they are optional', async () => {
+  mockDraft = { form: { ...validForm, notes: '', protein: null, carbs: null, fats: null }, step: 0, savedAt: Date.now() };
+  const { result } = await renderHook(() => useCheckInEditor('2026-09-14', { optional: ['notes', 'protein', 'carbs', 'fats'] }));
+  await waitFor(() => expect(result.current.loadState).toBe('ready'));
+  await act(async () => { expect(await result.current.submit()).toBe('synced'); });
+  expect(mockSave).toHaveBeenCalledWith(expect.objectContaining({ notes: null, protein: null }));
 });

@@ -452,5 +452,6 @@ export function useWeeklyFeedbackController() {
     moveToStep, submit, continueForward, report, dailyRecordsError, retryDailyRecords,
     conflictingReport: recovery.kind === 'conflict' ? recovery.submitted : null,
     discardConflictingDraft, saveCurrentDraft, historyReady, inferredReportDate: Boolean(reportSnapshot?.inferred),
+    validateCurrentStep,
   };
 }

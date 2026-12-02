@@ -15,6 +15,8 @@ import {
 import { Alert, Pressable, View } from 'react-native';
 
 import { CoachStatusCard } from '@/components/coach/CoachStatusCard';
+import { useDesign } from '@/design/variant';
+import { YouScreenV2 } from '@/features/you/v2/YouScreenV2';
 import { Card, ListRow, Screen, SkeletonCard, Text } from '@/components/ui';
 import { useAuth } from '@/contexts/AuthContext';
 import { deleteAccount } from '@/features/account/deleteAccount';
@@ -50,7 +52,7 @@ const ACCOUNT_ROWS: Row[] = [
   { icon: Settings, label: 'Settings', href: '/(app)/settings', hint: 'Reminders and theme' },
 ];
 
-export default function MoreScreen() {
+function MoreScreen() {
   const { colors } = useTheme();
   const router = useRouter();
   const { signOut } = useAuth();
@@ -189,4 +191,8 @@ export default function MoreScreen() {
       </View>
     </Screen>
   );
+}
+
+export default function YouRoute() {
+  return useDesign('you') === 'v2' ? <YouScreenV2 /> : <MoreScreen />;
 }

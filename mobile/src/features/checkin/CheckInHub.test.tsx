@@ -6,7 +6,7 @@ const mockPush = jest.fn();
 const mockSetParams = jest.fn((next) => { mockParams = { ...mockParams, ...next }; });
 const mockRouter = { push: mockPush, setParams: mockSetParams };
 jest.mock('expo-router', () => ({ useRouter: () => mockRouter, useLocalSearchParams: () => mockParams }));
-jest.mock('@/hooks/useDashboardData', () => ({ useDailyCheckIns: () => ({ data: [], isLoading: false }), useRecentCheckIns: () => ({ data: [], isLoading: false }) }));
+jest.mock('@/hooks/useDashboardData', () => ({ useLatestCheckIn: () => ({ data: undefined }), useDailyCheckIns: () => ({ data: [], isLoading: false }), useRecentCheckIns: () => ({ data: [], isLoading: false }) }));
 jest.mock('@/features/home/useHomeDate', () => ({ useHomeDate: () => '2026-09-24' }));
 jest.mock('@/features/home/useHomeLocal', () => ({ useHomeLocal: () => ({ data: { checkIns: [], checkInDraft: null }, isLoading: false }) }));
 jest.mock('@/components/ui', () => {

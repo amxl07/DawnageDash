@@ -10,6 +10,8 @@ let mockNetListener: ((state: { isConnected: boolean }) => void) | null = null;
 jest.mock('@/contexts/AuthContext', () => ({ useAuth: () => ({ user: { id: 'user-1' } }) }));
 jest.mock('@/features/checkin/checkInOutbox', () => ({ flushCheckInOutbox: (id: string) => mockCheckIns(id) }));
 jest.mock('@/lib/outbox', () => ({ flushOutbox: (id: string) => mockWorkouts(id) }));
+let mockAuthListener: ((event: string) => void) | undefined;
+jest.mock('@/lib/supabase', () => ({ supabase: { auth: { onAuthStateChange: (listener: (event: string) => void) => { mockAuthListener = listener; return { data: { subscription: { unsubscribe: () => undefined } } }; } } } }));
 jest.mock('@react-native-community/netinfo', () => ({
   __esModule: true,
   default: { addEventListener: (listener: typeof mockNetListener) => { mockNetListener = listener; return () => { mockNetListener = null; }; } },
@@ -51,4 +53,22 @@ it('does nothing until the user is in the app', () => {
   expect(mockCheckIns).not.toHaveBeenCalled();
   expect(mockWorkouts).not.toHaveBeenCalled();
   act(() => renderer.unmount());
+});
+
+it('when the sign-in renews after an offline start, sends what waited and reloads failed reads', async () => {
+  const app = jest.spyOn(AppState, 'addEventListener').mockImplementation(() => ({ remove: () => undefined }) as ReturnType<typeof AppState.addEventListener>);
+  const client = new QueryClient();
+  const refetch = jest.spyOn(client, 'refetchQueries').mockResolvedValue(undefined);
+  function Harness() { useOutboxFlusher(true); return null; }
+  let renderer!: ReturnType<typeof create>;
+  act(() => { renderer = create(<QueryClientProvider client={client}><Harness /></QueryClientProvider>); });
+  mockCheckIns.mockClear(); mockWorkouts.mockClear();
+  act(() => { mockAuthListener?.('SIGNED_IN'); });
+  expect(mockWorkouts).not.toHaveBeenCalled();
+  act(() => { mockAuthListener?.('TOKEN_REFRESHED'); });
+  expect(mockCheckIns).toHaveBeenCalledWith('user-1');
+  expect(mockWorkouts).toHaveBeenCalledWith('user-1');
+  expect(refetch).toHaveBeenCalledWith(expect.objectContaining({ type: 'active' }));
+  act(() => renderer.unmount());
+  app.mockRestore();
 });

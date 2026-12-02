@@ -297,7 +297,7 @@ export function CheckInJourney() {
 
   if (dateProblem && !hasShownValidDate.current) return <Screen archetype="editor">{closeControl}<View style={{ gap: spacing.lg }}><Text variant="h1">Choose a reporting day</Text><Text accessibilityRole="alert">{dateProblem}</Text><Button label="Return to today" onPress={() => { void changeDate(localDateString()); }} /></View></Screen>;
   if (editor.loadState === 'loading') return <Screen archetype="editor">{closeControl}<SkeletonCard lines={3} /><SkeletonCard lines={3} /></Screen>;
-  if (editor.loadState === 'error') return <><Screen archetype="editor">{closeControl}<ErrorState title="Your record needs recovery" message={editor.recoveryMessage ?? undefined} onRetry={editor.retryLoad} />{editor.canStartLocal ? <Button label="Start a local record for this day" variant="secondary" onPress={editor.startLocalDraft} /> : null}{editor.localRecords?.length ? <Button label="Choose a saved day" variant="secondary" onPress={openHistory} /> : null}</Screen>{historySheet}</>;
+  if (editor.loadState === 'error') return <><Screen archetype="editor">{closeControl}<ErrorState kind="local" title="Your record needs recovery" message={editor.recoveryMessage ?? undefined} onRetry={editor.retryLoad} />{editor.canStartLocal ? <Button label="Start a local record for this day" variant="secondary" onPress={editor.startLocalDraft} /> : null}{editor.localRecords?.length ? <Button label="Choose a saved day" variant="secondary" onPress={openHistory} /> : null}</Screen>{historySheet}</>;
 
   const isReview = editor.step === 3;
   const hasStorageRecovery = Boolean(boundaryError || editor.draftState === 'error');

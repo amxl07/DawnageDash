@@ -3,8 +3,9 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useAuth } from '@/contexts/AuthContext';
 import { clearCheckInDraftIfUnchanged, useCheckInDraft } from '@/hooks/useCheckInDraft';
 import { useCheckInMutation } from '@/hooks/useCheckInMutation';
-import { useDailyCheckIns } from '@/hooks/useDashboardData';
+import { useDailyCheckIns, useLatestCheckIn } from '@/hooks/useDashboardData';
 import { validateCheckIn } from '@/lib/checkin-validation';
+import { useIsOnline } from '@/lib/query-client';
 import { isDateKeyStrict, localDateString } from '@/lib/dates';
 import type { DeliveryFailure } from '@/lib/delivery-errors';
 import type { DailyCheckIn } from '@/types/db';
@@ -36,7 +37,8 @@ type EditorState = {
 const initialState = (): EditorState => ({ form: { ...EMPTY_FORM }, errors: {}, loadState: 'loading', deliveryState: 'idle', generation: 0, submittedGeneration: null, isSubmitting: false, hasEdits: false, step: 0, receipt: null, failure: null, recoveryMessage: null, canStartLocal: false, hasPendingNumericEdits: false, localRecords: [] });
 type Scope = { pendingNumeric: number; dateRequest: number; localRecords: LocalCheckInDay[]; userId: string | undefined; date: string; form: FormState; baseline: FormState; receipt: CheckInReceiptData | null; generation: number; dirty: boolean; loaded: boolean; step: number; lock: Promise<CheckInSubmitResult> | null };
 
-export function useCheckInEditor(initialDate: string) {
+export function useCheckInEditor(initialDate: string, options: { optional?: readonly (keyof FormState)[] } = {}) {
+  const optional = options.optional;
   const { user } = useAuth();
   const commits = useNumericCommits();
   // Reporting identity never follows a ticking clock or a changed prop implicitly.
@@ -48,6 +50,16 @@ export function useCheckInEditor(initialDate: string) {
   const state = stored.scope === scope ? stored.state : initialState();
   const [retry, setRetry] = useState(0);
   const query = useDailyCheckIns();
+  // Without signal, the gym-ready pack's last check-in stands in for history: today's done state and
+  // "same as last time". It can't speak for a day before it, so older days keep the recovery path.
+  const latest = useLatestCheckIn();
+  const online = useIsOnline();
+  const historyUnavailable = query.data === undefined && (query.isError || query.fetchStatus === 'paused' || !online);
+  const rows = useMemo(() => {
+    if (query.data !== undefined) return query.data;
+    if (!historyUnavailable || latest.data === undefined || (latest.data && date < latest.data.date)) return undefined;
+    return latest.data ? [latest.data] : [];
+  }, [query.data, historyUnavailable, latest.data, date]);
   const { mutateAsync } = useCheckInMutation();
   const { refetch } = query;
   const { loadDraft, saveDraft, saveDraftNow, clearDraft, draftStatus } = useCheckInDraft(user?.id, date);
@@ -83,12 +95,12 @@ export function useCheckInEditor(initialDate: string) {
         scope.localRecords = localCheckInDays(queued);
         publish({ localRecords: scope.localRecords });
         const intent = queued.find((item) => item.payload.date === date);
-        if (!draft && !intent && query.isLoading && query.data === undefined && query.fetchStatus !== 'paused') return;
-        if (!draft && !intent && (query.isError || query.fetchStatus === 'paused') && query.data === undefined) {
+        if (!draft && !intent && query.isLoading && rows === undefined && query.fetchStatus !== 'paused') return;
+        if (!draft && !intent && historyUnavailable && rows === undefined) {
           publish({ loadState: 'error', canStartLocal: true, recoveryMessage: 'Your saved records are unavailable. Retry, or start a local record for this date. When it syncs, it may update an existing record for the same day.' });
           return;
         }
-        const row = query.data?.find((record) => record.date === date);
+        const row = rows?.find((record) => record.date === date);
         const submitted = intent ? fromRow(intent.payload as DailyCheckIn) : row ? fromRow(row) : null;
         const form = draft?.form ?? submitted ?? { ...EMPTY_FORM };
         scope.form = { ...form };
@@ -111,7 +123,7 @@ export function useCheckInEditor(initialDate: string) {
       }
     })();
     return () => { active = false; };
-  }, [scope, date, loadDraft, query.data, query.isLoading, query.isError, query.fetchStatus, publish, retry]);
+  }, [scope, date, loadDraft, rows, historyUnavailable, query.isLoading, query.fetchStatus, publish, retry]);
 
   const refreshDelivery = useCallback(async (event?: CheckInDeliveryEvent) => {
     const receipt = scope.receipt;
@@ -133,7 +145,7 @@ export function useCheckInEditor(initialDate: string) {
         publish({ deliveryState: 'synced', receipt: scope.receipt, failure: null });
         return;
       }
-      const row = query.data?.find((record) => record.date === scope.date);
+      const row = rows?.find((record) => record.date === scope.date);
       if (row && JSON.stringify(toPayload(fromRow(row), scope.date)) === JSON.stringify(toPayload(receipt.form, scope.date))) {
         scope.receipt = { ...receipt, status: 'synced' };
         publish({ deliveryState: 'synced', receipt: scope.receipt, failure: null });
@@ -141,8 +153,8 @@ export function useCheckInEditor(initialDate: string) {
     } catch {
       publish({ recoveryMessage: 'Delivery status could not be checked. The previously acknowledged record is still shown.' });
     }
-  }, [scope, query.data, publish]);
-  useEffect(() => { if (scope.loaded) void refreshDelivery(); }, [scope, query.data, refreshDelivery]);
+  }, [scope, rows, publish]);
+  useEffect(() => { if (scope.loaded) void refreshDelivery(); }, [scope, rows, refreshDelivery]);
   useEffect(() => subscribeCheckInDelivery((event) => {
     if (event.userId !== scope.userId || event.date !== scope.date) return;
     void refreshDelivery(event);
@@ -190,7 +202,7 @@ export function useCheckInEditor(initialDate: string) {
     if (scope.lock) return scope.lock;
     if (current.current !== scope || !scope.loaded || commits?.flush() === false) return Promise.resolve('invalid');
     const snapshot = { ...scope.form };
-    const validation = validateCheckIn(snapshot);
+    const validation = validateCheckIn(snapshot, optional);
     if (Object.keys(validation.errors).length) {
       publish({ errors: validation.errors });
       return Promise.resolve('invalid');
@@ -246,7 +258,7 @@ export function useCheckInEditor(initialDate: string) {
     });
     scope.lock = operation;
     return operation;
-  }, [scope, publish, mutateAsync, clearDraft, saveDraftNow, commits]);
+  }, [scope, publish, mutateAsync, clearDraft, saveDraftNow, commits, optional]);
 
   const requestDateChange = useCallback(async (nextDate: string, isCurrent: () => boolean = () => true): Promise<boolean> => {
     const request = ++scope.dateRequest;
@@ -282,6 +294,6 @@ export function useCheckInEditor(initialDate: string) {
   const firstInvalidField = CHECK_IN_FIELDS.find(({ id }) => state.errors[id])?.id ?? null;
   const draftState = draftStatus === 'saving' ? 'writing' : draftStatus === 'saved' ? 'saved' : draftStatus === 'error' ? 'error' : 'clean';
 
-  return { ...state, date, draftState: draftState as 'clean' | 'writing' | 'saved' | 'error', setField, updateForm, getSnapshot, getRevision, submit, flushDraft, requestDateChange, discardDraft, retryLoad, startLocalDraft, refreshDelivery, setStep, firstInvalidField, checkIns: query.data, historyIsStale: query.isError, historyRefreshing: query.isFetching || query.fetchStatus === 'paused', existing: query.data?.find((row) => row.date === date) ?? null };
+  return { ...state, date, draftState: draftState as 'clean' | 'writing' | 'saved' | 'error', setField, updateForm, getSnapshot, getRevision, submit, flushDraft, requestDateChange, discardDraft, retryLoad, startLocalDraft, refreshDelivery, setStep, firstInvalidField, checkIns: rows, historyIsStale: query.isError, historyRefreshing: query.isFetching || query.fetchStatus === 'paused', existing: rows?.find((row) => row.date === date) ?? null };
 }
 export type CheckInEditor = ReturnType<typeof useCheckInEditor>;

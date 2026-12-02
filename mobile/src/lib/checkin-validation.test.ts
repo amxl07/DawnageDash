@@ -179,3 +179,14 @@ describe('validateCheckInStep', () => {
     });
   });
 });
+
+describe('optional fields (the v2 editor)', () => {
+  const optional = ['notes', 'protein', 'carbs', 'fats'] as const;
+  it('may be blank but not out of range', () => {
+    const blank = { ...COMPLETE_FORM, notes: '', protein: null, carbs: null, fats: null };
+    expect(validateCheckIn(blank, optional).errors).toEqual({});
+    expect(validateCheckIn({ ...blank, protein: -1 }, optional).errors).toHaveProperty('protein');
+    expect(validateCheckIn(blank).errors).toEqual(expect.objectContaining({ notes: expect.any(String), protein: expect.any(String) }));
+    expect(validateCheckInStep('adherence', blank, optional)).toEqual({});
+  });
+});

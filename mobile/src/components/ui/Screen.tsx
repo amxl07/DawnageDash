@@ -5,7 +5,9 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { useFloatingTabBarClearance, useNativeHeader, useNativeTabs } from '@/components/navigation/NavigationChrome';
 import { useResponsiveLayout } from '@/hooks/useResponsiveLayout';
+import { useInlineOfflineNotice } from '@/lib/offline-state';
 import { screenContentPadding, spacing, useTheme, type ScreenArchetype } from '@/theme';
+import { InlineOfflineNotice } from './InlineOfflineNotice';
 
 type Props = {
   children: React.ReactNode;
@@ -57,6 +59,8 @@ export const Screen = forwardRef<ScrollView, Props>(function Screen(
   useScrollToTop(scrollRef);
   useImperativeHandle(ref, () => scrollRef.current as ScrollView, []);
 
+  // Stack screens take the offline strip into their layout so it never covers a control.
+  const inlineOffline = useInlineOfflineNotice(archetype === 'child' || archetype === 'editor');
   const nativeTabs = useNativeTabs();
   const nativeHeader = useNativeHeader();
   // v2 shell: the logo header owns the top safe area and the floating bar sets the bottom clearance.
@@ -88,6 +92,7 @@ export const Screen = forwardRef<ScrollView, Props>(function Screen(
     // the viewport. Content owns the inset once, including with RefreshControl.
     <View ref={contentRef} collapsable={contentRef ? false : undefined} style={{ paddingLeft: insets.left + horizontal, paddingRight: insets.right + horizontal, flex: scroll ? undefined : 1 }}>
       <View testID={testID} style={[content, contentStyle]}>
+        {inlineOffline ? <InlineOfflineNotice /> : null}
         {children}
       </View>
     </View>

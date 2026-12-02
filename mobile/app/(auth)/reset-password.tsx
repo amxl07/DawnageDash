@@ -1,88 +1,25 @@
-import * as Linking from 'expo-linking';
 import { useRouter } from 'expo-router';
 import { CheckCircle, Lock } from 'lucide-react-native';
-import { useEffect, useRef, useState } from 'react';
-import { KeyboardAvoidingView, Platform, TextInput, View } from 'react-native';
+import { KeyboardAvoidingView, Platform, View } from 'react-native';
 
+import { useDesign } from '@/design/variant';
+import { ResetPasswordV2 } from '@/features/auth/v2/AuthV2';
 import { Button, Card, Input, Screen, Text } from '@/components/ui';
 import { useAuth } from '@/contexts/AuthContext';
-import { supabase } from '@/lib/supabase';
+import { useResetPassword } from '@/features/auth/useResetPassword';
 import { iconSize, spacing, useTheme } from '@/theme';
 
-/**
- * Reached via the `dawnage://reset-password` deep link in the recovery email.
- *
- * Supabase sends the recovery tokens in the URL fragment. On native there is no
- * browser to parse it, so we extract them ourselves and call setSession — after
- * which supabase fires PASSWORD_RECOVERY and AuthContext flips the pending flag.
- */
-function parseTokensFromUrl(url: string): { access: string; refresh: string } | null {
-  const fragment = url.includes('#') ? url.split('#')[1] : url.split('?')[1];
-  if (!fragment) return null;
-  const params = new URLSearchParams(fragment);
-  const access = params.get('access_token');
-  const refresh = params.get('refresh_token');
-  if (!access || !refresh) return null;
-  return { access, refresh };
+export default function ResetPasswordRoute() {
+  return useDesign('auth') === 'v2' ? <ResetPasswordV2 /> : <ResetPasswordScreen />;
 }
 
-export default function ResetPasswordScreen() {
+function ResetPasswordScreen() {
   const { colors } = useTheme();
   const router = useRouter();
-  const { passwordRecoveryPending, setPasswordRecoveryPending, signOut } = useAuth();
-
-  const [password, setPassword] = useState('');
-  const [confirmPassword, setConfirmPassword] = useState('');
-  const [errors, setErrors] = useState<Record<string, string>>({});
-  const [loading, setLoading] = useState(false);
-  const [complete, setComplete] = useState(false);
-  const [linkError, setLinkError] = useState<string | null>(null);
-
-  const passwordRef = useRef<TextInput>(null);
-  const confirmRef = useRef<TextInput>(null);
-  const submission = useRef(false);
-  const initialUrl = Linking.useURL();
-
-  useEffect(() => {
-    if (!initialUrl) return;
-    const tokens = parseTokensFromUrl(initialUrl);
-    if (!tokens) return;
-    supabase.auth
-      .setSession({ access_token: tokens.access, refresh_token: tokens.refresh })
-      .then(({ error }) => {
-        if (error) setLinkError('That reset link has expired. Request a new one from the sign-in screen.');
-        else setPasswordRecoveryPending(true);
-      })
-      .catch(() => setLinkError('That reset link could not be opened. Request a new one.'));
-  }, [initialUrl, setPasswordRecoveryPending]);
-
-  const handleReset = async () => {
-    if (submission.current || !passwordRecoveryPending || linkError) return;
-    const errs: Record<string, string> = {};
-    if (password.length < 6) errs.password = 'Password must be at least 6 characters.';
-    if (password !== confirmPassword) errs.confirmPassword = 'Passwords do not match.';
-    setErrors(errs);
-    if (Object.keys(errs).length) {
-      if (errs.password) passwordRef.current?.focus();
-      else confirmRef.current?.focus();
-      return;
-    }
-
-    submission.current = true;
-    setLoading(true);
-    try {
-      const { error } = await supabase.auth.updateUser({ password });
-      if (error) throw error;
-      // Web parity: sign out after a reset so the new password is used to log in.
-      await signOut();
-      setComplete(true);
-    } catch {
-      setErrors({ password: 'We couldn’t update your password. Try again, or request a new reset link.' });
-    } finally {
-      submission.current = false;
-      setLoading(false);
-    }
-  };
+  const {
+    password, setPassword, confirmPassword, setConfirmPassword, errors, loading, complete, linkError, passwordRef, confirmRef, reset: handleReset, signOut,
+  } = useResetPassword();
+  const { passwordRecoveryPending } = useAuth();
 
   if (complete) {
     return (

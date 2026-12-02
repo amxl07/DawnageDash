@@ -1,0 +1,39 @@
+appId: ${DAWNAGE_E2E_APP_ID}
+name: v2 Training to a saved workout (build with EXPO_PUBLIC_DESIGN=v2)
+---
+- runFlow: ../helpers/sign-in.yaml
+- tapOn:
+    id: "tab-training"
+- tapOn: "(Start|Continue) Day.*"
+- runFlow:
+    when:
+      visible: "Start session"
+    commands:
+      - tapOn: "Start session"
+- extendedWaitUntil:
+    visible:
+      id: "logger-check-current"
+    timeout: 15000
+- tapOn:
+    id: "logger-check-current"
+- tapOn: "Hard"
+- tapOn:
+    id: "logger-check-current"
+- tapOn:
+    id: "logger-finish-visible"
+- tapOn:
+    id: "logger-review-continue"
+- assertVisible: "How hard was today?"
+- tapOn: "Skip and save"
+- extendedWaitUntil:
+    visible: "WORKOUT SUMMARY|Saved on this device"
+    timeout: 15000
+- stopApp
+- launchApp
+- extendedWaitUntil:
+    visible:
+      id: "home-screen"
+    timeout: 20000
+- tapOn:
+    id: "tab-training"
+- assertVisible: "Logged this week"

@@ -11,68 +11,24 @@ import { weekConsistencyLabel } from '@/features/home/weekly-recap';
 import { RecentRecord } from '@/features/home/RecentRecord';
 import { WeeklyReflection } from '@/features/home/WeeklyReflection';
 import { WeekRecordStrip } from '@/features/home/WeekRecordStrip';
-import { buildWeekRecords, recentRecordSummary } from '@/features/home/selectors';
-import { actionReadiness, isBlocked, pendingRecordRoute, prioritizedPending, queuedPlanDays } from '@/features/home/home-state';
-import { useHomeData } from '@/features/home/useHomeData';
-import { useHomeDate } from '@/features/home/useHomeDate';
-import { useHomeLocal } from '@/features/home/useHomeLocal';
-import { usePlanProvenance } from '@/hooks/usePlanProvenance';
-import { calendarDaysEnding, localDateString, parseLocalDate } from '@/lib/dates';
-import { resolveTodayAction } from '@/lib/today-action';
-import { resolveProgramStatus } from '@/features/program/program-status';
+import { recentRecordSummary } from '@/features/home/selectors';
+import { pendingRecordRoute } from '@/features/home/home-state';
+import { useHomeModel } from '@/features/home/useHomeModel';
+import { HomeScreenV2 } from '@/features/home/v2/HomeScreenV2';
+import { useDesign } from '@/design/variant';
 import { ProgramWelcome } from '@/features/program/ProgramWelcome';
 import { spacing, useTheme } from '@/theme';
 
-export default function HomeScreen() {
+export default function HomeRoute() {
+  return useDesign('home') === 'v2' ? <HomeScreenV2 /> : <HomeScreen />;
+}
+
+function HomeScreen() {
   const router = useRouter();
   const { colors } = useTheme();
-  const today = useHomeDate();
-  const data = useHomeData(today);
-  const local = useHomeLocal(today);
-  const profile = data.profile.state === 'ready' ? data.profile.data : null;
-  const rows = data.checkIns.state === 'ready' ? data.checkIns.data : [];
-  const plan = data.plan.state === 'ready' ? data.plan.data : null;
-  const provenance = usePlanProvenance(plan?.days);
-  const assigned = plan?.source === 'user' ? plan.days : [];
-  const pending = prioritizedPending([
-    ...(local.data?.checkIns.map((item) => ({ kind: 'check-in' as const, id: item.id, date: item.payload.date, queuedAt: item.queuedAt, failure: item.failure })) ?? []),
-    ...(local.data?.workouts.map((item) => ({ kind: 'workout' as const, id: item.id, date: item.date, logId: item.existingLogId, queuedAt: item.queuedAt, failure: item.failure })) ?? []),
-  ]);
-  const needsAttention = pending.find(isBlocked);
-  const pendingDays = queuedPlanDays(local.data?.workouts ?? [], today);
-  const logged = [...(data.loggedPlanDays.state === 'ready' ? data.loggedPlanDays.data : []), ...pendingDays];
-  const trainingCurrent = data.plan.state === 'ready' && !data.plan.stale && data.loggedPlanDays.state === 'ready' && !data.loggedPlanDays.stale && Boolean(local.data) && !local.isError;
-  const nextSession = trainingCurrent ? assigned.find((day) => !logged.includes(day.day_number)) : undefined;
-  const queuedToday = local.data?.checkIns.find((item) => item.payload.date === today);
-  const ready = actionReadiness({ checkIns: data.checkIns, hasToday: rows.some((row) => row.date === today), hasLocalToday: Boolean(queuedToday),
-    hasRecovery: Boolean(local.data?.workoutDraft || local.data?.checkInDraft || needsAttention), localReady: Boolean(local.data) && !local.isError });
-  const action = ready ? resolveTodayAction({
-    today,
-    checkedInToday: rows.some((row) => row.date === today), queuedCheckInToday: Boolean(queuedToday),
-    blockedRecord: needsAttention ? { date: needsAttention.date, route: pendingRecordRoute(needsAttention) } : null,
-    workoutDraft: local.data?.workoutDraft, checkInDraft: local.data?.checkInDraft,
-    hasWorkoutPlan: Boolean(assigned.length), planChanged: data.plan.state === 'ready' && !data.plan.stale && provenance.hasChanged,
-    nextPlanDay: trainingCurrent ? nextSession?.day_number ?? null : undefined,
-  }) : null;
-  const program = resolveProgramStatus({
-    today, startDate: profile?.package_start_date,
-    checkInDates: rows.map((row) => row.date), pendingDates: local.data?.checkIns.map((item) => item.payload.date) ?? [],
-    ready: data.profile.state === 'ready' && profile !== null && !data.profile.stale && !data.profile.refreshing && data.checkIns.state === 'ready' && !data.checkIns.stale && !data.checkIns.refreshing && Boolean(local.data) && !local.isError,
-  });
-  const sessionInHero = action?.kind === 'open-plan' && typeof action.route === 'object' && action.route.pathname === '/(app)/logger' ? nextSession : undefined;
-  const showWelcome = program.kind === 'not-started' && action?.kind === 'check-in';
-  const showDailySummary = program.kind === 'active' || program.kind === 'unknown';
-  const sunday = parseLocalDate(today);
-  sunday.setDate(sunday.getDate() + (7 - sunday.getDay()) % 7);
-  const week = buildWeekRecords(calendarDaysEnding(localDateString(sunday), 7), [
-    ...rows.map((row) => ({ date: row.date, state: 'synced' as const })),
-    ...(local.data?.checkInDraft ? [{ date: local.data.checkInDraft.date, state: 'draft' as const }] : []),
-    ...(local.data?.checkIns.map((item) => ({ date: item.payload.date, state: isBlocked(item) ? 'blocked' as const : 'queued' as const })) ?? []),
-  ]);
+  const { today, data, local, profile, rows, plan, assigned, pending, needsAttention, pendingDays, trainingCurrent, nextSession, queuedToday, action, program, sessionInHero, showWelcome, showDailySummary, week, refresh, weeklyIsOptional } = useHomeModel();
   const openCheckIn = (date: string) => router.push({ pathname: '/(app)/daily-check-in', params: { date } });
   const openTraining = () => router.push({ pathname: '/(app)/(tabs)/plans', params: { view: 'plan' } });
-  const refresh = () => { data.refresh(); void local.refetch(); };
-  const weeklyIsOptional = !local.data?.weeklyDraft && !local.data?.weeklyDraftError && data.weeklyFeedback.state === 'ready' && !data.weeklyFeedback.stale;
   const weeklyReflection = showDailySummary || local.data?.weeklyDraft || local.data?.weeklyDraftError ? (
     <WeeklyReflection today={today} history={data.weeklyFeedback}
       draft={local.data?.weeklyDraft} localReady={Boolean(local.data) && !local.isError}
@@ -100,7 +56,7 @@ export default function HomeScreen() {
           </View>
         ) : null}
         {data.profile.state === 'error' ? <HomeProblem title="Your profile couldn't load" message="Your other records are still available." onRetry={data.profile.retry} /> : data.profile.state === 'ready' && data.profile.stale ? <HomeProblem title="Showing your saved profile" message="Refresh to check for changes." onRetry={data.profile.retry} /> : null}
-        {local.isError && action ? <HomeProblem title="Some device records couldn't load" message="Your saved work has been kept. Retry before starting another record." onRetry={() => { void local.refetch(); }} /> : null}
+        {local.isError && action ? <HomeProblem local title="Some device records couldn't load" message="Your saved work has been kept. Retry before starting another record." onRetry={() => { void local.refetch(); }} /> : null}
 
         {showDailySummary ? <>
           <View style={styles.section}>

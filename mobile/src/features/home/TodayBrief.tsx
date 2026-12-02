@@ -8,6 +8,7 @@ import { Button, Card, SkeletonCard, Text } from '@/components/ui';
 import { MotionReveal } from '@/components/ui/MotionReveal';
 import type { CoachLookup } from '@/hooks/useCoach';
 import type { PlanDay } from '@/hooks/usePlans';
+import { useAppOffline } from '@/lib/offline-state';
 import type { TodayAction } from '@/lib/today-action';
 import { parseLocalDate } from '@/lib/dates';
 import { iconSize, radius, spacing, useTheme } from '@/theme';
@@ -86,15 +87,18 @@ export function HomeSectionHeading({ title, action, onPress }: { title: string; 
   return <Section title={title} action={action && onPress ? <InlineAction label={action} tone="neutral" onPress={onPress} /> : undefined} />;
 }
 
-export function HomeProblem({ title, message, onRetry }: { title: string; message: string; onRetry: () => void }) {
+/** Offline, a server read outside the gym-ready pack is calmly "Connect to see your history"; `local` problems keep their words. */
+export function HomeProblem({ title, message, onRetry, local = false }: { title: string; message: string; onRetry: () => void; local?: boolean }) {
   const { colors } = useTheme();
+  const calm = useAppOffline() && !local;
+  const shownTitle = calm ? 'Connect to see your history' : title;
   return (
     <View style={[styles.problem, { backgroundColor: colors.card, borderColor: colors.border }]}>
       <View style={{ flex: 1, gap: spacing.xs }}>
-        <Text variant="body" style={{ fontWeight: '600' }}>{title}</Text>
-        <Text variant="bodySm" tone="muted">{message}</Text>
+        <Text variant="body" style={{ fontWeight: '600' }}>{shownTitle}</Text>
+        {calm ? null : <Text variant="bodySm" tone="muted">{message}</Text>}
       </View>
-      <Pressable onPress={onRetry} accessibilityRole="button" accessibilityLabel={'Retry: ' + title} style={styles.retry}>
+      <Pressable onPress={onRetry} accessibilityRole="button" accessibilityLabel={'Retry: ' + shownTitle} style={styles.retry}>
         <RefreshCw size={20} color={colors.primary} accessible={false} />
       </Pressable>
     </View>

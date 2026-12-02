@@ -11,7 +11,7 @@ type DeliveryResult<T> = { data: T; error: unknown; status?: number };
 type RowResult = Promise<DeliveryResult<{ id: string } | null>>;
 
 export type WorkoutLogPersistence = {
-  findAllByDate: (userId: string, date: string) => Promise<DeliveryResult<{ id: string }[] | null>>;
+  findAllByDate: (userId: string, date: string) => Promise<DeliveryResult<{ id: string; title?: string | null; content?: string | null }[] | null>>;
   updateById: (id: string, payload: WorkoutLogPayload) => RowResult;
   insert: (payload: WorkoutLogPayload) => RowResult;
 };
@@ -20,7 +20,7 @@ const supabasePersistence: WorkoutLogPersistence = {
   findAllByDate: async (userId, date) =>
     supabase
       .from('workout_logs')
-      .select('id')
+      .select('id, title, content')
       .eq('user_id', userId)
       .eq('date', date)
       .order('created_at', { ascending: false }),
@@ -49,6 +49,8 @@ export async function persistWorkoutLog(
   payload: WorkoutLogPayload,
   requestedId: string | null,
   persistence: WorkoutLogPersistence = supabasePersistence,
+  /** expectNew: started without confirming the day's records (offline), so a same-day row is a conflict. */
+  options: { expectNew?: boolean } = {},
 ): Promise<string> {
   if (requestedId) {
     const updatedId = checkedId(await persistence.updateById(requestedId, payload), requestedId);
@@ -58,9 +60,11 @@ export async function persistWorkoutLog(
 
   const existing = await persistence.findAllByDate(payload.user_id, payload.date);
   if (existing.error) throw existing;
-  if ((existing.data?.length ?? 0) > 1) {
-    throw Object.assign(new Error('Choose which workout to edit'), { status: 409 });
-  }
+  const choose = () => Object.assign(new Error('Choose which workout to edit'), { status: 409 });
+  if ((existing.data?.length ?? 0) > 1) throw choose();
+  // Only a replay of this exact save (its own earlier insert) may be reused; anything else is asked about.
+  const own = (row: { title?: string | null; content?: string | null }) => row.title === payload.title && row.content === payload.content;
+  if (options.expectNew && existing.data?.length && !own(existing.data[0])) throw choose();
   if (existing.data?.length) {
     const existingId = existing.data[0].id;
     const updatedId = checkedId(await persistence.updateById(existingId, payload), existingId);

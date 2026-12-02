@@ -1,6 +1,5 @@
-import { useRouter } from 'expo-router';
 import { ClipboardList } from 'lucide-react-native';
-import { useEffect, useState, type ReactNode } from 'react';
+import { useState, type ReactNode } from 'react';
 import { Pressable, View } from 'react-native';
 
 import { CoachBadge } from '@/components/coach/CoachBadge';
@@ -9,34 +8,12 @@ import { PlanDayCard } from '@/components/plans/PlanDayCard';
 import { DisclosureChevron } from '@/components/ui/DisclosureChevron';
 import { MotionReveal } from '@/components/ui/MotionReveal';
 import { Button, Card, EmptyState, ErrorState, Screen, SkeletonCard, Text } from '@/components/ui';
-import { useUserProfile, useWorkoutPlan, type PlanDay, type PlanExercise } from '@/hooks/usePlans';
-import { usePlanProgress, type PlanDayStatus } from '@/hooks/usePlanProgress';
-import { relativeDays, usePlanProvenance } from '@/hooks/usePlanProvenance';
+import type { PlanDay, PlanExercise } from '@/hooks/usePlans';
+import type { PlanDayStatus } from '@/hooks/usePlanProgress';
+import { relativeDays } from '@/hooks/usePlanProvenance';
+import { useTrainingPlanModel } from './useTrainingPlanModel';
 import { formatTypeLabel } from '@/lib/workout-constants';
 import { iconSize, radius, spacing, useTheme } from '@/theme';
-
-type ActivePlan = {
-  level: string;
-  workoutType: string;
-  subCategory: string | null;
-  daysPerWeek: number;
-};
-
-function parseActivePlan(value: string | null | undefined): ActivePlan | null {
-  if (!value) return null;
-  try {
-    const parsed = JSON.parse(value) as Partial<ActivePlan>;
-    if (!parsed.level || !parsed.workoutType || !parsed.daysPerWeek) return null;
-    return {
-      level: parsed.level,
-      workoutType: parsed.workoutType,
-      subCategory: parsed.subCategory ?? null,
-      daysPerWeek: parsed.daysPerWeek,
-    };
-  } catch {
-    return null;
-  }
-}
 
 function exerciseTarget(exercise: PlanExercise): string {
   const target = exercise.duration || exercise.reps || '—';
@@ -142,67 +119,15 @@ function NextSessionCard({
 
 export function TrainingPlan({ header }: { header: ReactNode }) {
   const { colors } = useTheme();
-  const router = useRouter();
   const [selectedExercise, setSelectedExercise] = useState<PlanExercise | null>(null);
-  const {
-    data: profile,
-    isLoading: profileLoading,
-    isFetching: profileFetching,
-    fetchStatus: profileFetchStatus,
-    isError,
-    refetch,
-  } = useUserProfile();
-  const {
-    data: plan,
-    isLoading: planLoading,
-    isFetching: planFetching,
-    fetchStatus: planFetchStatus,
-    isError: planIsError,
-    refetch: refetchPlan,
-  } = useWorkoutPlan();
-  const { hasChanged, markSeen, ready: provenanceReady, updatedAt } = usePlanProvenance(plan?.days);
-  const progress = usePlanProgress(plan?.days ?? []);
-  const pointer = parseActivePlan(profile?.active_workout_plan);
-  const hasRenderedTrainingPlan =
-    !profileLoading &&
-    !planLoading &&
-    !progress.isLoading &&
-    !isError &&
-    !planIsError &&
-    plan?.source === 'user' &&
-    !progress.isError &&
-    provenanceReady &&
-    Boolean(pointer && plan.days.length);
-
-  useEffect(() => {
-    if (hasRenderedTrainingPlan && updatedAt) markSeen();
-  }, [hasRenderedTrainingPlan, markSeen, updatedAt]);
-
-  const days = plan?.days ?? [];
-  const progressReady =
-    !profileLoading &&
-    !profileFetching &&
-    profileFetchStatus !== 'paused' &&
-    !isError &&
-    !planLoading &&
-    !planFetching &&
-    planFetchStatus !== 'paused' &&
-    !planIsError &&
-    !progress.isLoading &&
-    !progress.isFetching &&
-    progress.fetchStatus !== 'paused' &&
-    !progress.isError;
-  const focusedDay = plan?.source === 'user' && progressReady
-    ? days.find((day) => {
-        const status = progress.statuses[day.day_number];
-        return status === 'today' || status === 'active';
-      })
-    : undefined;
-  const remainingDays = focusedDay ? days.filter((day) => day.id !== focusedDay.id) : days;
-  const startDay = (day: PlanDay) => router.push({
-    pathname: '/(app)/logger',
-    params: { day: String(day.day_number) },
-  });
+  const model = useTrainingPlanModel();
+  const { pointer, focusedDay, startDay } = model;
+  const plan = model.source === 'none' && !model.days.length ? undefined : { source: model.source, days: model.days };
+  const { hasChanged, updatedAt } = model.provenance;
+  const profileError = model.errors.find((error) => error.key === 'profile');
+  const planError = model.errors.find((error) => error.key === 'plan');
+  const progressError = model.errors.find((error) => error.key === 'progress');
+  const remainingDays = focusedDay ? model.days.filter((day) => day.id !== focusedDay.id) : model.days;
 
   return (
     <>
@@ -211,34 +136,34 @@ export function TrainingPlan({ header }: { header: ReactNode }) {
           {header}
 
           <View testID="plan-section-content" style={{ gap: spacing.md }}>
-            {isError ? (
+            {profileError ? (
               <ErrorState
-                title={profile ? "Profile couldn’t refresh" : "Profile didn’t load"}
+                title={profileError.hasData ? "Profile couldn’t refresh" : "Profile didn’t load"}
                 message="Retry to check your plan assignment."
-                onRetry={() => void refetch()}
+                onRetry={profileError.retry}
                 retryLabel="Retry profile"
               />
             ) : null}
-            {planIsError ? (
+            {planError ? (
               <ErrorState
-                title={plan ? "Training plan couldn’t refresh" : "Training plan didn’t load"}
-                message={plan ? "Your saved plan is shown below." : "Retry to load your training plan."}
-                onRetry={() => void refetchPlan()}
+                title={planError.hasData ? "Training plan couldn’t refresh" : "Training plan didn’t load"}
+                message={planError.hasData ? "Your saved plan is shown below." : "Retry to load your training plan."}
+                onRetry={planError.retry}
                 retryLabel="Retry training plan"
               />
             ) : null}
-            {progress.isError ? (
+            {progressError ? (
               <ErrorState
                 title="Training history couldn’t load"
                 message="Retry to check which sessions are logged."
-                onRetry={() => void progress.refetch()}
+                onRetry={progressError.retry}
                 retryLabel="Retry training history"
               />
             ) : null}
 
-            {(profileLoading && !profile) || (planLoading && !plan) ? (
+            {model.phase === 'loading' ? (
               <SkeletonCard lines={4} />
-            ) : (!profile && isError) || (!plan && planIsError) ? null : !pointer ? (
+            ) : model.phase === 'error' ? null : model.phase === 'empty' || !pointer ? (
               <Card>
                 <EmptyState
                   icon={ClipboardList}
@@ -279,7 +204,7 @@ export function TrainingPlan({ header }: { header: ReactNode }) {
                   <View testID="plan-current-day">
                     <NextSessionCard
                       day={focusedDay}
-                      status={progress.statuses[focusedDay.day_number] as Extract<PlanDayStatus, 'today' | 'active'>}
+                      status={model.statusOf(focusedDay.day_number) as Extract<PlanDayStatus, 'today' | 'active'>}
                       onStart={() => startDay(focusedDay)}
                       onShowDetails={setSelectedExercise}
                     />
@@ -290,11 +215,7 @@ export function TrainingPlan({ header }: { header: ReactNode }) {
                   <PlanDayCard
                     key={day.id}
                     day={day}
-                    status={
-                      plan?.source !== 'user' || !progressReady
-                        ? 'unknown'
-                        : progress.statuses[day.day_number] ?? 'upcoming'
-                    }
+                    status={model.statusOf(day.day_number)}
                     onStart={plan?.source === 'user' ? () => startDay(day) : undefined}
                     onShowDetails={setSelectedExercise}
                   />
@@ -309,20 +230,20 @@ export function TrainingPlan({ header }: { header: ReactNode }) {
                 )}
               </View>
             )}
-            {profile?.training_note || profile?.cardio_note || profile?.steps_note ? (
+            {model.notes.training || model.notes.cardio || model.notes.steps ? (
               <Card style={{ gap: spacing.md }}>
                 <Text variant="h2">Coach notes</Text>
-                {profile.training_note ? <Text variant="bodySm">{profile.training_note}</Text> : null}
-                {profile.cardio_note ? (
+                {model.notes.training ? <Text variant="bodySm">{model.notes.training}</Text> : null}
+                {model.notes.cardio ? (
                   <View style={{ gap: spacing.xs }}>
                     <Text variant="label" tone="muted">Cardio</Text>
-                    <Text variant="bodySm">{profile.cardio_note}</Text>
+                    <Text variant="bodySm">{model.notes.cardio}</Text>
                   </View>
                 ) : null}
-                {profile.steps_note ? (
+                {model.notes.steps ? (
                   <View style={{ gap: spacing.xs }}>
                     <Text variant="label" tone="muted">Steps</Text>
-                    <Text variant="bodySm">{profile.steps_note}</Text>
+                    <Text variant="bodySm">{model.notes.steps}</Text>
                   </View>
                 ) : null}
               </Card>

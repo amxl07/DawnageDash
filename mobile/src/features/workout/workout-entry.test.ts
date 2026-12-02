@@ -21,3 +21,25 @@ it('restores matching edits before a plan and never restores an unrelated explic
   expect(resolveWorkoutEntry({ ...ready, explicitLogId: 'a', records: [{ id: 'a' }], draft, planReady: false })).toEqual({ kind: 'ready', source: 'draft' });
   expect(resolveWorkoutEntry({ ...ready, explicitLogId: 'b', records: [{ id: 'b' }], draft })).toEqual({ kind: 'ready', source: 'server' });
 });
+
+describe('starting without signal (the gym-ready pack)', () => {
+  const offline = { ...ready, records: undefined, recordsFailed: true };
+  it('starts from the plan when the pack shows the day has no workout yet', () => {
+    expect(resolveWorkoutEntry({ ...offline, packRecords: [] })).toEqual({ kind: 'ready', source: 'plan' });
+    expect(resolveWorkoutEntry({ ...offline, packRecords: [], hasAssignedPlan: false })).toEqual({ kind: 'ready', source: 'blank' });
+  });
+  it('asks for a connection when the pack knows the day already has a workout', () => {
+    expect(resolveWorkoutEntry({ ...offline, packRecords: [{ id: 'saved' }] })).toEqual({ kind: 'error', reason: 'needs-connection' });
+  });
+  it('still opens an unfinished draft from an earlier offline start', () => {
+    const draft = { workoutTitle: 'Day 3', exercises: [], savedAt: 1, selectedPlanId: '3', existingLogId: null, unverifiedDate: true };
+    expect(resolveWorkoutEntry({ ...offline, packRecords: [], draft })).toEqual({ kind: 'ready', source: 'draft' });
+  });
+  it('stays unavailable when the pack does not cover the day', () => {
+    expect(resolveWorkoutEntry({ ...offline, packRecords: undefined })).toEqual({ kind: 'error', reason: 'unavailable' });
+  });
+  it('asks before an offline-started draft joins a same-day row that appeared since', () => {
+    const draft = { workoutTitle: 'Day 3', exercises: [], savedAt: 1, selectedPlanId: '3', existingLogId: null, unverifiedDate: true };
+    expect(resolveWorkoutEntry({ ...ready, records: [{ id: 'coach-row' }], draft })).toEqual({ kind: 'choose-log', ids: ['coach-row'], reason: 'offline-conflict' });
+  });
+});

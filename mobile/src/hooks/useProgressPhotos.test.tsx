@@ -84,7 +84,7 @@ it('removes the replaced photo object after a successful update, and never fails
   mockRemove.mockClear();
   let result = await runMutation(true, { id: existingId, user_id: owner });
   expect(result.failure).toBeUndefined();
-  expect(mockRemove).toHaveBeenCalledWith([old]);
+  expect(mockRemove).toHaveBeenCalledWith([old, `${owner}/2026-09-19/front_1.thumb.webp`]);
 
   mockRemove.mockClear().mockRejectedValueOnce(new Error('offline'));
   result = await runMutation(true, { id: existingId, user_id: owner });

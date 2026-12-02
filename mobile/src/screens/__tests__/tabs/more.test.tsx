@@ -9,6 +9,9 @@ const MockPressable = Pressable;
 const MockView = View;
 const mockPush = jest.fn();
 
+let mockDesign = 'v1';
+jest.mock('@/design/variant', () => ({ useDesign: () => mockDesign }));
+jest.mock('@/features/you/v2/YouScreenV2', () => ({ YouScreenV2: () => { const { Text } = jest.requireActual('react-native'); return <Text testID="you-v2">v2</Text>; } }));
 jest.mock('expo-router', () => ({ useRouter: () => ({ push: mockPush }) }));
 jest.mock('expo-image', () => ({ Image: 'ExpoImage' }));
 jest.mock('lucide-react-native', () => ({
@@ -136,4 +139,12 @@ describe('MoreScreen', () => {
 
     expect(mockPush.mock.calls).toEqual(routes.map(([, destination]) => [destination]));
   });
+});
+
+it('renders the v2 screen when the you design is v2', () => {
+  mockDesign = 'v2';
+  let tree!: ReturnType<typeof create>;
+  act(() => { tree = create(<MoreScreen />); });
+  expect(tree.root.findAll((node) => node.props.testID === 'you-v2').length).toBeGreaterThan(0);
+  mockDesign = 'v1';
 });

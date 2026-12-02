@@ -1,0 +1,152 @@
+import { act, renderHook } from '@testing-library/react-native';
+import { Alert } from 'react-native';
+import * as Sharing from 'expo-sharing';
+
+import { clearExportFiles, collectMyData, EXPORT_TABLES, shareMyData, useExportMyData, type MyDataExport } from './exportMyData';
+
+const USER = '11111111-1111-4111-8111-111111111111';
+const PROJECT = 'https://abcdefghij.supabase.co';
+let mockRows: Record<string, Record<string, unknown>[]>;
+let mockFailTable: string | null;
+const mockFilters: { table: string; column: string; value: unknown }[] = [];
+const mockSign = jest.fn(async (paths: string[], seconds: number) => ({ data: paths.map((path) => ({ path, signedUrl: `${PROJECT}/storage/v1/object/sign/progress_photos/${path}?token=t&ttl=${seconds}`, error: null })), error: null }));
+
+jest.mock('@/lib/env', () => ({ supabaseUrl: 'https://abcdefghij.supabase.co' }));
+jest.mock('@/contexts/AuthContext', () => ({ useAuth: () => ({ user: { id: '11111111-1111-4111-8111-111111111111' } }) }));
+jest.mock('@/lib/supabase', () => ({
+  supabase: {
+    from: (table: string) => {
+      let range: [number, number] = [0, Number.MAX_SAFE_INTEGER];
+      const result = (single: boolean) => {
+        if (table === mockFailTable) return { data: null, error: { message: 'TypeError: Network request failed' } };
+        const rows = (mockRows[table] ?? []).slice(range[0], range[1] + 1);
+        return { data: single ? rows[0] ?? null : rows, error: null };
+      };
+      const builder: Record<string, unknown> = {
+        select: () => builder,
+        eq: (column: string, value: unknown) => { mockFilters.push({ table, column, value }); return builder; },
+        order: () => builder,
+        range: (from: number, to: number) => { range = [from, to]; return builder; },
+        maybeSingle: async () => result(true),
+        then: (resolve: (value: unknown) => unknown) => Promise.resolve(result(false)).then(resolve),
+      };
+      return builder;
+    },
+    storage: { from: () => ({ createSignedUrls: (paths: string[], seconds: number) => mockSign(paths, seconds) }) },
+  },
+}));
+jest.mock('expo-sharing', () => ({ isAvailableAsync: jest.fn(async () => true), shareAsync: jest.fn(async () => undefined) }));
+jest.mock('expo-file-system', () => {
+  const files = new Map<string, string>();
+  class File {
+    uri: string;
+    constructor(dir: { uri: string }, name: string) { this.uri = `${dir.uri}/${name}`; }
+    get exists() { return files.has(this.uri); }
+    create() { files.set(this.uri, ''); }
+    write(text: string) { files.set(this.uri, text); }
+    delete() { files.delete(this.uri); }
+    get name() { return this.uri.split('/').pop() ?? ''; }
+  }
+  class Directory {
+    uri: string;
+    constructor(dir: { uri: string }) { this.uri = dir.uri; }
+    list() { return [...files.keys()].filter((uri) => uri.startsWith(`${this.uri}/`)).map((uri) => new File({ uri: this.uri }, uri.slice(this.uri.length + 1))); }
+  }
+  return { File, Directory, Paths: { cache: { uri: 'file:///Caches' } }, mockFiles: files };
+});
+const { mockFiles } = jest.requireMock('expo-file-system') as { mockFiles: Map<string, string> };
+
+const photoPath = (date: string, label: string) => `${USER}/${date}/${label}_1764000000000.jpg`;
+beforeEach(() => {
+  jest.clearAllMocks();
+  mockFilters.length = 0;
+  mockFiles.clear();
+  mockFailTable = null;
+  mockRows = {
+    users: [{ id: USER, full_name: 'Asha Rao' }],
+    daily_check_ins: [{ id: 'c1', user_id: USER, date: '2026-12-01' }],
+    workout_logs: [
+      { id: 'w1', user_id: USER, date: '2026-11-30', content: '{"version":2,"exercises":[]}' },
+      { id: 'w2', user_id: USER, date: '2025-01-03', content: 'Old free-text log' },
+    ],
+    weekly_progress_photos: [{ id: 'p1', user_id: USER, date: '2026-11-29', front_url: photoPath('2026-11-29', 'front'), back_url: null, side_left_url: 'https://elsewhere.example.com/x.jpg', side_right_url: photoPath('2026-11-29', 'side_right') }],
+  };
+});
+
+it('collects every table for the signed-in user only', async () => {
+  const data = await collectMyData(USER, new Date('2026-12-02T10:00:00Z'));
+  expect(Object.keys(data.tables).sort()).toEqual([...EXPORT_TABLES].sort());
+  expect(data.profile).toEqual({ id: USER, full_name: 'Asha Rao' });
+  for (const table of EXPORT_TABLES) expect(mockFilters).toContainEqual({ table, column: 'user_id', value: USER });
+  expect(mockFilters).toContainEqual({ table: 'users', column: 'id', value: USER });
+  expect(mockFilters.every((filter) => filter.value === USER)).toBe(true);
+  expect(data).toMatchObject({ format: 'dawnage-export', version: 1, exportedAt: '2026-12-02T10:00:00.000Z', photoLinksExpireAt: '2026-12-03T10:00:00.000Z' });
+});
+
+it('pages past 1000 rows', async () => {
+  mockRows.daily_check_ins = Array.from({ length: 1001 }, (_, i) => ({ id: `c${i}`, user_id: USER }));
+  const data = await collectMyData(USER);
+  expect(data.tables.daily_check_ins).toHaveLength(1001);
+});
+
+it('turns workout content into JSON when it parses, and keeps text otherwise', async () => {
+  const data = await collectMyData(USER);
+  expect(data.tables.workout_logs.map((row) => row.content)).toEqual([{ version: 2, exercises: [] }, 'Old free-text log']);
+});
+
+it('signs photo links for 24 hours in batches of 100 and leaves unreadable references without a link', async () => {
+  mockRows.weekly_progress_photos = [
+    ...mockRows.weekly_progress_photos,
+    ...Array.from({ length: 60 }, (_, i) => ({ id: `p${i + 2}`, user_id: USER, date: '2026-10-01', front_url: photoPath('2026-10-01', `front${i}`), back_url: photoPath('2026-10-01', `back${i}`), side_left_url: null, side_right_url: null })),
+  ];
+  const data = await collectMyData(USER);
+  expect(mockSign.mock.calls.map(([paths, seconds]) => [paths.length, seconds])).toEqual([[100, 86400], [22, 86400]]);
+  expect(data.photos.find((photo) => photo.date === '2026-11-29' && photo.angle === 'front')?.url).toContain('ttl=86400');
+  expect(data.photos.find((photo) => photo.date === '2026-11-29' && photo.angle === 'side_left')).toEqual({ date: '2026-11-29', angle: 'side_left', url: null });
+  expect(data.photos.some((photo) => photo.angle === 'back' && photo.date === '2026-11-29')).toBe(false);
+});
+
+it('fails without writing a file when a table cannot be read', async () => {
+  mockFailTable = 'body_measurements';
+  await expect(collectMyData(USER)).rejects.toBeTruthy();
+  expect(mockFiles.size).toBe(0);
+});
+
+it('deletes the file after sharing, even when sharing fails', async () => {
+  const data = await collectMyData(USER, new Date(2026, 11, 2, 9));
+  await shareMyData(data, new Date(2026, 11, 2, 9));
+  expect(Sharing.shareAsync).toHaveBeenCalledWith('file:///Caches/dawnage-my-data-2026-12-02.json', { mimeType: 'application/json', UTI: 'public.json', dialogTitle: 'Export my data' });
+  expect(mockFiles.size).toBe(0);
+  jest.mocked(Sharing.shareAsync).mockRejectedValueOnce(new Error('share failed'));
+  await expect(shareMyData(data)).rejects.toThrow('share failed');
+  expect(mockFiles.size).toBe(0);
+});
+
+it('writes no file when sharing is unavailable', async () => {
+  jest.mocked(Sharing.isAvailableAsync).mockResolvedValueOnce(false);
+  await expect(shareMyData({} as MyDataExport)).rejects.toBeTruthy();
+  expect(mockFiles.size).toBe(0);
+  expect(Sharing.shareAsync).not.toHaveBeenCalled();
+});
+
+it('shows one plain message when the export fails and ignores a second press while busy', async () => {
+  const alert = jest.spyOn(Alert, 'alert').mockImplementation(() => undefined);
+  mockFailTable = 'workout_logs';
+  const { result } = await renderHook(useExportMyData);
+  let first!: Promise<void>;
+  await act(async () => {
+    first = result.current.exportData();
+    await result.current.exportData();
+    await first;
+  });
+  expect(alert).toHaveBeenCalledTimes(1);
+  expect(alert).toHaveBeenCalledWith('Couldn’t export your data', 'Check your connection and try again.');
+  expect(result.current.exporting).toBe(false);
+});
+
+it('clears an export left behind by an app killed mid-share, and nothing else', () => {
+  mockFiles.set('file:///Caches/dawnage-my-data-2026-11-30.json', '{}');
+  mockFiles.set('file:///Caches/dawnage-gym-pack.json', '{}');
+  clearExportFiles();
+  expect([...mockFiles.keys()]).toEqual(['file:///Caches/dawnage-gym-pack.json']);
+});

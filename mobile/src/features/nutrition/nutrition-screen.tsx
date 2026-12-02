@@ -4,6 +4,7 @@ import { View } from 'react-native';
 import { Section } from '@/components/ui/Section';
 import { Card, EmptyState, ErrorState, Screen, SkeletonCard, Text } from '@/components/ui';
 import { useMealPlan, useUserProfile } from '@/hooks/usePlans';
+import { useIsOnline } from '@/lib/query-client';
 import { readSupplements } from '@/lib/supplements';
 import { spacing, useTheme } from '@/theme';
 import { MealPlanDetails } from './MealPlanDetails';
@@ -18,6 +19,8 @@ export function NutritionScreen() {
     refetch: refetchMeal,
   } = useMealPlan();
   const supplementResult = readSupplements(profile?.supplements_data ?? null);
+  // Offline, saved data from the gym-ready pack is expected to be stale: no "couldn't refresh" card for it.
+  const online = useIsOnline();
   const supplements = supplementResult.kind === 'ready' ? supplementResult.items : [];
   const showNutritionExtras = Boolean(profile) && (!mealIsError || Boolean(meal)) && !mealLoading;
 
@@ -26,14 +29,14 @@ export function NutritionScreen() {
       <View style={{ gap: spacing.lg }}>
         <Text variant="h1">Nutrition</Text>
         <View style={{ gap: spacing.md }}>
-          {mealIsError ? (
+          {mealIsError && (!meal || online) ? (
             <ErrorState
               title={meal ? "Meal plan couldn’t refresh" : "Meal plan didn’t load"}
               onRetry={() => void refetchMeal()}
               retryLabel="Retry meal plan"
             />
           ) : null}
-          {isError ? (
+          {isError && (!profile || online) ? (
             <ErrorState
               title="Nutrition notes and supplements couldn’t load"
               onRetry={() => void refetch()}
@@ -42,6 +45,7 @@ export function NutritionScreen() {
           ) : null}
           {profile && !isError && supplementResult.kind === 'invalid' ? (
             <ErrorState
+              kind="local"
               title="Supplements couldn’t be read"
               onRetry={() => void refetch()}
               retryLabel="Retry supplements"

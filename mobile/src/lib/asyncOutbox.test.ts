@@ -104,6 +104,23 @@ describe('createAsyncOutbox', () => {
     await expect(saving).resolves.toEqual({ status: 'synced', value: 'server-id' });
   });
 
+  it('keeps a save queued, not blocked, when the expired sign-in cannot renew yet (reconnect after an offline start)', async () => {
+    const withAuth = createAsyncOutbox<Input, Item>({
+      storageKey: 'test-outbox',
+      belongsTo: (item, userId) => item.userId === userId,
+      sameTarget: (item, input) => item.userId === input.userId && item.date === input.date,
+      toItem: (input) => ({ ...input, id: `${input.userId}:${input.date}`, queuedAt: 123 }),
+      refreshAuth: async () => { throw Object.assign(new Error('Failed to fetch'), { name: 'AuthRetryableFetchError', status: 0 }); },
+    });
+    const persist = jest.fn<Promise<string>, [Input | Item]>()
+      .mockRejectedValueOnce({ message: 'JWT expired', code: 'PGRST301', status: 401 })
+      .mockResolvedValueOnce('saved');
+    await expect(withAuth.save({ userId: 'user-1', date: '2026-08-30', value: 4 }, persist)).resolves.toEqual({ status: 'offline', value: null });
+    const [queued] = await withAuth.read('user-1');
+    expect((queued as Item & { failure?: { retryable: boolean } }).failure?.retryable).not.toBe(false);
+    await expect(withAuth.flush('user-1', persist)).resolves.toBe(1);
+  });
+
   it('queues a verified transport failure and flushes it later', async () => {
     const persist = jest
       .fn<Promise<string>, [Input | Item]>()

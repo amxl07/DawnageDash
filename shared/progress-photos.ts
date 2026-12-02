@@ -40,6 +40,11 @@ export function photoReferencesForSave(fields: PhotoReferences, projectUrl: stri
     ? null : canonicalPhotoReference(fields[key], projectUrl, ownerId)])) as PhotoReferences;
 }
 
+/** The 512 px WebP copy the app stores next to each original. Web uploads have none; removing a missing object is harmless. */
+export function thumbnailPath(path: string): string {
+  return path.replace(/\.(jpe?g|png)$/i, '.thumb.webp');
+}
+
 /** Owner's objects the previous row referenced and the saved (canonical) row no longer does. Delete them or they leak storage quota. */
 export function replacedPhotoPaths(previous: Partial<PhotoReferences> | null | undefined, saved: PhotoReferences, projectUrl: string, ownerId: string): string[] {
   if (!previous) return [];

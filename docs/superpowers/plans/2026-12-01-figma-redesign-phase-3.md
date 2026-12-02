@@ -52,8 +52,9 @@
 
 **Data**
 - Prototype mock data appears only in gallery fixtures and tests, never on a live screen.
-- Online-first:
-  - Nothing new is stored on the device.
+- Online-first with the gym-ready pack (owner update, 2026-12-01; `src/lib/gym-pack.ts`):
+  - v2 screens read the same queries, so Training and Nutrition keep working offline from the pack. Nothing is added to the pack's allowlist without the owner's say and its size cost.
+  - Offline, a v2 load error outside the pack shows the calm "Connect to see your history" with Retry, as v1's `ErrorState` does.
   - The export file is written to the cache folder and deleted once the share sheet closes.
 - No database changes. Duration, session effort and per-set effort arrive with migration 17 in Phase 4.
 

@@ -99,6 +99,8 @@ jest.mock('expo-router/react-navigation', () => ({
   },
 }));
 
+jest.mock('@/design/variant', () => ({ useDesign: () => 'v1' }));
+jest.mock('@/features/weekly/v2/WeeklyFeedbackV2', () => ({ WeeklyFeedbackV2: () => null }));
 jest.mock('expo-router', () => ({
   useRouter: () => ({ back: mockRouterBack, replace: jest.fn() }),
 }));
@@ -112,7 +114,7 @@ jest.mock('@/contexts/AuthContext', () => ({
   useAuth: () => ({ user: mockUser }),
 }));
 
-jest.mock('@/hooks/useDashboardData', () => ({
+jest.mock('@/hooks/useDashboardData', () => ({ useLatestCheckIn: () => ({ data: undefined }),
   useDashboardData: () => ({ checkIns: mockCheckIns }),
   useDailyCheckIns: () => ({ data: mockCheckIns }),
   useRecentCheckIns: () => ({ data: mockCheckIns }),

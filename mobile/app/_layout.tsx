@@ -6,7 +6,7 @@ import { Sora_500Medium } from '@expo-google-fonts/sora/500Medium';
 import { Sora_600SemiBold } from '@expo-google-fonts/sora/600SemiBold';
 import { Sora_700Bold } from '@expo-google-fonts/sora/700Bold';
 import { BottomSheetModalProvider } from '@gorhom/bottom-sheet';
-import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { PersistQueryClientProvider } from '@tanstack/react-query-persist-client';
 import { useFonts } from 'expo-font';
 import { Stack } from 'expo-router';
 import * as SplashScreen from 'expo-splash-screen';
@@ -21,9 +21,12 @@ import { initializeTelemetry } from '@/lib/telemetry';
 import { AuthProvider, useAuth } from '@/contexts/AuthContext';
 import { useSignOutCleanup } from '@/features/account/signOutCleanup';
 import { isConfigured } from '@/lib/env';
+import { packPersistOptions } from '@/lib/gym-pack';
+import { createQueryClient, wireOnlineManager } from '@/lib/query-client';
 import { ThemeProvider, useTheme } from '@/theme';
 import { NativeControlGallery } from '@/testing/NativeControlGallery';
 import { DesignGallery } from '@/design/DesignGallery';
+import { ScreenGallery } from '@/features/shell/v2/ScreenGallery';
 import { MissingConfigScreen } from '@/components/MissingConfigScreen';
 import { OfflineNotice } from '@/components/OfflineNotice';
 import { ReleaseGate } from '@/components/ReleaseGate';
@@ -33,13 +36,12 @@ initializeTelemetry();
 
 SplashScreen.preventAutoHideAsync().catch(() => {});
 
-const queryClient = new QueryClient({
-  defaultOptions: { queries: { retry: 1, staleTime: 30_000 } },
-});
+wireOnlineManager();
+const queryClient = createQueryClient();
 
 function SignOutCleanup() {
-  const { user } = useAuth();
-  useSignOutCleanup(user?.id ?? null);
+  const { user, loading } = useAuth();
+  useSignOutCleanup(user?.id ?? null, !loading);
   return null;
 }
 
@@ -51,6 +53,7 @@ function RootNavigator() {
   }, [colors.background]);
 
   if (__DEV__ && process.env.EXPO_PUBLIC_UI_GALLERY === 'design') return <DesignGallery />;
+  if (__DEV__ && process.env.EXPO_PUBLIC_UI_GALLERY === 'screens') return <ScreenGallery />;
   if (__DEV__ && process.env.EXPO_PUBLIC_UI_GALLERY === '1') return <NativeControlGallery />;
   if (!isConfigured) return <MissingConfigScreen />;
 
@@ -95,7 +98,7 @@ export default function RootLayout() {
     <GestureHandlerRootView style={{ flex: 1 }}>
       <SafeAreaProvider>
         <ThemeProvider>
-          <QueryClientProvider client={queryClient}>
+          <PersistQueryClientProvider client={queryClient} persistOptions={packPersistOptions}>
             <AuthProvider>
               <SignOutCleanup />
               <NativeSurfaceBootstrap />
@@ -105,7 +108,7 @@ export default function RootLayout() {
                 </BottomSheetModalProvider>
               </AppErrorBoundary>
             </AuthProvider>
-          </QueryClientProvider>
+          </PersistQueryClientProvider>
         </ThemeProvider>
       </SafeAreaProvider>
     </GestureHandlerRootView>

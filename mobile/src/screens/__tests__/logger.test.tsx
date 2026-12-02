@@ -16,10 +16,13 @@ jest.mock('@react-native-community/netinfo', () => ({ addEventListener: () => ()
 jest.mock('@tanstack/react-query', () => ({ useQuery: () => ({ data: mockPreviousData }), useQueryClient: () => ({ invalidateQueries: jest.fn() }) }));
 jest.mock('expo-router', () => ({ useLocalSearchParams: jest.fn(), useNavigation: jest.fn(), useRouter: jest.fn() }));
 jest.mock('lucide-react-native', () => ({ Check: () => null, ChevronDown: () => null, ChevronLeft: () => null, ChevronRight: () => null, X: () => null }));
+jest.mock('@/design/variant', () => ({ useDesign: () => 'v1' }));
+jest.mock('@/features/workout/v2/LoggerScreenV2', () => ({ LoggerScreenV2: () => null, LoggerNoticeV2: () => null }));
 jest.mock('@/contexts/AuthContext', () => ({ useAuth: () => ({ user: { id: 'u' } }) }));
 jest.mock('@/features/workout/useWorkoutSession', () => ({ useWorkoutSession: jest.fn() }));
 jest.mock('@/components/logger/useRestTimer', () => ({ useRestTimerActions: () => ({ start: mockRestStart, reset: mockRestReset }) }));
-jest.mock('@/components/logger/RestDock', () => ({ RestDock: () => null, WorkoutRestFooter: ({ children }: any) => { const { View } = require('react-native'); return <View testID="workout-rest-footer">{children}</View>; }, useRestPreference: () => ({ preference: mockRestPreference, change: jest.fn() }) }));
+jest.mock('@/components/logger/RestDock', () => ({ RestDock: () => null, WorkoutRestFooter: ({ children }: any) => { const { View } = require('react-native'); return <View testID="workout-rest-footer">{children}</View>; } }));
+jest.mock('@/features/workout/useRestPreference', () => ({ useRestPreference: () => ({ preference: mockRestPreference, change: jest.fn() }) }));
 jest.mock('@/components/logger/PlanDayButton', () => ({ PlanDayButton: () => null }));
 jest.mock('@/components/ui/DisclosureChevron', () => ({ DisclosureChevron: () => null }));
 jest.mock('@/components/ui/MotionReveal', () => ({ MotionReveal: ({ children }: any) => children }));
@@ -70,7 +73,7 @@ it('auto-starts rest silently for the stable set completed by the user', async (
 
   await fireEvent.press(view.getByRole('button', { name: 'Complete set' }));
 
-  expect(session.edit).toHaveBeenCalledWith({ type: 'COMPLETE_SET', payload: { exerciseIndex: 0, setIndex: 0, suggestion: {} } });
+  expect(session.edit).toHaveBeenCalledWith({ type: 'COMPLETE_SET', payload: { exerciseIndex: 0, setIndex: 0, suggestion: {}, at: expect.any(String) } });
   expect(mockRestStart).toHaveBeenCalledWith(90, { haptic: false });
 });
 

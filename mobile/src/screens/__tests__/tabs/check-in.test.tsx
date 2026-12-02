@@ -27,6 +27,7 @@ const mockScrollContentNode = { measureLayout: jest.fn() };
 const mockScrollTo = jest.fn();
 const mockScrollView = { getInnerViewNode: () => 101, scrollTo: mockScrollTo };
 let mockRegisterFields = false;
+jest.mock('@/design/variant', () => ({ useDesign: () => 'v1' }));
 jest.mock('lucide-react-native', () => ({ Check: () => null, Clock3: () => null, CircleAlert: () => null, ClipboardCheck: () => null }));
 jest.mock('expo-router', () => ({ useRouter: () => ({ canGoBack: () => mockCanGoBack, back: mockBack, replace: mockReplace, navigate: mockNavigate, setParams: mockSetParams }), useLocalSearchParams: () => mockParams }));
 jest.mock('expo-router/react-navigation', () => ({ useNavigation: () => ({ dispatch: mockDispatch }), usePreventRemove: (_enabled: boolean, callback: (event: any) => void) => { mockRemove = callback; }, useFocusEffect: (callback: () => void) => { require('react').useEffect(callback, [callback]); } }));

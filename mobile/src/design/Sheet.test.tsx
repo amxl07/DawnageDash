@@ -1,0 +1,62 @@
+import { Text as RNText } from 'react-native';
+import { act, create } from 'react-test-renderer';
+
+import { DesignSheet } from './Sheet';
+
+let mockProps: Record<string, unknown> = {};
+jest.mock('@gorhom/bottom-sheet', () => {
+  const React = jest.requireActual('react');
+  const { View } = jest.requireActual('react-native');
+  const Modal = React.forwardRef(({ children, handleComponent: Handle, ...props }: Record<string, any>, ref: any) => {
+    mockProps = props;
+    React.useImperativeHandle(ref, () => ({ present: jest.fn(), dismiss: jest.fn() }));
+    return React.createElement(View, null, Handle ? React.createElement(Handle, {}) : null, children);
+  });
+  Modal.displayName = 'MockModal';
+  return {
+    BottomSheetModal: Modal,
+    BottomSheetBackdrop: View,
+    BottomSheetScrollView: View,
+    useBottomSheetTimingConfigs: (config: unknown) => config,
+  };
+});
+jest.mock('@react-native-async-storage/async-storage', () => ({ __esModule: true, default: { getItem: async () => null, setItem: async () => undefined } }));
+let mockReduced = false;
+jest.mock('@/theme', () => ({
+  ...jest.requireActual('@/theme'),
+  useTheme: () => ({ isDark: false }),
+  useMotion: () => ({ reduced: mockReduced, enabled: !mockReduced }),
+}));
+jest.mock('react-native-safe-area-context', () => ({ useSafeAreaInsets: () => ({ top: 47, bottom: 34, left: 0, right: 0 }) }));
+
+const render = (onClose = jest.fn()) => {
+  let tree!: ReturnType<typeof create>;
+  act(() => { tree = create(<DesignSheet visible onClose={onClose} kicker="Exercise details" title="Back squat"><RNText>Body</RNText></DesignSheet>); });
+  return tree;
+};
+beforeEach(() => { mockReduced = false; });
+
+it('shows the kicker, the title as a header and a close button named after it', () => {
+  const tree = render();
+  expect(tree.root.findAll((node) => node.props.accessibilityRole === 'header' && node.props.children === 'Back squat').length).toBeGreaterThan(0);
+  expect(tree.root.findAll((node) => node.props.children === 'Exercise details').length).toBeGreaterThan(0);
+  const close = tree.root.findAll((node) => node.props.accessibilityLabel === 'Close Back squat' && typeof node.props.onPress === 'function');
+  expect(close.length).toBeGreaterThan(0);
+  expect(tree.root.findAll((node) => node.props.children === 'Body').length).toBeGreaterThan(0);
+});
+
+it('the close button calls onClose', () => {
+  const onClose = jest.fn();
+  const tree = render(onClose);
+  act(() => tree.root.findAll((node) => node.props.accessibilityLabel === 'Close Back squat' && typeof node.props.onPress === 'function')[0].props.onPress());
+  expect(onClose).toHaveBeenCalled();
+});
+
+it('opens over 240 ms, and instantly under Reduce Motion, and closes by drag or a tap outside', () => {
+  render();
+  expect(mockProps.animationConfigs).toMatchObject({ duration: 240 });
+  expect(mockProps.enablePanDownToClose).toBe(true);
+  mockReduced = true;
+  render();
+  expect(mockProps.animationConfigs).toMatchObject({ duration: 0 });
+});

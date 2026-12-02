@@ -66,3 +66,13 @@ it('Android minimum is 10 so inset shadows render', () => {
   const buildProperties = plugins.find((p) => Array.isArray(p) && p[0] === 'expo-build-properties') as [string, { android?: { minSdkVersion?: number } }] | undefined;
   expect(buildProperties?.[1].android?.minSdkVersion).toBe(29);
 });
+
+it('uses the design canvas for the splash in v2 builds only', () => {
+  const splash = ['expo-splash-screen', { backgroundColor: '#F2F2F7', image: 'light.png', dark: { backgroundColor: '#0B0B0C', image: 'dark.png' } }] as [string, unknown];
+  const withSplash = { ...context, config: { ...context.config, plugins: [splash] } };
+  const find = (config: ReturnType<typeof appConfig>) => config.plugins?.find((plugin) => Array.isArray(plugin) && plugin[0] === 'expo-splash-screen') as [string, any];
+  delete process.env.EXPO_PUBLIC_DESIGN;
+  expect(find(appConfig(withSplash))[1]).toMatchObject({ backgroundColor: '#F2F2F7', dark: { backgroundColor: '#0B0B0C' } });
+  process.env.EXPO_PUBLIC_DESIGN = 'v2';
+  expect(find(appConfig(withSplash))[1]).toMatchObject({ backgroundColor: '#e8e8e8', image: 'light.png', dark: { backgroundColor: '#151515', image: 'dark.png' } });
+});

@@ -27,6 +27,17 @@ let mockPlanFetchStatus: 'idle' | 'fetching' | 'paused' = 'idle';
 let mockProgressFetchStatus: 'idle' | 'fetching' | 'paused' = 'idle';
 let mockStatuses: Record<number, 'today' | 'active' | 'complete' | 'upcoming'> = { 1: 'today', 2: 'upcoming' };
 
+let mockDesign = 'v1';
+const mockV2Props: { initialView?: string; onViewChange?: (view: string) => void }[] = [];
+jest.mock('@/design/variant', () => ({ useDesign: () => mockDesign }));
+jest.mock('@/features/training/v2/TrainingScreenV2', () => ({
+  TrainingScreenV2: (props: { initialView: string; onViewChange: (view: string) => void }) => {
+    mockV2Props.push(props);
+    const { Text } = jest.requireActual('react-native');
+    return <Text testID="training-v2">{props.initialView}</Text>;
+  },
+}));
+jest.mock('@/features/training/v2/HistoryList', () => ({ HistoryList: () => null }));
 jest.mock('expo-router', () => ({
   useLocalSearchParams: () => ({ view: mockView }),
   useRouter: () => ({ push: mockPush, setParams: mockSetParams }),
@@ -345,5 +356,25 @@ describe('Training route', () => {
     act(() => renderer.root.findByProps({ accessibilityLabel: 'Retry training history' }).props.onPress());
     expect(mockPlanRefetch).toHaveBeenCalledTimes(1);
     expect(mockProgressRefetch).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('Training route, v2', () => {
+  afterEach(() => { mockDesign = 'v1'; mockV2Props.length = 0; });
+
+  it('renders the v2 screen when the training design is v2', () => {
+    mockDesign = 'v2';
+    let tree!: ReturnType<typeof create>;
+    act(() => { tree = create(<PlansScreen />); });
+    expect(tree.root.findAll((node) => node.props.testID === 'training-v2').length).toBeGreaterThan(0);
+  });
+
+  it('v2 keeps the view param', () => {
+    mockDesign = 'v2';
+    mockView = 'history';
+    act(() => { create(<PlansScreen />); });
+    expect(mockV2Props.at(-1)?.initialView).toBe('history');
+    act(() => mockV2Props.at(-1)?.onViewChange?.('plan'));
+    expect(mockSetParams).toHaveBeenCalledWith({ view: 'plan' });
   });
 });

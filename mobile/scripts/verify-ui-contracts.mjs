@@ -110,6 +110,63 @@ function isV2File(relative) {
   return relative.startsWith('src/design/') || relative.includes('/v2/');
 }
 
+/** Routes that render only v2. Dual routes and layouts still hold v1 until v1 is deleted. */
+const V2_ONLY_ROUTES = new Set(['app/(app)/training-day.tsx', 'app/(app)/workout-summary.tsx']);
+
+function importSpecifiers(sourceFile) {
+  const specifiers = [];
+  function visit(node) {
+    if (ts.isImportDeclaration(node) || ts.isExportDeclaration(node)) {
+      const value = moduleText(node.moduleSpecifier);
+      if (value !== undefined) specifiers.push(value);
+    } else if (ts.isCallExpression(node) && node.arguments.length > 0) {
+      const isDynamicImport = node.expression.kind === ts.SyntaxKind.ImportKeyword;
+      const isRequire = ts.isIdentifier(node.expression) && node.expression.text === 'require';
+      const value = moduleText(node.arguments[0]);
+      if ((isDynamicImport || isRequire) && value !== undefined) specifiers.push(value);
+    }
+    ts.forEachChild(node, visit);
+  }
+  visit(sourceFile);
+  return specifiers;
+}
+
+/** `@/x` and relative specifiers to a scanned file's relative path; packages resolve to null. */
+function resolveSpecifier(fromRelative, specifier, known) {
+  let base;
+  if (specifier.startsWith('@/')) base = `src/${specifier.slice(2)}`;
+  else if (specifier.startsWith('.')) base = toPortablePath(path.normalize(path.join(path.dirname(fromRelative), specifier)));
+  else return null;
+  for (const candidate of [base, `${base}.tsx`, `${base}.ts`, `${base}/index.tsx`, `${base}/index.ts`]) {
+    if (known.has(candidate)) return candidate;
+  }
+  return null;
+}
+
+/**
+ * v2 must be self-contained before v1 is deleted: no module reachable from v2 code may import the
+ * old kit. Each failure prints the import chain from the v2 file.
+ */
+function oldKitReachableFromV2(graph) {
+  const failures = [];
+  const parent = new Map();
+  const queue = [...graph.keys()].filter((file) => isV2File(file) || V2_ONLY_ROUTES.has(file)).sort(comparePaths);
+  for (const file of queue) parent.set(file, null);
+  while (queue.length > 0) {
+    const file = queue.shift();
+    const node = graph.get(file);
+    if (node.oldKit && !isV2File(file)) {
+      const chain = [];
+      for (let step = file; step !== null; step = parent.get(step)) chain.unshift(step);
+      failures.push(`${file}: reachable from v2 but imports the old kit (${chain.join(' -> ')})`);
+    }
+    for (const next of node.imports) {
+      if (!parent.has(next)) { parent.set(next, file); queue.push(next); }
+    }
+  }
+  return failures;
+}
+
 function containsSkiaImport(sourceFile) {
   return containsImport(sourceFile, isSkiaModule);
 }
@@ -277,6 +334,8 @@ export function scanUiContracts(scanRoot = MOBILE_ROOT) {
   ]);
   const resolved = resolveSourceFiles(root);
   const failures = [...resolved.failures];
+  const graph = new Map();
+  const known = new Set(resolved.files.map((file) => toPortablePath(path.relative(root, file))));
 
   if (resolved.files.length === 0) {
     failures.push('No production TypeScript files found under app or src');
@@ -301,6 +360,12 @@ export function scanUiContracts(scanRoot = MOBILE_ROOT) {
       failures.push(`${relative}: Skia is outside the approved architecture`);
     }
 
+    const specifiers = importSpecifiers(sourceFile);
+    graph.set(relative, {
+      oldKit: specifiers.some(isOldKitModule),
+      imports: specifiers.map((specifier) => resolveSpecifier(relative, specifier, known)).filter((target) => target !== null),
+    });
+
     if (isV2File(relative) && containsImport(sourceFile, isOldKitModule)) {
       failures.push(`${relative}: v2 code must not import the old kit (components/ui)`);
     }
@@ -318,6 +383,7 @@ export function scanUiContracts(scanRoot = MOBILE_ROOT) {
     }
   }
 
+  failures.push(...oldKitReachableFromV2(graph));
   return { failures, files: resolved.files };
 }
 

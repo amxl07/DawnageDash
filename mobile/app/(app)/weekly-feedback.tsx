@@ -12,11 +12,17 @@ import { WEEKLY_STEPS } from '@/components/weekly/steps';
 import { WeeklyFeedbackAnswers, WeeklyFeedbackHistoryCard } from '@/features/weekly/WeeklyFeedbackHistoryCard';
 import { useWeeklyFeedbackController } from '@/features/weekly/useWeeklyFeedbackController';
 import { weeklyObservationHint } from '@/features/weekly/selectors';
+import { useDesign } from '@/design/variant';
+import { WeeklyFeedbackV2 } from '@/features/weekly/v2/WeeklyFeedbackV2';
 import { iconSize, spacing, useTheme } from '@/theme';
 
 export { focusWeeklyTarget } from '@/features/weekly/useWeeklyFeedbackController';
 
-export default function WeeklyFeedbackScreen() {
+export default function WeeklyFeedbackRoute() {
+  return useDesign('weekly') === 'v2' ? <WeeklyFeedbackV2 /> : <WeeklyFeedbackScreen />;
+}
+
+function WeeklyFeedbackScreen() {
   const { colors } = useTheme();
   const router = useRouter();
   const listMotion = useListMotion();
@@ -246,8 +252,8 @@ export default function WeeklyFeedbackScreen() {
             </Text>
 
             {inferredReportDate ? <Text variant="bodySm" tone="muted">This older draft did not store its original reporting dates. Review the displayed week before submitting; your answers are unchanged.</Text> : null}
-            {!historyReady ? <ErrorState title="Check submitted reports before sending" message="You can keep editing. Retry history before sending to avoid submitting this report twice." onRetry={() => void refetch()} retryLabel="Retry submitted history" /> : null}
-            {dailyRecordsError ? <ErrorState title="Daily records couldn’t refresh" message="Your answers are still here. Review them or retry your daily records." onRetry={() => void retryDailyRecords()} /> : null}
+            {!historyReady ? <ErrorState kind="local" title="Check submitted reports before sending" message="You can keep editing. Retry history before sending to avoid submitting this report twice." onRetry={() => void refetch()} retryLabel="Retry submitted history" /> : null}
+            {dailyRecordsError ? <ErrorState kind="local" title="Daily records couldn’t refresh" message="Your answers are still here. Review them or retry your daily records." onRetry={() => void retryDailyRecords()} /> : null}
 
             <ProgressBar
               value={(step + 1) / WEEKLY_STEPS.length}

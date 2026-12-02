@@ -52,6 +52,19 @@ const upd = (who, table, key, set, expect, tag, params = []) =>
   T(who, `${who} updates ${table}.${key} (${set})`, `update public.${table} set ${set} where id = $1`, [row[key] ?? id[key], ...params], expect, tag);
 const del = (who, table, key, expect, tag) => T(who, `${who} deletes ${table}.${key}`, `delete from public.${table} where id = $1`, [row[key] ?? id[key]], expect, tag);
 
+// Migration 17: the per-set table is read-only to everyone (only its trigger writes it).
+function workoutSetChecks() {
+  see('A', 'workout_log_sets', 'sA', true); see('C1', 'workout_log_sets', 'sA', true); see('ADM', 'workout_log_sets', 'sA', true);
+  see('B', 'workout_log_sets', 'sA', false); see('C2', 'workout_log_sets', 'sA', false); see('anon', 'workout_log_sets', 'sA', false);
+  for (const who of ['A', 'C1', 'ADM']) {
+    upd(who, 'workout_log_sets', 'sA', 'is_best_yet = true', false); del(who, 'workout_log_sets', 'sA', false);
+  }
+  T('A', 'A inserts a set row directly', `insert into public.workout_log_sets (log_id, user_id, log_date, exercise_name, exercise_key, exercise_order, set_number, set_kind, tracking, completed)
+    values ($1, $2, '2001-01-01', 'X', 'x', 9, 1, 'work', 'weight-reps', true)`, [row.lA, id.A], false);
+  T('A', 'A reads own session summary', `select 1 from public.workout_session_summary where id = $1`, [row.lA], true);
+  T('B', 'B reads A session summary', `select 1 from public.workout_session_summary where id = $1`, [row.lA], false);
+}
+
 function matrix() {
   // users
   see('A', 'users', 'A', true); see('A', 'users', 'B', false); see('A', 'users', 'C1', false);
@@ -221,10 +234,17 @@ try {
   await db.query(`set lock_timeout = '5s'; set statement_timeout = '60s'; set idle_in_transaction_session_timeout = '30s'`);
   await db.query('begin');
   await fixtures(db);
-  matrix();
-  const sql = suiteSql();
   const started = Date.now();
   if (migration) await db.query(migration);
+  // Once migration 17 is live (or being dry-run), give A's log one set and check the per-set table too.
+  const hasSets = (await db.query(`select to_regclass('public.workout_log_sets') is not null as ok`)).rows[0].ok;
+  if (hasSets) {
+    await db.query(`update public.workout_logs set content = $2 where id = $1`, [row.lA, '[{"exercise":"Row","sets":[{"setNumber":1,"reps":"8","weight":"40","rpe":""}]}]']);
+    row.sA = (await db.query(`select id::text from public.workout_log_sets where log_id = $1 limit 1`, [row.lA])).rows[0].id;
+  }
+  matrix();
+  if (hasSets) workoutSetChecks();
+  const sql = suiteSql();
   const results = await db.query(sql);
   const rows = new Map(results.at(-1).rows.map((r) => [r.i, r]));
   console.log(`${migration ? 'migration + ' : ''}${tests.length} checks ran in ${Date.now() - started} ms inside one transaction`);

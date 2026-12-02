@@ -19,7 +19,7 @@ type Props = {
 export function WeeklyReflection({ today, history, draft, localReady, draftError, onRetryLocal, onOpen }: Props) {
   const { colors } = useTheme();
   if (!localReady) return null;
-  if (draftError) return <HomeProblem title="Saved weekly draft couldn’t load" message="Retry to check your saved answers before starting." onRetry={onRetryLocal} />;
+  if (draftError) return <HomeProblem local title="Saved weekly draft couldn’t load" message="Retry to check your saved answers before starting." onRetry={onRetryLocal} />;
   if (!draft) {
     if (history.state === 'loading') return null;
     if (history.state === 'error' || history.stale) return <HomeProblem title="Weekly check-in status couldn’t load" message="Retry to check whether you have already submitted this week." onRetry={history.retry} />;

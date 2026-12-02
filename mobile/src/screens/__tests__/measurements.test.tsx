@@ -23,6 +23,8 @@ const MockListView = View as unknown as React.ComponentType<
 const mockLineChartRender = jest.fn();
 const mockRefetch = jest.fn();
 let mockUserId = 'user-1';
+jest.mock('@/design/variant', () => ({ useDesign: () => 'v1' }));
+jest.mock('@/features/measurements/v2/MeasurementsV2', () => ({ MeasurementsV2: () => null }));
 jest.mock('@/contexts/AuthContext', () => ({ useAuth: () => ({ user: { id: mockUserId } }) }));
 const mockRows: BodyMeasurement[] = [
   {
@@ -174,7 +176,7 @@ jest.mock('@/components/ui', () => {
   };
 });
 
-jest.mock('@/hooks/useDashboardData', () => ({
+jest.mock('@/hooks/useDashboardData', () => ({ useLatestCheckIn: () => ({ data: undefined }),
   useDashboardData: () => ({ checkIns: [] }),
   useDailyCheckIns: () => ({ data: [] }),
 }));

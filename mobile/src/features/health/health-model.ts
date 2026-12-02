@@ -51,3 +51,5 @@ export function finishHealthRead(provider: string, window: HealthWindow, measure
   const status = measurements.length ? 'ready' : issues.some(i => i.kind === 'error') ? 'error' : issues.length > 0 && issues.every(i => i.kind === 'denied') ? 'denied' : 'empty';
   return { provider, window, measurements, issues, status, message: status === 'error' ? 'Health records could not be read. Unlock your device and try again.' : status === 'denied' ? 'Read access is off for these measurements. You can change access in Health Connect settings, then retry.' : status === 'empty' ? emptyMessage : undefined, retryable: issues.some(i => i.kind === 'error') || status !== 'ready' };
 }
+
+export const HEALTH_ACCESS_EXPLANATION = 'Dawnage reads morning weight, steps, food calories, water, protein, carbs and fats for the reporting day you choose. Review and choose which values to use. Access is optional and read-only. Chosen values enter your daily check-in and are shared with your coach when you submit. Dawnage does not write to your health apps.';

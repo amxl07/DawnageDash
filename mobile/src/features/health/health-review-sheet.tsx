@@ -3,10 +3,11 @@ import type { RefObject } from 'react';
 import { Platform, Pressable, View } from 'react-native';
 import { Button, Sheet, SheetScrollView, Text } from '@/components/ui';
 import { HIT_SLOP_MIN, iconSize, radius, spacing, useTheme } from '@/theme';
-import { HEALTH_FIELDS, healthFieldDefinition, healthFieldLabel, type HealthField } from './health-model';
+import { HEALTH_ACCESS_EXPLANATION, HEALTH_FIELDS, healthFieldDefinition, healthFieldLabel, type HealthField } from './health-model';
 import type { HealthReviewState } from './health-review';
 
-export const HEALTH_ACCESS_EXPLANATION = 'Dawnage reads morning weight, steps, food calories, water, protein, carbs and fats for the reporting day you choose. Review and choose which values to use. Access is optional and read-only. Chosen values enter your daily check-in and are shared with your coach when you submit. Dawnage does not write to your health apps.';
+export { HEALTH_ACCESS_EXPLANATION };
+
 const displayValue = (field: HealthField, value: number) => `${value.toLocaleString(undefined, { maximumFractionDigits: healthFieldDefinition(field).precision ?? 0 })} ${healthFieldDefinition(field).unit}`;
 export function HealthReviewSheet({ state, onRead, onClose, onToggle, onApply, returnFocusRef }: {
   state: HealthReviewState;

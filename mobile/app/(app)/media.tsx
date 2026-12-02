@@ -28,6 +28,8 @@ import {
 } from '@/components/ui';
 import { useProgressPhotos, type PhotoRow } from '@/hooks/useProgressPhotos';
 import { useAuth } from '@/contexts/AuthContext';
+import { useDesign } from '@/design/variant';
+import { PhotosV2 } from '@/features/photos/v2/PhotosV2';
 import { ANGLES } from '@/lib/photos';
 import { localDateString, parseLocalDate } from '@/lib/dates';
 import { iconSize, radius, spacing, useMotion, useTheme } from '@/theme';
@@ -198,7 +200,8 @@ const WeekCard = memo(function WeekCard({
 
 export default function MediaScreen() {
   const { user } = useAuth();
-  return <MediaContent key={user?.id ?? 'signed-out'} />;
+  const v2 = useDesign('photos') === 'v2';
+  return v2 ? <PhotosV2 key={user?.id ?? 'signed-out'} /> : <MediaContent key={user?.id ?? 'signed-out'} />;
 }
 
 function MediaContent() {

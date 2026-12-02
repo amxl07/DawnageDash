@@ -1,0 +1,56 @@
+appId: ${DAWNAGE_E2E_APP_ID}
+name: v2 Home to a recorded check-in (build with EXPO_PUBLIC_DESIGN=v2)
+---
+- runFlow: ../helpers/sign-in.yaml
+- tapOn: "Check in"
+- runFlow:
+    when:
+      visible:
+        id: "checkin-start"
+    commands:
+      - tapOn:
+          id: "checkin-start"
+- assertVisible: "Close check-in"
+- tapOn: "Good"
+- tapOn: "Low.*"
+- tapOn: "Normal.*"
+- tapOn: "Normal"
+- tapOn: "Rest day"
+- tapOn: "On plan.*"
+- runFlow:
+    when:
+      visible: "All same as last time"
+    commands:
+      - tapOn: "All same as last time"
+- runFlow:
+    when:
+      notVisible: "That’s today."
+    commands:
+      - tapOn: "Weight.*"
+      - tapOn: "Use this value"
+      - tapOn: "Sleep.*"
+      - tapOn: "Use this value"
+      - tapOn: "Steps.*"
+      - tapOn: "Use this value"
+      - tapOn: "Water.*"
+      - tapOn: "Use this value"
+      - tapOn: "Calories.*"
+      - tapOn: "Use this value"
+      - tapOn:
+          id: "checkin-next"
+- assertVisible: "That’s today."
+- tapOn:
+    id: "checkin-save"
+- extendedWaitUntil:
+    visible:
+      id: "checkin-receipt"
+    timeout: 15000
+- stopApp
+- launchApp
+- extendedWaitUntil:
+    visible:
+      id: "home-screen"
+    timeout: 20000
+- tapOn:
+    id: "tab-checkin"
+- assertVisible: "Today is recorded."
