@@ -99,6 +99,8 @@ jest.mock('expo-router/react-navigation', () => ({
   },
 }));
 
+jest.mock('@/design/variant', () => ({ useDesign: () => 'v1' }));
+jest.mock('@/features/weekly/v2/WeeklyFeedbackV2', () => ({ WeeklyFeedbackV2: () => null }));
 jest.mock('expo-router', () => ({
   useRouter: () => ({ back: mockRouterBack, replace: jest.fn() }),
 }));

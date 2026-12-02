@@ -1,5 +1,5 @@
 import { useScrollToTop } from 'expo-router/react-navigation';
-import { useRef, useState, type ReactNode } from 'react';
+import { useRef, useState, type ReactNode, type RefObject } from 'react';
 import { RefreshControl, ScrollView, View, useWindowDimensions } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
@@ -33,12 +33,15 @@ function InlineOffline() {
   );
 }
 
-export function DesignScreen({ children, root = false, footer, refreshing = false, onRefresh, testID }: {
+export function DesignScreen({ children, root = false, footer, refreshing = false, onRefresh, testID, scrollRef: external }: {
   children: ReactNode; root?: boolean; footer?: ReactNode; refreshing?: boolean; onRefresh?: () => void; testID?: string;
+  /** A screen's own ref, when its logic scrolls (e.g. to an error summary). */
+  scrollRef?: RefObject<ScrollView | null>;
 }) {
   const { colors } = useDesignTheme();
   const safe = useSafeAreaInsets();
-  const scrollRef = useRef<ScrollView>(null);
+  const own = useRef<ScrollView>(null);
+  const scrollRef = external ?? own;
   useScrollToTop(scrollRef);
   const [footerHeight, setFooterHeight] = useState(0);
   const insets = useDesignScreenInsets(root, footer ? footerHeight : 0);

@@ -25,6 +25,8 @@ import { dockFixture, loggerFixture } from '@/features/workout/v2/loggerFixtures
 import { LoggerDock, LoggerView } from '@/features/workout/v2/LoggerView';
 import { SET_FIELD_ROWS } from '@/features/workout/v2/SetEditorSheet';
 import { MeasurementsView, type MeasurementsViewProps } from '@/features/measurements/v2/MeasurementsView';
+import { WEEKLY_STEPS } from '@/components/weekly/steps';
+import { WeeklyLanding, WeeklyReview, WeeklySent, WeeklyStep } from '@/features/weekly/v2/WeeklyViews';
 import { YouView, type YouViewProps } from '@/features/you/v2/YouView';
 import type { Meal, PlanExercise } from '@/hooks/usePlans';
 
@@ -134,6 +136,11 @@ export const GALLERY_SCREENS: GalleryScreen[] = [
   { name: 'logger-review', render: () => <LoggerReview exercises={reviewRows} onJump={noop} onBack={noop} onContinue={noop} /> },
   { name: 'logger-summary', render: () => <LoggerSummary {...summary} /> },
   { name: 'logger-saved-offline', render: () => <LoggerSaved status="queued" dayLabel="Day 3 — Lower" summary="17 sets · 4,860 kg volume" time="48:12" error={null} onDone={noop} onRetry={noop} onEdit={noop} /> },
+  { name: 'weekly', render: () => <WeeklyLanding coachName="Maya" reportLabel="30 Nov–6 Dec 2026" history="ready" weeks={[{ id: '1', label: '23 Nov–29 Nov 2026', detail: 'Shared with Maya' }, { id: '2', label: '16 Nov–22 Nov 2026', detail: 'Shared with Maya' }]} onStart={noop} onOpenWeek={noop} onRetryHistory={noop} onBack={noop} /> },
+  { name: 'weekly-step', render: () => <WeeklyStep step={1} total={5} title={WEEKLY_STEPS[1].title} fields={WEEKLY_STEPS[1].fields} form={{ nutrition_adherence: 'Mostly', enjoying_meals: 'Yes' }} errors={{}} hint={() => undefined} onChange={noop} onClose={noop} backToReview={null} /> },
+  { name: 'weekly-scale', render: () => <WeeklyStep step={3} total={5} title={WEEKLY_STEPS[3].title} fields={WEEKLY_STEPS[3].fields} form={{ stress_level: '4', water_intake: '2.5' }} errors={{ water_intake: 'Enter water between 0 and 20 litres.' }} hint={(field) => field.prefill ? 'Average from 5 check-ins: 2.5' : undefined} onChange={noop} onClose={noop} backToReview={noop} /> },
+  { name: 'weekly-review', render: () => <WeeklyReview sections={[{ step: 0, title: 'Weekly Overview', rows: [{ question: 'How are you feeling overall this week?', answer: 'Strong. Sleep was better.' }, { question: 'What were your wins this week?', answer: null }] }]} sending={false} error={null} onEdit={noop} onSend={noop} onBack={noop} /> },
+  { name: 'weekly-sent', render: () => <WeeklySent coachName="Maya" weekLabel="30 Nov–6 Dec 2026" onDone={noop} onMeasurements={noop} onPhotos={noop} /> },
   { name: 'measurements', render: () => <MeasurementsView {...measurements} /> },
   { name: 'measurements-monthly', render: () => <MeasurementsView {...measurements} range="monthly" points={[76.2, 75.7, 75.0, 74.3, 73.7, 73.0, 72.4].map((value, index) => ({ key: `m${index}`, label: ['Dec', 'Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun'][index], value }))} change={-3.8} /> },
   { name: 'measurements-empty', render: () => <MeasurementsView {...measurements} points={[]} change={null} latest={null} history={[]} /> },

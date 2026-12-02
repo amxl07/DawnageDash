@@ -12,11 +12,17 @@ import { WEEKLY_STEPS } from '@/components/weekly/steps';
 import { WeeklyFeedbackAnswers, WeeklyFeedbackHistoryCard } from '@/features/weekly/WeeklyFeedbackHistoryCard';
 import { useWeeklyFeedbackController } from '@/features/weekly/useWeeklyFeedbackController';
 import { weeklyObservationHint } from '@/features/weekly/selectors';
+import { useDesign } from '@/design/variant';
+import { WeeklyFeedbackV2 } from '@/features/weekly/v2/WeeklyFeedbackV2';
 import { iconSize, spacing, useTheme } from '@/theme';
 
 export { focusWeeklyTarget } from '@/features/weekly/useWeeklyFeedbackController';
 
-export default function WeeklyFeedbackScreen() {
+export default function WeeklyFeedbackRoute() {
+  return useDesign('weekly') === 'v2' ? <WeeklyFeedbackV2 /> : <WeeklyFeedbackScreen />;
+}
+
+function WeeklyFeedbackScreen() {
   const { colors } = useTheme();
   const router = useRouter();
   const listMotion = useListMotion();
