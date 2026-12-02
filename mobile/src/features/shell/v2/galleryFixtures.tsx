@@ -1,3 +1,5 @@
+import { CheckInHubView } from '@/features/checkin/v2/CheckInHubView';
+import { hubFixture } from '@/features/checkin/v2/checkinFixtures';
 import { HomeView } from '@/features/home/v2/HomeView';
 import { homeFixture } from '@/features/home/v2/homeFixture';
 import type { ReactNode } from 'react';
@@ -73,6 +75,10 @@ const historyLogs = [
 ];
 
 export const GALLERY_SCREENS: GalleryScreen[] = [
+  { name: 'checkin-hub-start', render: () => <CheckInHubView {...hubFixture} /> },
+  { name: 'checkin-resume', render: () => <CheckInHubView {...hubFixture} state={{ kind: 'resume', answered: 3, total: 8 }} /> },
+  { name: 'checkin-recorded', render: () => <CheckInHubView {...hubFixture} state={{ kind: 'recorded', dayNumber: 12, pending: null }} /> },
+  { name: 'checkin-recorded-offline', render: () => <CheckInHubView {...hubFixture} state={{ kind: 'recorded', dayNumber: 12, pending: 'queued' }} /> },
   { name: 'home', render: () => <HomeView {...homeFixture} /> },
   { name: 'home-attention', render: () => <HomeView {...homeFixture} coach={null} attention={{ title: 'A saved record needs attention', message: 'Your values are kept on this phone. Open it to review and retry.', onOpen: noop }} /> },
   { name: 'home-no-plan', render: () => <HomeView {...homeFixture} goal={null} session={null} coach={null} weekly={{ sessions: null, checkIns: { done: 1, elapsed: 5 } }} metrics={{ steps: null, weight: null }} /> },

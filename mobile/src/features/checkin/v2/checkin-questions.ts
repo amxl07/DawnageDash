@@ -76,3 +76,10 @@ export const CHECK_IN_NUMBERS: readonly NumberRow[] = [
 
 /** Decision 5: the note and the macros are optional in the new editor. */
 export const V2_OPTIONAL: readonly (keyof FormState)[] = ['notes', 'protein', 'carbs', 'fats'];
+
+/** Answered steps out of all steps: each visible question, then the five daily numbers as one step. */
+export function draftProgress(form: FormState): { answered: number; total: number } {
+  const questions = visibleQuestions(form);
+  const numbersDone = CHECK_IN_NUMBERS.every((row) => row.macro || form[row.id] !== null);
+  return { answered: questions.filter((question) => form[question.id] !== null).length + (numbersDone ? 1 : 0), total: questions.length + 1 };
+}
