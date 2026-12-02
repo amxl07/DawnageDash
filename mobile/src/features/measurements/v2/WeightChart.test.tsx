@@ -3,6 +3,7 @@ import { useState } from 'react';
 
 import { WeightChart } from './WeightChart';
 
+jest.mock('@react-native-async-storage/async-storage', () => ({ __esModule: true, default: { getItem: async () => null, setItem: async () => undefined } }));
 jest.mock('@/theme', () => ({ ...jest.requireActual('@/theme'), useTheme: () => ({ isDark: false }) }));
 
 const points = [{ key: 'a', label: '16 Nov', value: 74.2 }, { key: 'b', label: '23 Nov', value: 73.4 }, { key: 'c', label: 'This week', value: 72.5 }];

@@ -24,6 +24,7 @@ import { LoggerReview, LoggerSaved, LoggerSummary } from '@/features/workout/v2/
 import { dockFixture, loggerFixture } from '@/features/workout/v2/loggerFixtures';
 import { LoggerDock, LoggerView } from '@/features/workout/v2/LoggerView';
 import { SET_FIELD_ROWS } from '@/features/workout/v2/SetEditorSheet';
+import { MeasurementsView, type MeasurementsViewProps } from '@/features/measurements/v2/MeasurementsView';
 import { YouView, type YouViewProps } from '@/features/you/v2/YouView';
 import type { Meal, PlanExercise } from '@/hooks/usePlans';
 
@@ -83,6 +84,17 @@ const sampleLog = (sets: number, weight: number, reps: number) => JSON.stringify
 const reviewRows = [{ name: 'Back squat', done: 5, total: 5 }, { name: 'Romanian deadlift', done: 3, total: 3 }, { name: 'Walking lunge', done: 1, total: 3 }];
 const summary = { firstName: 'Asha', elapsed: '48:12', sets: 17, volume: 4860, best: { name: 'Romanian deadlift', detail: '55 kg × 10', gain: '2.5 kg above your last session.' },
   incompleteSets: 2, excludedSets: 0, effort: 7, sending: false, error: null, onEffort: noop, onSave: noop, onSkip: noop, onBack: noop };
+const weekly = [74.1, 73.8, 73.6, 73.4, 73.0, 72.7, 72.4].map((value, index) => ({ key: `w${index}`, label: ['3 May', '10', '17', '24', '31', '7 Jun', 'Today'][index], value }));
+const measurements: MeasurementsViewProps = {
+  state: { kind: 'ready' }, refreshError: null, payoff: null, range: 'weekly', points: weekly, change: -1.7, selected: null,
+  latest: [
+    { key: 'chest', label: 'Chest', value: '92.1', change: { text: '+0.2', down: false } }, { key: 'waist', label: 'Waist', value: '78.4', change: { text: '−0.1', down: true } },
+    { key: 'hips', label: 'Hips', value: '99.3', change: { text: '−0.3', down: true } }, { key: 'thighs', label: 'Thighs', value: '57.6', change: { text: '−0.5', down: true } },
+    { key: 'arms', label: 'Arms', value: '30.8', change: { text: '−0.4', down: true } },
+  ],
+  history: [{ id: '1', title: '14 June 2025', detail: '5 measurements', onPress: noop }, { id: '2', title: '7 June 2025', detail: '5 measurements', onPress: noop }, { id: '3', title: '31 May 2025', detail: '4 measurements', onPress: noop }],
+  onRange: noop, onSelect: noop, onAdd: noop, onBack: noop,
+};
 const daysAgo = (days: number) => format(subDays(new Date(), days), 'yyyy-MM-dd');
 const historyLogs = [
   { id: 'h1', date: daysAgo(0), title: 'Day 2 — Lower', content: sampleLog(18, 54, 5) },
@@ -122,6 +134,9 @@ export const GALLERY_SCREENS: GalleryScreen[] = [
   { name: 'logger-review', render: () => <LoggerReview exercises={reviewRows} onJump={noop} onBack={noop} onContinue={noop} /> },
   { name: 'logger-summary', render: () => <LoggerSummary {...summary} /> },
   { name: 'logger-saved-offline', render: () => <LoggerSaved status="queued" dayLabel="Day 3 — Lower" summary="17 sets · 4,860 kg volume" time="48:12" error={null} onDone={noop} onRetry={noop} onEdit={noop} /> },
+  { name: 'measurements', render: () => <MeasurementsView {...measurements} /> },
+  { name: 'measurements-monthly', render: () => <MeasurementsView {...measurements} range="monthly" points={[76.2, 75.7, 75.0, 74.3, 73.7, 73.0, 72.4].map((value, index) => ({ key: `m${index}`, label: ['Dec', 'Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun'][index], value }))} change={-3.8} /> },
+  { name: 'measurements-empty', render: () => <MeasurementsView {...measurements} points={[]} change={null} latest={null} history={[]} /> },
   { name: 'nutrition', render: () => <NutritionView {...nutrition} /> },
   { name: 'nutrition-loading', render: () => <NutritionView {...nutrition} state={{ kind: 'loading' }} /> },
   { name: 'nutrition-empty', render: () => <NutritionView {...nutrition} state={{ kind: 'empty' }} supplements={{ kind: 'none' }} coachNote={null} /> },
