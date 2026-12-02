@@ -3,31 +3,16 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import { useNavigation, usePreventRemove } from 'expo-router/react-navigation';
 import { useQueryClient } from '@tanstack/react-query';
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
-import { AccessibilityInfo, findNodeHandle, Platform, type ScrollView, type View } from 'react-native';
+import { AccessibilityInfo, type ScrollView, type View } from 'react-native';
 
 import { useAuth } from '@/contexts/AuthContext';
 import { saveAssessment } from '../../../../shared/assessment-save';
 import { questionnaireSections, parseAnswers, parseCompletedSections, changedAnswers, missingRequired, validCompletedSections, suggestProfileAnswers, type Answers } from '@/lib/questionnaire-data';
 import { supabase } from '@/lib/supabase';
+import { focusHeader } from '@/lib/focusHeader';
 import { useMotion } from '@/theme';
 
 export type AssessmentExitGuard = (exit: () => void) => void;
-type FocusTarget = View & { focus?: () => void };
-
-export function focusAssessmentTitle(target: FocusTarget | null) {
-  if (!target) return;
-  if (Platform.OS === 'web') {
-    if (typeof target.focus === 'function') target.focus();
-    return;
-  }
-  try {
-    const handle = findNodeHandle(target);
-    if (handle !== null) AccessibilityInfo.setAccessibilityFocus(handle);
-  } catch {
-    // The section may be replaced while a save or exit decision resolves.
-  }
-}
-
 /**
  * The coaching assessment's load, answers, section saves and exit guard, shared by the v1 wizard and the
  * v2 screens (Phase 5c). Saves are additive patches against the last acknowledged answers.
@@ -79,7 +64,7 @@ export function useAssessment({ onGuardChange }: { onGuardChange?: (guard: Asses
 
   useLayoutEffect(() => {
     if (loading || loadError || showSummary) return;
-    focusAssessmentTitle(sectionTitleRef.current as FocusTarget | null);
+    focusHeader(sectionTitleRef.current);
   }, [index, loadError, loading, showSummary]);
 
   const load = useCallback(async () => {

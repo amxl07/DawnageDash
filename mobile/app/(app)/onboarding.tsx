@@ -15,7 +15,9 @@ import { Logo } from '@/components/brand';
 import { TimezonePicker } from '@/components/onboarding/TimezonePicker';
 import { Button, ProgressBar, Screen, SkeletonCard, StickyActionBar, Text } from '@/components/ui';
 import { MotionReveal } from '@/components/ui/MotionReveal';
+import { useDesign } from '@/design/variant';
 import { SetupStage } from '@/features/onboarding/SetupStage';
+import { SetupV2 } from '@/features/onboarding/v2/SetupV2';
 import { useSetupController } from '@/features/onboarding/useSetupController';
 import { setupDestination } from '@/features/onboarding/setup-model';
 import { CheckInGuideSheet } from '@/features/program/CheckInGuideSheet';
@@ -40,7 +42,11 @@ function focusSetupTitle(target: FocusTarget | null) {
   }
 }
 
-export default function OnboardingScreen() {
+export default function OnboardingRoute() {
+  return useDesign('setup') === 'v2' ? <SetupV2 /> : <OnboardingScreen />;
+}
+
+function OnboardingScreen() {
   const { colors } = useTheme();
   const router = useRouter();
   const setup = useSetupController();

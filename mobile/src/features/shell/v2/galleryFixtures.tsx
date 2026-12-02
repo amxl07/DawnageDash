@@ -31,6 +31,7 @@ import { PhotosView, POSES, type PhotosViewProps } from '@/features/photos/v2/Ph
 import { SettingsView } from '@/features/settings/v2/SettingsView';
 import { ProfileView } from '@/features/profile/v2/ProfileView';
 import { AuthField, AuthFrame, AuthLink, ResetSentPanel, VerifyPanel } from '@/features/auth/v2/AuthViews';
+import { GoalOptions, SetupHeader, SetupRhythm, StartChoices } from '@/features/onboarding/v2/SetupViews';
 import { AssessmentOverview, AssessmentSection, AssessmentSummary, sectionTitle } from '@/features/assessment/v2/AssessmentViews';
 import { questionnaireSections } from '@/lib/questionnaire-data';
 import { WEEKLY_STEPS } from '@/components/weekly/steps';
@@ -161,6 +162,9 @@ export const GALLERY_SCREENS: GalleryScreen[] = [
   { name: 'auth-create', render: () => <AuthFrame copy="signUp"><View style={{ marginTop: 28 }}><AuthField label="Full name" value="Asha Rao" /><AuthField label="Email" value="asha.rao@example.com" /><AuthField label="Password" value="secret1" hint="At least 6 characters" reveal={{ shown: false, onToggle: noop }} /><AuthField label="Confirm password" value="secret2" error="Passwords do not match." reveal={{ shown: false, onToggle: noop }} /><PillButton label="Create my account" onPress={noop} /></View></AuthFrame> },
   { name: 'auth-verify', render: () => <AuthFrame copy="verify"><VerifyPanel email="asha.rao@example.com" secondsRemaining={42} resendLoading={false} resendMessage={null} busy={false} onResend={noop} onDifferentEmail={noop} onBack={noop} /></AuthFrame> },
   { name: 'auth-forgot-sent', render: () => <AuthFrame copy="forgotSent"><ResetSentPanel email="asha.rao@example.com" onBack={noop} /></AuthFrame> },
+  { name: 'setup-1', render: () => <View><SetupHeader stage={0} /><GoalOptions value="fat_loss" disabled={false} onChange={noop} /></View> },
+  { name: 'setup-2', render: () => <View><SetupHeader stage={1} /><SetupRhythm onGuide={noop} /></View> },
+  { name: 'setup-3', render: () => <View><SetupHeader stage={2} /><StartChoices value="start_now" timezone="Asia/Kolkata" disabled={false} onChange={noop} onTimezone={noop} /></View> },
   { name: 'profile', render: () => <ProfileView disabled={false} notice={null} assessmentProgress="4 of 10 sections completed" program={{ start: '2 Nov 2026', end: '2 Feb 2027' }}
     onAssessment={noop} onSignOut={noop} onBack={noop}
     basics={[{ key: 'name', label: 'Full name', value: 'Asha Rao', onPress: noop }, { key: 'email', label: 'Email', value: 'asha.rao@example.com', hint: 'Can’t be changed here' }, { key: 'phone', label: 'Phone', value: '+91 98765 43210', onPress: noop }, { key: 'country', label: 'Country', value: 'India', onPress: noop }, { key: 'timezone', label: 'Timezone', value: 'Asia/Kolkata', onPress: noop }]}
