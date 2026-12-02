@@ -1,7 +1,7 @@
 import * as ImageManipulator from 'expo-image-manipulator';
 
 import { supabase } from './supabase';
-import { PHOTO_BUCKET, photoStoragePath } from '../../../shared/progress-photos';
+import { PHOTO_BUCKET, photoStoragePath, thumbnailPath } from '../../../shared/progress-photos';
 
 export const BUCKET = PHOTO_BUCKET;
 export const MAX_WIDTH = 1200;
@@ -54,9 +54,7 @@ export function storagePath(userId: string, dateStr: string, label: string): str
 export const THUMBNAIL_WIDTH = 512;
 
 /** The grid's 512 px WebP copy, stored next to its original (Phase 5b Ruling 6). */
-export function thumbnailPath(path: string): string {
-  return path.replace(/\.(jpe?g|png)$/i, '.thumb.webp');
-}
+export { thumbnailPath };
 
 /** Best effort: a missing thumbnail falls back to the original, so a failure never fails the save. */
 async function uploadThumbnail(uri: string, path: string): Promise<boolean> {

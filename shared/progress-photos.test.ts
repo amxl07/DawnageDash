@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { canonicalPhotoReference, photoReferencesForSave, replacedPhotoPaths, signPhoto, photoUrlForSession } from './progress-photos.ts';
+import { canonicalPhotoReference, photoReferencesForSave, replacedPhotoPaths, signPhoto, photoUrlForSession, thumbnailPath } from './progress-photos.ts';
 
 const owner = '11111111-1111-4111-8111-111111111111';
 const project = 'https://fixture.supabase.co';
@@ -64,4 +64,10 @@ test('replacedPhotoPaths returns only replaced or cleared own objects', () => {
   assert.deepEqual(replacedPhotoPaths(previous, saved, project, owner), [path]);
   assert.deepEqual(replacedPhotoPaths({ front_url: path }, { ...saved, front_url: null }, project, `${'2'.repeat(8)}-2222-4222-8222-222222222222`), []);
   assert.deepEqual(replacedPhotoPaths(null, saved, project, owner), []);
+});
+
+test('thumbnailPath names the app thumbnail stored next to an original', () => {
+  assert.equal(thumbnailPath(`${owner}/2026-09-19/front_1.jpg`), `${owner}/2026-09-19/front_1.thumb.webp`);
+  assert.equal(thumbnailPath(`${owner}/2026-09-19/side_left_1.JPEG`), `${owner}/2026-09-19/side_left_1.thumb.webp`);
+  assert.equal(thumbnailPath(`${owner}/2026-09-19/back_1.png`), `${owner}/2026-09-19/back_1.thumb.webp`);
 });
