@@ -22,14 +22,16 @@ import { useDesignTheme } from './theme';
  * outside or the close button closes it. Fits its content up to 90% of the screen. Behaviour is shared
  * with the v1 Sheet through useSheetModal.
  */
-export function DesignSheet({ visible, onClose, kicker, title, children }: {
+export function DesignSheet({ visible, onClose, kicker, title, children, dismissible = true }: {
   visible: boolean; onClose: () => void; kicker?: string; title: string; children: ReactNode;
+  /** False while work is unsaved or in flight: a drag or tap outside re-presents the sheet and calls onClose to ask. */
+  dismissible?: boolean;
 }) {
   const { colors, shadow } = useDesignTheme();
   const { reduced } = useMotion();
   const insets = useSafeAreaInsets();
   const { height } = useWindowDimensions();
-  const { ref, titleRef, handleSheetChange, handleDismiss } = useSheetModal({ visible, onClose });
+  const { ref, titleRef, handleSheetChange, handleDismiss } = useSheetModal({ visible, onClose, dismissible });
   const animationConfigs = useBottomSheetTimingConfigs({ duration: reduced ? 0 : designMotion.duration.sheet, easing: Easing.bezier(0.25, 0.1, 0.25, 1) });
 
   const renderBackdrop = useCallback((props: BottomSheetBackdropProps) => (

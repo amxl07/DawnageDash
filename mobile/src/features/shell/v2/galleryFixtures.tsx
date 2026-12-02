@@ -25,6 +25,7 @@ import { dockFixture, loggerFixture } from '@/features/workout/v2/loggerFixtures
 import { LoggerDock, LoggerView } from '@/features/workout/v2/LoggerView';
 import { SET_FIELD_ROWS } from '@/features/workout/v2/SetEditorSheet';
 import { MeasurementsView, type MeasurementsViewProps } from '@/features/measurements/v2/MeasurementsView';
+import { PhotosView, POSES, type PhotosViewProps } from '@/features/photos/v2/PhotosView';
 import { WEEKLY_STEPS } from '@/components/weekly/steps';
 import { WeeklyLanding, WeeklyReview, WeeklySent, WeeklyStep } from '@/features/weekly/v2/WeeklyViews';
 import { YouView, type YouViewProps } from '@/features/you/v2/YouView';
@@ -97,6 +98,11 @@ const measurements: MeasurementsViewProps = {
   history: [{ id: '1', title: '14 June 2025', detail: '5 measurements', onPress: noop }, { id: '2', title: '7 June 2025', detail: '5 measurements', onPress: noop }, { id: '3', title: '31 May 2025', detail: '4 measurements', onPress: noop }],
   onRange: noop, onSelect: noop, onAdd: noop, onBack: noop,
 };
+const photos: PhotosViewProps = {
+  state: { kind: 'ready' }, refreshError: null, coachName: 'Riya', dateLabel: '14 June 2025', shortDate: '14 Jun', isCurrent: true,
+  slots: POSES.map((pose) => ({ ...pose, photo: undefined, filled: false })), photosLoading: false,
+  onRetryPhotos: noop, onSlot: noop, onReplace: noop, onHistory: noop, onThisWeek: noop, onBack: noop,
+};
 const daysAgo = (days: number) => format(subDays(new Date(), days), 'yyyy-MM-dd');
 const historyLogs = [
   { id: 'h1', date: daysAgo(0), title: 'Day 2 — Lower', content: sampleLog(18, 54, 5) },
@@ -141,6 +147,8 @@ export const GALLERY_SCREENS: GalleryScreen[] = [
   { name: 'weekly-scale', render: () => <WeeklyStep step={3} total={5} title={WEEKLY_STEPS[3].title} fields={WEEKLY_STEPS[3].fields} form={{ stress_level: '4', water_intake: '2.5' }} errors={{ water_intake: 'Enter water between 0 and 20 litres.' }} hint={(field) => field.prefill ? 'Average from 5 check-ins: 2.5' : undefined} onChange={noop} onClose={noop} backToReview={noop} /> },
   { name: 'weekly-review', render: () => <WeeklyReview sections={[{ step: 0, title: 'Weekly Overview', rows: [{ question: 'How are you feeling overall this week?', answer: 'Strong. Sleep was better.' }, { question: 'What were your wins this week?', answer: null }] }]} sending={false} error={null} onEdit={noop} onSend={noop} onBack={noop} /> },
   { name: 'weekly-sent', render: () => <WeeklySent coachName="Maya" weekLabel="30 Nov–6 Dec 2026" onDone={noop} onMeasurements={noop} onPhotos={noop} /> },
+  { name: 'photos-empty', render: () => <PhotosView {...photos} /> },
+  { name: 'photos-unavailable', render: () => <PhotosView {...photos} isCurrent={false} slots={POSES.map((pose, index) => ({ ...pose, photo: undefined, filled: index < 2 }))} /> },
   { name: 'measurements', render: () => <MeasurementsView {...measurements} /> },
   { name: 'measurements-monthly', render: () => <MeasurementsView {...measurements} range="monthly" points={[76.2, 75.7, 75.0, 74.3, 73.7, 73.0, 72.4].map((value, index) => ({ key: `m${index}`, label: ['Dec', 'Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun'][index], value }))} change={-3.8} /> },
   { name: 'measurements-empty', render: () => <MeasurementsView {...measurements} points={[]} change={null} latest={null} history={[]} /> },

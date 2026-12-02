@@ -439,11 +439,21 @@ export function usePhotoSetEditor({ visible, onClose, date, existing, onSaved }:
     setDirty(true);
   };
 
+  /** Drops a selection that hasn't uploaded yet; the saved photo stays (v2 "Retake"). */
+  const clearPending = (key: AngleKey) => {
+    if (!canMutateSlots()) return;
+    patch(key, { pendingUri: null, pendingDims: undefined, error: null, errorKind: null });
+    failedPersistenceRef.current = null;
+    setFailedPersistence(null);
+    setSaveError(null);
+    setDirty(Object.values(slotsRef.current).some((slot) => slot.pendingUri));
+  };
+
   const uploading = Object.values(slots).some((s) => s.uploading);
   const saving = interactionLocked || mutation.isPending;
 
   return {
     slots, dirty, saving, uploading, pending: mutation.isPending, saveError, failedPersistence,
-    pick, chooseSource, remove, save, retry, retryPersistence, requestClose,
+    pick, chooseSource, remove, clearPending, save, retry, retryPersistence, requestClose,
   };
 }

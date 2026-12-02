@@ -204,3 +204,14 @@ export const designMotion = {
     shimmer: { duration: 1300 }, // translateX -100% -> 100%
   },
 } as const;
+
+/** The black photo viewer and photo captions (inventory §1.12); the same in light and dark. */
+export const designPhoto = {
+  viewer: '#0b0b0b',
+  stage: '#171717',
+  control: '#222222',
+  caption: '#aaaaaa',
+  onPhoto: '#ffffff',
+  shade: 'rgba(0,0,0,0.78)',
+  busy: 'rgba(0,0,0,0.48)',
+} as const;
