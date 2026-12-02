@@ -260,6 +260,12 @@ The app is being rebuilt to the owner's Figma Make design. A reference copy is i
 - Not shown until the data exists (Phase 4): "about N min", session effort, duration, Load, Tempo and "Last time" in the exercise sheet. The calorie ring is drawn whole (a target, not progress). No "Synced" pill.
 - Dev gallery: `EXPO_PUBLIC_UI_GALLERY=screens npx expo start --dev-client` shows each v2 screen with the prototype's data, to compare with the screenshots.
 
+**Built in Phase 4b (2026-12-02):**
+- Home (`useHomeModel` shared with v1): greeting and goal card, quick actions (Check in, Workout, Progress → measurements), the coach card only for an unread `plan_updated` (neutral copy, "Not now" marks it read), today's session, a Monday-first week strip and real metrics only. No step ring, no "about N min", no insight card, and no weekly feedback on Home.
+- Check In hub: start, resume ("{n} of {N} answered" from the saved draft), recorded (day pill and the week reward), an earlier draft, and history inline: a month calendar (no future days, no months before the first record; full history loads only when you go back) and the last 14 past days.
+- Check-in editor (`/(app)/daily-check-in`): one question per card, 400 ms confirm then advance, Back or a right swipe; "Your numbers" rows open a sheet with a hold-to-repeat stepper (130 ms) or typing, and nothing commits until "Use this value"; "All same as last time" fills only empty rows. Review chips jump to their step. The done view's halo shows only with motion on. Drafts, the outbox, blocked delivery, storage failures and the leave guard keep v1's behaviour and copy.
+- Device flow: `.maestro/v2/home-checkin.yaml` (a build with `EXPO_PUBLIC_DESIGN=v2`; kept out of the v1 suite).
+
 **Offline (gym-ready pack, see *Records, Offline and Sync*):**
 - No offline mode and no toggle. Pack screens (Training, the logger, Nutrition, the check-in) work normally offline; other screens show a calm "Connect to see your history" with Retry.
 - The v2 offline strip uses the same copy, sits under the logo on tabs, and takes its own space on stack screens.

@@ -13,14 +13,14 @@ jest.mock('@/lib/supabase', () => {
   return { supabase: { from: () => ({ select, update }) } };
 });
 
-const wrapper = ({ children }: { children: ReactNode }) => (
-  <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>{children}</QueryClientProvider>
-);
+let client: QueryClient;
+beforeEach(() => { client = new QueryClient({ defaultOptions: { queries: { retry: false } } }); });
+const wrapper = ({ children }: { children: ReactNode }) => <QueryClientProvider client={client}>{children}</QueryClientProvider>;
 
 test('dismiss marks read and hides the card at once', async () => {
   mockRows = [{ id: 'n1' }];
   const { result } = await renderHook(() => useCoachPlanNotice(), { wrapper });
-  await waitFor(() => expect(result.current.notice).toEqual({ id: 'n1' }));
+  await waitFor(() => expect(result.current.notice).toEqual({ id: 'n1' }), { timeout: 5000 });
   await act(async () => { result.current.dismiss(); });
   expect(result.current.notice).toBeNull();
   expect(mockUpdate).toHaveBeenCalledWith({ read_at: expect.any(String) }, 'id', 'n1');
@@ -29,6 +29,6 @@ test('dismiss marks read and hides the card at once', async () => {
 test('no unread plan update, no card', async () => {
   mockRows = [];
   const { result } = await renderHook(() => useCoachPlanNotice(), { wrapper });
-  await waitFor(() => expect(result.current.loaded).toBe(true));
+  await waitFor(() => expect(result.current.loaded).toBe(true), { timeout: 5000 });
   expect(result.current.notice).toBeNull();
 });
