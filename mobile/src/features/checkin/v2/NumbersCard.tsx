@@ -3,7 +3,7 @@ import { Pressable, View } from 'react-native';
 import { Icon, PillButton, Surface, Text, useDesignTheme } from '@/design';
 import type { FormState } from '../model';
 import { CHECK_IN_NUMBERS, type NumberRow } from './checkin-questions';
-import { formatNumber } from './NumberSheet';
+import { formatNumber } from '@/design/NumberStepper';
 
 /**
  * "Your numbers" (inventory §1.4 step 7) with sleep hours as the second row (decision 4) and the macros behind

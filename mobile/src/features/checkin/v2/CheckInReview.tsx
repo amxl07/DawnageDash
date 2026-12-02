@@ -4,7 +4,7 @@ import { Icon, Surface, Text, useDesignTheme } from '@/design';
 import { designRadius, designType } from '@/theme/tokens';
 import type { FormState } from '../model';
 import { CHECK_IN_NUMBERS, selectedChoice, visibleQuestions, type ChoiceQuestion } from './checkin-questions';
-import { formatNumber } from './NumberSheet';
+import { formatNumber } from '@/design/NumberStepper';
 
 export type ReviewTarget = ChoiceQuestion['id'] | 'numbers';
 

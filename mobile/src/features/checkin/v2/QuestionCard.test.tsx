@@ -1,7 +1,7 @@
 import { act, fireEvent, render, screen } from '@testing-library/react-native';
 
 import { CHECK_IN_NUMBERS, CHECK_IN_QUESTIONS } from './checkin-questions';
-import { NumberStepper, parseTyped } from './NumberSheet';
+import { NumberStepper, parseTyped } from '@/design/NumberStepper';
 import { QuestionCard } from './QuestionCard';
 
 jest.mock('@react-native-async-storage/async-storage', () => ({ __esModule: true, default: { getItem: async () => null, setItem: async () => undefined } }));

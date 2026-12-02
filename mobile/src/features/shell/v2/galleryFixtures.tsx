@@ -3,7 +3,7 @@ import { EMPTY_FORM } from '@/features/checkin/model';
 import { CHECK_IN_NUMBERS, CHECK_IN_QUESTIONS } from '@/features/checkin/v2/checkin-questions';
 import { CheckInReview } from '@/features/checkin/v2/CheckInReview';
 import { CheckInHubView, RecordedSummary } from '@/features/checkin/v2/CheckInHubView';
-import { NumberStepper } from '@/features/checkin/v2/NumberSheet';
+import { NumberStepper } from '@/design/NumberStepper';
 import { NumbersCard } from '@/features/checkin/v2/NumbersCard';
 import { QuestionCard } from '@/features/checkin/v2/QuestionCard';
 import { hubFixture } from '@/features/checkin/v2/checkinFixtures';
