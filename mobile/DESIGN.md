@@ -274,6 +274,10 @@ The app is being rebuilt to the owner's Figma Make design. A reference copy is i
 - Review ("Finish anyway" when sets are incomplete), then the summary: time, sets, volume, this session's best, and "How hard was today?" 1–10 with no default. Save needs a rating; "Skip and save" stores none. A synced save opens the saved workout; a queued one shows "Saved on this device" with "Back to Training"; a refused one keeps v1's copy and Retry. Recovery, choose-log and couldn't-open screens keep v1's copy and actions.
 - Device flow: `.maestro/v2/workout.yaml`.
 
+**Built in Phase 5a (2026-12-02):**
+- Weekly feedback (`useWeeklyFeedbackController` shared with v1, behind `useDesign('weekly')`): a landing with "Start this week’s feedback" and past weeks (tap to read the sent answers in a sheet). Steps show v1's real questions (chips for choices, a 1–10 scale, text and numbers with the daily-record hints), a 5 px progress bar and the draft status. The last step validates, then a review of every question with Edit per step ("Back to review" returns) and "Send to coach". Sent: "Sent to {coach}", "Back to You", Add measurements, Add progress photos. Conflict, cleanup-retry, inferred-date and leave/discard dialogs keep v1's copy.
+- Measurements (`useMeasurementEditor` shared with v1, behind `useDesign('measurements')`): morning weight from the check-in (Daily, Weekly first, Monthly; last 7 points; change badge), "Latest measurements" cards for v1's five fields with the change since the previous entry that has the field, and history rows that open the entry for editing (date fixed). The sheet takes a typed value or −/+ 0.1 cm within 20–250 cm, prefilled from the last entry; v1's validation, "Retry save", "earlier values saved" and waist payoff.
+
 **Offline (gym-ready pack, see *Records, Offline and Sync*):**
 - No offline mode and no toggle. Pack screens (Training, the logger, Nutrition, the check-in) work normally offline; other screens show a calm "Connect to see your history" with Retry.
 - The v2 offline strip uses the same copy, sits under the logo on tabs, and takes its own space on stack screens.
