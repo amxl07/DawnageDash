@@ -28,12 +28,15 @@ export function PhotoCaptureSheetV2({ target, existing, ghost, onClose }: {
   const visible = target !== null;
   const date = target?.date ?? '';
   const editor = usePhotoSetEditor({ visible, onClose, date, existing, onSaved: () => setDone(action.current) });
-  useEffect(() => { if (!visible) setDone(null); }, [visible]);
+  // The picked photo stays on screen until the save finishes (its upload clears it from the slot first).
+  const lastSelected = useRef<string | null>(null);
+  useEffect(() => { if (!visible) { setDone(null); lastSelected.current = null; } }, [visible]);
   if (!target) return <DesignSheet visible={false} onClose={onClose} title="">{null}</DesignSheet>;
 
   const slot = editor.slots[target.angle];
-  const selected = slot.pendingUri;
-  const stage = done ? 'done' : editor.saving && selected ? 'uploading' : selected ? 'preview' : 'choose';
+  if (slot.pendingUri) lastSelected.current = slot.pendingUri;
+  const stage = done ? 'done' : editor.saving ? 'uploading' : slot.pendingUri ? 'preview' : 'choose';
+  const selected = stage === 'preview' || stage === 'uploading' ? slot.pendingUri ?? lastSelected.current : null;
   const remove = () => Alert.alert(`Remove ${target.name.toLowerCase()} photo?`, 'It will be removed from your progress record.', [
     { text: 'Cancel', style: 'cancel' },
     { text: 'Remove', style: 'destructive', onPress: () => { action.current = 'removed'; editor.remove(target.angle); void editor.save(); } },
@@ -59,10 +62,10 @@ export function PhotoCaptureSheetV2({ target, existing, ghost, onClose }: {
           </>
         ) : null}
         {stage === 'uploading' ? (
-          <View accessible accessibilityRole="progressbar" accessibilityLabel="Uploading" accessibilityState={{ busy: true }}
+          <View accessible accessibilityRole="progressbar" accessibilityLabel={action.current === 'removed' ? 'Removing' : 'Uploading'} accessibilityState={{ busy: true }}
             style={[StyleSheet.absoluteFill, { alignItems: 'center', justifyContent: 'center', gap: 10, backgroundColor: designPhoto.busy }]}>
             <ActivityIndicator color={designPhoto.onPhoto} />
-            <Text variant="bodyStrong" style={{ color: designPhoto.onPhoto }}>Uploading…</Text>
+            <Text variant="bodyStrong" style={{ color: designPhoto.onPhoto }}>{action.current === 'removed' ? 'Removing…' : 'Uploading…'}</Text>
           </View>
         ) : null}
         {stage === 'done' ? (
@@ -90,7 +93,7 @@ export function PhotoCaptureSheetV2({ target, existing, ghost, onClose }: {
               : <PillButton label="Use this photo" onPress={() => { action.current = 'uploaded'; void editor.save(); }} testID="photo-use" />}
           <Link label="Retake" danger onPress={() => editor.clearPending(target.angle)} />
         </> : null}
-        {stage === 'uploading' ? <PillButton label="Uploading" variant="secondary" disabled onPress={() => undefined} /> : null}
+        {stage === 'uploading' ? <PillButton label={action.current === 'removed' ? 'Removing' : 'Uploading'} variant="secondary" disabled onPress={() => undefined} /> : null}
         {stage === 'done' ? <PillButton label="Done" onPress={editor.requestClose} testID="photo-done" /> : null}
       </View>
     </DesignSheet>

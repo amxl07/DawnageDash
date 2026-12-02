@@ -29,14 +29,17 @@ function checked(signedUrl: string | null, path: string, projectUrl: string): st
 /**
  * Signs the owner's photos in one request, keyed by the stored reference. Thumbnails that don't exist yet
  * (web uploads, older photos) fall back to their originals in one more request. A photo neither request
- * could sign is left out, so it shows as unavailable.
+ * could sign, or whose reference isn't the owner's, is left out, so it shows as unavailable.
  */
 export async function signPhotoBatch(
   storage: BatchSigner, references: readonly string[], kind: PhotoKind, projectUrl: string, ownerId: string,
 ): Promise<Record<string, PhotoUrl>> {
   try {
     const originals = new Map<string, string>();
-    for (const reference of references) originals.set(reference, canonicalPhotoReference(reference, projectUrl, ownerId));
+    for (const reference of references) {
+      // A malformed or foreign reference is left out (shown as unavailable); it never hides the other photos.
+      try { originals.set(reference, canonicalPhotoReference(reference, projectUrl, ownerId)); } catch { /* skipped */ }
+    }
     const signed: Record<string, PhotoUrl> = {};
     const sign = async (entries: [reference: string, path: string][]) => {
       if (!entries.length) return;

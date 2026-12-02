@@ -125,3 +125,16 @@ test('a new week starts an empty set for today; a missing thumbnail falls back t
   await waitFor(() => expect(mockSign).toHaveBeenCalledTimes(2));
   expect(mockSign.mock.calls[1][0]).toEqual([path('2026-11-17', 'front')]);
 });
+
+test('Replace offers Remove photo, which asks first and saves the set without it', async () => {
+  const { Alert } = jest.requireActual('react-native') as typeof import('react-native');
+  const alert = jest.spyOn(Alert, 'alert').mockImplementation((_title, _message, buttons) => buttons?.find((button) => button.text === 'Remove')?.onPress?.());
+  mockMutateAsync.mockResolvedValue(undefined);
+  await show();
+  await fireEvent.press(screen.getByRole('button', { name: 'Replace Side left photo' }));
+  await fireEvent.press(screen.getByRole('button', { name: 'Remove photo' }));
+  expect(alert).toHaveBeenCalledWith('Remove side left photo?', 'It will be removed from your progress record.', expect.any(Array));
+  await waitFor(() => expect(mockMutateAsync).toHaveBeenCalledWith(expect.objectContaining({ date: '2026-12-01', front_url: path('2026-12-01', 'front'), side_left_url: null })));
+  expect(await screen.findByText('Removed')).toBeTruthy();
+  alert.mockRestore();
+});

@@ -43,8 +43,11 @@ test('full size signs originals only; a URL for another host or object is droppe
   expect(Object.keys(urls)).toEqual([front]);
 });
 
-test('another owner’s path or a failed request is a generic error', async () => {
-  await expect(signPhotoBatch(signer(), ['22222222-2222-4222-8222-222222222222/2026-11-30/front_1.jpg'], 'full', PROJECT, owner)).rejects.toThrow('Photo access unavailable. Try again.');
+test('another owner’s or a malformed reference is left out without hiding the rest; a failed request is a generic error', async () => {
+  const storage = signer();
+  const urls = await signPhotoBatch(storage, ['22222222-2222-4222-8222-222222222222/2026-11-30/front_1.jpg', '../etc/passwd', front], 'full', PROJECT, owner);
+  expect(storage.calls).toEqual([[front]]);
+  expect(Object.keys(urls)).toEqual([front]);
   const failing: BatchSigner = { createSignedUrls: async () => ({ data: null, error: new Error(`secret ${front}`) }) };
   await expect(signPhotoBatch(failing, [front], 'full', PROJECT, owner)).rejects.toThrow('Photo access unavailable. Try again.');
 });
