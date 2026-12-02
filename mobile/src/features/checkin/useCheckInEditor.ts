@@ -37,7 +37,8 @@ type EditorState = {
 const initialState = (): EditorState => ({ form: { ...EMPTY_FORM }, errors: {}, loadState: 'loading', deliveryState: 'idle', generation: 0, submittedGeneration: null, isSubmitting: false, hasEdits: false, step: 0, receipt: null, failure: null, recoveryMessage: null, canStartLocal: false, hasPendingNumericEdits: false, localRecords: [] });
 type Scope = { pendingNumeric: number; dateRequest: number; localRecords: LocalCheckInDay[]; userId: string | undefined; date: string; form: FormState; baseline: FormState; receipt: CheckInReceiptData | null; generation: number; dirty: boolean; loaded: boolean; step: number; lock: Promise<CheckInSubmitResult> | null };
 
-export function useCheckInEditor(initialDate: string) {
+export function useCheckInEditor(initialDate: string, options: { optional?: readonly (keyof FormState)[] } = {}) {
+  const optional = options.optional;
   const { user } = useAuth();
   const commits = useNumericCommits();
   // Reporting identity never follows a ticking clock or a changed prop implicitly.
@@ -201,7 +202,7 @@ export function useCheckInEditor(initialDate: string) {
     if (scope.lock) return scope.lock;
     if (current.current !== scope || !scope.loaded || commits?.flush() === false) return Promise.resolve('invalid');
     const snapshot = { ...scope.form };
-    const validation = validateCheckIn(snapshot);
+    const validation = validateCheckIn(snapshot, optional);
     if (Object.keys(validation.errors).length) {
       publish({ errors: validation.errors });
       return Promise.resolve('invalid');
@@ -257,7 +258,7 @@ export function useCheckInEditor(initialDate: string) {
     });
     scope.lock = operation;
     return operation;
-  }, [scope, publish, mutateAsync, clearDraft, saveDraftNow, commits]);
+  }, [scope, publish, mutateAsync, clearDraft, saveDraftNow, commits, optional]);
 
   const requestDateChange = useCallback(async (nextDate: string, isCurrent: () => boolean = () => true): Promise<boolean> => {
     const request = ++scope.dateRequest;

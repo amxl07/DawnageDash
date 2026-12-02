@@ -23,7 +23,16 @@ const addRatingError = (errors: Errors, field: keyof FormState, value: number | 
   if (!Number.isInteger(value) || isOutside(value, 1, 10)) errors[field] = 'Choose a rating from 1 to 10.';
 };
 
-export function validateCheckInStep(step: CheckInStep, form: FormState): Errors {
+/** An optional field that is blank has no error; a filled one keeps its range check. */
+function dropBlankOptional(errors: Errors, form: FormState, optional: readonly (keyof FormState)[]): Errors {
+  for (const field of optional) {
+    const value = form[field];
+    if (value === null || (typeof value === 'string' && !value.trim())) delete errors[field];
+  }
+  return errors;
+}
+
+export function validateCheckInStep(step: CheckInStep, form: FormState, optional: readonly (keyof FormState)[] = []): Errors {
   const errors: Errors = {};
 
   if (step === 'readiness') {
@@ -84,15 +93,15 @@ export function validateCheckInStep(step: CheckInStep, form: FormState): Errors 
     errors.notes = 'Add your notes.';
   }
 
-  return errors;
+  return dropBlankOptional(errors, form, optional);
 }
 
 /** Validates every editable step so a restored Finish draft cannot bypass it. */
-export function validateCheckIn(form: FormState): { step: CheckInStep | null; errors: Errors } {
+export function validateCheckIn(form: FormState, optional: readonly (keyof FormState)[] = []): { step: CheckInStep | null; errors: Errors } {
   const errors: Errors = {};
   let step: CheckInStep | null = null;
   for (const candidate of VALIDATION_STEPS) {
-    const stepErrors = validateCheckInStep(candidate, form);
+    const stepErrors = validateCheckInStep(candidate, form, optional);
     if (step === null && Object.keys(stepErrors).length > 0) step = candidate;
     Object.assign(errors, stepErrors);
   }
