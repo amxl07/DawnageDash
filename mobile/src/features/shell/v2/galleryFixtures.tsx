@@ -1,3 +1,5 @@
+import { View } from 'react-native';
+
 import { PillButton } from '@/design';
 import { EMPTY_FORM } from '@/features/checkin/model';
 import { CHECK_IN_NUMBERS, CHECK_IN_QUESTIONS } from '@/features/checkin/v2/checkin-questions';
@@ -28,6 +30,7 @@ import { MeasurementsView, type MeasurementsViewProps } from '@/features/measure
 import { PhotosView, POSES, type PhotosViewProps } from '@/features/photos/v2/PhotosView';
 import { SettingsView } from '@/features/settings/v2/SettingsView';
 import { ProfileView } from '@/features/profile/v2/ProfileView';
+import { AuthField, AuthFrame, AuthLink, ResetSentPanel, VerifyPanel } from '@/features/auth/v2/AuthViews';
 import { AssessmentOverview, AssessmentSection, AssessmentSummary, sectionTitle } from '@/features/assessment/v2/AssessmentViews';
 import { questionnaireSections } from '@/lib/questionnaire-data';
 import { WEEKLY_STEPS } from '@/components/weekly/steps';
@@ -154,6 +157,10 @@ export const GALLERY_SCREENS: GalleryScreen[] = [
   { name: 'assessment', render: () => <AssessmentOverview done={4} onOpen={noop} onSummary={noop} onBack={noop} sections={questionnaireSections.map((section, index) => ({ id: section.id, title: sectionTitle(section.title), complete: index < 4 }))} /> },
   { name: 'assessment-section', render: () => <AssessmentSection index={2} total={10} title={sectionTitle(questionnaireSections[2].title)} coachName="Riya" questions={questionnaireSections[2].questions.slice(0, 4)} answers={{}} errors={{}} saveError={null} onChange={noop} onBack={noop} /> },
   { name: 'assessment-summary', render: () => <AssessmentSummary onEdit={noop} onBack={noop} sections={questionnaireSections.slice(0, 3).map((section) => ({ title: sectionTitle(section.title), rows: section.questions.slice(0, 3).map((question, index) => ({ question: question.text, answer: index ? null : 'Asha Rao' })) }))} /> },
+  { name: 'auth-signin', render: () => <AuthFrame copy="signIn"><View style={{ marginTop: 28 }}><AuthField label="Email" value="" placeholder="name@example.com" /><AuthField label="Password" value="" placeholder="Enter your password" reveal={{ shown: false, onToggle: noop }} /><PillButton label="Sign in" onPress={noop} /><AuthLink lead="New to Dawnage?" action="Create an account" onPress={noop} /></View></AuthFrame> },
+  { name: 'auth-create', render: () => <AuthFrame copy="signUp"><View style={{ marginTop: 28 }}><AuthField label="Full name" value="Asha Rao" /><AuthField label="Email" value="asha.rao@example.com" /><AuthField label="Password" value="secret1" hint="At least 6 characters" reveal={{ shown: false, onToggle: noop }} /><AuthField label="Confirm password" value="secret2" error="Passwords do not match." reveal={{ shown: false, onToggle: noop }} /><PillButton label="Create my account" onPress={noop} /></View></AuthFrame> },
+  { name: 'auth-verify', render: () => <AuthFrame copy="verify"><VerifyPanel email="asha.rao@example.com" secondsRemaining={42} resendLoading={false} resendMessage={null} busy={false} onResend={noop} onDifferentEmail={noop} onBack={noop} /></AuthFrame> },
+  { name: 'auth-forgot-sent', render: () => <AuthFrame copy="forgotSent"><ResetSentPanel email="asha.rao@example.com" onBack={noop} /></AuthFrame> },
   { name: 'profile', render: () => <ProfileView disabled={false} notice={null} assessmentProgress="4 of 10 sections completed" program={{ start: '2 Nov 2026', end: '2 Feb 2027' }}
     onAssessment={noop} onSignOut={noop} onBack={noop}
     basics={[{ key: 'name', label: 'Full name', value: 'Asha Rao', onPress: noop }, { key: 'email', label: 'Email', value: 'asha.rao@example.com', hint: 'Can’t be changed here' }, { key: 'phone', label: 'Phone', value: '+91 98765 43210', onPress: noop }, { key: 'country', label: 'Country', value: 'India', onPress: noop }, { key: 'timezone', label: 'Timezone', value: 'Asia/Kolkata', onPress: noop }]}

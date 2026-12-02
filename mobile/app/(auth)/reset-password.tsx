@@ -2,12 +2,18 @@ import { useRouter } from 'expo-router';
 import { CheckCircle, Lock } from 'lucide-react-native';
 import { KeyboardAvoidingView, Platform, View } from 'react-native';
 
+import { useDesign } from '@/design/variant';
+import { ResetPasswordV2 } from '@/features/auth/v2/AuthV2';
 import { Button, Card, Input, Screen, Text } from '@/components/ui';
 import { useAuth } from '@/contexts/AuthContext';
 import { useResetPassword } from '@/features/auth/useResetPassword';
 import { iconSize, spacing, useTheme } from '@/theme';
 
-export default function ResetPasswordScreen() {
+export default function ResetPasswordRoute() {
+  return useDesign('auth') === 'v2' ? <ResetPasswordV2 /> : <ResetPasswordScreen />;
+}
+
+function ResetPasswordScreen() {
   const { colors } = useTheme();
   const router = useRouter();
   const {

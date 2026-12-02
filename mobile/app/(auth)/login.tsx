@@ -1,13 +1,19 @@
 import { CircleCheck, Lock, Mail, User, UserRoundCheck } from 'lucide-react-native';
 import { KeyboardAvoidingView, Platform, View } from 'react-native';
 
+import { useDesign } from '@/design/variant';
+import { AuthV2 } from '@/features/auth/v2/AuthV2';
 import { DawnGlow, Logo } from '@/components/brand';
 import { Button, Card, Input, Screen, Text } from '@/components/ui';
 import { MotionReveal } from '@/components/ui/MotionReveal';
 import { useAccountEntry } from '@/features/auth/useAccountEntry';
 import { iconSize, radius, spacing, useTheme } from '@/theme';
 
-export default function LoginScreen() {
+export default function LoginRoute() {
+  return useDesign('auth') === 'v2' ? <AuthV2 /> : <LoginScreen />;
+}
+
+function LoginScreen() {
   const { colors } = useTheme();
   const {
     mode, sent, loading, formError, fieldErrors, setFieldErrors, email, password, fullName, resendLoading, resendMessage, secondsRemaining,

@@ -54,6 +54,8 @@ export function DesignScreen({ children, root = false, footer, refreshing = fals
         style={{ flex: 1 }}
         contentContainerStyle={insets}
         keyboardShouldPersistTaps="handled"
+        // iOS keeps a focused field above the keyboard; Android resizes the window (Expo's default).
+        automaticallyAdjustKeyboardInsets
         showsVerticalScrollIndicator={false}
         refreshControl={onRefresh ? <RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor={colors.muted} /> : undefined}
       >
