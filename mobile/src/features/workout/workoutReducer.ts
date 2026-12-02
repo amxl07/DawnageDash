@@ -1,3 +1,4 @@
+import { SET_EFFORTS, type SessionDetails, type SetEffort } from '@/lib/workout-content';
 import { applySetSuggestion, canCompleteSet, type SetSuggestionValues } from './workoutSuggestions';
 
 export type WorkoutSet = {
@@ -10,6 +11,10 @@ export type WorkoutSet = {
   completed: boolean;
   /** Local draft intent. Omitted from persisted workout content. */
   explicitFields?: WorkoutSetField[];
+  /** Decision 7: the effort chip tapped during rest; absent unless chosen. */
+  effort?: SetEffort;
+  /** ISO time the set was last completed. */
+  completedAt?: string;
 };
 
 export type WorkoutSetField = 'reps' | 'weight' | 'rpe' | 'duration';
@@ -27,6 +32,8 @@ export type WorkoutState = {
   existingLogId: string | null;
   selectedDay: number | null;
   isDirty: boolean;
+  /** Decision 7: start, finish and session effort; each absent unless recorded (duration is derived on save). */
+  session: SessionDetails;
 };
 
 type DraftSetInput = Pick<WorkoutSet, 'reps' | 'weight' | 'rpe'> & Partial<WorkoutSet>;
@@ -81,12 +88,12 @@ type LoadPayload = {
 export type WorkoutAction =
   | {
       type: 'LOAD_EXISTING_LOG';
-      payload: LoadPayload & { logId: string; selectedDay?: number | null };
+      payload: LoadPayload & { logId: string; selectedDay?: number | null; session?: SessionDetails };
     }
   | { type: 'LOAD_DEFAULT_PLAN'; payload: LoadPayload & { day: number } }
   | {
       type: 'RESTORE_DRAFT';
-      payload: LoadPayload & { existingLogId: string | null; selectedDay?: number | null };
+      payload: LoadPayload & { existingLogId: string | null; selectedDay?: number | null; session?: SessionDetails };
     }
   | { type: 'SET_TITLE'; payload: string }
   | {
@@ -98,13 +105,14 @@ export type WorkoutAction =
         value: string;
       };
     }
-  | { type: 'TOGGLE_SET'; payload: { exerciseIndex: number; setIndex: number } }
+  | { type: 'TOGGLE_SET'; payload: { exerciseIndex: number; setIndex: number; at?: string } }
   | {
       type: 'COMPLETE_SET';
       payload: {
         exerciseIndex: number;
         setIndex: number;
         suggestion?: SetSuggestionValues;
+        at?: string;
       };
     }
   | { type: 'ADD_SET'; payload: { exerciseIndex: number } }
@@ -115,6 +123,10 @@ export type WorkoutAction =
       type: 'REPLACE_EXERCISE';
       payload: { exerciseIndex: number; exercise: DraftExerciseInput };
     }
+  | { type: 'SET_EFFORT'; payload: { exerciseIndex: number; setIndex: number; effort: SetEffort | null } }
+  | { type: 'START_SESSION'; payload: { at: string } }
+  | { type: 'FINISH_SESSION'; payload: { at: string } }
+  | { type: 'SET_SESSION_EFFORT'; payload: { value: number | null } }
   | { type: 'ATTACH_PERSISTED_LOG_ID'; payload: string }
   | { type: 'MARK_CLEAN' };
 
@@ -124,7 +136,13 @@ export const initialWorkoutState: WorkoutState = {
   existingLogId: null,
   selectedDay: null,
   isDirty: false,
+  session: {},
 };
+
+/** A set without its completion details, for un-completing. */
+function uncompleted({ completedAt: _completedAt, effort: _effort, ...set }: WorkoutSet): WorkoutSet {
+  return { ...set, completed: false };
+}
 
 function firstAvailableId(prefix: string, usedIds: ReadonlySet<string>): string {
   let suffix = 1;
@@ -160,6 +178,8 @@ export function normalizeDraftExercise(
       kind: set.kind ?? 'work',
       completed: set.completed ?? Boolean(set.reps.trim() && set.weight.trim()),
       ...(explicitFields?.length ? { explicitFields: [...new Set(explicitFields)] } : {}),
+      ...(SET_EFFORTS.includes(set.effort as SetEffort) ? { effort: set.effort } : {}),
+      ...(typeof set.completedAt === 'string' && Number.isFinite(Date.parse(set.completedAt)) ? { completedAt: set.completedAt } : {}),
     };
   });
 
@@ -208,6 +228,7 @@ export function workoutReducer(state: WorkoutState, action: WorkoutAction): Work
         existingLogId: action.payload.logId,
         selectedDay: action.payload.selectedDay ?? null,
         isDirty: false,
+        session: action.payload.session ?? {},
       };
     case 'LOAD_DEFAULT_PLAN':
       return {
@@ -226,6 +247,7 @@ export function workoutReducer(state: WorkoutState, action: WorkoutAction): Work
         existingLogId: action.payload.existingLogId,
         selectedDay: action.payload.selectedDay ?? null,
         isDirty: true,
+        session: action.payload.session ?? {},
       };
     case 'SET_TITLE':
       return { ...state, title: action.payload, isDirty: true };
@@ -252,7 +274,9 @@ export function workoutReducer(state: WorkoutState, action: WorkoutAction): Work
         exercises: updateExercise(state, action.payload.exerciseIndex, (exercise) => ({
           ...exercise,
           sets: exercise.sets.map((set, index) =>
-            index === action.payload.setIndex ? { ...set, completed: !set.completed } : set,
+            index !== action.payload.setIndex ? set
+              : set.completed ? uncompleted(set)
+                : { ...set, completed: true, ...(action.payload.at ? { completedAt: action.payload.at } : {}) },
           ),
         })),
         isDirty: true,
@@ -268,11 +292,38 @@ export function workoutReducer(state: WorkoutState, action: WorkoutAction): Work
         exercises: updateExercise(state, action.payload.exerciseIndex, (entry) => ({
           ...entry,
           sets: entry.sets.map((candidate, index) =>
-            index === action.payload.setIndex ? { ...completed, completed: true } : candidate,
+            index === action.payload.setIndex ? { ...completed, completed: true, ...(action.payload.at ? { completedAt: action.payload.at } : {}) } : candidate,
           ),
         })),
         isDirty: true,
       };
+    }
+    case 'SET_EFFORT': {
+      const set = state.exercises[action.payload.exerciseIndex]?.sets[action.payload.setIndex];
+      if (!set?.completed || (set.effort ?? null) === action.payload.effort) return state;
+      const { effort: _effort, ...rest } = set;
+      const next: WorkoutSet = action.payload.effort ? { ...rest, effort: action.payload.effort } : rest;
+      return {
+        ...state,
+        exercises: updateExercise(state, action.payload.exerciseIndex, (exercise) => ({
+          ...exercise,
+          sets: exercise.sets.map((candidate, index) => (index === action.payload.setIndex ? next : candidate)),
+        })),
+        isDirty: true,
+      };
+    }
+    // Starting is not an edit: opening the logger must not create a draft or a leave prompt on its own.
+    case 'START_SESSION':
+      return state.session.startedAt ? state : { ...state, session: { ...state.session, startedAt: action.payload.at } };
+    // Only a session that has a start can finish; an old log opened later is never back-dated.
+    case 'FINISH_SESSION':
+      return !state.session.startedAt || state.session.finishedAt ? state : { ...state, session: { ...state.session, finishedAt: action.payload.at } };
+    case 'SET_SESSION_EFFORT': {
+      const { value } = action.payload;
+      if (value !== null && !(Number.isInteger(value) && value >= 1 && value <= 10)) return state;
+      if ((state.session.sessionEffort ?? null) === value) return state;
+      const { sessionEffort: _sessionEffort, ...session } = state.session;
+      return { ...state, session: value === null ? session : { ...session, sessionEffort: value }, isDirty: true };
     }
     case 'ADD_SET':
       return {

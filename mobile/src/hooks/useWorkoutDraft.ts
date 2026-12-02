@@ -4,6 +4,7 @@ import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } fr
 import { isDateKeyStrict } from '@/lib/dates';
 
 import type { WorkoutExercise } from '@/features/workout/workoutReducer';
+import type { SessionDetails } from '@/lib/workout-content';
 
 export type DraftExercise = WorkoutExercise;
 
@@ -18,6 +19,8 @@ export type DraftData = {
   legacyText?: string;
   /** Started without confirming the day's records (offline); see OutboxItem.unverifiedDate. */
   unverifiedDate?: boolean;
+  /** Decision 7 session details; read back through readSessionDetails, so a damaged value is dropped, not trusted. */
+  session?: SessionDetails;
 };
 
 const DRAFT_EXPIRY_MS = 24 * 60 * 60 * 1000;

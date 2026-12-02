@@ -620,3 +620,30 @@ describe('starting a workout without signal', () => {
     expect(mockAssociateDraft).toHaveBeenCalledWith('coach', expect.objectContaining({ existingLogId: 'coach', unverifiedDate: undefined }), expect.any(Function));
   });
 });
+
+it('stamps a new workout’s start, fixes its finish on the first save and keeps both on a re-save', async () => {
+  plan = assigned;
+  jest.mocked(saveWorkoutLog).mockResolvedValue({ status: 'synced', logId: 'created' } as never);
+  const view = await renderHook(() => useWorkoutSession(scope));
+  const startedAt = view.result.current.state.session.startedAt;
+  expect(startedAt).toEqual(expect.any(String));
+  expect(view.result.current.state.isDirty).toBe(false);
+  await act(async () => { await view.result.current.save(); });
+  const first = JSON.parse(jest.mocked(saveWorkoutLog).mock.calls[0][0].content);
+  expect(first).toEqual(expect.objectContaining({ startedAt, finishedAt: expect.any(String) }));
+  await act(() => view.result.current.edit({ type: 'SET_TITLE', payload: 'Renamed' }));
+  await act(async () => { await view.result.current.save(); });
+  const second = JSON.parse(jest.mocked(saveWorkoutLog).mock.calls[1][0].content);
+  expect([second.startedAt, second.finishedAt]).toEqual([first.startedAt, first.finishedAt]);
+});
+
+it('never back-dates a saved log without a start', async () => {
+  records = [{ id: 'old', title: 'Old', content: '{"version":2,"exercises":[]}' }];
+  jest.mocked(saveWorkoutLog).mockResolvedValue({ status: 'synced', logId: 'old' } as never);
+  const view = await renderHook(() => useWorkoutSession({ ...scope, logId: 'old' }));
+  expect(view.result.current.state.session).toEqual({});
+  await act(async () => { await view.result.current.save(); });
+  const content = JSON.parse(jest.mocked(saveWorkoutLog).mock.calls[0][0].content);
+  expect(content).not.toHaveProperty('startedAt');
+  expect(content).not.toHaveProperty('finishedAt');
+});

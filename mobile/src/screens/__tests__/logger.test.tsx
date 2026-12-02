@@ -70,7 +70,7 @@ it('auto-starts rest silently for the stable set completed by the user', async (
 
   await fireEvent.press(view.getByRole('button', { name: 'Complete set' }));
 
-  expect(session.edit).toHaveBeenCalledWith({ type: 'COMPLETE_SET', payload: { exerciseIndex: 0, setIndex: 0, suggestion: {} } });
+  expect(session.edit).toHaveBeenCalledWith({ type: 'COMPLETE_SET', payload: { exerciseIndex: 0, setIndex: 0, suggestion: {}, at: expect.any(String) } });
   expect(mockRestStart).toHaveBeenCalledWith(90, { haptic: false });
 });
 

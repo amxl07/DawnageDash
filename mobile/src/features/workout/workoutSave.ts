@@ -4,7 +4,7 @@ import {
   type WorkoutExercise,
   type WorkoutState,
 } from './workoutReducer';
-import { serializeWorkoutContent } from '@/lib/workout-content';
+import { serializeWorkoutContent, type SessionDetails } from '@/lib/workout-content';
 
 export type WorkoutEditAction = Extract<
   WorkoutAction,
@@ -19,7 +19,9 @@ export type WorkoutEditAction = Extract<
       | 'REMOVE_SET'
       | 'RESTORE_SET'
       | 'ADD_EXERCISE'
-      | 'REPLACE_EXERCISE';
+      | 'REPLACE_EXERCISE'
+      | 'SET_EFFORT'
+      | 'SET_SESSION_EFFORT';
   }
 >;
 
@@ -28,11 +30,29 @@ export type WorkoutEditSnapshot = {
   state: WorkoutState;
 };
 
+const MAX_DURATION_SECONDS = 12 * 60 * 60;
+
+/**
+ * The session keys to store (decision 7, Ruling 2): duration is finish − start in whole seconds, kept only
+ * between 1 s and 12 h; a stored duration without both times (older content) is kept as it was.
+ */
+export function sessionForSave(session: SessionDetails): SessionDetails | undefined {
+  const { startedAt, finishedAt, sessionEffort } = session;
+  const elapsed = startedAt && finishedAt ? Math.round((Date.parse(finishedAt) - Date.parse(startedAt)) / 1000) : null;
+  const durationSeconds = elapsed === null ? session.durationSeconds : elapsed >= 1 && elapsed <= MAX_DURATION_SECONDS ? elapsed : undefined;
+  const details = { startedAt, finishedAt, durationSeconds, sessionEffort };
+  const present = Object.fromEntries(Object.entries(details).filter(([, value]) => value !== undefined)) as SessionDetails;
+  return Object.keys(present).length ? present : undefined;
+}
+
 export function serializeWorkoutExercises(
   exercises: WorkoutExercise[],
   selectedDay: number | null,
+  session: SessionDetails = {},
 ): string {
+  const details = sessionForSave(session);
   return serializeWorkoutContent({
+    ...(details ? { session: details } : {}),
     planDayNumber: selectedDay,
     exercises: exercises.map((exercise) => ({
       name: exercise.name,

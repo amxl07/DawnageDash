@@ -6,7 +6,7 @@ import { parsePointer, useUserProfile, useWorkoutPlan } from '@/hooks/usePlans';
 import { readWorkoutDraft, useWorkoutDraft, type DraftData } from '@/hooks/useWorkoutDraft';
 import { associateWorkoutOutbox, readOutbox, retryWorkoutRecovery, saveWorkoutLog, subscribeWorkoutDelivery, type OutboxItem, type WorkoutReceipt, type WorkoutRecoveryResult } from '@/lib/outbox';
 import { supabase } from '@/lib/supabase';
-import { parseWorkoutContent } from '@/lib/workout-content';
+import { parseWorkoutContent, readSessionDetails, type SessionDetails } from '@/lib/workout-content';
 import { createDraftExerciseFromPlan, initialWorkoutState, workoutReducer, type WorkoutExercise, type WorkoutState } from './workoutReducer';
 import { acquireWorkoutSave, applyWorkoutEdit, attachPersistedWorkoutId, finalizeWorkoutSave, releaseWorkoutSave, serializeWorkoutExercises, type WorkoutEditAction, type WorkoutEditSnapshot } from './workoutSave';
 import { resolveWorkoutEntry, type WorkoutEntry, type WorkoutScope } from './workout-entry';
@@ -26,14 +26,17 @@ type Local = { draft: DraftData | null; queued: OutboxItem | null; related?: Out
 type ReceiptState = { receipt: WorkoutReceipt; status: 'queued' | 'synced' | 'blocked' };
 /** Local source facts that travel with the draft; unverifiedDate marks a workout started without the day's records. */
 type SourceProtection = { sourceKind: 'structured' | 'text' | 'unknown'; legacyText?: string; unverifiedDate?: boolean };
-const asDraft = (state: WorkoutState, protection: SourceProtection): Omit<DraftData, 'savedAt'> => ({ workoutTitle: state.title, exercises: state.exercises, selectedPlanId: String(state.selectedDay ?? 'custom'), existingLogId: state.existingLogId, ...protection });
+const asDraft = (state: WorkoutState, protection: SourceProtection): Omit<DraftData, 'savedAt'> => ({ workoutTitle: state.title, exercises: state.exercises, selectedPlanId: String(state.selectedDay ?? 'custom'), existingLogId: state.existingLogId, ...(Object.keys(state.session).length ? { session: state.session } : {}), ...protection });
+const draftSession = (draft: Pick<DraftData, 'session'>): SessionDetails | undefined =>
+  draft.session && typeof draft.session === 'object' ? readSessionDetails(draft.session as Record<string, unknown>) : undefined;
 
 /** Normalize all supported structured readers without silently dropping legacy values. */
-export function exercisesFromContent(content: string): { exercises: WorkoutExercise[]; day: number | null; text?: string } {
+export function exercisesFromContent(content: string): { exercises: WorkoutExercise[]; day: number | null; text?: string; session?: SessionDetails } {
   const parsed = parseWorkoutContent(content);
   if (parsed.kind === 'text') return { exercises: [], day: null, text: parsed.text };
   return {
     day: parsed.planDayNumber ?? null,
+    ...(parsed.session ? { session: parsed.session } : {}),
     exercises: parsed.exercises.map((exercise, i) => {
       const id = `exercise-${i + 1}`;
       const tracking = exercise.tracking ?? (exercise.legacy?.duration && !exercise.legacy.reps ? 'duration' : 'weight-reps');
@@ -41,7 +44,8 @@ export function exercisesFromContent(content: string): { exercises: WorkoutExerc
       const sets = exercise.sets.length || !exercise.legacy ? exercise.sets : Array.from({ length: Number.isInteger(legacyCount) && legacyCount > 0 ? Math.min(legacyCount, 100) : 1 }, (_, index) => ({
         setNumber: index + 1, reps: exercise.legacy?.reps ?? '', weight: exercise.legacy?.weight ?? '', rpe: '', duration: exercise.legacy?.duration ?? '', completed: false,
       }));
-      return { id, name: exercise.name, tracking, sets: sets.map((set, index) => ({ id: `${id}-set-${index + 1}`, reps: set.reps, weight: set.weight, rpe: set.rpe, duration: set.duration ?? '', kind: 'kind' in set && set.kind === 'warmup' ? 'warmup' : 'work', completed: set.completed })) };
+      return { id, name: exercise.name, tracking, sets: sets.map((set, index) => ({ id: `${id}-set-${index + 1}`, reps: set.reps, weight: set.weight, rpe: set.rpe, duration: set.duration ?? '', kind: 'kind' in set && set.kind === 'warmup' ? 'warmup' : 'work', completed: set.completed,
+        ...('effort' in set && set.effort ? { effort: set.effort } : {}), ...('completedAt' in set && set.completedAt ? { completedAt: set.completedAt } : {}) })) };
     }),
   };
 }
@@ -162,18 +166,20 @@ export function useWorkoutSession(scope: WorkoutScope, options: { initialDay?: n
     if (activeIdentity.current !== identity || initialized.current === identity || !source) return;
     let next = initialWorkoutState;
     if (source === 'draft' && preferredDraft) {
-      next = workoutReducer(next, { type: 'RESTORE_DRAFT', payload: { title: preferredDraft.workoutTitle, exercises: preferredDraft.exercises, existingLogId: preferredDraft.existingLogId, selectedDay: Number(preferredDraft.selectedPlanId) || null } });
+      next = workoutReducer(next, { type: 'RESTORE_DRAFT', payload: { title: preferredDraft.workoutTitle, exercises: preferredDraft.exercises, existingLogId: preferredDraft.existingLogId, selectedDay: Number(preferredDraft.selectedPlanId) || null, session: draftSession(preferredDraft) } });
       if (local?.queued) { setDelivery(local.queued.failure?.retryable === false ? 'blocked' : 'queued'); pendingReceipt.current = { id: local.queued.id, revision: local.queued.revision ?? 0, existingLogId: local.queued.existingLogId }; }
     } else if (source === 'server') {
       const record = recordsQuery.data?.find((row) => row.id === effectiveId);
       if (!record) return;
       const parsed = exercisesFromContent(record.content);
-      next = workoutReducer(next, { type: 'LOAD_EXISTING_LOG', payload: { logId: record.id, title: record.title ?? '', exercises: parsed.exercises, selectedDay: parsed.day } });
+      next = workoutReducer(next, { type: 'LOAD_EXISTING_LOG', payload: { logId: record.id, title: record.title ?? '', exercises: parsed.exercises, selectedDay: parsed.day, session: parsed.session } });
     } else if (source === 'plan') {
       const day = planQuery.data?.days.find((entry) => entry.day_number === options.initialDay) ?? planQuery.data?.days[0];
       if (!day) return;
       next = workoutReducer(next, { type: 'LOAD_DEFAULT_PLAN', payload: { day: day.day_number, title: day.focus ? `Day ${day.day_number} — ${day.focus}` : `Day ${day.day_number}`, exercises: day.exercises.map(createDraftExerciseFromPlan) } });
     }
+    // Ruling 1 (Phase 4c): only a new workout gets a start time; saved logs and older drafts are never back-dated.
+    if (source === 'plan' || source === 'blank') next = workoutReducer(next, { type: 'START_SESSION', payload: { at: new Date().toISOString() } });
     const unverifiedDate = source === 'draft' ? Boolean(preferredDraft?.unverifiedDate) : source !== 'server' && packRecords !== undefined;
     protection.current = { sourceKind, legacyText: protectedText, ...(unverifiedDate ? { unverifiedDate } : {}) };
     setLegacyText(protectedText);
@@ -249,15 +255,18 @@ export function useWorkoutSession(scope: WorkoutScope, options: { initialDay?: n
   const save = useCallback(async (): ReturnType<WorkoutSession['save']> => {
     if (!isCurrent() || confirmedMissing || requiresChoice || hasRecovery || !acquireWorkoutSave(saving)) return 'invalid';
     const saveEpoch = epoch.current;
-    const submitted = snapshot.current;
+    let submitted = snapshot.current;
     const current = () => isCurrent() && epoch.current === saveEpoch;
     if (!submitted.state.title.trim() || protection.current.sourceKind !== 'structured') {
       setError(protection.current.sourceKind === 'text' ? 'This historical text remains available in Training history. It cannot be replaced with empty set data.' : protection.current.sourceKind === 'unknown' ? 'Reconnect to verify this historical workout before saving. Your local edits are preserved.' : 'Give this workout a title first.');
       releaseWorkoutSave(saving); return 'invalid';
     }
+    // The first save fixes the finish time; later edits and replays keep it (Ruling 2).
+    const finishing = workoutReducer(submitted.state, { type: 'FINISH_SESSION', payload: { at: new Date().toISOString() } });
+    if (finishing !== submitted.state) { publish({ ...submitted, state: finishing }); submitted = snapshot.current; }
     setDelivery('sending'); setError(null); pendingReceipt.current = null; receiptState.current = null;
     try {
-      const content = serializeWorkoutExercises(submitted.state.exercises, submitted.state.selectedDay);
+      const content = serializeWorkoutExercises(submitted.state.exercises, submitted.state.selectedDay, submitted.state.session);
       // Once the day's records load and show it empty, the workout is an ordinary new save again.
       if (recordsQuery.isSuccess && !recordsQuery.isFetching && recordsQuery.data.length === 0) protection.current = { ...protection.current, unverifiedDate: undefined };
       const unverifiedDate = protection.current.unverifiedDate === true && !submitted.state.existingLogId;
@@ -381,7 +390,7 @@ export function useWorkoutSession(scope: WorkoutScope, options: { initialDay?: n
       const newerDraft = local.draft && local.draft.savedAt > queued.queuedAt ? local.draft : null;
       const liveDraft = isCurrent() && snapshot.current.generation > 0 ? asDraft(snapshot.current.state, protection.current) : null;
       const retainedDraft = liveDraft ?? newerDraft;
-      const content = retainedDraft ? retainedDraft.legacyText ?? serializeWorkoutExercises(retainedDraft.exercises, Number(retainedDraft.selectedPlanId) || null) : queued.content;
+      const content = retainedDraft ? retainedDraft.legacyText ?? serializeWorkoutExercises(retainedDraft.exercises, Number(retainedDraft.selectedPlanId) || null, draftSession(retainedDraft)) : queued.content;
       const associated = await associateWorkoutOutbox({ userId: scope.userId, date: scope.date, outboxId: queued.id, revision: queued.revision ?? 0, logId, title: retainedDraft?.workoutTitle ?? queued.title, content });
       // The selected queue now contains the retained content before any source
       // draft cleanup. Failed cleanup cannot destroy the recovery payload.
