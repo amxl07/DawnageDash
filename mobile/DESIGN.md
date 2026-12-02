@@ -266,6 +266,14 @@ The app is being rebuilt to the owner's Figma Make design. A reference copy is i
 - Check-in editor (`/(app)/daily-check-in`): one question per card, 400 ms confirm then advance, Back or a right swipe; "Your numbers" rows open a sheet with a hold-to-repeat stepper (130 ms) or typing, and nothing commits until "Use this value"; "All same as last time" fills only empty rows. Review chips jump to their step. The done view's halo shows only with motion on. Drafts, the outbox, blocked delivery, storage failures and the leave guard keep v1's behaviour and copy.
 - Device flow: `.maestro/v2/home-checkin.yaml` (a build with `EXPO_PUBLIC_DESIGN=v2`; kept out of the v1 suite).
 
+**Built in Phase 4c (2026-12-02):**
+- Workout logger (`useLoggerController` shared with v1, behind `useDesign('logger')`): opens straight into the active stage, since Training's day screen is the start stage and `/(app)/workout-summary` the saved view.
+- Active: elapsed time from the stored start (none for a log without one), "Exercise n of N" and done/total sets, the set table (current, done and warm-up rows, last time's values as placeholders, "Best yet" on a completed work set that beats every earlier one). Tap a value for the set editor (±2.5 kg, ±1 rep, ±5 s, "Use BW", typing, "Remove this set"); the check completes, and a set it can't complete opens the editor. Swipe a row left (or the "Remove set" action) to remove it, with Undo for 5 s; at least one set stays. Finishing an exercise's last set moves to the next unfinished one after 650 ms.
+- The dock holds the effort chips for the set just completed (Easy/Good/Hard/Max; tap again to clear), the rest timer (−15 s, +15 s, Skip) and the undo toast. The chips sit inside the dock, so they never cover "Add set", and they show even with auto-start rest off.
+- Sheets: overview (jump, add, title, plan day, finish), add (plan and history suggestions), coach notes and Demo only when the plan has them, plates (20/15/10 kg bar, one side drawn), options (auto-start rest, Replace from the plan's substitutions). No "Remove exercise".
+- Review ("Finish anyway" when sets are incomplete), then the summary: time, sets, volume, this session's best, and "How hard was today?" 1–10 with no default. Save needs a rating; "Skip and save" stores none. A synced save opens the saved workout; a queued one shows "Saved on this device" with "Back to Training"; a refused one keeps v1's copy and Retry. Recovery, choose-log and couldn't-open screens keep v1's copy and actions.
+- Device flow: `.maestro/v2/workout.yaml`.
+
 **Offline (gym-ready pack, see *Records, Offline and Sync*):**
 - No offline mode and no toggle. Pack screens (Training, the logger, Nutrition, the check-in) work normally offline; other screens show a calm "Connect to see your history" with Retry.
 - The v2 offline strip uses the same copy, sits under the logo on tabs, and takes its own space on stack screens.

@@ -121,6 +121,18 @@ describe('Maestro release smoke contract', () => {
     }
   });
 
+  it('keeps the v2 workout flow on the v2 logger selectors', () => {
+    const [config, commands] = parseYaml('.maestro/v2/workout.yaml') as [{ appId?: string }, Record<string, unknown>[]];
+    expect(config.appId).toBe('${DAWNAGE_E2E_APP_ID}');
+    expect(commands[0]).toEqual({ runFlow: '../helpers/sign-in.yaml' });
+    expect(commands).toContainEqual({ tapOn: 'Skip and save' });
+    expect(commands[commands.length - 1]).toEqual({ assertVisible: 'Logged this week' });
+    expect(JSON.stringify(commands)).toContain('stopApp');
+    for (const [source, selector] of [['src/features/workout/v2/LoggerView.tsx', 'logger-check-current'], ['src/features/workout/v2/LoggerView.tsx', 'logger-finish-visible'], ['src/features/workout/v2/LoggerFinish.tsx', 'logger-review-continue'], ['src/features/workout/v2/LoggerFinish.tsx', 'Skip and save'], ['src/features/shell/v2/DesignTabs.tsx', 'tab-training']] as const) {
+      expect(read(source)).toContain(selector);
+    }
+  });
+
   it('ships the approved stable ids for ambiguous interactive controls', () => {
     const selectorsBySource = {
       "app/(auth)/login.tsx": ['login-email', 'login-password', 'login-create-account'],

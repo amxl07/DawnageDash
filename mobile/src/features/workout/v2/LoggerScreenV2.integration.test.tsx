@@ -1,4 +1,3 @@
-/* eslint-disable @typescript-eslint/no-require-imports -- Jest mock factories load native primitives lazily. */
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react-native';
 import { useQuery } from '@tanstack/react-query';
 import { Alert } from 'react-native';
