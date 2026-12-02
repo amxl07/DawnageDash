@@ -29,7 +29,8 @@ export function PlanView({ state, refreshErrors, changedNote, templateNote, resu
       {changedNote ? <Text tone="brandInk" style={{ marginBottom: 12 }}>{changedNote}</Text> : null}
       {templateNote ? <Text tone="muted" style={{ marginBottom: 12 }}>Preview these exercises. Your coach can assign a plan tailored to you before you start.</Text> : null}
       {resume ? <ResumeBanner title={resume.title} onPress={resume.onPress} /> : null}
-      {days.map((day) => <DayCard key={day.key} day={day} />)}
+      {days.length ? days.map((day) => <DayCard key={day.key} day={day} />)
+        : <StateCard kind="local" icon="training" title="No sessions in this plan" message="Check with your coach for the session details." />}
       {notes.training || notes.cardio || notes.steps ? <CoachNotes notes={notes} /> : null}
     </View>
   );
@@ -108,7 +109,7 @@ function DayFooter({ day }: { day: PlanDayItem }) {
           onPress={day.onStart}
           accessibilityRole="button"
           accessibilityLabel={`${day.state === 'active' ? 'Continue' : 'Start'} Day ${day.number}`}
-          hitSlop={4}
+          hitSlop={6}
           style={({ pressed }) => ({ height: 36, minWidth: 80, borderRadius: designRadius.pill, backgroundColor: colors.ink, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 16, opacity: pressed ? 0.8 : 1 })}
         >
           <Text variant="bodyStrong" style={{ color: colors.canvas }}>{day.state === 'active' ? 'Continue' : 'Start'}</Text>

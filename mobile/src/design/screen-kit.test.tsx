@@ -108,3 +108,10 @@ it('Avatar shows the first letter, or a dash for no name', () => {
 it('download is one of the icons', () => {
   expect(ICON_NAMES).toContain('download');
 });
+
+it('Segmented options reach the minimum touch size and the group is announced', () => {
+  const tree = render(<Segmented label="Training view" value="plan" onChange={jest.fn()} options={[{ value: 'plan', label: 'Plan' }, { value: 'history', label: 'History' }]} />);
+  const option = tree.root.findAll((node) => node.props.accessibilityLabel === 'Plan' && typeof node.props.onPress === 'function')[0];
+  expect(38 + 2 * (option.props.hitSlop ?? 0)).toBeGreaterThanOrEqual(48);
+  expect(tree.root.findAll((node) => node.props.accessibilityLabel === 'Training view' && node.props.accessibilityRole === 'radiogroup').length).toBeGreaterThan(0);
+});

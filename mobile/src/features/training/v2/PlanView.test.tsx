@@ -93,3 +93,12 @@ it('switches between Plan and History and reports the view', () => {
   act(() => button(tree, 'History').props.onPress());
   expect(onViewChange).toHaveBeenCalledWith('history');
 });
+
+it('a plan with no days says so', () => {
+  expect(texts(render({ days: [] }))).toContain('No sessions in this plan');
+});
+
+it('the Start button reaches the 48pt Android minimum', () => {
+  const start = button(render({ days: [day(3, 'next')] }), 'Start Day 3');
+  expect(36 + 2 * (start.props.hitSlop ?? 0)).toBeGreaterThanOrEqual(48);
+});
