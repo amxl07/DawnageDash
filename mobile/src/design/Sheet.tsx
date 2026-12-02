@@ -17,13 +17,17 @@ import { Icon } from './Icon';
 import { Text } from './Text';
 import { useDesignTheme } from './theme';
 
+const LIST_SNAP = ['85%'];
+
 /**
  * The v2 bottom sheet (decisions 12 and 14): native @gorhom/bottom-sheet, 240 ms ease, drag down, a tap
  * outside or the close button closes it. Fits its content up to 90% of the screen. Behaviour is shared
  * with the v1 Sheet through useSheetModal.
  */
-export function DesignSheet({ visible, onClose, kicker, title, children, dismissible = true }: {
+export function DesignSheet({ visible, onClose, kicker, title, children, dismissible = true, list = false }: {
   visible: boolean; onClose: () => void; kicker?: string; title: string; children: ReactNode;
+  /** For a virtualised list child (a `BottomSheetFlatList`): a fixed 85% height and no outer scroll view. */
+  list?: boolean;
   /** False while work is unsaved or in flight: a drag or tap outside re-presents the sheet and calls onClose to ask. */
   dismissible?: boolean;
 }) {
@@ -66,15 +70,18 @@ export function DesignSheet({ visible, onClose, kicker, title, children, dismiss
       onDismiss={handleDismiss}
       backdropComponent={renderBackdrop}
       handleComponent={renderHandle}
-      enableDynamicSizing
+      enableDynamicSizing={!list}
+      snapPoints={list ? LIST_SNAP : undefined}
       maxDynamicContentSize={height * 0.9}
       enablePanDownToClose
       animationConfigs={animationConfigs}
       backgroundStyle={{ backgroundColor: colors.raised, borderTopLeftRadius: designRadius.sheet, borderTopRightRadius: designRadius.sheet }}
     >
-      <BottomSheetScrollView contentContainerStyle={{ paddingHorizontal: 20, paddingTop: 16, paddingBottom: insets.bottom + 20 }}>
-        {children}
-      </BottomSheetScrollView>
+      {list ? <View style={{ flex: 1, paddingTop: 16, paddingBottom: insets.bottom }}>{children}</View> : (
+        <BottomSheetScrollView contentContainerStyle={{ paddingHorizontal: 20, paddingTop: 16, paddingBottom: insets.bottom + 20 }}>
+          {children}
+        </BottomSheetScrollView>
+      )}
     </BottomSheetModal>
   );
 }

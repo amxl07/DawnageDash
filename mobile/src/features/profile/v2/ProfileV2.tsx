@@ -2,12 +2,11 @@ import { addMonths, format } from 'date-fns';
 import { useLocalSearchParams } from 'expo-router';
 import { useEffect, useState } from 'react';
 
-import { CountryPicker } from '@/components/auth/CountryPicker';
-import { TimezonePicker } from '@/components/onboarding/TimezonePicker';
 import { DesignScreen } from '@/design';
 import { useAssessmentProgress } from '@/features/assessment/useAssessmentProgress';
 import { AssessmentV2 } from '@/features/assessment/v2/AssessmentV2';
 import type { ProfileForm } from '@/features/profile/profileSaveRecovery';
+import { CountryPickerV2, TimezonePickerV2 } from '@/features/pickers/v2/Pickers';
 import { parseLocalDate } from '@/lib/dates';
 import { useProfileEditor } from '../useProfileEditor';
 import { ProfileEditSheet, ProfileLoadError, ProfileLoading, ProfileView, SignOutSheet, type ProfileRow } from './ProfileView';
@@ -90,8 +89,8 @@ export function ProfileV2() {
         keyboardType={editing ? FIELDS[editing].keyboardType : undefined} error={editing ? p.saveError : null} saving={p.saving}
         onChange={setDraft} onSave={() => editing && commit(editing, draft)} onClose={() => setEditing(null)} />
       <SignOutSheet visible={signOut} onClose={() => setSignOut(false)} onConfirm={() => { setSignOut(false); p.signOutNow(); }} />
-      <CountryPicker visible={countryOpen} onClose={() => setCountryOpen(false)} selected={null} onSelect={(c) => commit('country', c.country)} />
-      <TimezonePicker visible={tzOpen} onClose={() => setTzOpen(false)} selected={p.form.timezone} onSelect={(zone) => commit('timezone', zone)} />
+      <CountryPickerV2 visible={countryOpen} onClose={() => setCountryOpen(false)} selected={p.form.country || null} onSelect={(c) => commit('country', c.country)} />
+      <TimezonePickerV2 visible={tzOpen} onClose={() => setTzOpen(false)} selected={p.form.timezone} onSelect={(zone) => commit('timezone', zone)} />
     </DesignScreen>
   );
 }

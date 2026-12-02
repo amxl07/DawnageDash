@@ -10,8 +10,7 @@ jest.mock('@/features/assessment/v2/AssessmentV2', () => {
   const { Text } = jest.requireActual('react-native');
   return { AssessmentV2: () => <Text>Assessment screen</Text> };
 });
-jest.mock('@/components/auth/CountryPicker', () => ({ CountryPicker: () => null }));
-jest.mock('@/components/onboarding/TimezonePicker', () => ({ TimezonePicker: () => null }));
+jest.mock('@/features/pickers/v2/Pickers', () => ({ CountryPickerV2: () => null, TimezonePickerV2: () => null }));
 jest.mock('expo-router', () => ({ useLocalSearchParams: () => ({}), useRouter: () => ({ back: jest.fn() }) }));
 jest.mock('expo-router/react-navigation', () => ({ useScrollToTop: () => {} }));
 jest.mock('@react-native-async-storage/async-storage', () => ({ __esModule: true, default: { getItem: async () => null, setItem: async () => undefined } }));
