@@ -14,6 +14,17 @@ export const formatNumber = (value: number, decimals: number) =>
 const roundTo = (value: number, decimals: number) => Number(value.toFixed(decimals));
 
 /**
+ * Typed text to a number, or null when empty. Whole-number rows drop grouping commas ("12,500" → 12500); decimal
+ * rows read one comma as the decimal mark ("72,4" → 72.4) unless a dot is also there ("1,234.5" → 1234.5).
+ */
+export function parseTyped(text: string, decimals: number): number | null {
+  const trimmed = text.trim().replace(/\s/g, '');
+  if (trimmed === '') return null;
+  const normal = decimals === 0 || trimmed.includes('.') ? trimmed.replace(/,/g, '') : trimmed.replace(',', '.');
+  return /^-?\d*\.?\d+$/.test(normal) ? Number(normal) : NaN;
+}
+
+/**
  * The prototype's metric stepper (inventory §1.4): −/+ with press-and-hold repeat every 130 ms, clamped and
  * rounded, or "Type it". Nothing is committed until "Use this value". With no current or last value it
  * opens on typing, so no starting number is invented.
@@ -49,14 +60,18 @@ export function NumberStepper({ row, value, last, onUse, Input = TextInput }: {
 
   const use = () => {
     if (!typing) { onUse(current); return; }
-    const trimmed = text.trim().replace(',', '.');
-    if (trimmed === '') { onUse(null); return; }
-    const parsed = Number(trimmed);
+    const parsed = parseTyped(text, row.decimals);
+    if (parsed === null) { onUse(null); return; }
     if (!Number.isFinite(parsed) || parsed < row.min || parsed > row.max) {
       setError(`Enter a number from ${formatNumber(row.min, 0)} to ${formatNumber(row.max, 0)}.`);
       return;
     }
-    onUse(roundTo(parsed, row.decimals));
+    // Never round silently: 12.5 steps or 72.45 kg is a typo to fix, not a value to change.
+    if (roundTo(parsed, row.decimals) !== parsed) {
+      setError(row.decimals ? `Use up to ${row.decimals} decimal place${row.decimals > 1 ? 's' : ''}.` : 'Enter a whole number.');
+      return;
+    }
+    onUse(parsed);
   };
 
   return (

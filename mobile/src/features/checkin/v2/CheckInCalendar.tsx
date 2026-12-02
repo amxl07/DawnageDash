@@ -35,8 +35,9 @@ export function CheckInCalendar({ month, today, minMonth, marked, onMonth, onSel
     </Pressable>
   );
   return (
-    <Surface variant="raised" style={{ padding: 17 }}>
-      <View style={{ flexDirection: 'row', alignItems: 'center' }}>
+    // Seven touching cells across the card: ≥ 44 pt each down to a 360 dp screen (20 pt gutters, 4 pt card padding).
+    <Surface variant="raised" style={{ paddingVertical: 17, paddingHorizontal: 4 }}>
+      <View style={{ flexDirection: 'row', alignItems: 'center', paddingHorizontal: 13 }}>
         {arrow('Previous month', -1, month <= minMonth)}
         <Text variant="bodyStrong" accessibilityRole="header" style={{ flex: 1, textAlign: 'center' }}>{format(first, 'MMMM yyyy')}</Text>
         {arrow('Next month', 1, month >= current)}
@@ -47,7 +48,7 @@ export function CheckInCalendar({ month, today, minMonth, marked, onMonth, onSel
         ))}
       </View>
       {Array.from({ length: cells.length / 7 }, (_, row) => (
-        <View key={row} style={{ flexDirection: 'row', gap: 5, marginTop: 5 }}>
+        <View key={row} style={{ flexDirection: 'row', marginTop: 2 }}>
           {cells.slice(row * 7, row * 7 + 7).map((date, index) => {
             if (!date) return <View key={index} style={{ flex: 1 }} />;
             const mark = marked[date];
@@ -59,9 +60,11 @@ export function CheckInCalendar({ month, today, minMonth, marked, onMonth, onSel
             return (
               <Pressable key={date} onPress={() => onSelect(date)} disabled={future} accessibilityRole="button"
                 accessibilityLabel={`${format(parseLocalDate(date), 'EEEE d MMMM')}, ${state}`} accessibilityState={{ disabled: future }}
-                style={{ flex: 1, minHeight: 44, borderRadius: 22, alignItems: 'center', justifyContent: 'center', backgroundColor: fill,
-                  borderWidth: mark === 'blocked' ? 2 : 0, borderColor: colors.brand, opacity: future ? 0.4 : 1 }}>
-                <Text style={{ color: ink }}>{Number(date.slice(8))}</Text>
+                style={{ flex: 1, minHeight: 44, alignItems: 'center', justifyContent: 'center', opacity: future ? 0.4 : 1 }}>
+                <View style={{ width: 38, height: 38, borderRadius: 19, alignItems: 'center', justifyContent: 'center', backgroundColor: fill,
+                  borderWidth: mark === 'blocked' ? 2 : 0, borderColor: colors.brand }}>
+                  <Text style={{ color: ink }}>{Number(date.slice(8))}</Text>
+                </View>
               </Pressable>
             );
           })}

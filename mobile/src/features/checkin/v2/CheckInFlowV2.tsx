@@ -2,12 +2,14 @@ import { addDays, format } from 'date-fns';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { useFocusEffect, useNavigation, usePreventRemove } from 'expo-router/react-navigation';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { AccessibilityInfo, AppState, KeyboardAvoidingView, Platform, Pressable, View } from 'react-native';
+import { AccessibilityInfo, Alert, AppState, KeyboardAvoidingView, Platform, Pressable, View } from 'react-native';
 import { Gesture, GestureDetector } from 'react-native-gesture-handler';
 
 import { DesignScreen, PillButton, ProgressTrack, Skeleton, StateCard, Text } from '@/design';
 import { resolveProgramStatus } from '@/features/program/program-status';
 import { findPreviousCheckIn } from '@/hooks/useCheckInMutation';
+import { useAuth } from '@/contexts/AuthContext';
+import { HealthImport } from '@/features/health/health-import';
 import { useUserProfile } from '@/hooks/usePlans';
 import { useMotion } from '@/theme';
 import { validateCheckIn } from '@/lib/checkin-validation';
@@ -32,6 +34,7 @@ const numbersComplete = (form: FormState) => CHECK_IN_NUMBERS.every((row) => row
  * useCheckInEditor as v1: drafts, the outbox, receipts, blocked delivery and the leave guard all behave the same.
  */
 export function CheckInFlowV2() {
+  const { user } = useAuth();
   const params = useLocalSearchParams<{ date?: string | string[]; edit?: string }>();
   const router = useRouter();
   const navigation = useNavigation();
@@ -60,7 +63,7 @@ export function CheckInFlowV2() {
   const [showMacros, setShowMacros] = useState(false);
   const [problem, setProblem] = useState<{ message: string; retry: 'exit' | 'submit' | 'draft' } | null>(null);
   const [justSubmitted, setJustSubmitted] = useState(false);
-  const [ignoreDateProblem, setIgnoreDateProblem] = useState(false);
+  const [ignoredParam, setIgnoredParam] = useState<typeof requested | null>(null);
   const [discarding, setDiscarding] = useState(false);
   const pendingExit = useRef<(() => void) | null>(null);
   const returnToReview = useRef(false);
@@ -118,24 +121,37 @@ export function CheckInFlowV2() {
     return () => subscription.remove();
   }, [flush]);
 
-  // A new date while open (a notification or a link): keep this draft safe, then switch.
+  // Switching days keeps this draft safe first; the flow then re-places itself on the new day.
+  const changeDate = useCallback((date: string, edit: boolean) => {
+    void editorRef.current.requestDateChange(date).then((changed) => {
+      if (!mounted.current) return;
+      if (changed) { placed.current = null; setEditing(edit); setJustSubmitted(false); setProblem(null); }
+      else setProblem({ message: 'This day is still open because the draft could not be saved. Retry before changing dates.', retry: 'draft' });
+    });
+  }, []);
+  // A new date while open (a notification or a link).
   const previousParam = useRef(requested);
   useEffect(() => {
     if (requested === previousParam.current || editor.loadState !== 'ready') return;
     previousParam.current = requested;
     if (dateProblem || typeof requested !== 'string') return;
-    void editorRef.current.requestDateChange(requested).then((changed) => {
-      if (!mounted.current) return;
-      if (changed) { placed.current = null; setEditing(params.edit === '1'); setJustSubmitted(false); setProblem(null); }
-      else setProblem({ message: 'This day is still open because the draft could not be saved. Retry before changing dates.', retry: 'draft' });
-    });
-  }, [requested, dateProblem, editor.loadState, params.edit]);
+    changeDate(requested, params.edit === '1');
+  }, [requested, dateProblem, editor.loadState, params.edit, changeDate]);
 
+  const stopConfirm = () => { if (timer.current) clearTimeout(timer.current); timer.current = null; setConfirming(null); };
   const back = useCallback(() => {
+    if (timer.current) clearTimeout(timer.current);
+    timer.current = null;
     returnToReview.current = false;
     setConfirming(null);
     setStep((current) => Math.max(0, current - 1));
   }, []);
+  // From a review chip, leave without answering again: an untouched older value stays as it was (Ruling 1).
+  const backToReview = () => {
+    stopConfirm();
+    returnToReview.current = false;
+    setStep(visibleQuestions(editorRef.current.form).length + 1);
+  };
   const swipeBack = useMemo(() => Gesture.Pan().runOnJS(true).activeOffsetX(20).failOffsetY([-15, 15])
     .onEnd((event) => { if (event.translationX > 70) back(); }), [back]);
 
@@ -181,6 +197,7 @@ export function CheckInFlowV2() {
     setStep(reviewIndex);
   };
   const jump = (target: ReviewTarget) => {
+    stopConfirm();
     returnToReview.current = true;
     setStep(target === 'numbers' ? numbersIndex : questions.findIndex((question) => question.id === target));
   };
@@ -223,6 +240,10 @@ export function CheckInFlowV2() {
       else { placed.current = null; setEditing(false); }
     } finally { if (mounted.current) setDiscarding(false); }
   };
+  const startAgain = () => Alert.alert('Start again?', 'This clears the answers saved on this device for this day.', [
+    { text: 'Cancel', style: 'cancel' },
+    { text: 'Start again', style: 'destructive', onPress: () => { void discard(); } },
+  ]);
   const close = () => { void exit(() => (router.canGoBack() ? router.back() : router.replace('/(app)/(tabs)/check-in'))); };
 
   const dateLabel = format(parseLocalDate(editor.date), 'EEEE, d MMMM');
@@ -235,12 +256,12 @@ export function CheckInFlowV2() {
     </View>
   );
 
-  if (dateProblem && !ignoreDateProblem) {
+  if (dateProblem && ignoredParam !== requested) {
     return (
       <DesignScreen>
         {closeBar}
         <StateCard kind="local" icon="calendar" title="Choose a reporting day" message={dateProblem} actionLabel="Return to today"
-          onAction={() => { setIgnoreDateProblem(true); router.setParams({ date: undefined }); }} />
+          onAction={() => { setIgnoredParam(requested); router.setParams({ date: undefined }); changeDate(today, false); }} />
       </DesignScreen>
     );
   }
@@ -251,6 +272,7 @@ export function CheckInFlowV2() {
         {closeBar}
         <StateCard kind="local" icon="clock" title="Your record needs recovery" message={editor.recoveryMessage ?? undefined} actionLabel="Retry" onAction={editor.retryLoad} />
         {editor.canStartLocal ? <PillButton label="Start a local record for this day" variant="secondary" onPress={editor.startLocalDraft} /> : null}
+        {editor.localRecords?.length ? <Link label="Choose a saved day" onPress={() => router.replace('/(app)/(tabs)/check-in')} /> : null}
       </DesignScreen>
     );
   }
@@ -311,7 +333,12 @@ export function CheckInFlowV2() {
     <KeyboardAvoidingView style={{ flex: 1 }} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
       <DesignScreen footer={footer}>
         {closeBar}
-        {editor.date !== today ? <Text tone="muted" style={{ textAlign: 'center', marginBottom: 8 }}>{editor.existing ? 'Editing a past record.' : 'Recording a past day.'}</Text> : null}
+        {editor.date !== today ? (
+          <View style={{ alignItems: 'center', marginBottom: 8 }}>
+            <Text tone="muted">{editor.existing ? 'Editing a past record.' : 'Recording a past day.'}</Text>
+            <Link label="Return to today" onPress={() => changeDate(today, false)} />
+          </View>
+        ) : null}
         {!isReview ? (
           <View style={{ marginBottom: 8 }}>
             <Text tone="muted" style={{ textAlign: 'center', marginBottom: 12 }}>{ENCOURAGEMENT[step % 3]}</Text>
@@ -337,7 +364,12 @@ export function CheckInFlowV2() {
               )}
           </View>
         </GestureDetector>
-        {step > 0 ? <Link label="Back" onPress={back} /> : editor.hasEdits && !editor.receipt ? <Link label="Start again" onPress={() => { void discard(); }} /> : null}
+        {!isReview && step === numbersIndex && user?.id ? (
+          <HealthImport key={`${user.id}:${editor.date}`} editor={editor} accountId={user.id} beforeOpen={() => true} onApplied={() => undefined} disabled={editor.isSubmitting || discarding} />
+        ) : null}
+        {!isReview && returnToReview.current ? <Link label="Back to review" onPress={backToReview} />
+          : step > 0 ? <Link label="Back" onPress={back} />
+            : editor.hasEdits && !editor.receipt ? <Link label="Start again" onPress={startAgain} /> : null}
         {editor.deliveryState === 'blocked' && isReview ? (
           <View style={{ marginTop: 12 }}>
             <StateCard kind="local" icon="bell" title="Not sent yet" message={blockedCopy} actionLabel="Retry sync" onAction={() => { void submit(); }} />

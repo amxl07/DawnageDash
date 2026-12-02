@@ -25,9 +25,13 @@ export function useCoachPlanNotice(): { notice: Notice | null; loaded: boolean; 
   });
   const notice = query.data ?? null;
   const dismiss = useCallback(() => {
-    if (!notice) return;
-    client.setQueryData(['notifications', user?.id, 'plan-updated'], null);
-    void supabase.from('notifications').update({ read_at: new Date().toISOString() }).eq('id', notice.id);
+    if (!notice || !user?.id) return;
+    client.setQueryData(['notifications', user.id, 'plan-updated'], null);
+    // Every unread plan update, not only the newest (one is written per day). A query builder sends only when
+    // awaited, so `then` is what makes the request; a failure just lets the card return on the next refresh.
+    supabase.from('notifications').update({ read_at: new Date().toISOString() })
+      .eq('user_id', user.id).eq('kind', 'plan_updated').is('read_at', null)
+      .then(undefined, () => undefined);
   }, [client, notice, user?.id]);
   return { notice, loaded: query.data !== undefined, dismiss };
 }

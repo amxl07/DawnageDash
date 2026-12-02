@@ -22,7 +22,8 @@ export function HomeScreenV2() {
   const openCheckIn = () => router.push('/(app)/(tabs)/check-in');
 
   const loggedThisWeek = new Set([...(data.loggedPlanDays.state === 'ready' ? data.loggedPlanDays.data : []), ...pendingDays]);
-  const goal = assigned.length ? { done: Math.min(assigned.filter((day) => loggedThisWeek.has(day.day_number)).length, assigned.length), planned: assigned.length } : null;
+  // Ruling 6: no number until the week's sessions are known (not "0 of 4" while loading or offline).
+  const goal = assigned.length && data.loggedPlanDays.state === 'ready' ? { done: Math.min(assigned.filter((day) => loggedThisWeek.has(day.day_number)).length, assigned.length), planned: assigned.length } : null;
   const coachName = data.coach.state === 'ready' && data.coach.data.kind === 'assigned' ? data.coach.data.coach.full_name?.trim().split(/\s+/)[0] : undefined;
 
   const byDateDesc = [...rows].sort((a, b) => b.date.localeCompare(a.date));
@@ -33,8 +34,10 @@ export function HomeScreenV2() {
     return row.date <= today && Number.isFinite(value) && value >= 20 && value <= 400 ? [value] : [];
   }).slice(0, 7).reverse();
 
+  const syncedDates = new Set(rows.map((row) => row.date));
   const weekDays = week.map((day) => {
-    const state: WeekDayState = day.state === 'synced' || day.state === 'queued' ? 'done'
+    // A draft on an already checked-in day (an edit in progress) is still a checked-in day.
+    const state: WeekDayState = day.state === 'synced' || day.state === 'queued' || (day.state === 'draft' && syncedDates.has(day.date)) ? 'done'
       : day.state === 'blocked' ? 'attention'
         : day.date === today ? 'today' : day.date < today ? 'miss' : 'future';
     const date = parseLocalDate(day.date);

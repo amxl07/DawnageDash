@@ -32,6 +32,16 @@ test('a record waiting on this phone says so', async () => {
   expect(screen.getByText('Saved on this device. It sends when you’re back online.')).toBeTruthy();
 });
 
+test('a blocked record does not read as delivered', async () => {
+  const onStart = jest.fn();
+  await render(<CheckInHubView {...hubFixture} state={{ kind: 'recorded', dayNumber: 12, pending: 'blocked' }} onStart={onStart} />);
+  expect(screen.getByText('Today is saved on this phone.')).toBeTruthy();
+  expect(screen.getByText('It hasn’t reached your coach yet.')).toBeTruthy();
+  expect(screen.queryByText('Your check-in is ready for your coach.')).toBeNull();
+  await fireEvent.press(screen.getByRole('button', { name: 'Review' }));
+  expect(onStart).toHaveBeenCalled();
+});
+
 test('calendar never goes past this month or before the first record', async () => {
   const onMonth = jest.fn();
   const onSelect = jest.fn();

@@ -1,5 +1,6 @@
 /* eslint-disable @typescript-eslint/no-require-imports */
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react-native';
+import { Alert } from 'react-native';
 
 import { CheckInFlowV2 } from './CheckInFlowV2';
 import { draftProgress } from './checkin-questions';
@@ -33,6 +34,7 @@ jest.mock('@/hooks/useCheckInDraft', () => ({
     draftStatus: 'saved',
   }), [date]),
 }));
+jest.mock('@/features/health/health-import', () => ({ HealthImport: () => null }));
 jest.mock('../checkInOutbox', () => ({ readCheckInOutbox: async () => [], subscribeCheckInDelivery: () => () => {} }));
 jest.mock('../checkInExitGuard', () => ({ registerCheckInExitGuard: (next: any) => { mockGuard = next; return () => { if (mockGuard === next) mockGuard = null; }; } }));
 jest.mock('@/lib/dates', () => ({ ...jest.requireActual('@/lib/dates'), localDateString: (date?: Date) => date ? jest.requireActual('@/lib/dates').localDateString(date) : '2026-09-16' }));
@@ -155,4 +157,52 @@ it('opens the number sheet on a row and commits only on Use this value', async (
   expect(screen.getByRole('button', { name: /^Weight: not answered/ })).toBeTruthy();
   await fireEvent.press(screen.getByRole('button', { name: 'Use this value' }));
   expect(screen.getByRole('button', { name: /^Weight: 72\.7 kg/ })).toBeTruthy();
+});
+
+it('goes back to review from a chip without rewriting the older value', async () => {
+  mockRows = [{ ...LAST, date: TODAY }];
+  mockParams = { date: TODAY, edit: '1' };
+  await render(<CheckInFlowV2 />);
+  await fireEvent.press(await screen.findByRole('button', { name: /^Energy: Steady/ }));
+  await screen.findByText('How is your energy?');
+  await fireEvent.press(screen.getByRole('button', { name: 'Back to review' }));
+  await screen.findByText('That’s today.');
+  await fireEvent.press(screen.getByTestId('checkin-save'));
+  await waitFor(() => expect(mockSave).toHaveBeenCalled());
+  expect(mockSave.mock.calls[0][0]).toEqual(expect.objectContaining({ energy_level: 6, stress_level: 4, hunger_level: 3, nutrition_score: 6 }));
+});
+
+it('asks before Start again clears the draft', async () => {
+  const alert = jest.spyOn(Alert, 'alert').mockImplementation(() => undefined);
+  mockDrafts[TODAY] = { form: { ...require('../model').EMPTY_FORM, energyLevel: 7 }, step: 0, savedAt: Date.now() };
+  await render(<CheckInFlowV2 />);
+  await screen.findByText('Where is your stress?');
+  await fireEvent.press(screen.getByRole('button', { name: 'Back' }));
+  await fireEvent.press(await screen.findByRole('button', { name: 'Start again' }));
+  expect(alert).toHaveBeenCalledWith('Start again?', expect.any(String), expect.any(Array));
+  expect(mockDrafts[TODAY]).toBeDefined();
+  const confirm = (alert.mock.calls[0][2] as { text: string; onPress?: () => void }[]).find((button) => button.text === 'Start again');
+  await act(async () => { confirm?.onPress?.(); });
+  await waitFor(() => expect(mockDrafts[TODAY]).toBeUndefined());
+  alert.mockRestore();
+});
+
+it('Back during the confirm stays where you went', async () => {
+  await render(<CheckInFlowV2 />);
+  await choose('How is your energy?', 'Good');
+  await choose('Where is your stress?', 'Low');
+  await screen.findByText('How is your hunger?');
+  await fireEvent.press(screen.getByRole('radio', { name: /^Normal/ }));
+  await fireEvent.press(screen.getByRole('button', { name: 'Back' }));
+  await act(async () => { await new Promise((done) => setTimeout(done, 500)); });
+  expect(screen.getByText('Where is your stress?')).toBeTruthy();
+});
+
+it('a past day offers Return to today', async () => {
+  mockParams = { date: '2026-09-14' };
+  await render(<CheckInFlowV2 />);
+  await screen.findByText('Recording a past day.');
+  await fireEvent.press(screen.getByRole('button', { name: 'Return to today' }));
+  await waitFor(() => expect(screen.queryByText('Recording a past day.')).toBeNull());
+  expect(screen.getByText('Wednesday, 16 September')).toBeTruthy();
 });

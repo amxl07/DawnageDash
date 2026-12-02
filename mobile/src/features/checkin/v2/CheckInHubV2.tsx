@@ -66,7 +66,8 @@ export function CheckInHubV2() {
       : draftMeta?.date === today && draft.data ? { kind: 'resume', ...draftProgress(draft.data.form) }
         : { kind: 'start' };
 
-  const recorded = new Set([...rows.map((row) => row.date), ...localDays.map((day) => day.date)]);
+  // A blocked record has not reached the coach, so it does not count toward the week.
+  const recorded = new Set([...rows.map((row) => row.date), ...localDays.filter((day) => day.status !== 'blocked').map((day) => day.date)]);
   const monday = parseLocalDate(today);
   monday.setDate(monday.getDate() - (monday.getDay() + 6) % 7);
   const week = Array.from({ length: 7 }, (_, index) => {
@@ -79,6 +80,8 @@ export function CheckInHubV2() {
   for (const day of localDays) marked[day.date] = day.status;
   const earliest = full.data?.reduce<string | null>((min, row) => (!min || row.date < min ? row.date : min), null);
   const minMonth = full.data ? (earliest ?? today).slice(0, 7) : format(addMonths(parseLocalDate(today), -1), 'yyyy-MM');
+  // Until full history loads one month back is allowed; once it shows that month is before the first record, move up.
+  useEffect(() => { if (full.data && month < minMonth) setMonth(minMonth); }, [full.data, month, minMonth]);
 
   const pastDays: PastDay[] = [
     ...rows.filter((row) => row.date < today && !localDays.some((day) => day.date === row.date))

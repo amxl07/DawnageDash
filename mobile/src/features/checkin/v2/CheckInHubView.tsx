@@ -125,8 +125,9 @@ function Today({ props }: { props: CheckInHubViewProps }) {
   if (state.kind === 'recorded') {
     return (
       <RecordedSummary
-        title="Today is recorded."
-        message={state.pending === 'queued' ? 'Saved on this device. It sends when you’re back online.' : 'Your check-in is ready for your coach.'}
+        title={state.pending === 'blocked' ? 'Today is saved on this phone.' : 'Today is recorded.'}
+        message={state.pending === 'blocked' ? 'It hasn’t reached your coach yet.'
+          : state.pending === 'queued' ? 'Saved on this device. It sends when you’re back online.' : 'Your check-in is ready for your coach.'}
         dayNumber={state.dayNumber}
         week={props.week}
         blocked={state.pending === 'blocked' ? props.onStart : null}

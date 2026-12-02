@@ -9,7 +9,16 @@ let mockRows: { id: string }[] = [];
 jest.mock('@/contexts/AuthContext', () => ({ useAuth: () => ({ user: { id: 'u1' } }) }));
 jest.mock('@/lib/supabase', () => {
   const select = () => ({ eq: () => ({ is: () => ({ order: () => ({ limit: async () => ({ data: mockRows, error: null }) }) }) }) });
-  const update = (values: unknown) => ({ eq: async (column: string, id: string) => { mockUpdate(values, column, id); return { error: null }; } });
+  // Like the real builder: filters chain, and nothing is sent until `then` is called.
+  const update = (values: unknown) => {
+    const filters: unknown[][] = [];
+    const builder: any = {
+      eq: (...args: unknown[]) => { filters.push(['eq', ...args]); return builder; },
+      is: (...args: unknown[]) => { filters.push(['is', ...args]); return builder; },
+      then: (resolve: (value: unknown) => unknown) => { mockUpdate(values, filters); return Promise.resolve({ error: null }).then(resolve); },
+    };
+    return builder;
+  };
   return { supabase: { from: () => ({ select, update }) } };
 });
 
@@ -23,7 +32,7 @@ test('dismiss marks read and hides the card at once', async () => {
   await waitFor(() => expect(result.current.notice).toEqual({ id: 'n1' }), { timeout: 5000 });
   await act(async () => { result.current.dismiss(); });
   expect(result.current.notice).toBeNull();
-  expect(mockUpdate).toHaveBeenCalledWith({ read_at: expect.any(String) }, 'id', 'n1');
+  expect(mockUpdate).toHaveBeenCalledWith({ read_at: expect.any(String) }, [['eq', 'user_id', 'u1'], ['eq', 'kind', 'plan_updated'], ['is', 'read_at', null]]);
 });
 
 test('no unread plan update, no card', async () => {

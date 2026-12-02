@@ -1,7 +1,7 @@
 import { act, fireEvent, render, screen } from '@testing-library/react-native';
 
 import { CHECK_IN_NUMBERS, CHECK_IN_QUESTIONS } from './checkin-questions';
-import { NumberStepper } from './NumberSheet';
+import { NumberStepper, parseTyped } from './NumberSheet';
 import { QuestionCard } from './QuestionCard';
 
 jest.mock('@react-native-async-storage/async-storage', () => ({ __esModule: true, default: { getItem: async () => null, setItem: async () => undefined } }));
@@ -62,4 +62,21 @@ test('holding + repeats', async () => {
   await fireEvent.press(screen.getByRole('button', { name: 'Use this value' }));
   expect(onUse).toHaveBeenCalledWith(10000);
   jest.useRealTimers();
+});
+
+test('typed numbers: grouping commas, decimal commas, and no silent rounding', async () => {
+  expect(parseTyped('12,500', 0)).toBe(12500);
+  expect(parseTyped('72,4', 1)).toBe(72.4);
+  expect(parseTyped('1,234.5', 1)).toBe(1234.5);
+  expect(parseTyped(' ', 1)).toBeNull();
+  expect(parseTyped('7..5', 1)).toBeNaN();
+  const onUse = jest.fn();
+  await render(<NumberStepper row={row('dailySteps')} value={null} last={null} onUse={onUse} />);
+  await fireEvent.changeText(screen.getByLabelText('Steps in steps'), '12,500');
+  await fireEvent.press(screen.getByRole('button', { name: 'Use this value' }));
+  expect(onUse).toHaveBeenLastCalledWith(12500);
+  await fireEvent.changeText(screen.getByLabelText('Steps in steps'), '8500.5');
+  await fireEvent.press(screen.getByRole('button', { name: 'Use this value' }));
+  expect(screen.getByText('Enter a whole number.')).toBeTruthy();
+  expect(onUse).toHaveBeenCalledTimes(1);
 });
