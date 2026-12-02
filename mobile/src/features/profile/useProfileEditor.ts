@@ -81,8 +81,6 @@ export function useProfileEditor({ guardActive }: { guardActive: boolean }) {
   const [loadAttempt, setLoadAttempt] = useState(0);
   const [readyAccount, setReadyAccount] = useState<AccountEpoch | null>(null);
   const [exitAction, setExitAction] = useState<(() => void) | null>(null);
-  const [countryOpen, setCountryOpen] = useState(false);
-  const [tzOpen, setTzOpen] = useState(false);
 
   const [form, setForm] = useState<ProfileForm>(emptyForm);
   const identity = useRef<AccountEpoch>({ userId: user?.id });
@@ -108,7 +106,7 @@ export function useProfileEditor({ guardActive }: { guardActive: boolean }) {
     recoveryRef.current = null;
     syncAcknowledged.current = null;
     setRecovery(null); setSaving(false); setDirty(false); setSaveError(null); setLoadError(false);
-    setExitAction(null); setReadyAccount(null); setCountryOpen(false); setTzOpen(false);
+    setExitAction(null); setReadyAccount(null);
   }, [account]);
 
   useEffect(() => {
