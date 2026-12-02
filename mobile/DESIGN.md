@@ -295,6 +295,14 @@ The app is being rebuilt to the owner's Figma Make design. A reference copy is i
 - Pickers: Country and Timezone are list sheets (`DesignSheet list`) with a search field and a virtualised list; choosing a row closes the sheet. Spaces match the underscores in zone names.
 - `DesignScreen` keeps a focused field above the iOS keyboard (`automaticallyAdjustKeyboardInsets`); Android resizes the window.
 
+**Built in Phase 7, Part A (2026-12-03):**
+- v2 is self-contained: `npm run verify:ui` fails when any module reachable from v2 code or a v2-only route imports `components/ui`, and prints the import chain.
+- Gate screens (boot, account recovery, client-only) and Health access switch on `useDesign('shell')`, with v1's copy and actions. v2 subpages hide the native stack header; they draw their own heading with Back.
+- Health import: `useHealthImport` is shared; v2 shows "Import from health app" as a link and the review in a design sheet, with v1's checkbox and replace-or-use wording.
+- The practice check-in uses the check-in's energy question (Low, Steady, Good, High); nothing is saved.
+- v2 builds (`EXPO_PUBLIC_DESIGN=v2`): widgets use ink, muted, brand ink and raised; the splash uses the canvas (`#e8e8e8` light, `#151515` dark). The Live Activity and the icon are unchanged.
+- Part B (delete v1, move `v2/` up) waits for the owner's sign-off on a device.
+
 **Offline (gym-ready pack, see *Records, Offline and Sync*):**
 - No offline mode and no toggle. Pack screens (Training, the logger, Nutrition, the check-in) work normally offline; other screens show a calm "Connect to see your history" with Retry.
 - The v2 offline strip uses the same copy, sits under the logo on tabs, and takes its own space on stack screens.

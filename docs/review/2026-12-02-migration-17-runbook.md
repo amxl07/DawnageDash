@@ -1,6 +1,6 @@
 # Migration 17 (workout details): how to apply it
 
-**Status:** written and tested on a throwaway local database (16 tests pass, including two saves at the same moment). Reviewed; the review's fixes are in. **It is not applied to the live database.** Apply it only after you approve the pull request and confirm last night's backup ran.
+**Status:** applied to the live database on 3 December 2026 (version `20261202224509`, 6.6 s). Before applying: a read-only logical backup of every `public` table and the schema definitions (kept locally, outside the repository, because the nightly backup workflow has no secrets yet and has been skipping), then the dry run (203/203). After: the live permission checks passed (203/203), and the backfill produced 16,115 set rows for 954 workouts, with matching completed-set totals and no `updated_at` changes.
 
 ## What it adds
 
