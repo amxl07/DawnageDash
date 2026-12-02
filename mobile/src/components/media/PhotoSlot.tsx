@@ -8,10 +8,11 @@ import { ANGLES } from '@/lib/photos';
 import { HIT_SLOP_MIN, iconSize, radius, spacing, useMotion, useTheme } from '@/theme';
 
 import { PoseGuide } from './PoseGuide';
+import type { SlotState } from '@/features/photos/usePhotoSetEditor';
 import { PrivatePhoto } from './PrivatePhoto';
 
-export type { SlotState } from '@/features/photos/usePhotoSetEditor';
-import type { SlotState } from '@/features/photos/usePhotoSetEditor';
+export type { SlotState };
+
 
 type Props = {
   angle: AngleKey;
