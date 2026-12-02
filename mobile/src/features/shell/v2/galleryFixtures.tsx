@@ -27,6 +27,8 @@ import { SET_FIELD_ROWS } from '@/features/workout/v2/SetEditorSheet';
 import { MeasurementsView, type MeasurementsViewProps } from '@/features/measurements/v2/MeasurementsView';
 import { PhotosView, POSES, type PhotosViewProps } from '@/features/photos/v2/PhotosView';
 import { SettingsView } from '@/features/settings/v2/SettingsView';
+import { AssessmentOverview, AssessmentSection, AssessmentSummary, sectionTitle } from '@/features/assessment/v2/AssessmentViews';
+import { questionnaireSections } from '@/lib/questionnaire-data';
 import { WEEKLY_STEPS } from '@/components/weekly/steps';
 import { WeeklyLanding, WeeklyReview, WeeklySent, WeeklyStep } from '@/features/weekly/v2/WeeklyViews';
 import { YouView, type YouViewProps } from '@/features/you/v2/YouView';
@@ -148,6 +150,9 @@ export const GALLERY_SCREENS: GalleryScreen[] = [
   { name: 'weekly-scale', render: () => <WeeklyStep step={3} total={5} title={WEEKLY_STEPS[3].title} fields={WEEKLY_STEPS[3].fields} form={{ stress_level: '4', water_intake: '2.5' }} errors={{ water_intake: 'Enter water between 0 and 20 litres.' }} hint={(field) => field.prefill ? 'Average from 5 check-ins: 2.5' : undefined} onChange={noop} onClose={noop} backToReview={noop} /> },
   { name: 'weekly-review', render: () => <WeeklyReview sections={[{ step: 0, title: 'Weekly Overview', rows: [{ question: 'How are you feeling overall this week?', answer: 'Strong. Sleep was better.' }, { question: 'What were your wins this week?', answer: null }] }]} sending={false} error={null} onEdit={noop} onSend={noop} onBack={noop} /> },
   { name: 'weekly-sent', render: () => <WeeklySent coachName="Maya" weekLabel="30 Nov–6 Dec 2026" onDone={noop} onMeasurements={noop} onPhotos={noop} /> },
+  { name: 'assessment', render: () => <AssessmentOverview done={4} onOpen={noop} onSummary={noop} onBack={noop} sections={questionnaireSections.map((section, index) => ({ id: section.id, title: sectionTitle(section.title), complete: index < 4 }))} /> },
+  { name: 'assessment-section', render: () => <AssessmentSection index={2} total={10} title={sectionTitle(questionnaireSections[2].title)} coachName="Riya" questions={questionnaireSections[2].questions.slice(0, 4)} answers={{}} errors={{}} saveError={null} onChange={noop} onBack={noop} /> },
+  { name: 'assessment-summary', render: () => <AssessmentSummary onEdit={noop} onBack={noop} sections={questionnaireSections.slice(0, 3).map((section) => ({ title: sectionTitle(section.title), rows: section.questions.slice(0, 3).map((question, index) => ({ question: question.text, answer: index ? null : 'Asha Rao' })) }))} /> },
   { name: 'settings', render: () => <SettingsView disabled={false} appearance="system" version="1.4.0" onToggle={noop} onChangeTime={noop} onChangeDay={noop} onAppearance={noop} onBack={noop}
     notices={[{ text: 'Times follow your device timezone.', tone: 'muted' }]}
     reminders={[{ key: 'daily', name: 'Daily check-in', when: '8:00 pm', status: 'Scheduled on this device', on: true }, { key: 'weekly', name: 'Weekly check-in', when: 'Off', status: 'Not scheduled', on: false }]} /> },
