@@ -265,3 +265,62 @@ describe('coach compatibility handoff fixtures', () => {
     } else expect(parsed.text).toBe(content);
   });
 });
+
+describe('session and set details (decision 7)', () => {
+  const detailed = JSON.stringify({
+    version: 2, planDayNumber: 2, startedAt: '2026-12-02T06:00:00.000Z', finishedAt: '2026-12-02T06:52:14.000Z', durationSeconds: 3134, sessionEffort: 8,
+    exercises: [{ name: 'Back squat', tracking: 'weight-reps', sets: [
+      { setNumber: 1, reps: '5', weight: '100', rpe: '', completed: true, kind: 'work', effort: 'hard', completedAt: '2026-12-02T06:10:00.000Z' },
+      { setNumber: 2, reps: '5', weight: '100', rpe: '', completed: false, kind: 'work' },
+    ] }],
+  });
+
+  it('reads session and set details from version 2', () => {
+    const parsed = parseWorkoutContent(detailed);
+    expect(parsed).toMatchObject({ kind: 'exercises', session: { startedAt: '2026-12-02T06:00:00.000Z', finishedAt: '2026-12-02T06:52:14.000Z', durationSeconds: 3134, sessionEffort: 8 } });
+    if (parsed.kind !== 'exercises') throw new Error('expected exercises');
+    expect(parsed.exercises[0].sets[0]).toMatchObject({ effort: 'hard', completedAt: '2026-12-02T06:10:00.000Z' });
+    expect(parsed.exercises[0].sets[1]).not.toHaveProperty('effort');
+  });
+
+  it('drops invalid details instead of guessing', () => {
+    const junk = JSON.stringify({ version: 2, startedAt: 'yesterday-ish', durationSeconds: -5, sessionEffort: 11, exercises: [{ name: 'Row', tracking: 'weight-reps', sets: [{ setNumber: 1, reps: '8', weight: '40', rpe: '', completed: true, effort: 'very hard', completedAt: '2026-13-45' }] }] });
+    const parsed = parseWorkoutContent(junk);
+    if (parsed.kind !== 'exercises') throw new Error('expected exercises');
+    expect(parsed.session).toBeUndefined();
+    expect(parsed.exercises[0].sets[0]).not.toHaveProperty('effort');
+    expect(parsed.exercises[0].sets[0]).not.toHaveProperty('completedAt');
+    expect(parseWorkoutContent(JSON.stringify({ version: 2, sessionEffort: 7.5, exercises: [] }))).not.toHaveProperty('session');
+  });
+
+  it('round-trips the details through serialize and parse', () => {
+    const parsed = parseWorkoutContent(detailed);
+    if (parsed.kind !== 'exercises' || !parsed.session) throw new Error('expected details');
+    const again = parseWorkoutContent(serializeWorkoutContent({ planDayNumber: 2, exercises: parsed.exercises, session: parsed.session }));
+    expect(again).toEqual(parsed);
+    expect(JSON.parse(serializeWorkoutContent({ planDayNumber: 2, exercises: parsed.exercises, session: parsed.session }))).toMatchObject({ version: 2, sessionEffort: 8, durationSeconds: 3134 });
+    expect(JSON.parse(serializeWorkoutContent({ planDayNumber: null, exercises: [] }))).not.toHaveProperty('sessionEffort');
+  });
+
+  it('legacy arrays and plain version 2 parse exactly as before', () => {
+    const legacy = '[{"exercise":"Bench Press","sets":[{"setNumber":1,"reps":"8","weight":"60","rpe":"7"},{"setNumber":2,"reps":"","weight":"","rpe":""}]}]';
+    expect(parseWorkoutContent(legacy)).toEqual({ kind: 'exercises', exercises: [{ name: 'Bench Press', tracking: 'weight-reps', sets: [
+      { setNumber: 1, reps: '8', weight: '60', rpe: '7', completed: true },
+      { setNumber: 2, reps: '', weight: '', rpe: '', completed: false },
+    ] }] });
+    const plain = '{"version":2,"planDayNumber":1,"exercises":[{"name":"Row","tracking":"weight-reps","sets":[{"setNumber":1,"reps":"8","weight":"40","rpe":"","completed":true}]}]}';
+    expect(parseWorkoutContent(plain)).toEqual({ kind: 'exercises', version: 2, planDayNumber: 1, exercises: [{ name: 'Row', tracking: 'weight-reps', sets: [{ setNumber: 1, reps: '8', weight: '40', rpe: '', completed: true }] }] });
+  });
+
+  it('a coach edit through the web serializer keeps the new fields', () => {
+    // eslint-disable-next-line @typescript-eslint/no-require-imports
+    const web = require('../../../client/src/lib/workout-record') as typeof import('../../../client/src/lib/workout-record');
+    const record = web.readWorkoutRecord(detailed);
+    expect(record.editable).toBe(true);
+    const exercises = record.exercises.map((exercise) => ({ ...exercise, sets: exercise.sets.map((set, index) => index === 0 ? { ...set, reps: '6' } : set) }));
+    const edited = parseWorkoutContent(web.serializeWorkoutRecord(record, exercises));
+    if (edited.kind !== 'exercises') throw new Error('expected exercises');
+    expect(edited.exercises[0].sets[0]).toMatchObject({ reps: '6', effort: 'hard', completedAt: '2026-12-02T06:10:00.000Z' });
+    expect(edited.session).toMatchObject({ sessionEffort: 8, durationSeconds: 3134 });
+  });
+});

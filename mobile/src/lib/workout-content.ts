@@ -6,6 +6,9 @@
  * The history renderer must survive all three without crashing.
  */
 
+export type SetEffort = 'easy' | 'good' | 'hard' | 'max';
+export const SET_EFFORTS: readonly SetEffort[] = ['easy', 'good', 'hard', 'max'];
+
 export type LoggedSet = {
   setNumber: number;
   reps: string;
@@ -14,7 +17,14 @@ export type LoggedSet = {
   completed: boolean;
   duration?: string;
   kind?: 'warmup' | 'work';
+  /** The effort chip tapped during rest (decision 7); absent unless the client chose one. */
+  effort?: SetEffort;
+  /** ISO time the set was completed. */
+  completedAt?: string;
 };
+
+/** Optional per-session details (decision 7). Each is absent unless recorded; nothing is pre-filled. */
+export type SessionDetails = { startedAt?: string; finishedAt?: string; durationSeconds?: number; sessionEffort?: number };
 
 export type ParsedExercise = {
   name: string;
@@ -27,7 +37,7 @@ export type ParsedExercise = {
 };
 
 export type ParsedContent =
-  | { kind: 'exercises'; exercises: ParsedExercise[]; version?: 2; planDayNumber?: number | null }
+  | { kind: 'exercises'; exercises: ParsedExercise[]; version?: 2; planDayNumber?: number | null; session?: SessionDetails }
   | { kind: 'text'; text: string };
 
 export type WorkoutContentV2 = {
@@ -49,6 +59,23 @@ const isRecord = (value: unknown): value is Record<string, unknown> =>
   typeof value === 'object' && value !== null && !Array.isArray(value);
 
 const isFilled = (value: string): boolean => value.trim() !== '';
+
+const validTime = (value: unknown): string | undefined =>
+  typeof value === 'string' && value.trim() !== '' && Number.isFinite(Date.parse(value)) ? value : undefined;
+const validInteger = (value: unknown, min: number, max: number): number | undefined =>
+  typeof value === 'number' && Number.isInteger(value) && value >= min && value <= max ? value : undefined;
+
+/** Only valid details survive; an invalid value is dropped, never coerced. */
+export function readSessionDetails(value: Record<string, unknown>): SessionDetails | undefined {
+  const details: SessionDetails = {
+    startedAt: validTime(value.startedAt),
+    finishedAt: validTime(value.finishedAt),
+    durationSeconds: validInteger(value.durationSeconds, 0, 86_400),
+    sessionEffort: validInteger(value.sessionEffort, 1, 10),
+  };
+  const present = Object.fromEntries(Object.entries(details).filter(([, field]) => field !== undefined)) as SessionDetails;
+  return Object.keys(present).length ? present : undefined;
+}
 
 const textFor = (value: unknown): string => {
   if (typeof value === 'string') return value;
@@ -72,8 +99,14 @@ function parseSet(value: unknown, index: number, version: 2 | undefined): Logged
   const setNumber = typeof value.setNumber === 'number' && Number.isFinite(value.setNumber) ? value.setNumber : index + 1;
   const kind = value.kind === 'warmup' || value.kind === 'work' ? value.kind : undefined;
   const duration = value.duration === undefined || value.duration === null ? undefined : str(value.duration);
+  const effort = SET_EFFORTS.includes(value.effort as SetEffort) ? (value.effort as SetEffort) : undefined;
+  const completedAt = validTime(value.completedAt);
 
-  return { setNumber, reps, weight, rpe: str(value.rpe), completed, ...(duration === undefined ? {} : { duration }), ...(kind === undefined ? {} : { kind }) };
+  return {
+    setNumber, reps, weight, rpe: str(value.rpe), completed,
+    ...(duration === undefined ? {} : { duration }), ...(kind === undefined ? {} : { kind }),
+    ...(effort === undefined ? {} : { effort }), ...(completedAt === undefined ? {} : { completedAt }),
+  };
 }
 
 function inferTracking(
@@ -116,10 +149,13 @@ function parseExercises(entries: unknown[], version?: 2): ParsedExercise[] {
   });
 }
 
-export function serializeWorkoutContent(input: Omit<WorkoutContentV2, 'version'>): string {
+/** Writes version 2: new details are optional top-level keys, so the web dashboard can still edit the record. */
+export function serializeWorkoutContent(input: Omit<WorkoutContentV2, 'version'> & { session?: SessionDetails }): string {
+  const { session, ...content } = input;
   return JSON.stringify({
     version: 2,
-    ...input,
+    ...content,
+    ...(session ? readSessionDetails(session as Record<string, unknown>) : {}),
     exercises: input.exercises.map((exercise) => {
       const tracking = inferTracking(exercise.tracking, exercise.sets);
       return {
@@ -149,11 +185,13 @@ export function parseWorkoutContent(content: unknown): ParsedContent {
   }
 
   if (isRecord(parsed) && parsed.version === 2 && Array.isArray(parsed.exercises)) {
+    const session = readSessionDetails(parsed);
     return {
       kind: 'exercises',
       version: 2,
       planDayNumber: typeof parsed.planDayNumber === 'number' && Number.isFinite(parsed.planDayNumber) ? parsed.planDayNumber : null,
       exercises: parseExercises(parsed.exercises, 2),
+      ...(session ? { session } : {}),
     };
   }
 
