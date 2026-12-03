@@ -9,8 +9,18 @@ export default function appConfig({ config }: ConfigContext): ExpoConfig {
   }
   const variant = candidate as Variant;
   const suffix = variant === 'production' ? '' : variant === 'development' ? '.dev' : '.preview';
+  // Sideload builds: a CI-built .ipa that AltStore/SideStore re-sign with a free Apple ID
+  // (mobile/docs/ios-sideload.md). They keep the preview identity, separate from the store app.
+  const sideload = process.env.SIDELOAD === '1';
+  if (sideload && variant !== 'preview') throw new Error('SIDELOAD builds use APP_VARIANT=preview.');
+  const sideloadBuild = process.env.SIDELOAD_BUILD_NUMBER;
+  if (sideload && sideloadBuild !== undefined && !/^[1-9]\d*$/.test(sideloadBuild)) {
+    throw new Error('SIDELOAD_BUILD_NUMBER must be a positive integer.');
+  }
   // Installable previews and production builds need a working backend configuration.
-  if (process.env.EAS_BUILD === 'true' && variant !== 'development') {
+  // A sideload pipeline check may skip it explicitly; its .ipa is marked unconfigured and never released.
+  const installable = process.env.EAS_BUILD === 'true' || (sideload && process.env.SIDELOAD_ALLOW_UNCONFIGURED !== '1');
+  if (installable && variant !== 'development') {
     // This is Node build configuration, not Metro's virtual public-env module.
     const buildEnvironment = process.env;
     const url = buildEnvironment.EXPO_PUBLIC_SUPABASE_URL;
@@ -43,6 +53,10 @@ export default function appConfig({ config }: ConfigContext): ExpoConfig {
     // Inset (neumorphic) boxShadow renders from Android 10; below that the design's wells would be flat.
     ['expo-build-properties', { android: { minSdkVersion: 29 } }],
     './plugins/with-health-access',
+  );
+  // AltStore/SideStore rename the app group (group.….<TEAMID>), but expo-widgets reads the original
+  // from Info.plist, so sideload builds leave the widget extension out (it would also use an App ID).
+  if (!sideload) plugins.push(
     ['expo-widgets', {
       bundleIdentifier: `com.dawnage.app${suffix}.widgets`,
       groupIdentifier: `group.com.dawnage.app${suffix}`,
@@ -63,11 +77,12 @@ export default function appConfig({ config }: ConfigContext): ExpoConfig {
   return {
     ...config,
     runtimeVersion: { policy: 'fingerprint' },
-    ...(projectId ? { updates: { ...config.updates, url: `https://u.expo.dev/${projectId}` } } : {}),
+    // Outside EAS Build no update channel is set, so sideload builds never check for OTA updates.
+    ...(sideload ? { updates: { enabled: false } } : projectId ? { updates: { ...config.updates, url: `https://u.expo.dev/${projectId}` } } : {}),
     name: variant === 'production' ? 'Dawnage' : variant === 'development' ? 'Dawnage Dev' : 'Dawnage Preview',
     slug: config.slug ?? 'dawnage',
     scheme: variant === 'production' ? 'dawnage' : `dawnage-${variant === 'development' ? 'dev' : 'preview'}`,
-    ios: { ...config.ios, bundleIdentifier: `com.dawnage.app${suffix}` },
+    ios: { ...config.ios, bundleIdentifier: `com.dawnage.app${suffix}`, ...(sideload && sideloadBuild ? { buildNumber: sideloadBuild } : {}) },
     android: {
       ...config.android, package: `com.dawnage.app${suffix}`,
       permissions: [...new Set([...(config.android?.permissions ?? []),

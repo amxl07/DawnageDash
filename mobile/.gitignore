@@ -41,6 +41,8 @@ example
 # generated native folders
 /ios
 /android
+# CI sideload .ipa output (scripts/build-sideload-ipa.sh)
+/build-sideload
 
 # secrets
 .env
