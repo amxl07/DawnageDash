@@ -90,7 +90,7 @@ export function VerifyPanel({ email, secondsRemaining, resendLoading, resendMess
     <View style={{ marginTop: 26 }}>
       <Text tone="muted" style={{ marginBottom: 17 }}>We sent a verification link to <Text variant="bodyStrong">{email}</Text></Text>
       <Surface variant="raised" style={{ padding: 19, marginBottom: 15 }}>
-        <Text variant="kicker" tone="muted" style={{ letterSpacing: 0.6 }}>What happens next</Text>
+        <Text variant="kicker" tone="brandInk" style={{ letterSpacing: 0.6 }}>What happens next</Text>
         {steps.map((step, index) => (
           <View key={step} style={{ minHeight: 53, flexDirection: 'row', alignItems: 'center', gap: 11, borderTopWidth: index ? 1 : 0, borderTopColor: colors.line }}>
             <View style={{ width: 27, height: 27, borderRadius: 14, alignItems: 'center', justifyContent: 'center', backgroundColor: colors.sunken, boxShadow: shadow.inset }}>

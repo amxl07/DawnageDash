@@ -113,10 +113,10 @@ function Today({ props }: { props: CheckInHubViewProps }) {
         <Text tone="muted" style={{ marginTop: 9, marginBottom: 24 }}>Your answers are saved on this device.</Text>
         <Surface variant="raised" style={{ padding: 24, alignSelf: 'stretch' }}>
           <View style={{ marginBottom: 23 }}><Mark size={50} /></View>
-          <Text variant="kicker" tone="muted">Daily check-in</Text>
+          <Text variant="kicker" tone="brandInk">Daily check-in</Text>
           <Text variant="section" style={{ fontSize: 20, marginTop: 4 }}>{`${state.answered} of ${state.total} answered`}</Text>
           <Text tone="muted">Your next answer is ready when you are.</Text>
-          <View style={{ marginVertical: 20 }}><ProgressTrack value={state.total ? state.answered / state.total : 0} accessibilityLabel={`${state.answered} of ${state.total} answered`} /></View>
+          <View style={{ marginVertical: 20 }}><ProgressTrack size="card" value={state.total ? state.answered / state.total : 0} accessibilityLabel={`${state.answered} of ${state.total} answered`} /></View>
           <PillButton label="Continue check-in" onPress={props.onStart} testID="checkin-start" />
         </Surface>
       </View>
@@ -139,7 +139,7 @@ function Today({ props }: { props: CheckInHubViewProps }) {
   }
   return (
     <Surface variant="raised" style={{ padding: 24, gap: 6 }}>
-      <Text variant="kicker" tone="muted">{props.dateLabel}</Text>
+      <Text variant="kicker" tone="brandInk">{props.dateLabel}</Text>
       <Text variant="section">Today’s check-in</Text>
       <Text tone="muted" style={{ marginBottom: 14 }}>A quick, honest picture for you and your coach. About a minute.</Text>
       <PillButton label="Check in for today" onPress={props.onStart} testID="checkin-start" />

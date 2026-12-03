@@ -78,6 +78,17 @@ it('ProgressTrack clamps value and has no transition when motion is reduced', ()
   expect(flat(fill(still)).transitionProperty).toBeUndefined();
 });
 
+it('ProgressTrack fills with ink on a 5px step track, 8px for a card', () => {
+  const parts = (node: ReturnType<typeof create>) => ({
+    track: flat(node.root.findAllByType(View).find((v) => v.props.accessibilityRole === 'progressbar')!),
+    fill: flat(node.root.findByProps({ testID: 'progress-fill' })),
+  });
+  const step = parts(render(<ProgressTrack value={0.5} accessibilityLabel="Step 1 of 2" />));
+  expect(step.track.height).toBe(5);
+  expect(step.fill.backgroundColor).toBe(designPalettes.light.ink);
+  expect(parts(render(<ProgressTrack value={0.5} size="card" accessibilityLabel="3 of 8 answered" />)).track.height).toBe(8);
+});
+
 it('useDesignLoop returns a still frame under Reduce Motion', () => {
   let style: Record<string, unknown> = {};
   function Probe() { style = useDesignLoop('restPulse') as Record<string, unknown>; return null; }

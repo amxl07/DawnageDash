@@ -36,7 +36,7 @@ export function ExerciseSheet({ exercise, coachName, onClose }: { exercise: Plan
           </View>
           {shown.notes ? (
             <Surface variant="sunken" style={{ padding: 15 }}>
-              <Text variant="kicker" tone="muted">{noteKicker(coachName, true)}</Text>
+              <Text variant="kicker" tone="brandInk">{noteKicker(coachName, true)}</Text>
               <Text>{shown.notes}</Text>
             </Surface>
           ) : null}

@@ -42,7 +42,7 @@ export function LoggerReview({ exercises, onJump, onBack, onContinue }: {
   return (
     <View style={{ paddingTop: 20 }}>
       <Close label="Back to the workout" onPress={onBack} />
-      <Text variant="kicker" tone="muted" style={{ marginTop: 28 }}>Before you finish</Text>
+      <Text variant="kicker" tone="brandInk" style={{ marginTop: 28 }}>Before you finish</Text>
       <Text variant="headline" accessibilityRole="header">Review workout</Text>
       <Text tone="muted" style={{ marginBottom: 20 }}>Check the completed and incomplete work before saving.</Text>
       <Surface variant="raised" style={{ paddingVertical: 7, paddingHorizontal: 16 }}>
@@ -106,7 +106,7 @@ export function LoggerSummary(props: LoggerSummaryProps) {
       <Close label="Back to the workout" onPress={props.onBack} />
       <View style={{ marginTop: 28 }}>
         <Check />
-        <Text variant="kicker" tone="muted">Session complete</Text>
+        <Text variant="kicker" tone="brandInk">Session complete</Text>
         <Text variant="greeting" accessibilityRole="header" style={{ fontSize: 34, lineHeight: 39, letterSpacing: -0.8 }}>
           {props.firstName ? `Strong work,\n${props.firstName}.` : 'Strong work.'}
         </Text>
@@ -177,7 +177,7 @@ export function LoggerSaved({ status, dayLabel, summary, time, error, onDone, on
         {blocked ? 'Your recorded work is kept on this device. Review the issue below, then retry.' : status === 'synced' ? 'Your coach can now see today’s session.' : 'It will sync when you are back online.'}
       </Text>
       <Surface variant="raised" style={{ alignSelf: 'stretch', padding: 20, marginTop: 26, marginBottom: 17 }}>
-        <Text variant="kicker" tone="muted">{dayLabel}</Text>
+        <Text variant="kicker" tone="brandInk">{dayLabel}</Text>
         <Text variant="bodyStrong" style={{ fontSize: 15, lineHeight: 21 }}>{summary}</Text>
         {time ? <Text tone="muted">{`${time} total time`}</Text> : null}
       </Surface>

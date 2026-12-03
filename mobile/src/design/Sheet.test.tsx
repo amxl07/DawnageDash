@@ -1,6 +1,7 @@
-import { Text as RNText } from 'react-native';
+import { StyleSheet, Text as RNText } from 'react-native';
 import { act, create } from 'react-test-renderer';
 
+import { designPalettes } from '@/theme/colors';
 import { DesignSheet } from './Sheet';
 
 let mockProps: Record<string, unknown> = {};
@@ -43,6 +44,11 @@ it('shows the kicker, the title as a header and a close button named after it', 
   const close = tree.root.findAll((node) => node.props.accessibilityLabel === 'Close Back squat' && typeof node.props.onPress === 'function');
   expect(close.length).toBeGreaterThan(0);
   expect(tree.root.findAll((node) => node.props.children === 'Body').length).toBeGreaterThan(0);
+});
+
+it('the kicker is coral, like the prototype\'s sheet eyebrows', () => {
+  const kicker = render().root.findAll((node) => String(node.type) === 'Text' && node.props.children === 'Exercise details')[0];
+  expect((StyleSheet.flatten(kicker.props.style) as { color?: string }).color).toBe(designPalettes.light.brandInk);
 });
 
 it('the close button calls onClose', () => {

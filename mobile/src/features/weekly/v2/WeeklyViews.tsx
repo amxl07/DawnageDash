@@ -150,7 +150,7 @@ export function WeeklyStep({ step, total, title, fields, form, errors, hint, onC
       <View style={{ marginTop: 16, marginBottom: 27 }}>
         <ProgressTrack value={(step + 1) / total} accessibilityLabel={`Step ${step + 1} of ${total}`} />
       </View>
-      <Text variant="kicker" tone="muted">Weekly feedback</Text>
+      <Text variant="kicker" tone="brandInk">Weekly feedback</Text>
       <View ref={stepTitleRef} testID="weekly-step-title" accessible focusable accessibilityRole="header" accessibilityLabel={title}>
         <Text variant="headline" style={{ fontSize: 29, lineHeight: 35 }}>{title}</Text>
       </View>
@@ -229,11 +229,11 @@ export function WeeklySent({ coachName, weekLabel, onDone, onMeasurements, onPho
   return (
     <View style={{ paddingTop: 110, alignItems: 'center' }}>
       <Check />
-      <Text variant="kicker" tone="muted">Weekly feedback</Text>
+      <Text variant="kicker" tone="brandInk">Weekly feedback</Text>
       <Text variant="headline" accessibilityRole="header" style={{ fontSize: 30, textAlign: 'center' }}>{coachName ? `Sent to ${coachName}` : 'Sent to your coach'}</Text>
       <Text tone="muted" style={{ textAlign: 'center', maxWidth: 285, marginTop: 6 }}>Your reflections are with your coach. You can return to them any time.</Text>
       <Surface variant="raised" style={{ alignSelf: 'stretch', padding: 20, marginTop: 26, marginBottom: 17 }}>
-        <Text variant="kicker" tone="muted">{weekLabel}</Text>
+        <Text variant="kicker" tone="brandInk">{weekLabel}</Text>
         <Text variant="bodyStrong" style={{ fontSize: 14, lineHeight: 20 }}>Weekly feedback sent</Text>
         <Text tone="muted">Today · just now</Text>
       </Surface>
