@@ -30,7 +30,7 @@ export function TrainingDayView({ day, coachName, onBack, onShowExercise }: Trai
             <Surface variant="raised" style={{ padding: 18, flexDirection: 'row', gap: 13, alignItems: 'flex-start' }}>
               <Avatar name={coachName} size="small" />
               <View style={{ flex: 1 }}>
-                <Text variant="kicker" tone="muted">{noteKicker(coachName)}</Text>
+                <Text variant="kicker" tone="brandInk">{noteKicker(coachName)}</Text>
                 <Text>{day.notes}</Text>
               </View>
             </Surface>

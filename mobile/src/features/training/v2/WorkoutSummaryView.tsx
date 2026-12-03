@@ -36,7 +36,7 @@ export function WorkoutSummaryView({ state, onBack, onEdit }: WorkoutSummaryView
             : (
               <>
                 <Surface variant="raised" style={{ padding: 20, gap: 6 }}>
-                  <Text variant="kicker" tone="muted">{`COMPLETED · ${format(parseLocalDate(state.date), 'd MMMM').toUpperCase()}`}</Text>
+                  <Text variant="kicker" tone="brandInk">{`COMPLETED · ${format(parseLocalDate(state.date), 'd MMMM').toUpperCase()}`}</Text>
                   <Text variant="section">{state.title}</Text>
                   {state.summary.text !== null ? <Text style={{ marginTop: 8 }}>{state.summary.text}</Text> : (
                     <View style={{ flexDirection: 'row', gap: 8, marginTop: 8 }}>

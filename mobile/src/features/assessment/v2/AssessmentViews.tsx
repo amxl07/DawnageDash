@@ -54,7 +54,7 @@ export function AssessmentOverview({ done, sections, onOpen, onSummary, onBack }
       <Surface variant="raised" style={{ padding: 19, gap: 8, marginBottom: 14 }}>
         <Text variant="kicker" tone="muted">Your progress</Text>
         <Text variant="bodyStrong" style={{ fontSize: 14 }}>{`${done} of ${sections.length}`}</Text>
-        <ProgressTrack value={sections.length ? done / sections.length : 0} accessibilityLabel={`${done} of ${sections.length} sections completed`} />
+        <ProgressTrack size="card" value={sections.length ? done / sections.length : 0} accessibilityLabel={`${done} of ${sections.length} sections completed`} />
         <Text tone="muted">You can complete this a section at a time.</Text>
       </Surface>
       <Surface variant="raised" radius="list" style={{ overflow: 'hidden', marginBottom: 14 }}>
@@ -180,7 +180,7 @@ export function AssessmentSection({ index, total, title, coachName, questions, a
       <View style={{ marginTop: 16, marginBottom: 27 }}>
         <ProgressTrack value={(index + 1) / total} accessibilityLabel={`Section ${index + 1} of ${total}`} />
       </View>
-      <Text variant="kicker" tone="muted">Coaching assessment</Text>
+      <Text variant="kicker" tone="brandInk">Coaching assessment</Text>
       <View ref={titleRef} accessible focusable accessibilityRole="header" accessibilityLabel={title}>
         <Text variant="headline" style={{ fontSize: 29, lineHeight: 35 }}>{title}</Text>
       </View>

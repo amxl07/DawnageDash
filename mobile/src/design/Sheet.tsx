@@ -47,7 +47,7 @@ export function DesignSheet({ visible, onClose, kicker, title, children, dismiss
       <View style={{ alignSelf: 'center', width: 40, height: 5, borderRadius: designRadius.pill, backgroundColor: colors.line, marginBottom: 14 }} />
       <View style={{ flexDirection: 'row', alignItems: 'flex-start', gap: 12 }}>
         <View ref={titleRef} style={{ flex: 1, minWidth: 0 }}>
-          {kicker ? <Text variant="kicker" tone="muted">{kicker}</Text> : null}
+          {kicker ? <Text variant="kicker" tone="brandInk">{kicker}</Text> : null}
           <Text variant="title" accessibilityRole="header">{title}</Text>
         </View>
         <Pressable

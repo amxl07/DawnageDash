@@ -267,7 +267,7 @@ export function HomeView(props: HomeViewProps) {
         <>
           <SectionTitle title="Your training" />
           <Surface variant="sunken" style={{ padding: 20 }}>
-            <Text variant="kicker" tone="muted">Next session</Text>
+            <Text variant="kicker" tone="brandInk">Next session</Text>
             <Text variant="section" style={{ fontSize: 19, marginTop: 6 }}>{props.session.title}</Text>
             <Text tone="muted" style={{ marginBottom: 16 }}>{props.session.detail}</Text>
             <PillButton label="Start session" onPress={props.session.onStart} />
