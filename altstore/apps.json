@@ -1,0 +1,46 @@
+{
+  "name": "Dawnage",
+  "identifier": "com.dawnage.altstore",
+  "subtitle": "Dawnage test builds for iPhone.",
+  "description": "Test builds of the Dawnage coaching app, installed with AltStore or SideStore.",
+  "tintColor": "#DC6444",
+  "apps": [
+    {
+      "name": "Dawnage",
+      "developerName": "Dawnage",
+      "subtitle": "Daily check-ins, training and coaching.",
+      "localizedDescription": "Dawnage test build. Check in daily, log workouts and stay in touch with your coach.",
+      "tintColor": "#DC6444",
+      "category": "lifestyle",
+      "screenshots": [],
+      "bundleIdentifier": "com.dawnage.app.preview",
+      "versions": [
+        {
+          "version": "1.0.0",
+          "buildVersion": "4",
+          "date": "2026-12-04",
+          "localizedDescription": "Test build 1.0.0 (4).",
+          "downloadURL": "https://github.com/amxl07/DawnageDash/releases/download/ios-v1.0.0/Dawnage-1.0.0-4.ipa",
+          "size": 18315540,
+          "sha256": "0912a085c653cec06bd3b7c60e849fa332cd0dbdd45e13097a5ecb4b96e30053",
+          "minOSVersion": "16.4"
+        }
+      ],
+      "appPermissions": {
+        "entitlements": [
+          "aps-environment",
+          "com.apple.developer.healthkit"
+        ],
+        "privacy": {
+          "NSCameraUsageDescription": "Dawnage uses your camera to take weekly progress photos for your coach.",
+          "NSHealthShareUsageDescription": "Dawnage reads your weight, steps, food intake and water for you to review. Chosen values enter your daily check-in and are shared with your coach when you submit.",
+          "NSMicrophoneUsageDescription": "Allow DawnagePreview to access your microphone",
+          "NSPhotoLibraryUsageDescription": "Dawnage lets you pick progress photos from your library to share with your coach."
+        }
+      },
+      "iconURL": "https://raw.githubusercontent.com/amxl07/DawnageDash/gh-pages/altstore/icon.png"
+    }
+  ],
+  "news": [],
+  "iconURL": "https://raw.githubusercontent.com/amxl07/DawnageDash/gh-pages/altstore/icon.png"
+}
