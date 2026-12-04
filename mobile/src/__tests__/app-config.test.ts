@@ -4,7 +4,9 @@ import appConfig from '../../app.config';
 const original = { ...process.env };
 const context: ConfigContext = { projectRoot: '/test', staticConfigPath: '/test/app.json', packageJsonPath: '/test/package.json', config: { name: 'Dawnage', slug: 'dawnage', ios: { supportsTablet: false }, extra: { existing: true } } };
 afterEach(() => { process.env = { ...original }; });
-beforeEach(() => { delete process.env.EAS_BUILD; delete process.env.APP_VARIANT; delete process.env.SENTRY_ORG; delete process.env.SENTRY_PROJECT; });
+beforeEach(() => {
+  for (const key of ['EAS_BUILD', 'APP_VARIANT', 'SENTRY_ORG', 'SENTRY_PROJECT', 'SIDELOAD', 'SIDELOAD_BUILD_NUMBER', 'SIDELOAD_ALLOW_UNCONFIGURED']) delete process.env[key];
+});
 
 it('keeps the production identity and existing platform settings by default', () => {
   const config = appConfig(context);
@@ -75,4 +77,38 @@ it('uses the design canvas for the splash in v2 builds only', () => {
   expect(find(appConfig(withSplash))[1]).toMatchObject({ backgroundColor: '#F2F2F7', dark: { backgroundColor: '#0B0B0C' } });
   process.env.EXPO_PUBLIC_DESIGN = 'v2';
   expect(find(appConfig(withSplash))[1]).toMatchObject({ backgroundColor: '#e8e8e8', image: 'light.png', dark: { backgroundColor: '#151515', image: 'dark.png' } });
+});
+
+describe('sideload builds (SIDELOAD=1: CI .ipa for AltStore/SideStore, no paid Apple account)', () => {
+  const linked = { ...context, config: { ...context.config, extra: { eas: { projectId: 'p-1' } } } };
+  const sideload = (extra: Record<string, string> = {}) => {
+    Object.assign(process.env, {
+      APP_VARIANT: 'preview', SIDELOAD: '1', EXPO_PUBLIC_SUPABASE_URL: 'https://project.supabase.co', EXPO_PUBLIC_SUPABASE_ANON_KEY: 'fictional-public-key', ...extra,
+    });
+    return appConfig(linked);
+  };
+  const pluginNames = (config: ReturnType<typeof appConfig>) => (config.plugins ?? []).map((plugin) => (Array.isArray(plugin) ? plugin[0] : plugin));
+
+  it('keeps the preview identity', () => {
+    expect(sideload().ios?.bundleIdentifier).toBe('com.dawnage.app.preview');
+  });
+  it('rejects any variant but preview', () => {
+    expect(() => sideload({ APP_VARIANT: 'production' })).toThrow('SIDELOAD');
+  });
+  it('turns OTA updates off: no EAS channel is set outside EAS Build', () => {
+    expect(sideload().updates).toEqual({ enabled: false });
+  });
+  it('leaves out the widget extension: AltStore renames the app group it needs', () => {
+    expect(pluginNames(sideload())).not.toContain('expo-widgets');
+    delete process.env.SIDELOAD;
+    expect(pluginNames(appConfig(linked))).toContain('expo-widgets');
+  });
+  it('takes the iOS build number from CI and rejects anything but a positive integer', () => {
+    expect(sideload({ SIDELOAD_BUILD_NUMBER: '42' }).ios?.buildNumber).toBe('42');
+    for (const value of ['0', '-1', '1.5', 'abc']) expect(() => sideload({ SIDELOAD_BUILD_NUMBER: value })).toThrow('SIDELOAD_BUILD_NUMBER');
+  });
+  it('requires the backend configuration like a cloud build, unless explicitly allowed for a pipeline check', () => {
+    expect(() => sideload({ EXPO_PUBLIC_SUPABASE_URL: '' })).toThrow('Configure the preview Supabase');
+    expect(sideload({ EXPO_PUBLIC_SUPABASE_URL: '', SIDELOAD_ALLOW_UNCONFIGURED: '1' }).name).toBe('Dawnage Preview');
+  });
 });

@@ -42,7 +42,21 @@ Carried from SparkyFitness but deliberately **not** built: HealthKit / Health Co
 
 **Android is free. iOS costs $99/year.**
 
-EAS internal distribution for iOS needs an ad-hoc provisioning profile with your device's UDID registered, which requires an **Apple Developer Program membership**. A free Apple ID cannot do this, and the usual free workaround — 7-day sideloading via Xcode — is unavailable because this machine cannot install a modern Xcode.
+EAS internal distribution for iOS needs an ad-hoc provisioning profile with your device's UDID registered, which requires an **Apple Developer Program membership**. A free Apple ID can't do this through EAS.
+
+**Correction (2026-12-04): there is a free iPhone route.** Neither the build nor free signing needs Xcode on this iMac:
+- a free GitHub-hosted Mac (`macos-26`, Xcode 26.6) builds the `.ipa`;
+- AltStore Classic or SideStore sign it on the phone with a free Apple ID.
+
+Its limits:
+- 7-day refresh;
+- 3 sideloaded apps per device;
+- 10 App IDs a week;
+- no remote push;
+- no HealthKit (these signers don't turn it on);
+- no widgets (the app group gets renamed).
+
+The main app (`mobile/`) uses it; see `mobile/docs/ios-sideload.md`. This app could reuse the same workflow. Native builds still never run on this iMac.
 
 Android has no equivalent gate: EAS produces an APK you install directly.
 
@@ -52,7 +66,7 @@ Android has no equivalent gate: EAS produces an APK you install directly.
 |---|---|---|
 | Expo account (EAS free tier) | Free | Everything |
 | Android physical device | — | Phase 1 onward |
-| Apple Developer Program | $99/yr | iOS dev build, native tabs, Liquid Glass, App Store |
+| Apple Developer Program | $99/yr | EAS iOS builds, TestFlight, App Store, push. A free sideload route exists for testing (`mobile/docs/ios-sideload.md`) |
 | iOS 26 device | — | Verifying `@expo/ui` + glass paths on real hardware |
 
 ---

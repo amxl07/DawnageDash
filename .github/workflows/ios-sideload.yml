@@ -1,0 +1,138 @@
+name: iOS sideload build
+# Builds a Dawnage .ipa for AltStore Classic / SideStore, which re-sign it on the iPhone with a free
+# Apple ID (no paid Apple Developer Program). A tag ios-v* also publishes a GitHub Release and updates
+# the AltStore source on gh-pages. See mobile/docs/ios-sideload.md.
+on:
+  workflow_dispatch:
+  push:
+    tags: ['ios-v*']
+    # Branch pushes build only when the sideload pipeline itself changes (paths do not apply to tags).
+    branches: ['**']
+    paths:
+      - .github/workflows/ios-sideload.yml
+      - mobile/scripts/build-sideload-ipa.sh
+      - scripts/make-altstore-source.py
+permissions:
+  contents: read
+concurrency:
+  group: ios-sideload-${{ github.ref }}
+  cancel-in-progress: ${{ !startsWith(github.ref, 'refs/tags/') }}
+jobs:
+  build:
+    runs-on: macos-26
+    timeout-minutes: 90
+    defaults:
+      run:
+        working-directory: mobile
+    env:
+      CI: 'true'
+      EXPO_NO_TELEMETRY: '1'
+      EXPO_PUBLIC_DESIGN: v2
+      SIDELOAD_BUILD_NUMBER: ${{ github.run_number }}
+      # Releases (tags) must be configured; other runs may check the pipeline without the secrets.
+      SIDELOAD_ALLOW_UNCONFIGURED: ${{ startsWith(github.ref, 'refs/tags/') && '0' || '1' }}
+      SIDELOAD_OUT: ${{ github.workspace }}/mobile/build-sideload
+      EXPO_PUBLIC_SUPABASE_URL: ${{ secrets.EXPO_PUBLIC_SUPABASE_URL }}
+      EXPO_PUBLIC_SUPABASE_ANON_KEY: ${{ secrets.EXPO_PUBLIC_SUPABASE_ANON_KEY }}
+      EXPO_PUBLIC_PRIVACY_URL: ${{ secrets.EXPO_PUBLIC_PRIVACY_URL }}
+      EXPO_PUBLIC_SENTRY_DSN: ${{ secrets.EXPO_PUBLIC_SENTRY_DSN }}
+    outputs:
+      ipa: ${{ steps.build.outputs.ipa }}
+      unconfigured: ${{ steps.build.outputs.unconfigured }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Select Xcode 26.6 (Expo SDK 57 needs Xcode 26.4+)
+        env:
+          XCODE_APP: /Applications/Xcode_26.6.app
+        run: |
+          if [ ! -d "$XCODE_APP" ]; then
+            echo "::error::$XCODE_APP is not on this runner image. Installed:"
+            ls -d /Applications/Xcode*
+            exit 1
+          fi
+          sudo xcode-select -s "$XCODE_APP/Contents/Developer"
+          xcodebuild -version
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22.16.0'
+          cache: npm
+          cache-dependency-path: mobile/package-lock.json
+      - id: build
+        name: Build the .ipa
+        run: scripts/build-sideload-ipa.sh
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ipa
+          path: mobile/build-sideload/*.ipa
+          if-no-files-found: error
+          retention-days: 14
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: build-logs
+          path: |
+            mobile/build-sideload/xcodebuild.log
+            mobile/build-sideload/entitlements.txt
+          if-no-files-found: ignore
+          retention-days: 14
+
+  release:
+    needs: build
+    if: startsWith(github.ref, 'refs/tags/ios-v')
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: write
+    concurrency:
+      group: ios-sideload-pages
+      cancel-in-progress: false
+    env:
+      GH_TOKEN: ${{ github.token }}
+      TAG: ${{ github.ref_name }}
+      IPA: ${{ needs.build.outputs.ipa }}
+      UNCONFIGURED: ${{ needs.build.outputs.unconfigured }}
+      REPO: ${{ github.repository }}
+      SERVER: ${{ github.server_url }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: ipa
+          path: dist
+      - name: Refuse an unconfigured build
+        run: |
+          if [ "$UNCONFIGURED" != "0" ] || [ -z "$IPA" ] || [ ! -f "dist/$IPA" ]; then
+            echo "::error::No configured .ipa to release. Add the EXPO_PUBLIC_SUPABASE_* repository secrets."
+            exit 1
+          fi
+      - name: Publish the GitHub Release
+        run: |
+          source_url="https://raw.githubusercontent.com/$REPO/gh-pages/altstore/apps.json"
+          notes="Dawnage test build for iPhone. Install with AltStore or SideStore: add the source $source_url. See mobile/docs/ios-sideload.md."
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            gh release upload "$TAG" "dist/$IPA" --clobber
+          else
+            gh release create "$TAG" "dist/$IPA" --prerelease --title "Dawnage iOS ${TAG#ios-v}" --notes "$notes"
+          fi
+      - name: Update the AltStore source on gh-pages
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          if git ls-remote --exit-code --heads origin gh-pages >/dev/null; then
+            git fetch --depth 1 origin gh-pages
+            git worktree add pages FETCH_HEAD
+          else
+            git worktree add --orphan -b gh-pages pages
+          fi
+          mkdir -p pages/altstore
+          touch pages/.nojekyll
+          # Vercel reads vercel.json from the branch it deploys: keep it from building gh-pages.
+          printf '%s\n' '{"git":{"deploymentEnabled":false}}' > pages/vercel.json
+          cp mobile/assets/images/icon.png pages/altstore/icon.png
+          python3 scripts/make-altstore-source.py --ipa "dist/$IPA" --source pages/altstore/apps.json \
+            --download-url "$SERVER/$REPO/releases/download/$TAG/$IPA" \
+            --base-url "https://raw.githubusercontent.com/$REPO/gh-pages/altstore"
+          cd pages
+          git add -A
+          git commit -m "AltStore source: $TAG"
+          git push origin HEAD:gh-pages

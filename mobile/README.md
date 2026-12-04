@@ -17,6 +17,10 @@ mobile and web photo readers compatible with the storage migration.
 > only caps out at Xcode 14.2, below what this SDK needs, and there is no JDK
 > for an Android emulator. Develop against physical devices over Expo Go; use
 > **EAS Build** (cloud) for any native or store build.
+>
+> **iPhone test builds without a paid Apple account:** a GitHub-hosted Mac builds
+> an `.ipa` that AltStore or SideStore installs with a free Apple ID (7-day refresh,
+> no HealthKit, push or widgets). See [docs/ios-sideload.md](docs/ios-sideload.md).
 
 ## Expo SDK 57
 
