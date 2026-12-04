@@ -126,6 +126,8 @@ jobs:
           fi
           mkdir -p pages/altstore
           touch pages/.nojekyll
+          # Vercel reads vercel.json from the branch it deploys: keep it from building gh-pages.
+          printf '%s\n' '{"git":{"deploymentEnabled":false}}' > pages/vercel.json
           cp mobile/assets/images/icon.png pages/altstore/icon.png
           python3 scripts/make-altstore-source.py --ipa "dist/$IPA" --source pages/altstore/apps.json \
             --download-url "$SERVER/$REPO/releases/download/$TAG/$IPA" \
