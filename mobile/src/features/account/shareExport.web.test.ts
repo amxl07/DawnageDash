@@ -4,7 +4,9 @@ type ShareNavigator = { share?: jest.Mock; canShare?: jest.Mock };
 const nav = navigator as unknown as ShareNavigator;
 let clicked: { href: string; download: string }[];
 
+// download() revokes its blob URL 60 s later; a real timer would keep Jest alive after the run.
 beforeEach(() => {
+  jest.useFakeTimers();
   clicked = [];
   delete nav.share;
   delete nav.canShare;
@@ -18,6 +20,12 @@ beforeEach(() => {
       body: { appendChild: () => undefined },
     },
   });
+});
+
+afterEach(() => {
+  jest.runOnlyPendingTimers();
+  expect(URL.revokeObjectURL).toHaveBeenCalledTimes(clicked.length);
+  jest.useRealTimers();
 });
 
 test('shares the JSON file through the Web Share API when the browser accepts files', async () => {

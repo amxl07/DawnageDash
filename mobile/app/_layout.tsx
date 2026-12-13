@@ -95,9 +95,8 @@ function RootNavigator() {
 
 export default function RootLayout() {
   const [fontsLoaded, fontError] = useFonts({
-    Inter_400Regular,
-    Inter_500Medium,
-    Inter_600SemiBold,
+    // Web uses the system font where Android uses Inter (src/theme/tokens.ts), so it never downloads Inter.
+    ...(Platform.OS === 'web' ? {} : { Inter_400Regular, Inter_500Medium, Inter_600SemiBold }),
     // Redesign v2 (design tokens: designFonts)
     Sora_400Regular,
     Sora_500Medium,

@@ -40,10 +40,20 @@ for (const file of sizes) console.log(`  ${file.src}  ${kb(file.raw)}  (${kb(fil
 console.log(`All JS chunks: ${allJs.length}, ${kb(allJs.reduce((sum, file) => sum + statSync(file).size, 0))} raw.`);
 
 if (!reportOnly) {
+  // The design font (Sora) loads only after the JS runs; preloading lets it download alongside the JS.
+  const fonts = walk(join(dist, 'assets')).map((file) => `/${relative(dist, file).split('\\').join('/')}`).filter((path) => /\/Sora_[^/]+\.ttf$/.test(path));
+  if (fonts.length && !html.includes('rel="preload" as="font"')) {
+    const links = fonts.map((href) => `<link rel="preload" as="font" type="font/ttf" crossorigin href="${href}" />`).join('');
+    writeFileSync(join(dist, 'index.html'), html.replace('</head>', `${links}</head>`));
+    console.log(`Preloading ${fonts.length} font files.`);
+  }
+
   // Precache this build's files so the installed app opens offline: JS, fonts and images, not source maps.
   const precache = walk(dist)
     .map((file) => `/${relative(dist, file).split('\\').join('/')}`)
     .filter((path) => /^\/(_expo\/static|assets|icons)\//.test(path) && !path.endsWith('.map'))
+    // Inter is Android's UI font; web uses the system font (src/theme/tokens.ts), so it is never needed here.
+    .filter((path) => !/\/Inter_[^/]+\.ttf$/.test(path))
     .sort();
   const build = createHash('sha256').update(html).update(precache.join('\n')).digest('hex').slice(0, 12);
   const swPath = join(dist, 'sw.js');
