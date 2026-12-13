@@ -1,4 +1,4 @@
-import { Check } from 'lucide-react-native';
+import { Check } from '@/components/icons/lucide';
 import type { RefObject } from 'react';
 import { Platform, Pressable, View } from 'react-native';
 import { Button, Sheet, SheetScrollView, Text } from '@/components/ui';

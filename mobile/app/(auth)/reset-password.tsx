@@ -1,5 +1,5 @@
 import { useRouter } from 'expo-router';
-import { CheckCircle, Lock } from 'lucide-react-native';
+import { CheckCircle, Lock } from '@/components/icons/lucide';
 import { KeyboardAvoidingView, Platform, View } from 'react-native';
 
 import { useDesign } from '@/design/variant';

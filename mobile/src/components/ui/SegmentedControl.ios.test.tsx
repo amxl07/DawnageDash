@@ -1,4 +1,4 @@
-import * as Haptics from 'expo-haptics';
+import * as Haptics from '@/lib/haptics';
 import { fireEvent, render } from '@testing-library/react-native';
 import { SegmentedControl } from './SegmentedControl.ios';
 

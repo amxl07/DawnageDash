@@ -145,7 +145,7 @@ jest.mock('@/components/ui/MotionReveal', () => {
   };
 });
 
-jest.mock('lucide-react-native', () => ({
+jest.mock('@/components/icons/lucide', () => ({
   Camera: () => null,
   CheckCircle2: () => null,
   Ruler: () => null,

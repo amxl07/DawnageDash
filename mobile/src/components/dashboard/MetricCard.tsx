@@ -1,5 +1,5 @@
-import type { LucideIcon } from 'lucide-react-native';
-import { TrendingDown, TrendingUp } from 'lucide-react-native';
+import type { LucideIcon } from '@/components/icons/lucide';
+import { TrendingDown, TrendingUp } from '@/components/icons/lucide';
 import { View } from 'react-native';
 
 import { AnimatedNumber, Card, Text } from '@/components/ui';

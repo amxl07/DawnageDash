@@ -1,6 +1,6 @@
 import { memo } from 'react';
 import { View } from 'react-native';
-import { format } from 'date-fns';
+import { format } from '@/lib/date-fns';
 import { Card, Text } from '@/components/ui';
 import { WEEKLY_STEPS } from '@/components/weekly/steps';
 import { weeklyAnswer, type WeeklyCheckIn, type WeeklyFeedbackForm } from '@/lib/weekly-feedback';

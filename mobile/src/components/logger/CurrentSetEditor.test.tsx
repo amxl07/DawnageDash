@@ -1,11 +1,11 @@
 /* eslint-disable @typescript-eslint/no-require-imports -- Jest mock factories load native primitives lazily. */
-import * as Haptics from 'expo-haptics';
+import * as Haptics from '@/lib/haptics';
 import { fireEvent, render, within } from '@testing-library/react-native';
 import { useState } from 'react';
 import { Keyboard, StyleSheet } from 'react-native';
 import type { WorkoutExercise } from '@/features/workout/workoutReducer';
 import { CurrentSetEditor } from './CurrentSetEditor';
-jest.mock('lucide-react-native', () => ({ ChevronDown: () => null, ChevronUp: () => null, Copy: () => null, Minus: () => null, Plus: () => null, RotateCcw: () => null }));
+jest.mock('@/components/icons/lucide', () => ({ ChevronDown: () => null, ChevronUp: () => null, Copy: () => null, Minus: () => null, Plus: () => null, RotateCcw: () => null }));
 jest.mock('@/components/ui/DisclosureChevron', () => ({ DisclosureChevron: () => null }));
 
 jest.mock('@/components/ui', () => {

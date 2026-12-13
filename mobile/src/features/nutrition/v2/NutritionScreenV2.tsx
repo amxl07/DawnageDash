@@ -1,4 +1,4 @@
-import { format } from 'date-fns';
+import { format } from '@/lib/date-fns';
 
 import { DesignScreen } from '@/design';
 import { useCoach } from '@/hooks/useCoach';

@@ -7,7 +7,7 @@ import type { HistoricalExercise } from '@/features/workout/workoutSuggestions';
 import { applyWorkoutEdit, type WorkoutEditAction } from '@/features/workout/workoutSave';
 import { initialWorkoutState, type WorkoutExercise } from '@/features/workout/workoutReducer';
 let mockCompleteSetPress: (() => void) | undefined;
-jest.mock('lucide-react-native', () => ({ ChevronDown: () => null, ChevronUp: () => null, Copy: () => null, Minus: () => null, Plus: () => null, RotateCcw: () => null, Check: () => null, ChevronRight: () => null }));
+jest.mock('@/components/icons/lucide', () => ({ ChevronDown: () => null, ChevronUp: () => null, Copy: () => null, Minus: () => null, Plus: () => null, RotateCcw: () => null, Check: () => null, ChevronRight: () => null }));
 jest.mock('@/components/ui/DisclosureChevron', () => ({ DisclosureChevron: () => null }));
 jest.mock('@/components/ui/MotionReveal', () => ({ MotionReveal: ({ children }: any) => children }));
 jest.mock('@/components/logger/PlateCalculatorSheet', () => ({ PlateCalculatorSheet: () => null }));

@@ -1,7 +1,7 @@
 import {
   CalendarDays, Check, ChevronLeft, CircleCheck, ClipboardCheck, Clock3,
   Dumbbell, Ellipsis, House, UserRound, Utensils, X, type LucideIcon,
-} from 'lucide-react-native';
+} from '@/components/icons/lucide';
 import { View } from 'react-native';
 
 import { iconSize, useTheme } from '@/theme';

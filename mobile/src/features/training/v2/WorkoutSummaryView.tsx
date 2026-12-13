@@ -1,4 +1,4 @@
-import { format } from 'date-fns';
+import { format } from '@/lib/date-fns';
 import { View } from 'react-native';
 
 import { Icon, PillButton, SectionTitle, Skeleton, StateCard, SubpageHeading, Surface, Text, useDesignTheme } from '@/design';

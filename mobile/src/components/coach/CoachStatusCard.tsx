@@ -1,5 +1,5 @@
 import { Image } from 'expo-image';
-import { UserRound } from 'lucide-react-native';
+import { UserRound } from '@/components/icons/lucide';
 import { View } from 'react-native';
 
 import { Card, Text } from '@/components/ui';

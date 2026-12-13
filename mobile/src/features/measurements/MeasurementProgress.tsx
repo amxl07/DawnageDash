@@ -1,5 +1,5 @@
-import { format } from 'date-fns';
-import { ChevronDown } from 'lucide-react-native';
+import { format } from '@/lib/date-fns';
+import { ChevronDown } from '@/components/icons/lucide';
 import { useMemo, useRef, useState } from 'react';
 import { Pressable, View, type LayoutChangeEvent } from 'react-native';
 

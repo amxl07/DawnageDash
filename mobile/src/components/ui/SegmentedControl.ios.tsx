@@ -1,4 +1,4 @@
-import * as Haptics from 'expo-haptics';
+import * as Haptics from '@/lib/haptics';
 import { Host, Picker, Text as NativeText } from '@expo/ui/swift-ui';
 import { accessibilityLabel, controlSize, frame, pickerStyle, tag, tint } from '@expo/ui/swift-ui/modifiers';
 import { View } from 'react-native';

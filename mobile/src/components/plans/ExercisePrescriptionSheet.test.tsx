@@ -6,7 +6,7 @@ import type { PlanExercise } from '@/hooks/usePlans';
 import { ExercisePrescriptionSheet } from './ExercisePrescriptionSheet';
 
 jest.mock('expo-web-browser', () => ({ openBrowserAsync: jest.fn(async () => undefined) }));
-jest.mock('lucide-react-native', () => ({ Play: () => null }));
+jest.mock('@/components/icons/lucide', () => ({ Play: () => null }));
 jest.mock('@/components/ui', () => {
   const native = jest.requireActual('react-native');
   return {

@@ -1,5 +1,5 @@
-import * as Haptics from 'expo-haptics';
-import { format } from 'date-fns';
+import * as Haptics from '@/lib/haptics';
+import { format } from '@/lib/date-fns';
 import { useEffect, useRef, useState } from 'react';
 import { Pressable, View } from 'react-native';
 

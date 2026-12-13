@@ -2,7 +2,7 @@ import { useLayoutEffect } from 'react';
 import { useNavigation } from 'expo-router';
 import { useNativeHeader, useNativeTabs } from '@/components/navigation/NavigationChrome';
 import { ToolbarAction } from './ToolbarAction';
-import { ArrowLeft } from 'lucide-react-native';
+import { ArrowLeft } from '@/components/icons/lucide';
 import { Pressable, View } from 'react-native';
 
 import { HIT_SLOP_MIN, iconSize, spacing, useTheme } from '@/theme';

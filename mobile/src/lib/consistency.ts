@@ -1,4 +1,4 @@
-import { addDays, startOfWeek } from 'date-fns';
+import { addDays, startOfWeek } from '@/lib/date-fns';
 
 import type { ProcessedCheckIn } from './checkin-utils';
 import { localDateString } from './dates';

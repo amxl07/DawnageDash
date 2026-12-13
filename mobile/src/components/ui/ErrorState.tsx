@@ -1,4 +1,4 @@
-import { AlertCircle } from 'lucide-react-native';
+import { AlertCircle } from '@/components/icons/lucide';
 import { View } from 'react-native';
 
 import { useAppOffline } from '@/lib/offline-state';

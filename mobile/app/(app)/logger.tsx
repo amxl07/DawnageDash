@@ -1,6 +1,6 @@
-import { format } from 'date-fns';
+import { format } from '@/lib/date-fns';
 import { useLocalSearchParams, useRouter } from 'expo-router';
-import { ChevronLeft, ChevronRight, X } from 'lucide-react-native';
+import { ChevronLeft, ChevronRight, X } from '@/components/icons/lucide';
 import { useEffect, useRef, useState } from 'react';
 import { Keyboard, KeyboardAvoidingView, Platform, Pressable, ScrollView, View, useWindowDimensions } from 'react-native';
 import { ExerciseSlide } from '@/components/logger/ExerciseSlide';

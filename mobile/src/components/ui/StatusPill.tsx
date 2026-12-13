@@ -5,7 +5,7 @@ import {
   CloudOff,
   LoaderCircle,
   type LucideIcon,
-} from 'lucide-react-native';
+} from '@/components/icons/lucide';
 import { View } from 'react-native';
 
 import type { SaveStatus } from '@/hooks/useCheckInDraft';

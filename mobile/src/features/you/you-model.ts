@@ -1,4 +1,4 @@
-import { format } from 'date-fns';
+import { format } from '@/lib/date-fns';
 
 import { isDateKeyStrict, parseLocalDate } from '@/lib/dates';
 

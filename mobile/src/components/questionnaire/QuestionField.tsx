@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { Pressable, View } from 'react-native';
-import { ChevronDown } from 'lucide-react-native';
+import { ChevronDown } from '@/components/icons/lucide';
 
 import { Input, OptionRow, RatingRow, Sheet, Text } from '@/components/ui';
 import type { Question } from '@/lib/questionnaire-data';

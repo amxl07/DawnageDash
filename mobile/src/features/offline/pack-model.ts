@@ -1,4 +1,4 @@
-import { startOfWeek, subDays } from 'date-fns';
+import { startOfWeek, subDays } from '@/lib/date-fns';
 
 import { localDateString } from '@/lib/dates';
 import { parseWorkoutContent } from '@/lib/workout-content';

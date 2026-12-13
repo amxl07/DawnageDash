@@ -1,4 +1,4 @@
-import { Utensils } from 'lucide-react-native';
+import { Utensils } from '@/components/icons/lucide';
 import { View } from 'react-native';
 
 import { Section } from '@/components/ui/Section';

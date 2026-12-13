@@ -1,4 +1,4 @@
-import { format } from 'date-fns';
+import { format } from '@/lib/date-fns';
 import type { ReactNode } from 'react';
 import { View } from 'react-native';
 import { Button, Card, Text } from '@/components/ui';

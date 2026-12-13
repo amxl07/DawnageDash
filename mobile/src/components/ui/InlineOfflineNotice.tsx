@@ -1,4 +1,4 @@
-import { CloudOff } from 'lucide-react-native';
+import { CloudOff } from '@/components/icons/lucide';
 import { View } from 'react-native';
 
 import { OFFLINE_MESSAGE } from '@/lib/offline-state';

@@ -1,4 +1,4 @@
-import type { LucideIcon } from 'lucide-react-native';
+import type { LucideIcon } from '@/components/icons/lucide';
 import { View } from 'react-native';
 
 import { iconSize, spacing, useTheme } from '@/theme';

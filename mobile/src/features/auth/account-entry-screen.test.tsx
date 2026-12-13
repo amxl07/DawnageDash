@@ -25,7 +25,7 @@ jest.mock('@/components/brand', () => ({ DawnGlow: () => null, Logo: () => null 
 jest.mock('@/components/ui/MotionReveal', () => ({
   MotionReveal: ({ children }: { children: React.ReactNode }) => children,
 }));
-jest.mock('lucide-react-native', () => ({
+jest.mock('@/components/icons/lucide', () => ({
   ArrowLeft: () => null,
   CircleCheck: () => null,
   Lock: () => null,

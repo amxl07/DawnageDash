@@ -1,5 +1,5 @@
 import { useNetInfo } from '@react-native-community/netinfo';
-import { CloudOff } from 'lucide-react-native';
+import { CloudOff } from '@/components/icons/lucide';
 import { useEffect, useSyncExternalStore } from 'react';
 import { View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';

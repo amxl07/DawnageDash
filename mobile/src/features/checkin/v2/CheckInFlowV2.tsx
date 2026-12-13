@@ -1,4 +1,4 @@
-import { addDays, format } from 'date-fns';
+import { addDays, format } from '@/lib/date-fns';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { useFocusEffect, useNavigation, usePreventRemove } from 'expo-router/react-navigation';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';

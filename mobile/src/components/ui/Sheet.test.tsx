@@ -55,7 +55,7 @@ jest.mock('react-native-safe-area-context', () => ({
   useSafeAreaInsets: jest.fn(),
 }));
 
-jest.mock('lucide-react-native', () => ({
+jest.mock('@/components/icons/lucide', () => ({
   X: jest.requireActual('react-native').View,
 }));
 

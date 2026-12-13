@@ -14,7 +14,7 @@ import { homeFixture } from '@/features/home/v2/homeFixture';
 import type { ReactNode } from 'react';
 
 import { NutritionView, type NutritionViewProps } from '@/features/nutrition/v2/NutritionView';
-import { format, subDays } from 'date-fns';
+import { format, subDays } from '@/lib/date-fns';
 
 import { logSummary } from '@/features/training/history-model';
 import { ExerciseSheet } from '@/features/training/v2/ExerciseSheet';

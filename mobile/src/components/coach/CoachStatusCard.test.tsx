@@ -1,4 +1,4 @@
-import { UserRound } from 'lucide-react-native';
+import { UserRound } from '@/components/icons/lucide';
 import { StyleSheet, Text as NativeText, View } from 'react-native';
 
 import { act, create } from 'react-test-renderer';
@@ -11,7 +11,7 @@ const MockNativeText = NativeText;
 const MockView = View;
 
 jest.mock('expo-image', () => ({ Image: 'ExpoImage' }));
-jest.mock('lucide-react-native', () => ({ UserRound: 'UserRound' }));
+jest.mock('@/components/icons/lucide', () => ({ UserRound: 'UserRound' }));
 jest.mock('@tanstack/react-query', () => ({ useQuery: jest.fn() }));
 jest.mock('@/contexts/AuthContext', () => ({ useAuth: jest.fn() }));
 jest.mock('@/lib/supabase', () => ({ supabase: { rpc: jest.fn() } }));

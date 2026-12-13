@@ -16,7 +16,7 @@ const mockUseMotion = jest.fn(() => ({ reduced: false, duration: { micro: 160 } 
 
 jest.mock('expo-image', () => ({ Image: 'ExpoImage' }));
 
-jest.mock('lucide-react-native', () => ({
+jest.mock('@/components/icons/lucide', () => ({
   ChevronLeft: jest.requireActual('react-native').View,
   ChevronRight: jest.requireActual('react-native').View,
   X: jest.requireActual('react-native').View,

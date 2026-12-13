@@ -11,7 +11,7 @@ import {
   Trash2,
   User,
   type LucideIcon,
-} from 'lucide-react-native';
+} from '@/components/icons/lucide';
 import { Alert, Pressable, View } from 'react-native';
 
 import { CoachStatusCard } from '@/components/coach/CoachStatusCard';

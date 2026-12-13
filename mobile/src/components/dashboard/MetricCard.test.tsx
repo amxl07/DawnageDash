@@ -1,5 +1,5 @@
 import { Text as NativeText, View } from 'react-native';
-import type { LucideIcon } from 'lucide-react-native';
+import type { LucideIcon } from '@/components/icons/lucide';
 
 import { act, create } from 'react-test-renderer';
 
@@ -9,7 +9,7 @@ const Dumbbell = (() => null) as unknown as LucideIcon;
 const MockNativeText = NativeText;
 const MockView = View;
 
-jest.mock('lucide-react-native', () => ({
+jest.mock('@/components/icons/lucide', () => ({
   TrendingDown: () => null,
   TrendingUp: () => null,
 }));

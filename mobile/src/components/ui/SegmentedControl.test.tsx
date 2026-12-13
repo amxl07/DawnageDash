@@ -1,4 +1,4 @@
-import * as Haptics from 'expo-haptics';
+import * as Haptics from '@/lib/haptics';
 import { StyleSheet } from 'react-native';
 import { act, create } from 'react-test-renderer';
 

@@ -1,4 +1,4 @@
-import { Monitor } from 'lucide-react-native';
+import { Monitor } from '@/components/icons/lucide';
 import { View } from 'react-native';
 
 import { Button, Card, Screen, Text } from '@/components/ui';

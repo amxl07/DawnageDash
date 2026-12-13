@@ -1,6 +1,6 @@
 import NetInfo from '@react-native-community/netinfo';
 import { useInfiniteQuery, useQueryClient } from '@tanstack/react-query';
-import { startOfWeek } from 'date-fns';
+import { startOfWeek } from '@/lib/date-fns';
 import { useFocusEffect } from 'expo-router/react-navigation';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { AppState } from 'react-native';

@@ -7,7 +7,7 @@ import {
   type BottomSheetBackdropProps,
   type BottomSheetHandleProps,
 } from '@gorhom/bottom-sheet';
-import { X } from 'lucide-react-native';
+import { X } from '@/components/icons/lucide';
 import { useCallback, useMemo, type RefObject } from 'react';
 import { Platform, Pressable, View, useWindowDimensions, type TextInput } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';

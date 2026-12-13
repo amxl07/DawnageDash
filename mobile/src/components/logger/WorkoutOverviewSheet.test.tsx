@@ -3,7 +3,7 @@ import { fireEvent, render } from '@testing-library/react-native';
 
 import { WorkoutOverviewSheet } from './WorkoutOverviewSheet';
 
-jest.mock('lucide-react-native', () => ({ Check: () => null, ChevronRight: () => null }));
+jest.mock('@/components/icons/lucide', () => ({ Check: () => null, ChevronRight: () => null }));
 jest.mock('@/components/ui', () => {
   const { Pressable, Text, TextInput, View } = require('react-native');
   return {

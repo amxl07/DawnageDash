@@ -1,4 +1,4 @@
-import { addMonths, format, getDaysInMonth } from 'date-fns';
+import { addMonths, format, getDaysInMonth } from '@/lib/date-fns';
 import { Pressable, View } from 'react-native';
 
 import { Icon, Surface, Text, useDesignTheme } from '@/design';

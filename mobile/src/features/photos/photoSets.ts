@@ -1,4 +1,4 @@
-import { startOfWeek } from 'date-fns';
+import { startOfWeek } from '@/lib/date-fns';
 
 import type { PhotoRow } from '@/hooks/useProgressPhotos';
 import { localDateString, parseLocalDate } from '@/lib/dates';

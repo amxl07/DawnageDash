@@ -3,7 +3,7 @@ import { AccessibilityInfo } from 'react-native';
 
 import { RecordStatus } from './RecordStatus';
 
-jest.mock('lucide-react-native', () => {
+jest.mock('@/components/icons/lucide', () => {
   const { View } = jest.requireActual('react-native');
   return {
     CheckCircle2: View,

@@ -10,6 +10,7 @@ module.exports = {
     '^@/(.*)$': '<rootDir>/src/$1',
     // Jest executes CommonJS; the React Native export condition otherwise selects Lucide's .mjs bundle.
     '^lucide-react-native$': '<rootDir>/node_modules/lucide-react-native/dist/cjs/lucide-react-native.js',
+    '^lucide-react-native/icons/(.*)$': '<rootDir>/node_modules/lucide-react-native/dist/cjs/icons/$1.js',
   },
   testPathIgnorePatterns: ['/node_modules/', '/.maestro/'],
   // Read-only web prototype copy; never part of the app or its tests.

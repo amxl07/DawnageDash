@@ -25,7 +25,7 @@ jest.mock('@/lib/supabase', () => ({ supabase: { from: (table: string) => mockPh
 
 jest.mock('expo-image', () => ({ Image: 'ExpoImage' }));
 
-jest.mock('lucide-react-native', () => ({
+jest.mock('@/components/icons/lucide', () => ({
   Camera: jest.requireActual('react-native').View,
   ImageIcon: jest.requireActual('react-native').View,
   RotateCcw: jest.requireActual('react-native').View,

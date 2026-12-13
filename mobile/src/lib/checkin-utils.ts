@@ -1,5 +1,5 @@
 
-import { addDays, differenceInDays, format, startOfDay } from "date-fns";
+import { addDays, differenceInDays, format, startOfDay } from '@/lib/date-fns';
 
 // Define the shape of data as returned by Supabase (snake_case)
 // We avoid using the Drizzle schema type DailyCheckIn because it uses camelCase keys

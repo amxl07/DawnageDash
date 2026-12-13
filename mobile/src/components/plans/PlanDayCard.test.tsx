@@ -9,7 +9,7 @@ import { PlanDayCard } from './PlanDayCard';
 jest.mock('@/components/ui/Button', () => ({ Button: jest.requireActual('@/components/ui/ButtonFallback').ButtonFallback }));
 
 jest.mock('expo-web-browser', () => ({ openBrowserAsync: jest.fn(async () => undefined) }));
-jest.mock('lucide-react-native', () => ({ ChevronDown: 'ChevronDown', Play: 'Play' }));
+jest.mock('@/components/icons/lucide', () => ({ ChevronDown: 'ChevronDown', Play: 'Play' }));
 jest.mock('@/components/ui/DisclosureChevron', () => {
   const native = jest.requireActual('react-native');
   return {

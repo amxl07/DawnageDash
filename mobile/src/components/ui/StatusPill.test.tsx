@@ -1,4 +1,4 @@
-import { CircleAlert, CircleCheck, CloudOff, LoaderCircle } from 'lucide-react-native';
+import { CircleAlert, CircleCheck, CloudOff, LoaderCircle } from '@/components/icons/lucide';
 import { BottomTabBarHeightContext } from 'expo-router/js-tabs';
 import {
   Pressable as MockPressable,
@@ -13,7 +13,7 @@ import { act, create } from 'react-test-renderer';
 import { StatusPill } from './StatusPill';
 import { StickyActionBar } from './StickyActionBar';
 
-jest.mock('lucide-react-native', () => ({
+jest.mock('@/components/icons/lucide', () => ({
   Circle: 'Circle',
   CircleAlert: 'CircleAlert',
   CircleCheck: 'CircleCheck',

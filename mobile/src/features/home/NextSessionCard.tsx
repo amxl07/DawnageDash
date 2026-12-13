@@ -1,4 +1,4 @@
-import { ArrowUpRight, Dumbbell } from 'lucide-react-native';
+import { ArrowUpRight, Dumbbell } from '@/components/icons/lucide';
 import { Pressable, StyleSheet, View } from 'react-native';
 
 import { Text } from '@/components/ui';

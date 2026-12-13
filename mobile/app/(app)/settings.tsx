@@ -1,6 +1,6 @@
 import DateTimePicker from '@react-native-community/datetimepicker';
 import { useRouter } from 'expo-router';
-import { Bell } from 'lucide-react-native';
+import { Bell } from '@/components/icons/lucide';
 import { Linking, Platform, Switch, View } from 'react-native';
 
 import { Button, Card, OptionRow, PageHeader, Screen, Sheet, Text } from '@/components/ui';

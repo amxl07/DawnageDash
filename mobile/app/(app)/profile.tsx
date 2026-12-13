@@ -1,6 +1,6 @@
-import { addMonths, format } from 'date-fns';
+import { addMonths, format } from '@/lib/date-fns';
 import { useLocalSearchParams, useRouter } from 'expo-router';
-import { ChevronDown, Clock } from 'lucide-react-native';
+import { ChevronDown, Clock } from '@/components/icons/lucide';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { Alert, KeyboardAvoidingView, Platform, Pressable, View } from 'react-native';
 

@@ -42,7 +42,7 @@ jest.mock('expo-router', () => ({
   useLocalSearchParams: () => ({ view: mockView }),
   useRouter: () => ({ push: mockPush, setParams: mockSetParams }),
 }));
-jest.mock('lucide-react-native', () => ({ ClipboardList: () => null }));
+jest.mock('@/components/icons/lucide', () => ({ ClipboardList: () => null }));
 jest.mock('@/components/coach/CoachBadge', () => ({ CoachBadge: () => null }));
 jest.mock('@/components/plans/ExercisePrescriptionSheet', () => {
   const native = jest.requireActual('react-native');

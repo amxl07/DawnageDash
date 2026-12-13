@@ -1,5 +1,5 @@
 import { HIT_SLOP_MIN } from '@/theme/tokens';
-import { Check } from 'lucide-react-native';
+import { Check } from '@/components/icons/lucide';
 import { useEffect, useRef, useState } from 'react';
 import { Pressable, View } from 'react-native';
 
