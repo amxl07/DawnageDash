@@ -6,6 +6,7 @@ import { DesignSheet, Icon, Text, useDesignTheme } from '@/design';
 import { allCountryCodes } from '@/lib/countryCodes';
 import { listTimezones } from '@/lib/timezones';
 import { designType } from '@/theme/tokens';
+import { fieldFont } from '@/design/fieldFont';
 
 export type Country = (typeof allCountryCodes)[number];
 const ROW = 52;
@@ -26,7 +27,7 @@ function SearchField({ value, onChange, placeholder }: { value: string; onChange
     <View style={{ height: 50, borderRadius: 18, marginHorizontal: 20, marginBottom: 10, flexDirection: 'row', alignItems: 'center', gap: 9, paddingHorizontal: 14, backgroundColor: colors.sunken, boxShadow: shadow.inset }}>
       <Icon name="search" size={18} color={colors.muted} />
       <BottomSheetTextInput value={value} onChangeText={onChange} placeholder={placeholder} placeholderTextColor={colors.muted} accessibilityLabel={placeholder}
-        autoCorrect={false} autoCapitalize="none" style={{ flex: 1, ...designType.input, fontSize: 12, color: colors.ink }} />
+        autoCorrect={false} autoCapitalize="none" style={fieldFont({ flex: 1, ...designType.input, fontSize: 12, color: colors.ink })} />
     </View>
   );
 }

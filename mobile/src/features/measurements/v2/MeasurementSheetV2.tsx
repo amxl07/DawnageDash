@@ -1,5 +1,5 @@
 import { BottomSheetTextInput } from '@gorhom/bottom-sheet';
-import { format } from 'date-fns';
+import { format } from '@/lib/date-fns';
 import { Pressable, View } from 'react-native';
 
 import { DesignSheet, Icon, PillButton, Text, useDesignTheme } from '@/design';
@@ -8,6 +8,7 @@ import { MEASUREMENT_FIELDS } from '@/lib/measurement-validation';
 import { designRadius, designType } from '@/theme/tokens';
 import type { BodyMeasurement } from '@/types/db';
 import { useMeasurementEditor } from '../useMeasurementEditor';
+import { fieldFont } from '@/design/fieldFont';
 
 /** ±0.1 cm, kept within the 20–250 cm the database accepts; null when the row is empty or not a number yet. */
 export function stepMeasurement(text: string, delta: number): string | null {
@@ -50,7 +51,7 @@ export function MeasurementSheetV2({ visible, editing, previous, onSaved, onClos
               <View style={{ width: 80, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 3 }}>
                 <BottomSheetTextInput value={text} onChangeText={(value) => editor.setField(field.key, value)} onBlur={() => editor.checkField(field.key)}
                   keyboardType="decimal-pad" placeholder="0.0" placeholderTextColor={colors.muted} accessibilityLabel={`${field.label} (cm)`}
-                  style={{ ...designType.bodyStrong, fontSize: 14, color: colors.ink, minWidth: 44, minHeight: 44, textAlign: 'right', borderRadius: designRadius.chip }} />
+                  style={fieldFont({ ...designType.bodyStrong, fontSize: 14, color: colors.ink, minWidth: 44, minHeight: 44, textAlign: 'right', borderRadius: designRadius.chip })} />
                 <Text tone="muted">cm</Text>
               </View>
               {round(`Increase ${field.label}`, 'plus', () => step(0.1), stuck(0.1))}

@@ -72,6 +72,14 @@ export default function appConfig({ config }: ConfigContext): ExpoConfig {
   if (process.env.SENTRY_ORG && process.env.SENTRY_PROJECT) {
     plugins.push(['@sentry/react-native/expo', { organization: process.env.SENTRY_ORG, project: process.env.SENTRY_PROJECT }]);
   }
+  // The web app (mobile/vercel.json and the web smoke job set DAWNAGE_WEB=1): route code loads per screen
+  // (SDK 57 opt-in), no /_sitemap page, a single-page export. Added only there, so native builds' config,
+  // and with it their fingerprint (the OTA runtime version), stays exactly as before.
+  const web = process.env.DAWNAGE_WEB === '1';
+  if (web) {
+    const router = plugins.findIndex((plugin) => plugin === 'expo-router' || (Array.isArray(plugin) && plugin[0] === 'expo-router'));
+    plugins[router] = ['expo-router', { asyncRoutes: { web: 'production', default: false }, sitemap: false }];
+  }
   // OTA updates: a build only takes updates made from the same native fingerprint (runtime version).
   const projectId = (config.extra?.eas as { projectId?: string } | undefined)?.projectId;
   return {
@@ -93,6 +101,7 @@ export default function appConfig({ config }: ConfigContext): ExpoConfig {
       ])],
     },
     extra: { ...config.extra, appVariant: variant },
+    ...(web ? { web: { ...config.web, output: 'single' as const, name: 'Dawnage', shortName: 'Dawnage', lang: 'en', bundler: 'metro' as const } } : {}),
     plugins,
   };
 }

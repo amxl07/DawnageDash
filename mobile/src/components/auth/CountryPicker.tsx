@@ -1,10 +1,11 @@
-import { Search } from 'lucide-react-native';
+import { Search } from '@/components/icons/lucide';
 import { memo, useMemo, useState } from 'react';
 import { Pressable, TextInput, View } from 'react-native';
 
 import { Sheet, SheetFlatList, Text } from '@/components/ui';
 import { allCountryCodes } from '@/lib/countryCodes';
 import { HIT_SLOP_MIN, iconSize, radius, spacing, type, useTheme } from '@/theme';
+import { fieldFont } from '@/design/fieldFont';
 
 export type Country = (typeof allCountryCodes)[number];
 
@@ -86,7 +87,7 @@ export function CountryPicker({
           placeholderTextColor={colors.mutedForeground}
           accessibilityLabel="Search countries"
           autoCorrect={false}
-          style={[type.body, { flex: 1, color: colors.foreground, paddingVertical: spacing.md }]}
+          style={fieldFont([type.body, { flex: 1, color: colors.foreground, paddingVertical: spacing.md }])}
         />
       </View>
 

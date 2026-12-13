@@ -1,19 +1,18 @@
 import NetInfo from '@react-native-community/netinfo';
 import { onlineManager, type Query } from '@tanstack/react-query';
 import type { PersistedClient, Persister, PersistQueryClientOptions } from '@tanstack/react-query-persist-client';
-import { File, Paths } from 'expo-file-system';
-
 import { clientInfo } from './app-version';
 import { recordDiagnostic } from './diagnostics';
+import { packStore, type PackStore } from './gym-pack-store';
 
 /**
  * The gym-ready pack: the few server reads that let a client train and check in with no signal.
  * One JSON file in the cache folder (iOS doesn't count Caches in Documents & Data; Android shows it as
- * Cache), replaced on each write, at most 256 KB and 14 days old, and deleted on sign-out. If the OS
- * purges it, one online open rebuilds it. Drafts and the outbox stay in AsyncStorage, never in here.
+ * Cache), or one localStorage key on web (gym-pack-store.web.ts), replaced on each write, at most 256 KB
+ * and 14 days old, and deleted on sign-out. If the OS purges it, one online open rebuilds it. Drafts and
+ * the outbox stay in AsyncStorage, never in here.
  */
 
-export const PACK_FILE_NAME = 'dawnage-gym-pack.json';
 export const PACK_MAX_BYTES = 256 * 1024;
 export const PACK_MAX_AGE_MS = 14 * 24 * 60 * 60 * 1000;
 const WRITE_THROTTLE_MS = 1000;
@@ -122,25 +121,20 @@ export function packForDisk(client: PersistedClient, maxBytes = PACK_MAX_BYTES, 
   return null;
 }
 
-export const packFile = (): File => new File(Paths.cache, PACK_FILE_NAME);
-
-/** Sign-out, account deletion, an expired pack or a cap breach: nothing of the pack stays on the phone. */
-export function deletePack(file: File = packFile()): void {
-  try {
-    if (file.exists) file.delete();
-  } catch { /* Best effort: the OS also purges caches. */ }
+/** Sign-out, account deletion, an expired pack or a cap breach: nothing of the pack stays on the device. */
+export function deletePack(store: PackStore = packStore): void {
+  store.remove();
 }
 
-function writePack(client: PersistedClient, file: File): void {
-  // Before sign-in resolves there is no owner yet: leave the file alone (sign-out deletes it explicitly).
+function writePack(client: PersistedClient, store: PackStore): void {
+  // Before sign-in resolves there is no owner yet: leave the pack alone (sign-out deletes it explicitly).
   if (!packOwner) return;
   const packed = packForDisk(client);
-  if (!packed) { deletePack(file); return; }
+  if (!packed) { deletePack(store); return; }
   try {
-    if (!file.exists) file.create();
-    file.write(packed.json);
+    store.write(packed.json);
   } catch {
-    deletePack(file); // never leave a half-written pack behind
+    deletePack(store); // never leave a half-written pack behind
   }
 }
 
@@ -152,14 +146,14 @@ export async function syncOnlineState(): Promise<void> {
   } catch { /* Unknown: stay online, the default. */ }
 }
 
-export function createPackPersister(file: () => File = packFile): Persister {
+export function createPackPersister(store: PackStore = packStore): Persister {
   let timer: ReturnType<typeof setTimeout> | null = null;
   let latest: PersistedClient | null = null;
   const flush = () => {
     timer = null;
     const client = latest;
     latest = null;
-    if (client) writePack(client, file());
+    if (client) writePack(client, store);
   };
   return {
     persistClient: async (client) => {
@@ -168,12 +162,11 @@ export function createPackPersister(file: () => File = packFile): Persister {
     },
     restoreClient: async () => {
       await syncOnlineState();
-      const target = file();
       try {
-        if (!target.exists) return undefined;
-        return JSON.parse(await target.text()) as PersistedClient;
+        const json = await store.read();
+        return json === null ? undefined : JSON.parse(json) as PersistedClient;
       } catch {
-        deletePack(target);
+        deletePack(store);
         return undefined;
       }
     },
@@ -181,7 +174,7 @@ export function createPackPersister(file: () => File = packFile): Persister {
       latest = null;
       if (timer) clearTimeout(timer);
       timer = null;
-      deletePack(file());
+      deletePack(store);
     },
   };
 }

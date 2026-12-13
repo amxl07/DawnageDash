@@ -10,6 +10,7 @@ import {
   VERIFICATION_RESEND_COOLDOWN_MS,
   type AccountEntryErrors,
 } from '@/features/auth/account-entry';
+import { authRedirectUrl } from '@/lib/auth-redirect';
 import { requestPasswordReset } from '@/lib/password-reset';
 import { supabase } from '@/lib/supabase';
 
@@ -116,7 +117,7 @@ export function useAccountEntry() {
     setLoading(true);
     setFormError(null);
     try {
-      const result = await submitAccountEntry(supabase.auth, { fullName, email, password });
+      const result = await submitAccountEntry(supabase.auth, { fullName, email, password }, authRedirectUrl('/'));
       if (generation !== requestGeneration.current) return;
       if (result.kind === 'invalid') {
         setFieldErrors(result.errors);
@@ -190,6 +191,8 @@ export function useAccountEntry() {
       supabase.auth,
       sent.email,
       verificationGate.current,
+      Date.now(),
+      authRedirectUrl('/'),
     );
     if (generation !== requestGeneration.current) return;
     if (result.kind === 'locked') return;

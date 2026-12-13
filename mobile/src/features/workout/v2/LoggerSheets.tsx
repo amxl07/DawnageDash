@@ -7,6 +7,7 @@ import { formatNumber } from '@/design/NumberStepper';
 import type { PlanExercise } from '@/hooks/usePlans';
 import { calculatePlates } from '@/lib/plate-calculator';
 import { designPlates, designRadius, designType } from '@/theme/tokens';
+import { fieldFont } from '@/design/fieldFont';
 
 function Row({ title, detail, icon = 'arrow', leading, onPress, divider, testID }: {
   title: string; detail?: string; icon?: IconName; leading?: string; onPress: () => void; divider: boolean; testID?: string;
@@ -63,7 +64,7 @@ export function OverviewSheet({ visible, exercises, activeIndex, title, days, se
       </View>
       <Text variant="kicker" tone="muted" style={{ marginTop: 24, marginBottom: 8 }}>Session</Text>
       <BottomSheetTextInput value={title} onChangeText={onTitle} accessibilityLabel="Workout title" placeholder="Workout title" placeholderTextColor={colors.muted}
-        style={{ ...designType.input, color: colors.ink, minHeight: 48, borderRadius: designRadius.input, backgroundColor: colors.sunken, boxShadow: shadow.inset, paddingHorizontal: 16 }} />
+        style={fieldFont({ ...designType.input, color: colors.ink, minHeight: 48, borderRadius: designRadius.input, backgroundColor: colors.sunken, boxShadow: shadow.inset, paddingHorizontal: 16 })} />
       {days.length ? (
         <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginTop: 12 }} accessibilityRole="radiogroup" accessibilityLabel="Plan day">
           {days.map((day) => {
@@ -93,7 +94,7 @@ export function AddExerciseSheet({ visible, name, suggestions, onName, onAdd, on
       <Copy>Add extra work to today’s session.</Copy>
       <BottomSheetTextInput value={name} onChangeText={onName} accessibilityLabel="Exercise name" placeholder="Exercise name" placeholderTextColor={colors.muted}
         returnKeyType="done" onSubmitEditing={() => onAdd()}
-        style={{ ...designType.input, color: colors.ink, minHeight: 48, borderRadius: designRadius.input, backgroundColor: colors.sunken, boxShadow: shadow.inset, paddingHorizontal: 16 }} />
+        style={fieldFont({ ...designType.input, color: colors.ink, minHeight: 48, borderRadius: designRadius.input, backgroundColor: colors.sunken, boxShadow: shadow.inset, paddingHorizontal: 16 })} />
       <View style={{ marginTop: 8 }}>
         {matches.map((option, index) => <Row key={option} title={option} icon="plus" divider={index > 0} onPress={() => onAdd(option)} />)}
       </View>

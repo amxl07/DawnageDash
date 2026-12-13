@@ -2,7 +2,8 @@ import { QueryClient, onlineManager } from '@tanstack/react-query';
 import { persistQueryClientRestore, persistQueryClientSave, type PersistedClient } from '@tanstack/react-query-persist-client';
 
 import { setDiagnosticSink, type Diagnostic } from './diagnostics';
-import { createPackPersister, deletePack, isPackQuery, packFile, packForDisk, PACK_FILE_NAME, PACK_MAX_AGE_MS, PACK_MAX_BYTES, setPackOwner, shouldDehydratePackQuery } from './gym-pack';
+import { createPackPersister, deletePack, isPackQuery, packForDisk, PACK_MAX_AGE_MS, PACK_MAX_BYTES, setPackOwner, shouldDehydratePackQuery } from './gym-pack';
+import { packFile, PACK_FILE_NAME } from './gym-pack-store';
 
 jest.mock('expo-file-system', () => {
   const files = new Map<string, string>();

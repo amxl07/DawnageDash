@@ -4,6 +4,7 @@ import { Pressable, TextInput, View } from 'react-native';
 import { Sheet, SheetScrollView, Text } from '@/components/ui';
 import { calculatePlates } from '@/lib/plate-calculator';
 import { HIT_SLOP_MIN, radius, spacing, tabularNums, type, useTheme } from '@/theme';
+import { fieldFont } from '@/design/fieldFont';
 
 type BarChoice = '15' | '20' | 'custom';
 
@@ -98,7 +99,7 @@ export function PlateCalculatorSheet({
             accessibilityLabel="Target load in kilograms"
             placeholder="e.g. 100"
             placeholderTextColor={colors.mutedForeground}
-            style={[
+            style={fieldFont([
               type.body,
               tabularNums,
               {
@@ -109,7 +110,7 @@ export function PlateCalculatorSheet({
                 borderRadius: radius.sm,
                 paddingHorizontal: spacing.md,
               },
-            ]}
+            ])}
           />
         </View>
 
@@ -155,7 +156,7 @@ export function PlateCalculatorSheet({
               accessibilityLabel="Custom bar weight in kilograms"
               placeholder="Bar kg"
               placeholderTextColor={colors.mutedForeground}
-              style={[
+              style={fieldFont([
                 type.body,
                 tabularNums,
                 {
@@ -166,7 +167,7 @@ export function PlateCalculatorSheet({
                   borderRadius: radius.sm,
                   paddingHorizontal: spacing.md,
                 },
-              ]}
+              ])}
             />
           ) : null}
         </View>

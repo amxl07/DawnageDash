@@ -25,6 +25,8 @@ jest.mock('@react-native-async-storage/async-storage', () => ({
   setItem: jest.fn(async () => undefined), removeItem: jest.fn(async () => undefined),
 }));
 jest.mock('@/lib/env', () => ({ isConfigured: true }));
+const mockAuthRedirect: { current: { type: string | null; error: string | null } | null } = { current: null };
+jest.mock('@/lib/auth-redirect', () => ({ get initialAuthRedirect() { return mockAuthRedirect.current; } }));
 jest.mock('@/lib/supabase', () => ({
   clearCorruptAuthData: () => mockClear(),
   isInvalidRefreshTokenError: () => false,
@@ -52,10 +54,28 @@ function deferred<T>() {
 }
 beforeEach(() => {
   jest.clearAllMocks();
+  mockAuthRedirect.current = null;
   mockStorageRead.mockResolvedValue(null);
   mockSignOut.mockResolvedValue(undefined);
   mockGetSession.mockResolvedValue({ data: { session: session('a', 'client') }, error: null });
   mockReadStoredSession.mockResolvedValue(null);
+});
+
+describe('a web page opened from an email link', () => {
+  it('a reset-password link opens the reset screen, never the app', async () => {
+    mockAuthRedirect.current = { type: 'recovery', error: null };
+    const { result } = await renderHook(useAuth, { wrapper: AuthProvider });
+    await act(async () => { await Promise.resolve(); });
+    expect(result.current.user?.id).toBe('a');
+    expect(result.current.passwordRecoveryPending).toBe(true);
+  });
+
+  it('a verify-email link signs in as usual', async () => {
+    mockAuthRedirect.current = { type: 'signup', error: null };
+    const { result } = await renderHook(useAuth, { wrapper: AuthProvider });
+    await act(async () => { await Promise.resolve(); });
+    expect(result.current.passwordRecoveryPending).toBe(false);
+  });
 });
 
 describe('a cold start without signal', () => {

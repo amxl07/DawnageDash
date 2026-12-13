@@ -1,10 +1,11 @@
-import { Search } from 'lucide-react-native';
+import { Search } from '@/components/icons/lucide';
 import { memo, useMemo, useState, type RefObject } from 'react';
 import { Pressable, TextInput, View } from 'react-native';
 
 import { Sheet, SheetFlatList, Text } from '@/components/ui';
 import { listTimezones } from '@/lib/timezones';
 import { HIT_SLOP_MIN, iconSize, radius, spacing, type, useTheme } from '@/theme';
+import { fieldFont } from '@/design/fieldFont';
 
 const ROW_HEIGHT = HIT_SLOP_MIN;
 
@@ -82,7 +83,7 @@ export function TimezonePicker({
           accessibilityLabel="Search timezones"
           autoCorrect={false}
           autoCapitalize="none"
-          style={[type.body, { flex: 1, color: colors.foreground, paddingVertical: spacing.md }]}
+          style={fieldFont([type.body, { flex: 1, color: colors.foreground, paddingVertical: spacing.md }])}
         />
       </View>
       <SheetFlatList

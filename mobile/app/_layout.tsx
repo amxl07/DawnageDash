@@ -13,6 +13,7 @@ import * as SplashScreen from 'expo-splash-screen';
 import { StatusBar } from 'expo-status-bar';
 import * as SystemUI from 'expo-system-ui';
 import { useEffect } from 'react';
+import { Platform } from 'react-native';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 
@@ -24,15 +25,17 @@ import { isConfigured } from '@/lib/env';
 import { packPersistOptions } from '@/lib/gym-pack';
 import { createQueryClient, wireOnlineManager } from '@/lib/query-client';
 import { ThemeProvider, useTheme } from '@/theme';
-import { NativeControlGallery } from '@/testing/NativeControlGallery';
-import { DesignGallery } from '@/design/DesignGallery';
-import { ScreenGallery } from '@/features/shell/v2/ScreenGallery';
+import { useDesignTheme } from '@/design';
 import { MissingConfigScreen } from '@/components/MissingConfigScreen';
 import { OfflineNotice } from '@/components/OfflineNotice';
 import { ReleaseGate } from '@/components/ReleaseGate';
 import { NativeSurfaceBootstrap } from '@/features/native-surfaces/hooks';
+import { installWebAlert, WebDialogHost } from '@/components/WebDialog';
+import { startInstallCapture } from '@/features/install/InstallCard';
 
 initializeTelemetry();
+installWebAlert();
+startInstallCapture();
 
 SplashScreen.preventAutoHideAsync().catch(() => {});
 
@@ -47,14 +50,29 @@ function SignOutCleanup() {
 
 function RootNavigator() {
   const { colors, isDark } = useTheme();
+  const canvas = useDesignTheme().colors.canvas;
 
   useEffect(() => {
     void SystemUI.setBackgroundColorAsync(colors.background).catch(() => {});
   }, [colors.background]);
 
-  if (__DEV__ && process.env.EXPO_PUBLIC_UI_GALLERY === 'design') return <DesignGallery />;
-  if (__DEV__ && process.env.EXPO_PUBLIC_UI_GALLERY === 'screens') return <ScreenGallery />;
-  if (__DEV__ && process.env.EXPO_PUBLIC_UI_GALLERY === '1') return <NativeControlGallery />;
+  // Web: the browser bar and the page behind the app follow the app's Appearance, which may differ from the device's.
+  useEffect(() => {
+    if (Platform.OS !== 'web' || typeof document === 'undefined') return;
+    document.querySelectorAll('meta[name="theme-color"]').forEach((meta) => meta.setAttribute('content', canvas));
+    document.documentElement.style.backgroundColor = canvas;
+    document.body.style.backgroundColor = canvas;
+  }, [canvas]);
+
+  if (__DEV__ && process.env.EXPO_PUBLIC_UI_GALLERY) {
+    // Development builds only: required here (not imported) so production bundles drop the galleries and their fixtures.
+    /* eslint-disable @typescript-eslint/no-require-imports -- a static import would ship the galleries in production */
+    const gallery = process.env.EXPO_PUBLIC_UI_GALLERY;
+    if (gallery === 'design') { const { DesignGallery } = require('@/design/DesignGallery') as typeof import('@/design/DesignGallery'); return <DesignGallery />; }
+    if (gallery === 'screens') { const { ScreenGallery } = require('@/features/shell/v2/ScreenGallery') as typeof import('@/features/shell/v2/ScreenGallery'); return <ScreenGallery />; }
+    if (gallery === '1') { const { NativeControlGallery } = require('@/testing/NativeControlGallery') as typeof import('@/testing/NativeControlGallery'); return <NativeControlGallery />; }
+    /* eslint-enable @typescript-eslint/no-require-imports */
+  }
   if (!isConfigured) return <MissingConfigScreen />;
 
   return (
@@ -106,6 +124,7 @@ export default function RootLayout() {
                 <BottomSheetModalProvider>
                   <RootNavigator />
                 </BottomSheetModalProvider>
+                <WebDialogHost />
               </AppErrorBoundary>
             </AuthProvider>
           </PersistQueryClientProvider>

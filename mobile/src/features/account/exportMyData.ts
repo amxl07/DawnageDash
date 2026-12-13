@@ -1,5 +1,3 @@
-import { Directory, File, Paths } from 'expo-file-system';
-import * as Sharing from 'expo-sharing';
 import { useCallback, useRef, useState } from 'react';
 import { Alert } from 'react-native';
 
@@ -8,11 +6,14 @@ import { localDateString } from '@/lib/dates';
 import { supabaseUrl } from '@/lib/env';
 import { supabase } from '@/lib/supabase';
 import { canonicalPhotoReference, PHOTO_BUCKET, PHOTO_COLUMNS } from '../../../../shared/progress-photos';
+import { EXPORT_PREFIX, shareExportFile } from './shareExport';
+
+export { clearExportFiles } from './shareExport';
 
 /**
- * "Export my data" (portability). The phone reads the client's own rows (row-level security limits every
- * read to them), writes one JSON file to the cache folder, opens the share sheet, and deletes the file
- * when the sheet closes. Photos are included as links that work for 24 hours.
+ * "Export my data" (portability). The app reads the client's own rows (row-level security limits every
+ * read to them) and hands one JSON file to the share sheet (shareExport.ts; on web the Web Share API or a
+ * download). Photos are included as links that work for 24 hours.
  */
 
 export const EXPORT_TABLES = ['daily_check_ins', 'weekly_check_ins', 'body_measurements', 'workout_logs',
@@ -89,30 +90,9 @@ export async function collectMyData(userId: string, now: Date = new Date()): Pro
   };
 }
 
-const EXPORT_PREFIX = 'dawnage-my-data-';
-
-/** Removes any export file left in the cache (for example by an app killed while the share sheet was open). */
-export function clearExportFiles(): void {
-  try {
-    for (const entry of new Directory(Paths.cache).list()) {
-      if (entry instanceof File && entry.name.startsWith(EXPORT_PREFIX)) entry.delete();
-    }
-  } catch { /* Best effort: the OS also purges caches. */ }
-}
-
-/** Writes the export to the cache folder, shares it, and always deletes it afterwards. */
+/** Shares the export as one JSON file named for today. */
 export async function shareMyData(data: MyDataExport, now: Date = new Date()): Promise<void> {
-  if (!(await Sharing.isAvailableAsync())) throw new Error('Sharing is not available on this device');
-  clearExportFiles();
-  const file = new File(Paths.cache, `${EXPORT_PREFIX}${localDateString(now)}.json`);
-  try {
-    if (file.exists) file.delete();
-    file.create();
-    file.write(JSON.stringify(data, null, 2));
-    await Sharing.shareAsync(file.uri, { mimeType: 'application/json', UTI: 'public.json', dialogTitle: 'Export my data' });
-  } finally {
-    try { if (file.exists) file.delete(); } catch { /* the OS clears caches too */ }
-  }
+  await shareExportFile(`${EXPORT_PREFIX}${localDateString(now)}.json`, JSON.stringify(data, null, 2));
 }
 
 export function useExportMyData(): { exporting: boolean; exportData: () => Promise<void> } {

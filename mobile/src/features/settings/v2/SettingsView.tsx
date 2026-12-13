@@ -14,6 +14,8 @@ export type ReminderRowView = {
 export type Appearance = 'light' | 'dark' | 'system';
 export type SettingsViewProps = {
   reminders: ReminderRowView[];
+  /** Shown in place of the reminder rows where reminders can't be set (the web app). */
+  remindersNote?: string;
   disabled: boolean;
   /** v1's notices (preview unavailable, errors, denied), each with an optional action. */
   notices: { text?: string; tone: 'muted' | 'danger'; action?: { label: string; onPress: () => void } }[];
@@ -52,7 +54,12 @@ export function SettingsView(props: SettingsViewProps) {
     <View>
       <SubpageHeading kicker="ACCOUNT" title="Settings" onBack={props.onBack} />
       <SectionTitle title="Reminders" />
-      <Surface variant="raised" style={{ paddingHorizontal: 17 }}>
+      {props.remindersNote ? (
+        <Surface variant="raised" style={{ paddingHorizontal: 17, paddingVertical: 16 }}>
+          <Text tone="muted" testID="reminders-note">{props.remindersNote}</Text>
+        </Surface>
+      ) : null}
+      {props.remindersNote ? null : <Surface variant="raised" style={{ paddingHorizontal: 17 }}>
         {props.reminders.map((row, index) => (
           <View key={row.key} style={{ paddingTop: 14, paddingBottom: 6, borderTopWidth: index ? 1 : 0, borderTopColor: colors.line }}>
             <View style={{ flexDirection: 'row', alignItems: 'flex-start', gap: 10 }}>
@@ -71,8 +78,8 @@ export function SettingsView(props: SettingsViewProps) {
             ) : <View style={{ height: 8 }} />}
           </View>
         ))}
-      </Surface>
-      {props.notices.map((notice) => (
+      </Surface>}
+      {props.remindersNote ? null : props.notices.map((notice) => (
         <View key={notice.text ?? notice.action?.label} style={{ marginTop: 10, marginHorizontal: 3 }}>
           {notice.text ? <Text tone={notice.tone} accessibilityLiveRegion="polite">{notice.text}</Text> : null}
           {notice.action ? <Link label={notice.action.label} disabled={false} onPress={notice.action.onPress} /> : null}

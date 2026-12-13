@@ -5,6 +5,7 @@ import { designRadius, designType } from '@/theme/tokens';
 import type { FormState } from '../model';
 import { CHECK_IN_NUMBERS, selectedChoice, visibleQuestions, type ChoiceQuestion } from './checkin-questions';
 import { formatNumber } from '@/design/NumberStepper';
+import { fieldFont } from '@/design/fieldFont';
 
 export type ReviewTarget = ChoiceQuestion['id'] | 'numbers';
 
@@ -69,8 +70,8 @@ export function CheckInReview({ form, onJump, onNote }: { form: FormState; onJum
         placeholder="Anything to tell your coach? (optional)"
         placeholderTextColor={colors.muted}
         maxFontSizeMultiplier={1.6}
-        style={[designType.input, { minHeight: 96, borderRadius: designRadius.input, padding: 14, color: colors.ink, backgroundColor: colors.sunken,
-          borderWidth: form.notes ? 0 : 1, borderColor: colors.inputEdge, textAlignVertical: 'top' }]}
+        style={fieldFont([designType.input, { minHeight: 96, borderRadius: designRadius.input, padding: 14, color: colors.ink, backgroundColor: colors.sunken,
+          borderWidth: form.notes ? 0 : 1, borderColor: colors.inputEdge, textAlignVertical: 'top' }])}
       />
     </View>
   );

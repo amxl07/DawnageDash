@@ -13,6 +13,8 @@ const fmtTime = (hour: number, minute: number) => {
   date.setHours(hour, minute, 0, 0);
   return date.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
 };
+/** The web app has no reminders yet (web push is a later phase); Settings says so instead of showing switches. */
+export const WEB_REMINDERS_NOTE = 'Reminders come in a later update';
 const STATUS = { scheduled: 'Scheduled on this device', off: 'Not scheduled', pending: 'Device schedule needs updating', unavailable: 'Device schedule unavailable' } as const;
 
 /** Settings in the new design over `useReminderSettings` (Phase 5c). `extra` carries the preview-build switch. */
@@ -41,6 +43,7 @@ export function SettingsV2({ extra }: { extra?: React.ReactNode }) {
     <DesignScreen testID="settings-v2">
       <SettingsView
         reminders={reminders}
+        remindersNote={Platform.OS === 'web' ? WEB_REMINDERS_NOTE : undefined}
         disabled={r.busy || r.unavailable || !r.loaded}
         notices={notices}
         appearance={preference}

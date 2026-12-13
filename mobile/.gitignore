@@ -52,3 +52,9 @@ example
 .browser-profile-*/
 docs/ui-release-evidence/*
 !docs/ui-release-evidence/.gitkeep
+
+# Web app (W1)
+dist-web/
+dist-web-smoke/
+test-results/
+playwright-report/

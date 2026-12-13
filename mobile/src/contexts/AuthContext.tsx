@@ -4,6 +4,7 @@ import { createContext, useCallback, useContext, useEffect, useMemo, useRef, use
 
 import { isConfigured } from '@/lib/env';
 import { unregisterPushToken } from '@/lib/push';
+import { initialAuthRedirect } from '@/lib/auth-redirect';
 import {
   clearCorruptAuthData,
   isInvalidRefreshTokenError,
@@ -75,6 +76,8 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
           if (!active) return;
           setSession(next);
           if (recovery === '1' && next) setRecoveryState(true);
+          // Web: the page was opened from a reset-password email (supabase-js already took the session from the URL).
+          if (initialAuthRedirect?.type === 'recovery' && next) setPasswordRecoveryPending(true);
         }
       })
       .catch(async (error) => {

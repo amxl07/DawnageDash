@@ -3,6 +3,8 @@ import { useEffect, useRef, useState } from 'react';
 import { Pressable, View, type TextInput } from 'react-native';
 
 import { DesignScreen, PillButton, Text } from '@/design';
+import { InstallCard } from '@/features/install/InstallCard';
+import { initialAuthRedirect } from '@/lib/auth-redirect';
 import { useAccountEntry, type AccountEntryMode } from '../useAccountEntry';
 import { useResetPassword } from '../useResetPassword';
 import { AuthField, AuthFrame, AuthLink, AuthNotice, ResetSentPanel, VerifyPanel } from './AuthViews';
@@ -17,10 +19,11 @@ export function AuthV2() {
   const [confirm, setConfirm] = useState('');
   const [confirmError, setConfirmError] = useState<string | null>(null);
   const [updated, setUpdated] = useState(params.updated === '1');
+  const [linkError, setLinkError] = useState(initialAuthRedirect?.type !== 'recovery' ? initialAuthRedirect?.error ?? null : null);
   const confirmRef = useRef<TextInput>(null);
   const reveal = { shown, onToggle: () => setShown((value) => !value) };
 
-  const switchMode = (next: AccountEntryMode) => { a.switchMode(next); setConfirm(''); setConfirmError(null); setShown(false); setUpdated(false); };
+  const switchMode = (next: AccountEntryMode) => { a.switchMode(next); setConfirm(''); setConfirmError(null); setShown(false); setUpdated(false); setLinkError(null); };
   const signUp = () => {
     // Checked here, before v1's submitAccountEntry, so a mismatch never creates an account.
     if (a.password !== confirm) { setConfirmError('Passwords do not match.'); confirmRef.current?.focus(); return; }
@@ -47,7 +50,11 @@ export function AuthV2() {
     <DesignScreen testID="auth-v2">
       <AuthFrame copy={a.mode}>
         <View style={{ marginTop: 28 }}>
+          {/* Web only: before signing in, how to put Dawnage on the Home Screen (that copy signs in on its own). */}
+          {a.mode === 'signIn' ? <InstallCard /> : null}
           {updated && a.mode === 'signIn' ? <AuthNotice text="Your password has been updated." /> : null}
+          {/* Web: an expired or used verify-email link opens the app on sign-in with the reason. */}
+          {linkError && a.mode === 'signIn' ? <AuthNotice text={linkError} tone="danger" /> : null}
           {signingUp ? (
             <AuthField label="Full name" inputRef={a.nameRef} value={a.fullName} onChangeText={a.updateFullName} error={a.fieldErrors.fullName} placeholder="Your full name"
               autoComplete="name" textContentType="name" autoCapitalize="words" returnKeyType="next" onSubmitEditing={() => a.emailRef.current?.focus()} editable={!a.loading} />

@@ -7,6 +7,7 @@ import { PillButton } from './PillButton';
 import { Surface } from './Surface';
 import { Text } from './Text';
 import { useDesignTheme } from './theme';
+import { fieldFont } from '@/design/fieldFont';
 
 const REPEAT_MS = 130;
 
@@ -98,7 +99,7 @@ export function NumberStepper({ row, value, last, onUse, Input = TextInput, extr
             placeholder={last === null ? '' : show(last)}
             placeholderTextColor={colors.muted}
             maxFontSizeMultiplier={1.6}
-            style={[designType.value, { flex: 1, fontSize: 42, lineHeight: 50, textAlign: 'center', color: colors.ink }]}
+            style={fieldFont([designType.value, { flex: 1, fontSize: 42, lineHeight: 50, textAlign: 'center', color: colors.ink }])}
           />
           <Text tone="muted">{row.unit}</Text>
         </Surface>

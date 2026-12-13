@@ -5,10 +5,10 @@ type AuthError = { message: string };
 type SignUpInput = {
   email: string;
   password: string;
-  options: { data: { full_name: string; role: 'client' } };
+  options: { data: { full_name: string; role: 'client' }; emailRedirectTo?: string };
 };
 
-type ResendInput = { type: 'signup'; email: string };
+type ResendInput = { type: 'signup'; email: string; options?: { emailRedirectTo: string } };
 
 export type AccountAuthClient = {
   signUp: (input: SignUpInput) => PromiseLike<{
@@ -73,9 +73,11 @@ export function friendlyAuthError(error: unknown): string {
   return 'We couldn’t complete that request. Please try again.';
 }
 
+/** `emailRedirectTo`: where the verify-email link opens (the web app on web); omitted, Supabase's site URL. */
 export async function submitAccountEntry(
   auth: AccountAuthClient,
   values: AccountEntryValues,
+  emailRedirectTo?: string,
 ): Promise<AccountEntryResult> {
   const errors = validateAccountEntry(values);
   if (Object.keys(errors).length > 0) return { kind: 'invalid', errors };
@@ -90,6 +92,7 @@ export async function submitAccountEntry(
           full_name: values.fullName.trim(),
           role: 'client',
         },
+        ...(emailRedirectTo ? { emailRedirectTo } : {}),
       },
     });
     if (error) return { kind: 'error', message: friendlyAuthError(error) };
@@ -121,13 +124,14 @@ export async function requestVerificationEmail(
   email: string,
   gate: VerificationRequestGate,
   now = Date.now(),
+  emailRedirectTo?: string,
 ): Promise<VerificationRequestResult> {
   if (gate.inFlight) return { kind: 'locked' };
   if (now < gate.retryAt) return { kind: 'cooldown', retryAt: gate.retryAt };
 
   gate.inFlight = true;
   try {
-    const { error } = await auth.resend({ type: 'signup', email: email.trim() });
+    const { error } = await auth.resend({ type: 'signup', email: email.trim(), ...(emailRedirectTo ? { options: { emailRedirectTo } } : {}) });
     if (error) return { kind: 'error', message: friendlyAuthError(error) };
     gate.retryAt = now + VERIFICATION_RESEND_COOLDOWN_MS;
     return { kind: 'sent', retryAt: gate.retryAt };
