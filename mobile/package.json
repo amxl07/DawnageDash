@@ -58,6 +58,7 @@
     "react-native-worklets": "0.10.1"
   },
   "devDependencies": {
+    "@playwright/test": "1.66.0",
     "@react-native/jest-preset": "0.86.3",
     "@react-native/metro-config": "0.86.3",
     "@testing-library/react-native": "^14.0.1",
@@ -86,7 +87,10 @@
     "verify:ui": "node scripts/verify-ui-contracts.mjs",
     "verify": "npm run typecheck && npm run lint && npm test && npm run verify:ui",
     "start:dev": "APP_VARIANT=development expo start --dev-client",
-    "export": "expo export --platform all"
+    "export": "expo export --platform all",
+    "web:export": "DAWNAGE_WEB=1 EXPO_PUBLIC_DESIGN=v2 expo export -p web --clear --output-dir dist-web && node scripts/web-postbuild.mjs dist-web",
+    "web:export:smoke": "EXPO_NO_DOTENV=1 DAWNAGE_WEB=1 EXPO_PUBLIC_DESIGN=v2 EXPO_PUBLIC_SUPABASE_URL=https://preview.invalid EXPO_PUBLIC_SUPABASE_ANON_KEY=preview-anon-key expo export -p web --clear --output-dir dist-web-smoke && node scripts/web-postbuild.mjs dist-web-smoke && grep -q preview.invalid dist-web-smoke/_expo/static/js/web/__common-*.js && ! grep -qE 'https://[a-z0-9]+\\.supabase\\.co' -r dist-web-smoke/_expo",
+    "test:web": "playwright test"
   },
   "private": true
 }
