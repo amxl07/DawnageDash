@@ -1,4 +1,4 @@
-import { format } from 'date-fns';
+import { format } from '@/lib/date-fns';
 import { View } from 'react-native';
 import { Button, RecordStatus, Text } from '@/components/ui';
 import { parseLocalDate } from '@/lib/dates';

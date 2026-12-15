@@ -1,4 +1,4 @@
-import { addDays, format, startOfWeek } from 'date-fns';
+import { addDays, format, startOfWeek } from '@/lib/date-fns';
 
 import { parseLocalDate } from '@/lib/dates';
 import { countSets, parseWorkoutContent, totalVolume } from '@/lib/workout-content';

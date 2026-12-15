@@ -1,4 +1,4 @@
-import { ArrowUpRight, CalendarCheck, Check, Dumbbell, Flame, Trophy } from 'lucide-react-native';
+import { ArrowUpRight, CalendarCheck, Check, Dumbbell, Flame, Trophy } from '@/components/icons/lucide';
 import type { RefObject } from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
 

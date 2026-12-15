@@ -1,5 +1,5 @@
 import { useRouter } from 'expo-router';
-import { ArrowUpRight, ClipboardList } from 'lucide-react-native';
+import { ArrowUpRight, ClipboardList } from '@/components/icons/lucide';
 import { Pressable, RefreshControl, StyleSheet, View } from 'react-native';
 
 import { Button, Card, Screen, SkeletonCard, Text } from '@/components/ui';

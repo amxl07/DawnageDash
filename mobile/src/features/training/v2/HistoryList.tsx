@@ -1,4 +1,4 @@
-import { format } from 'date-fns';
+import { format } from '@/lib/date-fns';
 import { useRouter } from 'expo-router';
 import { useScrollToTop } from 'expo-router/react-navigation';
 import { useMemo, useRef, type ReactNode } from 'react';

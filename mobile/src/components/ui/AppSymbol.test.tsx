@@ -7,7 +7,7 @@ jest.mock('@/theme', () => ({
   useTheme: () => ({ colors: { foreground: '#111111' } }),
 }));
 
-jest.mock('lucide-react-native', () => {
+jest.mock('@/components/icons/lucide', () => {
   const React = jest.requireActual('react');
   const { View } = jest.requireActual('react-native');
   const Icon = React.forwardRef(function MockIcon(props: any, ref: any) {

@@ -1,4 +1,4 @@
-import { ArrowLeftRight, Check, Clock3, Pencil, TriangleAlert } from 'lucide-react-native';
+import { ArrowLeftRight, Check, Clock3, Pencil, TriangleAlert } from '@/components/icons/lucide';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, View, useWindowDimensions } from 'react-native';
 import Animated, { cancelAnimation, Easing, useAnimatedStyle, useSharedValue, withTiming } from 'react-native-reanimated';

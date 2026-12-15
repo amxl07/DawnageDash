@@ -4,6 +4,7 @@ import { Pressable, TextInput, View } from 'react-native';
 import { DesignSheet, Icon, PillButton, ProgressTrack, Skeleton, StateCard, SubpageHeading, Surface, Text, useDesignTheme } from '@/design';
 import type { Question } from '@/lib/questionnaire-data';
 import { designRadius, designType } from '@/theme/tokens';
+import { fieldFont } from '@/design/fieldFont';
 
 /** "Section 3: Your Goals" → "Your Goals" (inventory §1.13). */
 export const sectionTitle = (title: string) => title.replace(/^Section\s+\d+\s*:\s*/i, '');
@@ -133,7 +134,7 @@ export function AssessmentField({ question, value, error, onChange }: { question
         {round('minus', -1)}
         <TextInput value={value === undefined || value === null ? '' : String(value)} onChangeText={onChange} keyboardType="decimal-pad" accessibilityLabel={question.text}
           placeholder={question.placeholder ?? 'Enter a number'} placeholderTextColor={colors.muted}
-          style={{ flex: 1, textAlign: 'center', ...designType.value, fontSize: 21, color: colors.ink, minHeight: 48 }} />
+          style={fieldFont({ flex: 1, textAlign: 'center', ...designType.value, fontSize: 21, color: colors.ink, minHeight: 48 })} />
         {round('plus', 1)}
       </View>
     );
@@ -143,8 +144,8 @@ export function AssessmentField({ question, value, error, onChange }: { question
       <TextInput value={typeof value === 'string' || typeof value === 'number' ? String(value) : ''} onChangeText={onChange} accessibilityLabel={question.text}
         placeholder={question.placeholder ?? (multiline ? 'Write your answer…' : '')} placeholderTextColor={colors.muted} multiline={multiline}
         textAlignVertical={multiline ? 'top' : 'center'}
-        style={{ ...designType.input, fontSize: 11, color: colors.ink, minHeight: multiline ? 120 : 56, borderRadius: multiline ? designRadius.tile : designRadius.input,
-          backgroundColor: colors.sunken, boxShadow: shadow.inset, padding: 16, borderWidth: error ? 1 : 0, borderColor: colors.danger }} />
+        style={fieldFont({ ...designType.input, fontSize: 11, color: colors.ink, minHeight: multiline ? 120 : 56, borderRadius: multiline ? designRadius.tile : designRadius.input,
+          backgroundColor: colors.sunken, boxShadow: shadow.inset, padding: 16, borderWidth: error ? 1 : 0, borderColor: colors.danger })} />
     );
   }
   return (

@@ -10,10 +10,11 @@ import {
   type TextStyle,
   type ViewStyle,
 } from 'react-native';
-import { Eye, EyeOff, type LucideIcon } from 'lucide-react-native';
+import { Eye, EyeOff, type LucideIcon } from '@/components/icons/lucide';
 
 import { HIT_SLOP_MIN, iconSize, radius, spacing, type, useTheme } from '@/theme';
 import { Text } from './Text';
+import { fieldFont } from '@/design/fieldFont';
 
 export type InputProps = Omit<TextInputProps, 'style'> & {
   /** Visible label. Required — placeholder-as-label is banned (§03.A.2). */
@@ -82,7 +83,7 @@ export const Input = forwardRef<TextInput, InputProps>(function Input(
           secureTextEntry={password ? !reveal : secureTextEntry}
           onFocus={handleFocus}
           onBlur={handleBlur}
-          style={[type.body, { flex: 1, minWidth: 0, color: colors.foreground, paddingVertical: spacing.md }, inputStyle]}
+          style={fieldFont([type.body, { flex: 1, minWidth: 0, color: colors.foreground, paddingVertical: spacing.md }, inputStyle])}
         /> : <TextInput
           ref={ref}
           {...rest}
@@ -92,7 +93,7 @@ export const Input = forwardRef<TextInput, InputProps>(function Input(
           secureTextEntry={password ? !reveal : secureTextEntry}
           onFocus={handleFocus}
           onBlur={handleBlur}
-          style={[type.body, { flex: 1, minWidth: 0, color: colors.foreground, paddingVertical: spacing.md }, inputStyle]}
+          style={fieldFont([type.body, { flex: 1, minWidth: 0, color: colors.foreground, paddingVertical: spacing.md }, inputStyle])}
         />}
 
         {suffix ? <Text variant="bodySm" tone="muted" accessible={false}>{suffix}</Text> : null}

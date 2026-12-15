@@ -1,8 +1,8 @@
 import { HIT_SLOP_MIN } from '@/theme/tokens';
-import { format } from 'date-fns';
+import { format } from '@/lib/date-fns';
 import { isDateKeyStrict, parseLocalDate } from '@/lib/dates';
-import * as Haptics from 'expo-haptics';
-import { Copy, Minus, Plus, RotateCcw } from 'lucide-react-native';
+import * as Haptics from '@/lib/haptics';
+import { Copy, Minus, Plus, RotateCcw } from '@/components/icons/lucide';
 import { memo, useEffect, useRef, useState, type ReactNode } from 'react';
 import { Keyboard, Pressable, StyleSheet, TextInput, View, useWindowDimensions } from 'react-native';
 import Animated, { FadeIn } from 'react-native-reanimated';
@@ -12,6 +12,7 @@ import { DisclosureChevron } from '@/components/ui/DisclosureChevron';
 import { applySetSuggestion, canCompleteSet, stepNumericValue, type SetSuggestion, type SetSuggestionValues } from '@/features/workout/workoutSuggestions';
 import type { WorkoutExercise, WorkoutSet } from '@/features/workout/workoutReducer';
 import { radius, spacing, tabularNums, type, useMotion, useTheme } from '@/theme';
+import { fieldFont } from '@/design/fieldFont';
 
 type Editable = Pick<WorkoutSet, 'weight' | 'reps' | 'duration' | 'rpe'>;
 export type CurrentSetEditorProps = {
@@ -149,7 +150,7 @@ function SetNumber({ title, label, unit, value, suggestion, step, precision, onC
     <Text variant="bodySm" tone="muted">{title}</Text>
     <View testID={`${label}-field`} style={[styles.number, { backgroundColor: colors.elevated, borderColor: focused ? colors.focusRing : colors.borderStrong }]}>
       <TextInput accessibilityLabel={label} value={value} onChangeText={onChange} onFocus={() => setFocused(true)} onBlur={() => setFocused(false)} keyboardType={decimal ? 'decimal-pad' : 'number-pad'} returnKeyType="done" onSubmitEditing={Keyboard.dismiss} selectTextOnFocus
-        placeholder={suggestion ?? '—'} placeholderTextColor={colors.mutedForeground} style={[type.metric, tabularNums, { color: colors.foreground, minHeight: 64, minWidth: 0, textAlign: 'center', padding: 0 }]} />
+        placeholder={suggestion ?? '—'} placeholderTextColor={colors.mutedForeground} style={fieldFont([type.metric, tabularNums, { color: colors.foreground, minHeight: 64, minWidth: 0, textAlign: 'center', padding: 0 }])} />
       <Text variant="bodySm" tone="muted" style={{ textAlign: 'center' }}>{unit}</Text>
       <View style={styles.stepper}>
         <Pressable accessibilityRole="button" accessibilityLabel={`Decrease ${label.toLowerCase().replace(' in kilograms', '')} by ${step}${unit === 'kg' ? ' kilograms' : ''}`} onPress={() => onChange(stepNumericValue({ value, suggestion, amount: -step, minimum: 0, precision }))} style={({ pressed }) => [styles.stepperAction, { backgroundColor: pressed ? colors.pressed : 'transparent' }]}>

@@ -1,5 +1,5 @@
 import { useRouter } from 'expo-router';
-import { ChevronDown, Plus, Ruler, Scale } from 'lucide-react-native';
+import { ChevronDown, Plus, Ruler, Scale } from '@/components/icons/lucide';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   InteractionManager,

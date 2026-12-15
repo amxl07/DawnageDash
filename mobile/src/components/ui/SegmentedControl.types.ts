@@ -1,4 +1,4 @@
-import type { LucideIcon } from 'lucide-react-native';
+import type { LucideIcon } from '@/components/icons/lucide';
 
 export type Segment<T extends string> = { value: T; label: string; icon?: LucideIcon };
 

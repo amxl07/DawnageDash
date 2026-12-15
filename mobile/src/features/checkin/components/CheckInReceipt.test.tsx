@@ -4,7 +4,7 @@ import { Button } from '@/components/ui';
 import { EMPTY_FORM } from '../model';
 import { CheckInReceipt } from './CheckInReceipt';
 
-jest.mock('lucide-react-native', () => ({ Check: () => null, Clock3: () => null, CircleAlert: () => null, ClipboardCheck: () => null }));
+jest.mock('@/components/icons/lucide', () => ({ Check: () => null, Clock3: () => null, CircleAlert: () => null, ClipboardCheck: () => null }));
 jest.mock('@/components/ui/MotionReveal', () => ({ MotionReveal: ({ children }: { children: React.ReactNode }) => children }));
 jest.mock('@/components/ui', () => {
   const { View, Text, Pressable } = require('react-native');

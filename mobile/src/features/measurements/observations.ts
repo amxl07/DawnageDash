@@ -1,5 +1,5 @@
 import type { DatedValue, Series } from '@/components/charts/types';
-import { subMonths } from 'date-fns';
+import { subMonths } from '@/lib/date-fns';
 import { isDateKeyStrict, localDateString, parseLocalDate } from '@/lib/dates';
 import type { MeasurementField } from '@/lib/measurement-validation';
 import type { BodyMeasurement, Numeric } from '@/types/db';

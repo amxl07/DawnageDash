@@ -67,3 +67,19 @@ test('appearance sets the theme preference', async () => {
   await fireEvent.press(screen.getByRole('button', { name: 'Dark' }));
   expect(mockSetPreference).toHaveBeenCalledWith('dark');
 });
+
+test('on web, Reminders says they come later and offers no switches or time links', async () => {
+  const { Platform } = jest.requireActual<typeof import('react-native')>('react-native');
+  const os = Platform.OS;
+  Object.defineProperty(Platform, 'OS', { value: 'web', configurable: true });
+  try {
+    await render(<SettingsV2 />);
+    expect(await screen.findByText('Reminders come in a later update')).toBeTruthy();
+    expect(screen.queryAllByRole('switch')).toHaveLength(0);
+    expect(screen.queryByText('Change time')).toBeNull();
+    expect(screen.queryByText('Times follow your device timezone.')).toBeNull();
+    expect(screen.getByText('Appearance')).toBeTruthy();
+  } finally {
+    Object.defineProperty(Platform, 'OS', { value: os, configurable: true });
+  }
+});

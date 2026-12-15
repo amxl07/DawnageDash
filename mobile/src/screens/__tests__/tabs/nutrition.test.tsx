@@ -20,7 +20,7 @@ let mockOnline = true;
 jest.mock('@/lib/query-client', () => ({ useIsOnline: () => mockOnline }));
 jest.mock('@/design/variant', () => ({ useDesign: () => mockDesign }));
 jest.mock('@/features/nutrition/v2/NutritionScreenV2', () => ({ NutritionScreenV2: () => { const { Text } = jest.requireActual('react-native'); return <Text testID="nutrition-v2">v2</Text>; } }));
-jest.mock('lucide-react-native', () => ({ Utensils: () => null }));
+jest.mock('@/components/icons/lucide', () => ({ Utensils: () => null }));
 jest.mock('@/components/ui/DisclosureChevron', () => ({ DisclosureChevron: () => null }));
 jest.mock('@/components/ui', () => {
   const native = jest.requireActual('react-native');

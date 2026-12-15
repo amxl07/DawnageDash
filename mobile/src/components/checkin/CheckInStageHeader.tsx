@@ -1,4 +1,4 @@
-import { ClipboardCheck, Gauge, Sunrise, Target } from 'lucide-react-native';
+import { ClipboardCheck, Gauge, Sunrise, Target } from '@/components/icons/lucide';
 import { View } from 'react-native';
 
 import { ProgressBar, Text } from '@/components/ui';

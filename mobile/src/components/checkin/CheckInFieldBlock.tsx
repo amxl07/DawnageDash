@@ -1,4 +1,4 @@
-import { CheckCircle2 } from 'lucide-react-native';
+import { CheckCircle2 } from '@/components/icons/lucide';
 import { type ReactNode } from 'react';
 import { Platform, View } from 'react-native';
 

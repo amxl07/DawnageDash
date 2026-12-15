@@ -1,5 +1,5 @@
 import { Image } from 'expo-image';
-import { Camera, ImageIcon, RotateCcw, Trash2 } from 'lucide-react-native';
+import { Camera, ImageIcon, RotateCcw, Trash2 } from '@/components/icons/lucide';
 import { ActivityIndicator, Pressable, View } from 'react-native';
 
 import { Text } from '@/components/ui';

@@ -24,7 +24,7 @@ jest.mock('@gorhom/bottom-sheet', () => {
   });
   return { BottomSheetTextInput };
 });
-jest.mock('lucide-react-native', () => ({ Eye: () => null, EyeOff: () => null }));
+jest.mock('@/components/icons/lucide', () => ({ Eye: () => null, EyeOff: () => null }));
 jest.mock('./Text', () => ({ Text: jest.requireActual('react-native').Text }));
 jest.mock('@/theme', () => ({
   HIT_SLOP_MIN: 44,

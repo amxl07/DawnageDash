@@ -1,4 +1,4 @@
-import { format, subDays } from 'date-fns';
+import { format, subDays } from '@/lib/date-fns';
 import { useRouter } from 'expo-router';
 
 import { DesignScreen } from '@/design';
@@ -9,6 +9,7 @@ import { pendingRecordRoute } from '../home-state';
 import { useCoachPlanNotice } from '../useCoachPlanNotice';
 import { useHomeModel } from '../useHomeModel';
 import { HomeView, type HomeViewProps, type WeekDayState } from './HomeView';
+import { InstallCard } from '@/features/install/InstallCard';
 
 const greetingFor = (hour: number) => hour < 12 ? 'Good morning' : hour < 18 ? 'Good afternoon' : 'Good evening';
 
@@ -55,6 +56,7 @@ export function HomeScreenV2() {
 
   return (
     <DesignScreen root refreshing={data.refreshing} onRefresh={refresh} testID="home-screen">
+      <InstallCard />
       <HomeView
         state={state}
         dateLabel={format(parseLocalDate(today), 'EEEE, d MMMM')}

@@ -1,4 +1,4 @@
-import { ClipboardList } from 'lucide-react-native';
+import { ClipboardList } from '@/components/icons/lucide';
 import { useState, type ReactNode } from 'react';
 import { Pressable, View } from 'react-native';
 

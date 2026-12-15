@@ -1,4 +1,4 @@
-import { CircleCheck, Lock, Mail, User, UserRoundCheck } from 'lucide-react-native';
+import { CircleCheck, Lock, Mail, User, UserRoundCheck } from '@/components/icons/lucide';
 import { KeyboardAvoidingView, Platform, View } from 'react-native';
 
 import { useDesign } from '@/design/variant';

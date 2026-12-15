@@ -1,6 +1,6 @@
 import { useNavigation, usePreventRemove, type NavigationAction } from 'expo-router/react-navigation';
 import { useQueryClient } from '@tanstack/react-query';
-import * as Haptics from 'expo-haptics';
+import * as Haptics from '@/lib/haptics';
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { AccessibilityInfo, Alert, findNodeHandle, Platform, ScrollView, View } from 'react-native';
 import { WEEKLY_STEPS, emptyWeekly } from '@/components/weekly/steps';

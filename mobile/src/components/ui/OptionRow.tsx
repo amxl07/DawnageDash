@@ -1,4 +1,4 @@
-import { Check } from 'lucide-react-native';
+import { Check } from '@/components/icons/lucide';
 import { Pressable, View } from 'react-native';
 
 import { HIT_SLOP_MIN, iconSize, radius, spacing, useTheme } from '@/theme';

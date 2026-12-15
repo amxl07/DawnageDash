@@ -1,4 +1,4 @@
-import { format } from 'date-fns';
+import { format } from '@/lib/date-fns';
 import { memo } from 'react';
 import { Pressable, View } from 'react-native';
 

@@ -7,7 +7,7 @@ import {
   MinusCircle,
   Moon,
   X,
-} from 'lucide-react-native';
+} from '@/components/icons/lucide';
 import { useMemo } from 'react';
 import { TextInput, View } from 'react-native';
 import Animated, {

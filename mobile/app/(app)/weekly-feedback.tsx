@@ -1,5 +1,5 @@
 import { useRouter } from 'expo-router';
-import { Camera, CheckCircle2, Ruler } from 'lucide-react-native';
+import { Camera, CheckCircle2, Ruler } from '@/components/icons/lucide';
 import { KeyboardAvoidingView, Platform, View } from 'react-native';
 import { CoachBadge } from '@/components/coach/CoachBadge';
 import {

@@ -14,7 +14,7 @@ jest.mock('@/design/variant', () => ({ useDesign: () => mockDesign }));
 jest.mock('@/features/you/v2/YouScreenV2', () => ({ YouScreenV2: () => { const { Text } = jest.requireActual('react-native'); return <Text testID="you-v2">v2</Text>; } }));
 jest.mock('expo-router', () => ({ useRouter: () => ({ push: mockPush }) }));
 jest.mock('expo-image', () => ({ Image: 'ExpoImage' }));
-jest.mock('lucide-react-native', () => ({
+jest.mock('@/components/icons/lucide', () => ({
   Camera: () => null,
   FileText: () => null,
   LogOut: () => null,

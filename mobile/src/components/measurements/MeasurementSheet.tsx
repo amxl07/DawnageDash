@@ -1,4 +1,4 @@
-import { format } from 'date-fns';
+import { format } from '@/lib/date-fns';
 import { useRef } from 'react';
 import { TextInput, View } from 'react-native';
 

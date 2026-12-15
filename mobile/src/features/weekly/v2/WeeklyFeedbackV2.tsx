@@ -1,4 +1,4 @@
-import { addDays, format } from 'date-fns';
+import { addDays, format } from '@/lib/date-fns';
 import { useRouter } from 'expo-router';
 import { useState } from 'react';
 import { View } from 'react-native';

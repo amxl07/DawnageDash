@@ -2,7 +2,7 @@
 import { fireEvent, render } from '@testing-library/react-native';
 import { AccessibilityInfo } from 'react-native';
 import { WorkoutSummary } from './WorkoutSummary';
-jest.mock('lucide-react-native', () => ({ Check: () => null, Clock3: () => null, CircleAlert: () => null, ClipboardCheck: () => null }));
+jest.mock('@/components/icons/lucide', () => ({ Check: () => null, Clock3: () => null, CircleAlert: () => null, ClipboardCheck: () => null }));
 jest.mock('@/components/ui', () => { const { Text } = require('react-native'); return { Text, RecordStatus: ({ value }: { value: string }) => <Text>{value}</Text> }; });
 jest.mock('@/components/ui/Card', () => ({ Card: require('react-native').View }));
 jest.mock('@/components/ui/Text', () => ({ Text: require('react-native').Text }));

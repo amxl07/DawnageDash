@@ -2,7 +2,7 @@ import { act, create } from 'react-test-renderer';
 
 import { CheckInStageHeader } from './CheckInStageHeader';
 
-jest.mock('lucide-react-native', () => new Proxy({}, { get: () => () => null }));
+jest.mock('@/components/icons/lucide', () => new Proxy({}, { get: () => () => null }));
 jest.mock('@/theme', () => ({
   iconSize: { md: 20 },
   radius: { pill: 999 },

@@ -1,5 +1,5 @@
 import * as WebBrowser from 'expo-web-browser';
-import { Play } from 'lucide-react-native';
+import { Play } from '@/components/icons/lucide';
 import { Pressable, View } from 'react-native';
 
 import { Sheet, SheetScrollView, Text } from '@/components/ui';

@@ -39,10 +39,14 @@ export const fonts = {
   interSemiBold: 'Inter_600SemiBold',
 } as const;
 
+/**
+ * iOS and the web app use the system font (in an iPhone browser that is the iPhone app's own San Francisco,
+ * and web skips downloading Inter's 1 MB); Android uses Inter.
+ */
 const uiFont = {
-  regular: Platform.select({ ios: undefined, default: fonts.interRegular }),
-  medium: Platform.select({ ios: undefined, default: fonts.interMedium }),
-  semiBold: Platform.select({ ios: undefined, default: fonts.interSemiBold }),
+  regular: Platform.select({ ios: undefined, web: undefined, default: fonts.interRegular }),
+  medium: Platform.select({ ios: undefined, web: undefined, default: fonts.interMedium }),
+  semiBold: Platform.select({ ios: undefined, web: undefined, default: fonts.interSemiBold }),
 } as const;
 
 /** Type scale. Nothing a user must read drops below 14. */

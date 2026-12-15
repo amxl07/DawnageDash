@@ -48,6 +48,14 @@ describe('submitAccountEntry', () => {
     });
   });
 
+  it('on web, asks Supabase to send the verify-email link to the web app', async () => {
+    const auth = authClient();
+    await submitAccountEntry(auth, validValues, 'https://app.example.com/');
+    expect(auth.signUp).toHaveBeenCalledWith(expect.objectContaining({
+      options: { data: { full_name: 'Maya Singh', role: 'client' }, emailRedirectTo: 'https://app.example.com/' },
+    }));
+  });
+
   it('reports an authenticated signup when Supabase returns a session', async () => {
     const session = { access_token: 'session-token' };
     const auth = authClient({

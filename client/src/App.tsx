@@ -12,6 +12,9 @@ import { AdminSidebar } from "@/components/AdminSidebar";
 import { NotificationBell } from "@/components/NotificationBell";
 import { AuthProvider, useAuth } from "@/contexts/AuthContext";
 import { ProtectedRoute } from "@/components/ProtectedRoute";
+import { ClientAppMoved, clientAppUrl } from "@/components/ClientAppMoved";
+import { showsClientAppMoved } from "@/lib/client-app";
+import { useLocation } from "wouter";
 
 // Lazy-loaded pages — each loads only when navigated to
 const Dashboard = lazy(() => import("@/pages/Dashboard"));
@@ -157,6 +160,7 @@ function Router() {
 function AppContent() {
   // IMPORTANT: All hooks must be called unconditionally at the top
   const { user, loading, viewedUserId, viewedCoachId, passwordRecoveryPending } = useAuth();
+  const [location] = useLocation();
 
   // Show full-screen loader while auth is initializing
   if (loading) {
@@ -186,6 +190,11 @@ function AppContent() {
 
   // Now we can use viewedUserId safely since it was extracted above
   const userRole = roleOf(user);
+
+  // Clients use the new web app; the privacy page stays readable here. Coaches and admins are unchanged.
+  if (clientAppUrl && showsClientAppMoved({ appUrl: clientAppUrl, role: userRole, location })) {
+    return <ClientAppMoved appUrl={clientAppUrl} />;
+  }
   const isAdminViewingCoach = userRole === 'admin' && !!viewedCoachId;
   const isAdminDashboard = userRole === 'admin' && !viewedCoachId;
   const isCoachDashboard = (userRole === 'coach' && !viewedUserId) || (isAdminViewingCoach && !viewedUserId);

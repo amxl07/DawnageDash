@@ -1,6 +1,7 @@
 import * as ImageManipulator from 'expo-image-manipulator';
 
 import { supabase } from './supabase';
+import { thumbnailEncoding } from './thumbnail-format';
 import { PHOTO_BUCKET, photoStoragePath, thumbnailPath } from '../../../shared/progress-photos';
 
 export const BUCKET = PHOTO_BUCKET;
@@ -59,14 +60,15 @@ export { thumbnailPath };
 /** Best effort: a missing thumbnail falls back to the original, so a failure never fails the save. */
 async function uploadThumbnail(uri: string, path: string): Promise<boolean> {
   try {
+    const { format, contentType } = thumbnailEncoding();
     const thumb = await ImageManipulator.manipulateAsync(uri, [{ resize: { width: THUMBNAIL_WIDTH } }], {
       compress: 0.7,
-      format: ImageManipulator.SaveFormat.WEBP,
+      format,
     });
     const body = await (await fetch(thumb.uri)).arrayBuffer();
     const { error } = await supabase.storage
       .from(BUCKET)
-      .upload(thumbnailPath(path), body, { upsert: false, contentType: 'image/webp', cacheControl: '0' });
+      .upload(thumbnailPath(path), body, { upsert: false, contentType, cacheControl: '0' });
     return !error;
   } catch {
     return false;

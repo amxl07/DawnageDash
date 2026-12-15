@@ -6,7 +6,7 @@ import {
   FilePenLine,
   LoaderCircle,
   type LucideIcon,
-} from 'lucide-react-native';
+} from '@/components/icons/lucide';
 import { useEffect, useRef } from 'react';
 import { AccessibilityInfo, Pressable, View } from 'react-native';
 

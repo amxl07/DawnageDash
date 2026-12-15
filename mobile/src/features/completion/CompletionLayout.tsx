@@ -1,4 +1,4 @@
-import { Check, CircleAlert, ClipboardCheck, Clock3 } from 'lucide-react-native';
+import { Check, CircleAlert, ClipboardCheck, Clock3 } from '@/components/icons/lucide';
 import { useEffect, useRef } from 'react';
 import { AccessibilityInfo, Platform, View } from 'react-native';
 

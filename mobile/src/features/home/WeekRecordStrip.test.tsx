@@ -7,7 +7,7 @@ jest.mock('react-native/Libraries/Utilities/useWindowDimensions', () => ({
   __esModule: true,
   default: () => ({ width: 390, height: 844, scale: 3, fontScale: mockFontScale }),
 }));
-jest.mock('lucide-react-native', () =>
+jest.mock('@/components/icons/lucide', () =>
   Object.fromEntries(['ArrowLeftRight', 'Check', 'Clock3', 'Pencil', 'TriangleAlert'].map((name) => [name, () => null])),
 );
 jest.mock('@/theme', () => ({

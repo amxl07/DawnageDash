@@ -32,7 +32,7 @@ jest.mock('expo-router', () => ({
   useRouter: () => ({ back: jest.fn() }),
 }));
 
-jest.mock('lucide-react-native', () => ({
+jest.mock('@/components/icons/lucide', () => ({
   Camera: jest.requireActual('react-native').View,
   ChevronLeft: jest.requireActual('react-native').View,
   ChevronRight: jest.requireActual('react-native').View,

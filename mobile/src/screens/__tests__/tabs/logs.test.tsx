@@ -17,7 +17,7 @@ jest.mock('expo-router/react-navigation', () => ({
 }));
 jest.mock('@tanstack/react-query', () => ({ useInfiniteQuery: jest.fn(), useQueryClient: jest.fn() }));
 jest.mock('expo-router', () => ({ useRouter: jest.fn() }));
-jest.mock('lucide-react-native', () => ({
+jest.mock('@/components/icons/lucide', () => ({
   CalendarDays: () => null,
   ChevronDown: () => null,
   Dumbbell: () => null,

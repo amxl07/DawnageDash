@@ -4,6 +4,7 @@ import { Pressable, TextInput, View } from 'react-native';
 import { DesignSheet, Icon, PillButton, ProgressTrack, SectionTitle, StateCard, SubpageHeading, Surface, Text, useDesignTheme } from '@/design';
 import type { WeeklyField } from '@/components/weekly/steps';
 import { designRadius, designType } from '@/theme/tokens';
+import { fieldFont } from '@/design/fieldFont';
 
 function Round({ icon, label, onPress }: { icon: 'close' | 'arrow'; label: string; onPress: () => void }) {
   const { colors, shadow } = useDesignTheme();
@@ -111,8 +112,8 @@ function Field({ field, value, error, hint, onChange }: { field: WeeklyField; va
       ) : (
         <TextInput value={value} onChangeText={onChange} accessibilityLabel={field.label} placeholder={field.type === 'number' ? '' : 'Write your answer…'} placeholderTextColor={colors.muted}
           multiline={field.type === 'textarea'} keyboardType={field.type === 'number' ? 'decimal-pad' : 'default'} textAlignVertical={field.type === 'textarea' ? 'top' : 'center'}
-          style={{ ...designType.input, fontSize: 12, color: colors.ink, minHeight: field.type === 'textarea' ? 126 : 56, borderRadius: field.type === 'textarea' ? designRadius.tile : designRadius.input,
-            backgroundColor: colors.sunken, boxShadow: shadow.inset, padding: 16, borderWidth: error ? 1 : 0, borderColor: colors.danger }} />
+          style={fieldFont({ ...designType.input, fontSize: 12, color: colors.ink, minHeight: field.type === 'textarea' ? 126 : 56, borderRadius: field.type === 'textarea' ? designRadius.tile : designRadius.input,
+            backgroundColor: colors.sunken, boxShadow: shadow.inset, padding: 16, borderWidth: error ? 1 : 0, borderColor: colors.danger })} />
       )}
       {error ? <Text tone="danger" accessibilityLiveRegion="polite" style={{ marginTop: 6 }}>{error}</Text> : null}
     </View>

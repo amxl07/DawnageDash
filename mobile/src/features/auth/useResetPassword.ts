@@ -1,8 +1,9 @@
 import * as Linking from 'expo-linking';
 import { useEffect, useRef, useState } from 'react';
-import type { TextInput } from 'react-native';
+import { Platform, type TextInput } from 'react-native';
 
 import { useAuth } from '@/contexts/AuthContext';
+import { initialAuthRedirect } from '@/lib/auth-redirect';
 import { supabase } from '@/lib/supabase';
 
 /**
@@ -31,7 +32,8 @@ export function useResetPassword() {
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [loading, setLoading] = useState(false);
   const [complete, setComplete] = useState(false);
-  const [linkError, setLinkError] = useState<string | null>(null);
+  // Web: an expired or used email link arrives as an error in the URL (auth-redirect.ts).
+  const [linkError, setLinkError] = useState<string | null>(initialAuthRedirect?.error ?? null);
 
   const passwordRef = useRef<TextInput>(null);
   const confirmRef = useRef<TextInput>(null);
@@ -39,7 +41,8 @@ export function useResetPassword() {
   const initialUrl = Linking.useURL();
 
   useEffect(() => {
-    if (!initialUrl) return;
+    // Web: supabase-js completed the link from the URL itself (detectSessionInUrl).
+    if (Platform.OS === 'web' || !initialUrl) return;
     const tokens = parseTokensFromUrl(initialUrl);
     if (!tokens) return;
     supabase.auth

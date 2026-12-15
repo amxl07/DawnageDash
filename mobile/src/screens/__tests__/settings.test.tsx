@@ -17,7 +17,7 @@ jest.mock('@react-native-async-storage/async-storage', () => ({ getItem: jest.fn
 jest.mock('expo-notifications', () => ({}));
 jest.mock('expo-router', () => ({ useRouter: () => ({ back: jest.fn() }), useFocusEffect: (callback: () => void) => { mockFocus = callback; require('react').useEffect(callback, [callback]); } }));
 jest.mock('@react-native-community/datetimepicker', () => () => null);
-jest.mock('lucide-react-native', () => ({ Bell: () => null }));
+jest.mock('@/components/icons/lucide', () => ({ Bell: () => null }));
 jest.mock('@/theme', () => ({ ...jest.requireActual('@/theme/tokens'), useTheme: () => ({ colors: jest.requireActual('@/theme/colors').dark }), useThemePreference: () => ({ preference: 'dark', setPreference: jest.fn() }) }));
 jest.mock('@/components/ui', () => {
   const { Text, View, Pressable } = require('react-native');

@@ -1,8 +1,8 @@
 import { HIT_SLOP_MIN } from '@/theme/tokens';
 import { PrivatePhoto } from '@/components/media/PrivatePhoto';
-import { format } from 'date-fns';
+import { format } from '@/lib/date-fns';
 import { useRouter } from 'expo-router';
-import { Camera, Columns2, Plus } from 'lucide-react-native';
+import { Camera, Columns2, Plus } from '@/components/icons/lucide';
 import { memo, useMemo, useRef, useState } from 'react';
 import { Pressable, View } from 'react-native';
 

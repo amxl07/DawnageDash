@@ -1,4 +1,4 @@
-import { Check, ChevronRight } from 'lucide-react-native';
+import { Check, ChevronRight } from '@/components/icons/lucide';
 import type { RefObject } from 'react';
 import { Pressable, View } from 'react-native';
 import { Button, Input, Sheet, SheetScrollView, Text } from '@/components/ui';

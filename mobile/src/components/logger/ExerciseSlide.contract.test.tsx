@@ -13,7 +13,7 @@ jest.mock('@/hooks/useResponsiveLayout', () => ({
   useResponsiveLayout: jest.fn(),
 }));
 
-jest.mock('lucide-react-native', () => ({
+jest.mock('@/components/icons/lucide', () => ({
   Check: () => null,
   ChevronDown: () => null,
   ChevronRight: () => null,

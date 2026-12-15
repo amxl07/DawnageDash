@@ -1,0 +1,65 @@
+<!DOCTYPE html>
+<html lang="%LANG_ISO_CODE%">
+  <head>
+    <meta charset="utf-8" />
+    <!-- Never maximum-scale or user-scalable=no: pinch zoom stays. Fields avoid iOS focus zoom with 16 px text (src/design/fieldFont.ts). -->
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <title>%WEB_TITLE%</title>
+    <meta name="description" content="Dawnage: your coaching check-ins, training and nutrition." />
+    <meta name="color-scheme" content="light dark" />
+    <!-- The v2 canvas. The app replaces both with the active theme once it starts (Appearance can differ from the device). -->
+    <meta name="theme-color" content="#e8e8e8" media="(prefers-color-scheme: light)" />
+    <meta name="theme-color" content="#151515" media="(prefers-color-scheme: dark)" />
+    <link rel="manifest" href="/manifest.webmanifest" />
+    <link rel="icon" type="image/png" href="/favicon.png" />
+    <link rel="apple-touch-icon" href="/icons/apple-touch-icon.png" />
+    <meta name="mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-title" content="Dawnage" />
+    <!-- "default": dark status-bar text on light and the reverse on dark. "black-translucent" would force white text over the light canvas. -->
+    <meta name="apple-mobile-web-app-status-bar-style" content="default" />
+    <!-- The react-native-web root reset, plus app-like touch behaviour. -->
+    <style id="expo-reset">
+      html,
+      body {
+        height: 100%;
+        background-color: #e8e8e8;
+        -webkit-text-size-adjust: 100%;
+        -webkit-tap-highlight-color: transparent;
+        /* No browser pull-to-refresh or bounce behind the app; screens scroll inside themselves. */
+        overscroll-behavior: none;
+      }
+      @media (prefers-color-scheme: dark) {
+        html,
+        body {
+          background-color: #151515;
+        }
+      }
+      body {
+        overflow: hidden;
+        /* No double-tap zoom delay on buttons; pinch zoom still works. */
+        touch-action: manipulation;
+      }
+      #root {
+        display: flex;
+        height: 100%;
+        /* The visible viewport on phones (Safari's toolbars excluded). */
+        height: 100dvh;
+        flex: 1;
+      }
+    </style>
+  </head>
+
+  <body>
+    <noscript>You need to enable JavaScript to use Dawnage.</noscript>
+    <div id="root"></div>
+    <script>
+      // The app shell for repeat and offline visits (public/sw.js). Never on localhost, so development stays uncached.
+      if ('serviceWorker' in navigator && location.protocol === 'https:' && location.hostname !== 'localhost') {
+        window.addEventListener('load', function () {
+          navigator.serviceWorker.register('/sw.js').catch(function () {});
+        });
+      }
+    </script>
+  </body>
+</html>

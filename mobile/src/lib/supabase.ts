@@ -1,8 +1,10 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { createClient, isAuthRetryableFetchError, type Session } from '@supabase/supabase-js';
-import { AppState } from 'react-native';
+import { AppState, Platform } from 'react-native';
 
 import { clientInfo } from './app-version';
+// Imported for its side effect too: it reads the email link's type before createClient clears the URL.
+import './auth-redirect';
 import { isConfigured, supabaseAnonKey, supabaseUrl } from './env';
 
 let signedIn = false;
@@ -39,8 +41,9 @@ export const supabase = createClient(
       storage: AsyncStorage,
       autoRefreshToken: true,
       persistSession: true,
-      // No URL to parse on native; recovery links are handled by expo-linking.
-      detectSessionInUrl: false,
+      // Web: verify-email and reset-password links land here and supabase-js completes them from the URL
+      // (see auth-redirect.ts). Native has no URL to parse; recovery links are handled by expo-linking.
+      detectSessionInUrl: Platform.OS === 'web',
     },
     global: { headers: { 'X-Client-Info': clientInfo }, fetch: guardedFetch((...args) => fetch(...args), isConfigured ? supabaseAnonKey : 'public-anon-key') },
   },

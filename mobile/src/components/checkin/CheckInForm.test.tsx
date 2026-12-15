@@ -25,7 +25,7 @@ const mockMotion = {
 const mockWithTiming = jest.fn((value: number, _config?: object) => value);
 const pressableType = (Pressable as unknown as { type: unknown }).type;
 
-jest.mock('lucide-react-native', () => new Proxy({}, { get: () => () => null }));
+jest.mock('@/components/icons/lucide', () => new Proxy({}, { get: () => () => null }));
 jest.mock('@/components/ui/DisclosureChevron', () => ({ DisclosureChevron: () => null }));
 jest.mock('@gorhom/bottom-sheet', () => ({
   BottomSheetTextInput: jest.requireActual('react-native').TextInput,

@@ -3,7 +3,7 @@ import { act, create } from 'react-test-renderer';
 
 import { CheckInFieldBlock } from './CheckInFieldBlock';
 
-jest.mock('lucide-react-native', () => ({ CheckCircle2: () => null }));
+jest.mock('@/components/icons/lucide', () => ({ CheckCircle2: () => null }));
 jest.mock('@/components/ui', () => {
   const { Text } = jest.requireActual<typeof import('react-native')>('react-native');
   return {

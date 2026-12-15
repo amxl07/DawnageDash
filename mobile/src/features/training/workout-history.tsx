@@ -1,7 +1,7 @@
-import { format } from 'date-fns';
+import { format } from '@/lib/date-fns';
 import { useRouter } from 'expo-router';
 import { useScrollToTop } from 'expo-router/react-navigation';
-import { CalendarDays, Dumbbell, Plus } from 'lucide-react-native';
+import { CalendarDays, Dumbbell, Plus } from '@/components/icons/lucide';
 import { memo, useMemo, useRef, useState, type ReactNode } from 'react';
 import { FlatList, Pressable, View } from 'react-native';
 import Animated, { FadeInDown, FadeOutUp, LinearTransition } from 'react-native-reanimated';

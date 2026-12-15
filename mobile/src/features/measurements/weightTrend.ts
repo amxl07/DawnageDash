@@ -1,4 +1,4 @@
-import { format, startOfWeek } from 'date-fns';
+import { format, startOfWeek } from '@/lib/date-fns';
 
 import { parseLocalDate } from '@/lib/dates';
 

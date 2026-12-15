@@ -12,7 +12,7 @@ jest.mock('expo-router', () => ({ useRouter: () => ({ navigate: mockNavigate }) 
 jest.mock('@/features/home/useHomeDate', () => ({ useHomeDate: () => '2026-09-20' }));
 jest.mock('@/features/home/useHomeLocal', () => ({ useHomeLocal: () => mockLocal() }));
 jest.mock('@/hooks/usePlans', () => ({ useWorkoutPlan: () => mockPlan(), useUserProfile: () => mockProfile }));
-jest.mock('lucide-react-native', () => ({ Check: () => null, Clock3: () => null, CircleAlert: () => null, ClipboardCheck: () => null }));
+jest.mock('@/components/icons/lucide', () => ({ Check: () => null, Clock3: () => null, CircleAlert: () => null, ClipboardCheck: () => null }));
 jest.mock('@/components/ui/MotionReveal', () => ({ MotionReveal: ({ children }: { children: React.ReactNode }) => children }));
 jest.mock('@/components/ui', () => {
   const { View, Pressable, Text } = require('react-native');

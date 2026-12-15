@@ -3,6 +3,7 @@ import { Pressable, TextInput, View, type TextInputProps } from 'react-native';
 
 import { BrandLogo, Icon, PillButton, Surface, Text, useDesignTheme } from '@/design';
 import { designRadius, designType } from '@/theme/tokens';
+import { fieldFont } from '@/design/fieldFont';
 
 /** Inventory §1.1 copy per mode. */
 export const AUTH_COPY = {
@@ -42,7 +43,7 @@ export function AuthField({ label, error, hint, inputRef, reveal, ...input }: Te
       <View style={{ height: 54, borderRadius: designRadius.input, backgroundColor: colors.sunken, boxShadow: shadow.inset, flexDirection: 'row', alignItems: 'center', paddingHorizontal: 15,
         borderWidth: error ? 1 : 0, borderColor: colors.danger }}>
         <TextInput ref={inputRef} accessibilityLabel={label} placeholderTextColor={colors.muted} secureTextEntry={reveal ? !reveal.shown : input.secureTextEntry}
-          style={{ flex: 1, ...designType.input, color: colors.ink, height: 54 }} {...input} />
+          style={fieldFont({ flex: 1, ...designType.input, color: colors.ink, height: 54 })} {...input} />
         {reveal ? (
           <Pressable onPress={reveal.onToggle} accessibilityRole="button" accessibilityLabel={reveal.shown ? 'Hide password' : 'Show password'}
             style={{ width: 44, height: 44, marginRight: -10, alignItems: 'center', justifyContent: 'center' }}>

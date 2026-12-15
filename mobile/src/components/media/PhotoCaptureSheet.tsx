@@ -1,5 +1,5 @@
 import { HIT_SLOP_MIN } from '@/theme/tokens';
-import { format } from 'date-fns';
+import { format } from '@/lib/date-fns';
 import { useState } from 'react';
 import { Pressable, View } from 'react-native';
 

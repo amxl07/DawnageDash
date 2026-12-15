@@ -59,7 +59,7 @@ jest.mock('expo-router', () => ({
   useRouter: () => ({ back: jest.fn() }),
 }));
 
-jest.mock('lucide-react-native', () => ({
+jest.mock('@/components/icons/lucide', () => ({
   Plus: () => null,
   Ruler: () => null,
   Scale: () => null,

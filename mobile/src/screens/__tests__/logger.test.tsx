@@ -15,7 +15,7 @@ jest.mock('expo-router/react-navigation', () => ({ usePreventRemove: jest.fn(), 
 jest.mock('@react-native-community/netinfo', () => ({ addEventListener: () => () => {} }));
 jest.mock('@tanstack/react-query', () => ({ useQuery: () => ({ data: mockPreviousData }), useQueryClient: () => ({ invalidateQueries: jest.fn() }) }));
 jest.mock('expo-router', () => ({ useLocalSearchParams: jest.fn(), useNavigation: jest.fn(), useRouter: jest.fn() }));
-jest.mock('lucide-react-native', () => ({ Check: () => null, ChevronDown: () => null, ChevronLeft: () => null, ChevronRight: () => null, X: () => null }));
+jest.mock('@/components/icons/lucide', () => ({ Check: () => null, ChevronDown: () => null, ChevronLeft: () => null, ChevronRight: () => null, X: () => null }));
 jest.mock('@/design/variant', () => ({ useDesign: () => 'v1' }));
 jest.mock('@/features/workout/v2/LoggerScreenV2', () => ({ LoggerScreenV2: () => null, LoggerNoticeV2: () => null }));
 jest.mock('@/contexts/AuthContext', () => ({ useAuth: () => ({ user: { id: 'u' } }) }));

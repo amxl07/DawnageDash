@@ -3,6 +3,7 @@ import { Pressable, View } from 'react-native';
 
 import { DesignSheet, Icon, PillButton, SectionTitle, Skeleton, StateCard, SubpageHeading, Surface, Text, useDesignTheme } from '@/design';
 import { designRadius, designType } from '@/theme/tokens';
+import { fieldFont } from '@/design/fieldFont';
 
 export type ProfileRow = { key: string; label: string; value: string; onPress?: () => void; hint?: string };
 export type ProfileViewProps = {
@@ -120,8 +121,8 @@ export function ProfileEditSheet({ field, value, multiline, keyboardType, error,
       <Text variant="bodyStrong" style={{ marginHorizontal: 3, marginBottom: 8 }}>{field ?? ''}</Text>
       <BottomSheetTextInput value={value} onChangeText={onChange} editable={!saving} accessibilityLabel={field ?? undefined} multiline={multiline}
         keyboardType={keyboardType ?? 'default'} autoCapitalize={field === 'Full name' ? 'words' : 'sentences'} textAlignVertical={multiline ? 'top' : 'center'}
-        style={{ ...designType.input, fontSize: 12, color: colors.ink, minHeight: multiline ? 112 : 56, borderRadius: designRadius.input, backgroundColor: colors.sunken,
-          boxShadow: shadow.inset, paddingHorizontal: 16, paddingVertical: multiline ? 14 : 0, marginBottom: 14 }} />
+        style={fieldFont({ ...designType.input, fontSize: 12, color: colors.ink, minHeight: multiline ? 112 : 56, borderRadius: designRadius.input, backgroundColor: colors.sunken,
+          boxShadow: shadow.inset, paddingHorizontal: 16, paddingVertical: multiline ? 14 : 0, marginBottom: 14 })} />
       {error ? <Text tone="danger" accessibilityRole="alert" accessibilityLiveRegion="polite" style={{ marginBottom: 12 }}>{error}</Text> : null}
       <PillButton label={saving ? 'Saving…' : error ? 'Retry' : 'Save'} disabled={saving} onPress={onSave} testID="profile-edit-save" />
     </DesignSheet>
