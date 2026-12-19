@@ -40,7 +40,7 @@ const RIYA_CLIENTS: ClientSpec[] = [
   { name: 'Karan Malhotra', pkg: 'elite', months: 6, startedDaysAgo: 120, lastCheckInGap: 6, adherence: 0.7, weeklyGap: 8, measurementGap: 9, photoGap: 12, weight: 79.2, weeklyChange: -0.3, goal: 'Build muscle', injuries: 'Left knee', weekly: { joint_pain: 'Left knee hurts on deep squats', feedback: 'Strength is up, knee still sore.' } },
   { name: 'Rahul Iyer', pkg: 'beginner', months: 3, startedDaysAgo: 25, lastCheckInGap: 0, adherence: 0.95, weeklyGap: 4, measurementGap: 5, photoGap: 5, weight: 94.6, weeklyChange: -0.7, goal: 'Lose fat', note: 'Very keen. Keep the plan simple for the first month.' },
   { name: 'Sana Qureshi', pkg: 'standard', months: 3, startedDaysAgo: 45, lastCheckInGap: 1, adherence: 0.8, weeklyGap: 3, measurementGap: 3, photoGap: 10, weight: 63.1, weeklyChange: -0.4, goal: 'Tone up', weekly: { missed_sessions: '2', feedback: 'Missed two sessions after exams.' } },
-  { name: 'Asha Rao', pkg: 'elite', months: 3, startedDaysAgo: 38, lastCheckInGap: 0, adherence: 0.92, weeklyGap: 2, measurementGap: 2, photoGap: 2, weight: 68.3, weeklyChange: -0.5, goal: 'Lose fat', allergies: 'Allergic to peanuts and prawns', note: 'Eggetarian. Allergic to peanuts and prawns. Prefers a light dinner.', weekly: { feedback: 'Feeling stronger. Dinner portions are filling.' } },
+  { name: 'Asha Rao', pkg: 'elite', months: 6, startedDaysAgo: 60, lastCheckInGap: 0, adherence: 0.92, weeklyGap: 2, measurementGap: 2, photoGap: 2, weight: 68.3, weeklyChange: -0.5, goal: 'Lose fat', allergies: 'Allergic to peanuts and prawns', note: 'Eggetarian. Allergic to peanuts and prawns. Prefers a light dinner.', weekly: { feedback: 'Feeling stronger. Dinner portions are filling.' } },
   { name: 'Neha Kapoor', pkg: 'standard', months: 6, startedDaysAgo: 150, lastCheckInGap: 3, adherence: 0.75, weeklyGap: 6, measurementGap: 14, photoGap: 21, weight: 71.8, weeklyChange: -0.2, goal: 'Tone up' },
   { name: 'Priya Nair', pkg: 'beginner', months: 1, startedDaysAgo: 28, lastCheckInGap: 0, adherence: 0.88, weeklyGap: 5, measurementGap: 7, photoGap: 7, weight: 59.4, weeklyChange: -0.3, goal: 'Lose fat', note: 'Package ends in two days. Ask about renewing.' },
   { name: 'Arjun Mehta', pkg: 'elite', months: 3, startedDaysAgo: 80, lastCheckInGap: 12, adherence: 0.3, weeklyGap: 25, measurementGap: 35, photoGap: 50, weight: 101.5, weeklyChange: 0.1, goal: 'Lose fat', injuries: 'Lower back', weekly: { recovery_issues: 'Poor sleep, back stiff', feedback: 'Busy quarter-end at work.' } },
@@ -226,6 +226,10 @@ const workoutLogs: Row[] = [1, 3, 5, 8, 10, 12, 15, 17, 19, 22].map((gap, n) => 
 const onboardingQuestionnaire: Row[] = clientRows.map((row, n) => ({
   id: uuid(13, n + 1), user_id: row.id, answers: JSON.stringify({}), completed_sections: JSON.stringify([]), status: 'completed', created_at: row.created_at,
 }));
+// Asha's assessment answers: the client page header reads age, height, allergies and activity from these.
+Object.assign(onboardingQuestionnaire[ASHA - 1], {
+  answers: JSON.stringify({ q2: '29', q3: '162', q64: 'Allergic to peanuts and prawns', q69: 'Light Activity- Exercise moderately 1–3 times a week' }),
+});
 
 // ---------------------------------------------------------------------------------------------------------
 // Food list and meal templates

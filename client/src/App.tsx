@@ -1,5 +1,5 @@
 import { userRole as roleOf } from "@/lib/utils";
-import { lazy, Suspense } from "react";
+import { lazy, Suspense, type ReactNode } from "react";
 import { Switch, Route, Redirect } from "wouter";
 import { queryClient } from "./lib/queryClient";
 import { QueryClientProvider } from "@tanstack/react-query";
@@ -14,6 +14,7 @@ import { showsClientAppMoved } from "@/lib/client-app";
 import { useLocation } from "wouter";
 import { ThemeProvider } from "@/components/shell/ThemeProvider";
 import { AppShell } from "@/components/shell/AppShell";
+import { clientPath, legacyRouteToTab } from "@/lib/client-routes";
 
 // Lazy-loaded pages — each loads only when navigated to
 const Dashboard = lazy(() => import("@/pages/Dashboard"));
@@ -32,6 +33,7 @@ const WeeklyFeedback = lazy(() => import("@/pages/WeeklyFeedback"));
 const Media = lazy(() => import("@/pages/Media"));
 const Profile = lazy(() => import("@/pages/Profile"));
 const WorkoutLogs = lazy(() => import("@/pages/WorkoutLogs"));
+const ClientWorkspace = lazy(() => import("@/pages/client/ClientWorkspace"));
 const Login = lazy(() => import("@/pages/Login"));
 const ResetPassword = lazy(() => import("@/pages/ResetPassword"));
 const Privacy = lazy(() => import("@/pages/Privacy"));
@@ -48,6 +50,12 @@ function PageLoader() {
 function Router() {
   const { user, viewedUserId, viewedCoachId } = useAuth();
   const role = roleOf(user);
+  // A coach or admin who is viewing a client belongs on that client's page, not on the old stand-alone routes.
+  const legacy = (path: string, page: ReactNode) => {
+    const tab = legacyRouteToTab(path);
+    if ((role === 'coach' || role === 'admin') && viewedUserId && tab) return <Redirect to={clientPath(viewedUserId, tab)} />;
+    return page;
+  };
 
   return (
     <Suspense fallback={<PageLoader />}>
@@ -64,9 +72,16 @@ function Router() {
             ) : role === 'coach' && !viewedUserId ? (
               <Redirect to="/coach/clients" />
             ) : (
-              <Dashboard />
+              legacy('/', <Dashboard />)
             )}
           </ProtectedRoute>
+        </Route>
+        <Route path="/clients/:id/:tab?">
+          {(params) => (
+            <ProtectedRoute>
+              {role === 'coach' || role === 'admin' ? <ClientWorkspace id={params.id} tab={params.tab} /> : <Redirect to="/" />}
+            </ProtectedRoute>
+          )}
         </Route>
         {/* Admin Routes */}
         <Route path="/admin/dashboard">
@@ -117,37 +132,37 @@ function Router() {
         </Route>
         <Route path="/check-ins">
           <ProtectedRoute>
-            <CheckIns />
+            {legacy('/check-ins', <CheckIns />)}
           </ProtectedRoute>
         </Route>
         <Route path="/measurements">
           <ProtectedRoute>
-            <Measurements />
+            {legacy('/measurements', <Measurements />)}
           </ProtectedRoute>
         </Route>
         <Route path="/plans">
           <ProtectedRoute>
-            <Plans />
+            {legacy('/plans', <Plans />)}
           </ProtectedRoute>
         </Route>
         <Route path="/weekly-feedback">
           <ProtectedRoute>
-            <WeeklyFeedback />
+            {legacy('/weekly-feedback', <WeeklyFeedback />)}
           </ProtectedRoute>
         </Route>
         <Route path="/media">
           <ProtectedRoute>
-            <Media />
+            {legacy('/media', <Media />)}
           </ProtectedRoute>
         </Route>
         <Route path="/workout-logs">
           <ProtectedRoute>
-            <WorkoutLogs />
+            {legacy('/workout-logs', <WorkoutLogs />)}
           </ProtectedRoute>
         </Route>
         <Route path="/profile">
           <ProtectedRoute>
-            <Profile />
+            {legacy('/profile', <Profile />)}
           </ProtectedRoute>
         </Route>
         <Route component={NotFound} />

@@ -10,6 +10,7 @@ import { PackageSelectDialog, PackageType } from "@/components/PackageSelectDial
 import { CoachClientTable } from "@/components/CoachClientTable";
 import { ClientDetailsSheet } from "@/components/ClientDetailsSheet";
 import { mapLegacyPackage } from "@/lib/coach-utils";
+import { clientPath } from "@/lib/client-routes";
 import {
   AlertDialog,
   AlertDialogAction,
@@ -22,7 +23,7 @@ import {
 } from "@/components/ui/alert-dialog";
 
 export default function CoachClientsPage() {
-  const { user, setViewedUserId, viewedCoachId } = useAuth();
+  const { user, viewedCoachId } = useAuth();
   const effectiveCoachId = viewedCoachId || user?.id || null;
   const { toast } = useToast();
   const queryClient = useQueryClient();
@@ -252,8 +253,7 @@ export default function CoachClientsPage() {
   };
 
   const handleViewDashboard = (clientId: string) => {
-    setViewedUserId(clientId);
-    setLocation("/");
+    setLocation(clientPath(clientId));
   };
 
   const handleEditPackage = (client: any) => {

@@ -46,7 +46,7 @@ export function initialsOf(name: string) {
 
 export function AppSidebar2({ role }: { role: ShellRole }) {
   const [location] = useLocation();
-  const { viewedCoachId } = useAuth();
+  const { viewedCoachId, setViewedUserId } = useAuth();
   const { state, isMobile, setOpenMobile } = useSidebar();
   const { name } = useShellUser();
   const { clients } = useShellClients();
@@ -68,7 +68,11 @@ export function AppSidebar2({ role }: { role: ShellRole }) {
               <SidebarMenuItem key={item.title}>
                 <Link
                   href={item.url}
-                  onClick={() => isMobile && setOpenMobile(false)}
+                  onClick={() => {
+                    // Back to the roster: no client is being viewed any more.
+                    if (item.title === "Clients") setViewedUserId(null);
+                    if (isMobile) setOpenMobile(false);
+                  }}
                   aria-current={active ? "page" : undefined}
                   data-active={active}
                   className={cn(

@@ -1,4 +1,5 @@
 import { useRef, type KeyboardEvent } from "react"
+import { Link } from "wouter"
 import { cn } from "@/lib/utils"
 
 export interface SegmentedTabItem {
@@ -12,13 +13,15 @@ export interface SegmentedTabsProps {
   value: string
   onChange: (id: string) => void
   ariaLabel: string
+  /** When given, each tab is a real link to this address (middle-click and copy-link work); clicks follow the link and onChange runs for arrow keys. */
+  hrefFor?: (id: string) => string
   className?: string
 }
 
-export function SegmentedTabs({ items, value, onChange, ariaLabel, className }: SegmentedTabsProps) {
-  const refs = useRef<(HTMLButtonElement | null)[]>([])
+export function SegmentedTabs({ items, value, onChange, ariaLabel, hrefFor, className }: SegmentedTabsProps) {
+  const refs = useRef<(HTMLElement | null)[]>([])
 
-  function onKeyDown(e: KeyboardEvent<HTMLButtonElement>, index: number) {
+  function onKeyDown(e: KeyboardEvent<HTMLElement>, index: number) {
     let next = index
     if (e.key === "ArrowRight") next = (index + 1) % items.length
     else if (e.key === "ArrowLeft") next = (index - 1 + items.length) % items.length
@@ -38,28 +41,36 @@ export function SegmentedTabs({ items, value, onChange, ariaLabel, className }: 
     >
       {items.map((item, i) => {
         const active = item.id === value
-        return (
-          <button
-            key={item.id}
-            ref={(el) => {
-              refs.current[i] = el
-            }}
-            type="button"
-            role="tab"
-            aria-selected={active}
-            tabIndex={active ? 0 : -1}
-            onClick={() => onChange(item.id)}
-            onKeyDown={(e) => onKeyDown(e, i)}
-            className={cn(
-              "inline-flex h-9 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full px-4 text-sm font-semibold transition-colors",
-              "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
-              active ? "bg-card text-foreground shadow-raised" : "text-muted-foreground hover:text-foreground",
-            )}
-          >
+        const className = cn(
+          "inline-flex h-9 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full px-4 text-sm font-semibold transition-colors",
+          "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
+          active ? "bg-card text-foreground shadow-raised" : "text-muted-foreground hover:text-foreground",
+        )
+        const content = (
+          <>
             {item.label}
             {item.count !== undefined ? (
               <span className="text-xs font-medium text-muted-foreground">{item.count}</span>
             ) : null}
+          </>
+        )
+        const common = {
+          role: "tab",
+          "aria-selected": active,
+          tabIndex: active ? 0 : -1,
+          onKeyDown: (e: KeyboardEvent<HTMLElement>) => onKeyDown(e, i),
+          className,
+        }
+        const setRef = (el: HTMLElement | null) => {
+          refs.current[i] = el
+        }
+        return hrefFor ? (
+          <Link key={item.id} href={hrefFor(item.id)} ref={setRef} {...common}>
+            {content}
+          </Link>
+        ) : (
+          <button key={item.id} ref={setRef} type="button" onClick={() => onChange(item.id)} {...common}>
+            {content}
           </button>
         )
       })}

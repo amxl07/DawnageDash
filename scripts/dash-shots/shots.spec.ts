@@ -40,8 +40,11 @@ export const ROUTES: Route[] = [
   { name: '05-measurements', path: '/measurements', role: 'coach', viewedUserId: ASHA_ID, waitFor: /measurement/i, settleMs: 1800 },
   { name: '06-media', path: '/media', role: 'coach', viewedUserId: ASHA_ID, waitFor: /photo/i },
   {
-    name: '07-plans-meal', path: '/plans', role: 'coach', viewedUserId: ASHA_ID, waitFor: 'Plans',
-    before: async (page) => { await page.getByTestId('tab-meal').click(); await expect(page.getByText(/Egg Whites \(6 pcs\)/).first()).toBeVisible(); },
+    name: '07-plans-meal', path: '/plans', role: 'coach', viewedUserId: ASHA_ID, waitFor: 'Week 9 of 26',
+    before: async (page) => {
+      // /plans now redirects to the client's Training tab; the Nutrition link is the way to the meal plan.
+      await page.getByRole('tab', { name: 'Nutrition' }).click();
+      await expect(page.getByText(/Egg Whites \(6 pcs\)/).first()).toBeVisible(); },
   },
   { name: '08-weekly-feedback', path: '/weekly-feedback', role: 'coach', viewedUserId: ASHA_ID, waitFor: /Weekly|feedback/i },
   { name: '09-workout-logs', path: '/workout-logs', role: 'coach', viewedUserId: ASHA_ID, waitFor: /Full body/ },
@@ -51,6 +54,9 @@ export const ROUTES: Route[] = [
   { name: '13-admin-clients', path: '/admin/clients', role: 'admin', waitFor: 'Vikram Shah' },
   { name: '14-admin-business', path: '/admin/business', role: 'admin', waitFor: /Business|Revenue/i },
   { name: '15-admin-payouts', path: '/admin/payouts', role: 'admin', waitFor: /Payout/i },
+  { name: '17-client-overview', path: `/clients/${ASHA_ID}/overview`, role: 'coach', waitFor: 'Week 9 of 26', settleMs: 1800 },
+  { name: '18-client-nutrition', path: `/clients/${ASHA_ID}/nutrition`, role: 'coach', waitFor: 'Week 9 of 26' },
+  { name: '19-client-check-ins', path: `/clients/${ASHA_ID}/check-ins`, role: 'coach', waitFor: 'Week 9 of 26' },
   { name: '16-admin-viewing-coach', path: '/coach/clients', role: 'admin', viewedCoachId: COACH_ID, waitFor: 'Viewing as Riya Menon' },
 ];
 
