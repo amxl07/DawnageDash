@@ -2,7 +2,7 @@ import { mkdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { expect, test, type Page } from '@playwright/test';
 import { fakeSupabase } from './fake-supabase';
-import { ASHA_ID, NOW, authSession } from './fixtures';
+import { ASHA_ID, COACH_ID, NOW, authSession } from './fixtures';
 
 /** Themes to shoot. The app picks one from localStorage `dawnage-dash-theme` (next-themes). */
 export const THEMES: readonly ('light' | 'dark')[] = ['light', 'dark'];
@@ -21,6 +21,8 @@ type Route = {
   role: 'coach' | 'admin';
   /** Set for pages a coach sees while viewing a client (sessionStorage dawnage_viewed_user_id). */
   viewedUserId?: string;
+  /** Set for an admin viewing a coach (sessionStorage dawnage_viewed_coach_id). */
+  viewedCoachId?: string;
   /** Text that must be in the page before the shot, proving it loaded fixture data (hidden text on a phone still counts). */
   waitFor: string | RegExp;
   /** Runs once the page is ready, e.g. to open a tab. */
@@ -49,6 +51,7 @@ export const ROUTES: Route[] = [
   { name: '13-admin-clients', path: '/admin/clients', role: 'admin', waitFor: 'Vikram Shah' },
   { name: '14-admin-business', path: '/admin/business', role: 'admin', waitFor: /Business|Revenue/i },
   { name: '15-admin-payouts', path: '/admin/payouts', role: 'admin', waitFor: /Payout/i },
+  { name: '16-admin-viewing-coach', path: '/coach/clients', role: 'admin', viewedCoachId: COACH_ID, waitFor: 'Viewing as Riya Menon' },
 ];
 
 const OUT = 'test-results/dash-shots';
@@ -83,11 +86,12 @@ for (const theme of THEMES) {
         const fake = await fakeSupabase(page, route.role);
 
         const session = authSession(route.role);
-        await page.addInitScript(({ session, viewedUserId, theme }) => {
+        await page.addInitScript(({ session, viewedUserId, viewedCoachId, theme }) => {
           localStorage.setItem('sb-preview-auth-token', JSON.stringify(session));
           localStorage.setItem('dawnage-dash-theme', theme);
           if (viewedUserId) sessionStorage.setItem('dawnage_viewed_user_id', viewedUserId);
-        }, { session, viewedUserId: route.viewedUserId, theme });
+          if (viewedCoachId) sessionStorage.setItem('dawnage_viewed_coach_id', viewedCoachId);
+        }, { session, viewedUserId: route.viewedUserId, viewedCoachId: route.viewedCoachId, theme });
 
         await page.goto(route.path);
         await expect(page.locator('body')).toContainText(route.waitFor);

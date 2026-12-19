@@ -84,6 +84,8 @@
   --warning-soft: 41 68% 89%;
   --capsule: 0 0% 31%;
   --capsule-hover: 0 0% 37%;
+  --capsule-active: 0 0% 100%;
+  --capsule-ink: 0 0% 4%;
   --gold: 40 100% 29%;
   --ring: 2 64% 46%;
   --chart-1: 0 0% 4%;
@@ -225,6 +227,8 @@
   --warning-soft: 43 55% 13%;
   --capsule: 0 0% 18%;
   --capsule-hover: 0 0% 23%;
+  --capsule-active: 0 0% 100%;
+  --capsule-ink: 0 0% 4%;
   --ring: 14 81% 68%;
   --chart-1: 0 0% 96%;
   --chart-2: 13 68% 56%;

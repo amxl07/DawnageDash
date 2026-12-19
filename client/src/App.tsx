@@ -7,15 +7,13 @@ import { Toaster } from "@/components/ui/toaster";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import { SidebarProvider, SidebarTrigger } from "@/components/ui/sidebar";
 import { AppSidebar } from "@/components/AppSidebar";
-import { CoachSidebar } from "@/components/CoachSidebar";
-import { AdminSidebar } from "@/components/AdminSidebar";
-import { NotificationBell } from "@/components/NotificationBell";
 import { AuthProvider, useAuth } from "@/contexts/AuthContext";
 import { ProtectedRoute } from "@/components/ProtectedRoute";
 import { ClientAppMoved, clientAppUrl } from "@/components/ClientAppMoved";
 import { showsClientAppMoved } from "@/lib/client-app";
 import { useLocation } from "wouter";
 import { ThemeProvider } from "@/components/shell/ThemeProvider";
+import { AppShell } from "@/components/shell/AppShell";
 
 // Lazy-loaded pages — each loads only when navigated to
 const Dashboard = lazy(() => import("@/pages/Dashboard"));
@@ -160,7 +158,7 @@ function Router() {
 
 function AppContent() {
   // IMPORTANT: All hooks must be called unconditionally at the top
-  const { user, loading, viewedUserId, viewedCoachId, passwordRecoveryPending } = useAuth();
+  const { user, loading, passwordRecoveryPending } = useAuth();
   const [location] = useLocation();
 
   // Show full-screen loader while auth is initializing
@@ -189,54 +187,19 @@ function AppContent() {
     "--sidebar-width-icon": "3rem",
   };
 
-  // Now we can use viewedUserId safely since it was extracted above
   const userRole = roleOf(user);
 
   // Clients use the new web app; the privacy page stays readable here. Coaches and admins are unchanged.
   if (clientAppUrl && showsClientAppMoved({ appUrl: clientAppUrl, role: userRole, location })) {
     return <ClientAppMoved appUrl={clientAppUrl} />;
   }
-  const isAdminViewingCoach = userRole === 'admin' && !!viewedCoachId;
-  const isAdminDashboard = userRole === 'admin' && !viewedCoachId;
-  const isCoachDashboard = (userRole === 'coach' && !viewedUserId) || (isAdminViewingCoach && !viewedUserId);
 
-  // Admin Dashboard with AdminSidebar
-  if (isAdminDashboard) {
+  // Coaches and admins always get the capsule shell, whether or not a client is being viewed.
+  if (userRole === 'admin' || userRole === 'coach') {
     return (
-      <SidebarProvider style={sidebarStyle as React.CSSProperties}>
-        <div className="flex h-screen w-full">
-          <AdminSidebar />
-          <div className="flex flex-col flex-1">
-            <header className="flex items-center justify-between p-4 border-b sticky top-0 z-50 bg-background">
-              <SidebarTrigger data-testid="button-sidebar-toggle" />
-              <NotificationBell />
-            </header>
-            <main className="flex-1 overflow-auto p-4 md:p-8">
-              <Router />
-            </main>
-          </div>
-        </div>
-      </SidebarProvider>
-    );
-  }
-
-  // Coach Dashboard with CoachSidebar
-  if (isCoachDashboard) {
-    return (
-      <SidebarProvider style={sidebarStyle as React.CSSProperties}>
-        <div className="flex h-screen w-full">
-          <CoachSidebar />
-          <div className="flex flex-col flex-1">
-            <header className="flex items-center justify-between p-4 border-b sticky top-0 z-50 bg-background">
-              <SidebarTrigger data-testid="button-sidebar-toggle" />
-              <NotificationBell />
-            </header>
-            <main className="flex-1 overflow-auto p-4 md:p-8">
-              <Router />
-            </main>
-          </div>
-        </div>
-      </SidebarProvider>
+      <AppShell role={userRole}>
+        <Router />
+      </AppShell>
     );
   }
 

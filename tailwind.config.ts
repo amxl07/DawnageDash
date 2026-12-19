@@ -99,6 +99,8 @@ export default {
         capsule: {
           DEFAULT: "hsl(var(--capsule) / <alpha-value>)",
           hover: "hsl(var(--capsule-hover) / <alpha-value>)",
+          active: "hsl(var(--capsule-active) / <alpha-value>)",
+          ink: "hsl(var(--capsule-ink) / <alpha-value>)",
         },
         gold: "hsl(var(--gold) / <alpha-value>)",
       },

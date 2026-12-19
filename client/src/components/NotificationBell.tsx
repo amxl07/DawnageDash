@@ -53,12 +53,10 @@ export function NotificationBell() {
   return (
     <Popover onOpenChange={(open) => { if (open) void markAllRead(); }}>
       <PopoverTrigger asChild>
-        <Button variant="ghost" size="icon" className="relative" aria-label={unread ? `${unread} unread alerts` : "Alerts"} data-testid="button-notifications">
+        <Button variant="ghost" size="icon" className="relative h-11 w-11 rounded-full bg-card shadow-raised hover:bg-card" aria-label={unread ? `${unread} unread alerts` : "Alerts"} data-testid="button-notifications">
           <Bell className="w-5 h-5" />
           {unread > 0 && (
-            <span className="absolute -top-0.5 -right-0.5 min-w-4 h-4 px-1 rounded-full bg-destructive text-destructive-foreground text-xs leading-4 text-center">
-              {unread > 9 ? "9+" : unread}
-            </span>
+            <span className="absolute right-2.5 top-2.5 h-2.5 w-2.5 rounded-full bg-brand" aria-hidden data-testid="dot-unread" />
           )}
         </Button>
       </PopoverTrigger>
@@ -72,7 +70,7 @@ export function NotificationBell() {
               <li key={n.id}>
                 <button
                   type="button"
-                  className={cn("w-full text-left px-4 py-3 hover:bg-muted", !n.read_at && "bg-muted/50")}
+                  className={cn("w-full text-left px-4 py-3 hover:bg-secondary", !n.read_at && "bg-brand-soft")}
                   onClick={() => { if (n.data?.url) setLocation(n.data.url); }}
                 >
                   <p className="text-sm">{n.title}</p>
