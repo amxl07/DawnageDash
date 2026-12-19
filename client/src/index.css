@@ -76,6 +76,7 @@
   --brand-ink: 15 68% 38%;
   --brand: 13 68% 56%;
   --danger: 3 71% 41%;
+  --scrim: 0 0% 4%;
   --danger-soft: 5 76% 94%;
   --success: 148 60% 26%;
   --success-soft: 142 37% 90%;
@@ -203,7 +204,7 @@
 
   --destructive: 5 100% 72%;
 
-  --destructive-foreground: 0 0% 100%;
+  --destructive-foreground: 0 0% 4%;
 
   --success: 146 49% 53%;
 
@@ -217,6 +218,7 @@
   --brand-ink: 14 81% 68%;
   --brand: 13 68% 56%;
   --danger: 5 100% 72%;
+  --scrim: 0 0% 0%;
   --danger-soft: 5 43% 16%;
   --success-soft: 139 35% 14%;
   --warning: 43 72% 59%;

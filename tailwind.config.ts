@@ -91,6 +91,7 @@ export default {
           DEFAULT: "hsl(var(--warning) / <alpha-value>)",
           soft: "hsl(var(--warning-soft) / <alpha-value>)",
         },
+        scrim: "hsl(var(--scrim) / <alpha-value>)",
         danger: {
           DEFAULT: "hsl(var(--danger) / <alpha-value>)",
           soft: "hsl(var(--danger-soft) / <alpha-value>)",
