@@ -89,7 +89,7 @@ export function AppSidebar2({ role }: { role: ShellRole }) {
       </SidebarContent>
       <SidebarFooter className="px-3 pb-3">
         <div className={cn("flex items-center rounded-full bg-capsule-hover", rail ? "justify-center p-1.5" : "gap-3 p-2 pr-4")}>
-          <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-brand font-display text-sm font-semibold text-capsule-active" aria-hidden>
+          <span title={name} role="img" aria-label={name} className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-brand font-display text-sm font-semibold text-capsule-active">
             {initialsOf(name)}
           </span>
           {!rail && (

@@ -12,7 +12,6 @@ import { useViewedCoach } from "./useShellData";
 const sidebarStyle = {
   "--sidebar-width": "15rem",
   "--sidebar-width-icon": "5.25rem",
-  "--spacing-4": "1rem",
 } as CSSProperties;
 
 /** Full sidebar from 1280px, icon rail from 1024px; below that the sidebar is a drawer. */
