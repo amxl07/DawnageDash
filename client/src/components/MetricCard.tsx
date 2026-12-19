@@ -20,7 +20,7 @@ export function MetricCard({ title, value, icon: Icon, trend, subtitle }: Metric
         <div className="flex-1 min-w-0">
           <p className="text-xs sm:text-sm text-muted-foreground font-medium mb-1 sm:mb-2 truncate">{title}</p>
           <div className="flex items-baseline gap-2 flex-wrap">
-            <h3 className="text-2xl sm:text-4xl font-bold font-poppins truncate" data-testid={`text-${title.toLowerCase().replace(/\s+/g, '-')}-value`}>{value}</h3>
+            <h3 className="text-2xl sm:text-4xl font-bold font-display truncate" data-testid={`text-${title.toLowerCase().replace(/\s+/g, '-')}-value`}>{value}</h3>
             {trend && (
               <div className={`flex items-center gap-1 text-xs sm:text-sm font-semibold ${trend.isPositive ? 'text-success' : 'text-primary'}`}>
                 {trend.isPositive ? <TrendingUp className="w-3 h-3 sm:w-4 sm:h-4" /> : <TrendingDown className="w-3 h-3 sm:w-4 sm:h-4" />}

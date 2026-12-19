@@ -4,8 +4,8 @@ import { expect, test, type Page } from '@playwright/test';
 import { fakeSupabase } from './fake-supabase';
 import { ASHA_ID, NOW, authSession } from './fixtures';
 
-/** Themes to shoot. Task 2 adds 'light' once the app has one; until then the app is dark only. */
-export const THEMES: readonly ('light' | 'dark')[] = ['dark'];
+/** Themes to shoot. The app picks one from localStorage `dawnage-dash-theme` (next-themes). */
+export const THEMES: readonly ('light' | 'dark')[] = ['light', 'dark'];
 
 export const VIEWPORTS = [
   { name: '1440', width: 1440, height: 900 },
@@ -87,7 +87,6 @@ for (const theme of THEMES) {
           localStorage.setItem('sb-preview-auth-token', JSON.stringify(session));
           localStorage.setItem('dawnage-dash-theme', theme);
           if (viewedUserId) sessionStorage.setItem('dawnage_viewed_user_id', viewedUserId);
-          document.addEventListener('DOMContentLoaded', () => document.documentElement.classList.toggle('dark', theme === 'dark'));
         }, { session, viewedUserId: route.viewedUserId, theme });
 
         await page.goto(route.path);

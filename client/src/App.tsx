@@ -15,6 +15,7 @@ import { ProtectedRoute } from "@/components/ProtectedRoute";
 import { ClientAppMoved, clientAppUrl } from "@/components/ClientAppMoved";
 import { showsClientAppMoved } from "@/lib/client-app";
 import { useLocation } from "wouter";
+import { ThemeProvider } from "@/components/shell/ThemeProvider";
 
 // Lazy-loaded pages — each loads only when navigated to
 const Dashboard = lazy(() => import("@/pages/Dashboard"));
@@ -262,8 +263,10 @@ export default function App() {
     <QueryClientProvider client={queryClient}>
       <AuthProvider>
         <TooltipProvider>
-          <AppContent />
-          <Toaster />
+          <ThemeProvider>
+            <AppContent />
+            <Toaster />
+          </ThemeProvider>
         </TooltipProvider>
       </AuthProvider>
     </QueryClientProvider>

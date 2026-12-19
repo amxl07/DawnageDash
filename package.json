@@ -7,6 +7,7 @@
     "dev": "vite --port 5000",
     "build": "vite build",
     "check": "tsc",
+    "dash:colors": "node scripts/check-dash-colors.mjs",
     "dash:build:shots": "VITE_SUPABASE_URL=https://preview.invalid VITE_SUPABASE_ANON_KEY=fake vite build --outDir ../dist-dash-shots --emptyOutDir",
     "dash:shots": "npm run dash:build:shots && playwright test -c playwright.dash.config.ts"
   },

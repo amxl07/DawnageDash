@@ -20,7 +20,7 @@ export function ProgressBar({ value, max, label, showPercentage = true, variant 
       <div className="flex items-center justify-between">
         <span className="text-sm font-medium">{label}</span>
         {showPercentage && (
-          <span className="text-sm text-muted-foreground font-poppins">{Math.round(percentage)}%</span>
+          <span className="text-sm text-muted-foreground font-display">{Math.round(percentage)}%</span>
         )}
       </div>
       <div className="h-2 bg-muted rounded-full overflow-hidden">

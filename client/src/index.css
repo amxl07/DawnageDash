@@ -14,72 +14,91 @@
   --elevate-1: rgba(0,0,0, .03);
   --elevate-2: rgba(0,0,0, .08);
 
-  --background: 0 0% 98%;
+  --background: 0 0% 91%;
 
-  --foreground: 0 0% 10%;
+  --foreground: 0 0% 4%;
 
-  --border: 0 0% 89%;
+  --border: 0 0% 83%;
 
-  --card: 0 0% 96%;
+  --card: 0 0% 100%;
 
-  --card-foreground: 0 0% 10%;
+  --card-foreground: 0 0% 4%;
 
-  --card-border: 0 0% 93%;
+  --card-border: 0 0% 100%;
 
-  --sidebar: 0 0% 94%;
+  --sidebar: 0 0% 31%;
 
-  --sidebar-foreground: 0 0% 10%;
+  --sidebar-foreground: 0 0% 100%;
 
-  --sidebar-border: 0 0% 91%;
+  --sidebar-border: 0 0% 31%;
 
-  --sidebar-primary: 4 89% 60%;
+  --sidebar-primary: 0 0% 31%;
 
-  --sidebar-primary-foreground: 0 0% 98%;
+  --sidebar-primary-foreground: 0 0% 100%;
 
-  --sidebar-accent: 0 2% 88%;
+  --sidebar-accent: 0 0% 37%;
 
-  --sidebar-accent-foreground: 0 0% 10%;
+  --sidebar-accent-foreground: 0 0% 100%;
 
-  --sidebar-ring: 4 89% 60%;
+  --sidebar-ring: 2 64% 46%;
 
-  --popover: 0 0% 92%;
+  --popover: 0 0% 100%;
 
-  --popover-foreground: 0 0% 10%;
+  --popover-foreground: 0 0% 4%;
 
-  --popover-border: 0 0% 89%;
+  --popover-border: 0 0% 100%;
 
-  --primary: 4 89% 60%;
+  --primary: 12 63% 45%;
 
-  --primary-foreground: 0 0% 98%;
+  --primary-foreground: 0 0% 100%;
 
-  --secondary: 0 2% 88%;
+  --secondary: 0 0% 94%;
 
-  --secondary-foreground: 0 0% 10%;
+  --secondary-foreground: 0 0% 4%;
 
-  --muted: 0 3% 90%;
+  --muted: 0 0% 88%;
 
-  --muted-foreground: 0 0% 40%;
+  --muted-foreground: 0 0% 36%;
 
-  --accent: 0 4% 86%;
+  --accent: 16 65% 90%;
 
-  --accent-foreground: 0 0% 10%;
+  --accent-foreground: 15 68% 38%;
 
-  --destructive: 4 89% 60%;
+  --destructive: 3 71% 41%;
 
-  --destructive-foreground: 0 0% 98%;
+  --destructive-foreground: 0 0% 100%;
 
-  --input: 0 0% 75%;
-  --ring: 4 89% 60%;
-  --chart-1: 4 89% 35%;
-  --chart-2: 150 100% 35%;
-  --chart-3: 44 94% 35%;
-  --chart-4: 210 80% 35%;
-  --chart-5: 280 70% 35%;
+  --input: 0 0% 48%;
+  /* Dawnage v2 additions */
+  --raised: 0 0% 100%;
+  --sunken: 0 0% 88%;
+  --brand-soft: 16 65% 90%;
+  --brand-ink: 15 68% 38%;
+  --brand: 13 68% 56%;
+  --danger: 3 71% 41%;
+  --danger-soft: 5 76% 94%;
+  --success: 148 60% 26%;
+  --success-soft: 142 37% 90%;
+  --warning: 40 100% 29%;
+  --warning-soft: 41 68% 89%;
+  --capsule: 0 0% 31%;
+  --capsule-hover: 0 0% 37%;
+  --gold: 40 100% 29%;
+  --ring: 2 64% 46%;
+  --chart-1: 0 0% 4%;
+  --chart-2: 13 68% 56%;
+  --chart-3: 148 60% 26%;
+  --chart-4: 40 100% 29%;
+  --chart-5: 210 100% 45%;
 
+  --shadow-raised: 0 10px 28px rgba(0,0,0,.07), 0 1px 2px rgba(0,0,0,.04);
+  --shadow-sunken: inset 0 2px 6px rgba(0,0,0,.07), inset 0 -1px 0 rgba(255,255,255,.55);
+  --shadow-float: 0 14px 34px rgba(0,0,0,.22);
+  --shadow-brand: 0 6px 16px rgba(220,100,68,.27);
   --font-sans: Inter, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
   --font-serif: Georgia, serif;
   --font-mono: Menlo, monospace;
-  --radius: .5rem; /* 8px */
+  --radius: 1rem;
   --shadow-2xs: 0px 1px 2px 0px hsl(0 0% 0% / 0.05);
   --shadow-xs: 0px 1px 3px 0px hsl(0 0% 0% / 0.10);
   --shadow-sm: 0px 1px 2px 0px hsl(0 0% 0% / 0.05), 0px 1px 3px 0px hsl(0 0% 0% / 0.10);
@@ -132,72 +151,89 @@
   --elevate-1: rgba(255,255,255, .04);
   --elevate-2: rgba(255,255,255, .09);
 
-  --background: 220 6% 4%;
+  --background: 0 0% 8%;
 
-  --foreground: 0 0% 100%;
+  --foreground: 0 0% 96%;
 
-  --border: 220 5% 12%;
+  --border: 0 0% 20%;
 
-  --card: 220 5% 7%;
+  --card: 0 0% 14%;
 
-  --card-foreground: 0 0% 100%;
+  --card-foreground: 0 0% 96%;
 
-  --card-border: 220 5% 10%;
+  --card-border: 0 0% 14%;
 
-  --sidebar: 220 6% 4%;
+  --sidebar: 0 0% 18%;
 
   --sidebar-foreground: 0 0% 100%;
 
-  --sidebar-border: 220 5% 11%;
+  --sidebar-border: 0 0% 18%;
 
-  --sidebar-primary: 4 89% 60%;
+  --sidebar-primary: 0 0% 18%;
 
   --sidebar-primary-foreground: 0 0% 100%;
 
-  --sidebar-accent: 220 5% 9%;
+  --sidebar-accent: 0 0% 23%;
 
   --sidebar-accent-foreground: 0 0% 100%;
 
-  --sidebar-ring: 4 89% 60%;
+  --sidebar-ring: 14 81% 68%;
 
-  --popover: 220 5% 10%;
+  --popover: 0 0% 14%;
 
-  --popover-foreground: 0 0% 100%;
+  --popover-foreground: 0 0% 96%;
 
-  --popover-border: 220 5% 13%;
+  --popover-border: 0 0% 14%;
 
-  --primary: 4 89% 60%;
+  --primary: 12 63% 45%;
 
   --primary-foreground: 0 0% 100%;
 
-  --secondary: 220 4% 14%;
+  --secondary: 0 0% 17%;
 
-  --secondary-foreground: 0 0% 100%;
+  --secondary-foreground: 0 0% 96%;
 
-  --muted: 220 4% 12%;
+  --muted: 0 0% 4%;
 
-  --muted-foreground: 0 0% 63%;
+  --muted-foreground: 0 0% 65%;
 
-  --accent: 220 5% 16%;
+  --accent: 13 40% 16%;
 
-  --accent-foreground: 0 0% 100%;
+  --accent-foreground: 14 81% 68%;
 
-  --destructive: 4 89% 60%;
+  --destructive: 5 100% 72%;
 
   --destructive-foreground: 0 0% 100%;
 
-  --success: 150 100% 42%;
+  --success: 146 49% 53%;
 
-  --gold: 44 94% 66%;
+  --gold: 43 72% 59%;
 
-  --input: 220 5% 15%;
-  --ring: 4 89% 60%;
-  --chart-1: 4 89% 60%;
-  --chart-2: 150 100% 42%;
-  --chart-3: 44 94% 66%;
-  --chart-4: 210 80% 65%;
-  --chart-5: 280 70% 65%;
+  --input: 0 0% 42%;
+  /* Dawnage v2 additions */
+  --raised: 0 0% 14%;
+  --sunken: 0 0% 4%;
+  --brand-soft: 13 40% 16%;
+  --brand-ink: 14 81% 68%;
+  --brand: 13 68% 56%;
+  --danger: 5 100% 72%;
+  --danger-soft: 5 43% 16%;
+  --success-soft: 139 35% 14%;
+  --warning: 43 72% 59%;
+  --warning-soft: 43 55% 13%;
+  --capsule: 0 0% 18%;
+  --capsule-hover: 0 0% 23%;
+  --ring: 14 81% 68%;
+  --chart-1: 0 0% 96%;
+  --chart-2: 13 68% 56%;
+  --chart-3: 146 49% 53%;
+  --chart-4: 43 72% 59%;
+  --chart-5: 210 100% 60%;
 
+  --shadow-raised: 0 12px 30px rgba(0,0,0,.32), 0 1px 2px rgba(0,0,0,.4);
+  --shadow-sunken: inset 0 3px 8px rgba(0,0,0,.55), inset 0 -1px 0 rgba(255,255,255,.05);
+  --shadow-float: 0 14px 34px rgba(0,0,0,.22);
+  --shadow-brand: 0 6px 16px rgba(220,100,68,.27);
   --shadow-2xs: 0px 1px 2px 0px hsl(0 0% 0% / 0.30);
   --shadow-xs: 0px 1px 3px 0px hsl(0 0% 0% / 0.40);
   --shadow-sm: 0px 1px 2px 0px hsl(0 0% 0% / 0.30), 0px 1px 3px 0px hsl(0 0% 0% / 0.40);
@@ -336,5 +372,13 @@
   .border.active-elevate-2:not(.no-active-interaction-elevate)::after,
   .border.hover-elevate:not(.no-hover-interaction-elevate)::after {
     inset: -1px;
+  }
+}
+/* Respect reduced motion: no transitions, near-instant animations. */
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    transition-duration: 0s !important;
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
   }
 }

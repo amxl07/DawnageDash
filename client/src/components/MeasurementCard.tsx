@@ -64,37 +64,37 @@ export function MeasurementCard({ date, weekNumber, measurements, changes, onEdi
         {measurements.weight !== undefined && (
           <div className="space-y-1">
             <p className="text-xs text-muted-foreground">Weight</p>
-            <p className="text-2xl font-bold font-poppins" data-testid="text-weight-value">{measurements.weight} kg</p>
+            <p className="text-2xl font-bold font-display" data-testid="text-weight-value">{measurements.weight} kg</p>
           </div>
         )}
         {measurements.chest && (
           <div className="space-y-1">
             <p className="text-xs text-muted-foreground">Chest</p>
-            <p className="text-lg font-semibold font-poppins">{measurements.chest} cm</p>
+            <p className="text-lg font-semibold font-display">{measurements.chest} cm</p>
           </div>
         )}
         {measurements.waist && (
           <div className="space-y-1">
             <p className="text-xs text-muted-foreground">Waist</p>
-            <p className="text-lg font-semibold font-poppins">{measurements.waist} cm</p>
+            <p className="text-lg font-semibold font-display">{measurements.waist} cm</p>
           </div>
         )}
         {measurements.hip && (
           <div className="space-y-1">
             <p className="text-xs text-muted-foreground">Hip</p>
-            <p className="text-lg font-semibold font-poppins">{measurements.hip} cm</p>
+            <p className="text-lg font-semibold font-display">{measurements.hip} cm</p>
           </div>
         )}
         {measurements.thigh && (
           <div className="space-y-1">
             <p className="text-xs text-muted-foreground">Thigh</p>
-            <p className="text-lg font-semibold font-poppins">{measurements.thigh} cm</p>
+            <p className="text-lg font-semibold font-display">{measurements.thigh} cm</p>
           </div>
         )}
         {measurements.arm && (
           <div className="space-y-1">
             <p className="text-xs text-muted-foreground">Arm</p>
-            <p className="text-lg font-semibold font-poppins">{measurements.arm} cm</p>
+            <p className="text-lg font-semibold font-display">{measurements.arm} cm</p>
           </div>
         )}
       </div>

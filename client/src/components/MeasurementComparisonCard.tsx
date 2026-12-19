@@ -98,14 +98,14 @@ export function MeasurementComparisonCard({ data }: MeasurementComparisonCardPro
             <div className="flex items-baseline gap-3">
               <div>
                 <p className="text-xs text-muted-foreground mb-1">Current</p>
-                <p className="text-2xl font-bold font-poppins">
+                <p className="text-2xl font-bold font-display">
                   {measurement.current}
                   <span className="text-sm text-muted-foreground ml-1">{measurement.unit}</span>
                 </p>
               </div>
               <div className="text-right">
                 <p className="text-xs text-muted-foreground mb-1">Start</p>
-                <p className="text-lg font-semibold text-muted-foreground font-poppins">
+                <p className="text-lg font-semibold text-muted-foreground font-display">
                   {measurement.start}
                   <span className="text-xs ml-1">{measurement.unit}</span>
                 </p>

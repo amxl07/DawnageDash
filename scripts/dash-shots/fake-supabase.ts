@@ -93,8 +93,8 @@ export async function fakeSupabase(page: Page, role: 'coach' | 'admin'): Promise
     status, contentType: 'application/json', body: body === undefined ? '' : JSON.stringify(body), headers: { ...CORS, ...headers },
   });
 
-  // Nothing may leave the machine: anything but the local server and the fake host is refused (fonts included).
-  await page.route((url) => !['127.0.0.1', 'localhost', 'preview.invalid'].includes(url.hostname) && url.protocol.startsWith('http'), (route) => {
+  // Nothing may leave the machine: anything but the local server, the fake host and Google Fonts (Sora and Inter) is refused.
+  await page.route((url) => !['127.0.0.1', 'localhost', 'preview.invalid', 'fonts.googleapis.com', 'fonts.gstatic.com'].includes(url.hostname) && url.protocol.startsWith('http'), (route) => {
     external.push(new URL(route.request().url()).origin);
     return route.abort('blockedbyclient');
   });
