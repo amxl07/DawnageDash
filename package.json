@@ -6,7 +6,9 @@
   "scripts": {
     "dev": "vite --port 5000",
     "build": "vite build",
-    "check": "tsc"
+    "check": "tsc",
+    "dash:build:shots": "VITE_SUPABASE_URL=https://preview.invalid VITE_SUPABASE_ANON_KEY=fake vite build --outDir ../dist-dash-shots --emptyOutDir",
+    "dash:shots": "npm run dash:build:shots && playwright test -c playwright.dash.config.ts"
   },
   "dependencies": {
     "@dnd-kit/core": "^6.3.1",
@@ -68,6 +70,7 @@
     "zod": "^3.24.2"
   },
   "devDependencies": {
+    "@playwright/test": "1.66.0",
     "@tailwindcss/typography": "^0.5.15",
     "@tailwindcss/vite": "^4.1.3",
     "@types/node": "20.16.11",

@@ -1,0 +1,140 @@
+import type { Page, Request, Route } from '@playwright/test';
+import { TABLES, authSession, authUser, type Row } from './fixtures';
+
+/**
+ * A fictional Supabase for the screenshot build (built with VITE_SUPABASE_URL=https://preview.invalid).
+ * Every request to that host is answered here from fixtures.ts; any other host is refused, so nothing leaves the machine.
+ * Same approach as mobile/e2e/web/fake-supabase.ts, extended with the PostgREST filters the dashboard uses.
+ */
+export const FAKE_SUPABASE = 'https://preview.invalid';
+
+const CORS = {
+  'access-control-allow-origin': '*', 'access-control-allow-headers': '*', 'access-control-allow-methods': 'GET,POST,PATCH,PUT,DELETE,OPTIONS',
+  'access-control-expose-headers': 'content-range',
+};
+
+const asNumber = (value: unknown) => (typeof value === 'number' ? value : typeof value === 'string' && value.trim() !== '' && !Number.isNaN(Number(value)) ? Number(value) : null);
+
+function compare(a: unknown, b: string): number {
+  const [x, y] = [asNumber(a), asNumber(b)];
+  if (x !== null && y !== null) return x - y;
+  return String(a) < b ? -1 : String(a) > b ? 1 : 0;
+}
+
+const splitList = (inner: string) => inner.split(',').map((part) => part.trim().replace(/^"(.*)"$/, '$1'));
+
+/** One PostgREST condition such as `eq.abc`, `in.(a,b)`, `is.null`, `not.is.null`, `ilike.*x*`. */
+function matches(row: Row, column: string, expression: string): boolean {
+  if (expression.startsWith('not.')) return !matches(row, column, expression.slice(4));
+  const dot = expression.indexOf('.');
+  const op = expression.slice(0, dot);
+  const operand = expression.slice(dot + 1);
+  const value = row[column];
+  switch (op) {
+    case 'eq': return value !== null && value !== undefined && String(value) === operand;
+    case 'neq': return String(value) !== operand;
+    case 'gt': return value != null && compare(value, operand) > 0;
+    case 'gte': return value != null && compare(value, operand) >= 0;
+    case 'lt': return value != null && compare(value, operand) < 0;
+    case 'lte': return value != null && compare(value, operand) <= 0;
+    case 'in': return splitList(operand.replace(/^\(|\)$/g, '')).includes(String(value));
+    case 'is': return operand === 'null' ? value == null : operand === 'true' ? value === true : operand === 'false' ? value === false : true;
+    case 'ilike': case 'like': {
+      const pattern = operand.replace(/[.+?^${}()|[\]\\]/g, '\\$&').replace(/\*/g, '.*').replace(/%/g, '.*');
+      return new RegExp(`^${pattern}$`, op === 'ilike' ? 'i' : '').test(String(value ?? ''));
+    }
+    default: return true;
+  }
+}
+
+/** `or=(coach_id.eq.X,coach_id.is.null)` */
+function matchesOr(row: Row, expression: string): boolean {
+  return splitList(expression.replace(/^\(|\)$/g, '')).some((condition) => {
+    const dot = condition.indexOf('.');
+    return matches(row, condition.slice(0, dot), condition.slice(dot + 1));
+  });
+}
+
+const RESERVED = new Set(['select', 'order', 'limit', 'offset', 'on_conflict', 'columns']);
+
+function select(table: string, url: URL): Row[] {
+  let rows = [...(TABLES[table] ?? [])];
+  for (const [key, expression] of url.searchParams) {
+    if (RESERVED.has(key)) continue;
+    rows = key === 'or' ? rows.filter((row) => matchesOr(row, expression)) : rows.filter((row) => matches(row, key, expression));
+  }
+  const order = url.searchParams.get('order');
+  if (order) {
+    const keys = order.split(',').map((part) => { const [column, direction] = part.split('.'); return { column, sign: direction === 'desc' ? -1 : 1 }; });
+    rows.sort((a, b) => {
+      for (const { column, sign } of keys) {
+        const [x, y] = [a[column], b[column]];
+        if (x == null && y == null) continue;
+        if (x == null) return 1;
+        if (y == null) return -1;
+        const result = compare(x, String(y));
+        if (result) return result * sign;
+      }
+      return 0;
+    });
+  }
+  const offset = Number(url.searchParams.get('offset') ?? 0);
+  const limit = url.searchParams.has('limit') ? Number(url.searchParams.get('limit')) : undefined;
+  return rows.slice(offset, limit === undefined ? undefined : offset + limit);
+}
+
+/** Signs in as the given role; every request is answered from the fixtures. Returns the writes the page made. */
+export async function fakeSupabase(page: Page, role: 'coach' | 'admin'): Promise<{ writes: { table: string; method: string }[]; external: string[] }> {
+  const writes: { table: string; method: string }[] = [];
+  const external: string[] = [];
+  const session = authSession(role);
+
+  const reply = (route: Route, status: number, body: unknown, headers: Record<string, string> = {}) => route.fulfill({
+    status, contentType: 'application/json', body: body === undefined ? '' : JSON.stringify(body), headers: { ...CORS, ...headers },
+  });
+
+  // Nothing may leave the machine: anything but the local server and the fake host is refused (fonts included).
+  await page.route((url) => !['127.0.0.1', 'localhost', 'preview.invalid'].includes(url.hostname) && url.protocol.startsWith('http'), (route) => {
+    external.push(new URL(route.request().url()).origin);
+    return route.abort('blockedbyclient');
+  });
+
+  // The realtime socket stays open and silent; the pages work from what they fetched.
+  await page.routeWebSocket(/preview\.invalid/, () => {});
+
+  await page.route(`${FAKE_SUPABASE}/**`, async (route) => {
+    const request: Request = route.request();
+    const url = new URL(request.url());
+    if (request.method() === 'OPTIONS') return reply(route, 200, undefined);
+
+    if (url.pathname.startsWith('/auth/v1/')) {
+      if (url.pathname.endsWith('/logout')) return reply(route, 204, undefined);
+      return reply(route, 200, url.pathname.endsWith('/user') ? authUser(role) : session);
+    }
+    if (url.pathname.startsWith('/storage/v1/')) return reply(route, 404, { message: 'Not found' });
+
+    if (url.pathname.startsWith('/rest/v1/rpc/')) return reply(route, 200, []);
+    if (url.pathname.startsWith('/rest/v1/')) {
+      const table = url.pathname.split('/').at(-1) ?? '';
+      const method = request.method();
+      if (method !== 'GET' && method !== 'HEAD') {
+        writes.push({ table, method });
+        const body = request.postData() ? JSON.parse(request.postData()!) : {};
+        const echoed = (Array.isArray(body) ? body : [body]) as Row[];
+        const wantsRows = (request.headers().prefer ?? '').includes('return=representation');
+        return wantsRows ? reply(route, method === 'POST' ? 201 : 200, (request.headers().accept ?? '').includes('vnd.pgrst.object') ? echoed[0] : echoed) : reply(route, method === 'POST' ? 201 : 204, undefined);
+      }
+      const rows = select(table, url);
+      const total = rows.length;
+      const headers = { 'content-range': total ? `0-${total - 1}/${total}` : '*/0' };
+      if ((request.headers().accept ?? '').includes('vnd.pgrst.object')) {
+        // .single() wants exactly one row; .maybeSingle() accepts none.
+        return rows.length === 1 ? reply(route, 200, rows[0], headers) : reply(route, 406, { code: 'PGRST116', details: `The result contains ${rows.length} rows`, hint: null, message: 'JSON object requested, multiple (or no) rows returned' });
+      }
+      return reply(route, 200, rows, headers);
+    }
+    return reply(route, 404, { message: 'Unknown fake Supabase path' });
+  });
+
+  return { writes, external };
+}
