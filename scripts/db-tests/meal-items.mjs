@@ -1,0 +1,409 @@
+// SQL tests for migration 18 (meal items, food list fields, weekly reviews, save_meal_plan), on a throwaway local
+// Postgres only:
+//   sh scripts/db-tests/with-local-pg.sh scripts/db-tests/meal-items.mjs
+// Loads the Supabase stub, adds rows that exist before the migration, applies the migration twice (it must be
+// safe to re-run), then runs each test inside a transaction that is rolled back. Ends with two saves at the same
+// moment and the rollback file, which commit.
+import assert from 'node:assert/strict';
+import { randomUUID } from 'node:crypto';
+import fs from 'node:fs';
+import path from 'node:path';
+import pg from 'pg';
+
+const root = path.resolve(import.meta.dirname, '../..');
+const read = (file) => fs.readFileSync(path.join(root, file), 'utf8');
+const MIGRATION = 'sqlmigrationfiles/2026-12-21_18_meal_items_and_reviews.sql';
+const ROLLBACK = 'sqlmigrationfiles/rollback/2026-12-21_18_meal_items_and_reviews.rollback.sql';
+const url = process.env.LOCAL_DATABASE_URL;
+if (!url || !/@(localhost|127\.0\.0\.1)[:/]/.test(url)) {
+  console.error('LOCAL_DATABASE_URL must point at a throwaway local database (use with-local-pg.sh).');
+  process.exit(2);
+}
+
+const db = new pg.Client({ connectionString: url });
+await db.connect();
+const q = (sql, params) => db.query(sql, params);
+// A and A2 are C1's clients, B is C2's client.
+const id = { A: randomUUID(), A2: randomUUID(), B: randomUUID(), C1: randomUUID(), C2: randomUUID(), ADM: randomUUID() };
+const MEAL_TYPES = ['Breakfast', 'Mid Morning Snack', 'Lunch', 'Evening Snack', 'Dinner'];
+const DAYS = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'];
+const OLD_POINTER_A = '{"calories":1800,"dietType":"Vegetarian"}';
+const OLD_POINTER_B = '{"calories":2000,"dietType":"Eggetarian"}';
+
+await q(read('scripts/db-tests/local-supabase-stub.sql'));
+await q(`insert into public.users (id, role, coach_id, active_meal_plan) values
+  ($1,'client',$4,$7), ($2,'client',$4,null), ($3,'client',$5,$8), ($4,'coach',null,null), ($5,'coach',null,null), ($6,'admin',null,null)`,
+[id.A, id.A2, id.B, id.C1, id.C2, id.ADM, OLD_POINTER_A, OLD_POINTER_B]);
+
+// Rows that exist before the migration.
+// A: an old Monday-to-Sunday plan for the current pointer (Monday's snack spelled with a hyphen), plus orphan
+// 'Daily' rows of an older pointer. B: a 'Daily' plan whose snack is spelled with a hyphen.
+const oldRows = [];
+for (const day of DAYS) {
+  for (const type of MEAL_TYPES) {
+    const spelled = day === 'Monday' && type === 'Mid Morning Snack' ? 'Mid-Morning Snack' : type;
+    oldRows.push([id.A, day, spelled, `${day} ${type}`, 1800, 'Vegetarian']);
+  }
+}
+for (const type of MEAL_TYPES) oldRows.push([id.A, 'Daily', type, `Orphan ${type}`, 1500, 'Non-Vegetarian']);
+for (const type of MEAL_TYPES) oldRows.push([id.B, 'Daily', type === 'Mid Morning Snack' ? 'Mid-Morning Snack' : type, `B ${type}`, 2000, 'Eggetarian']);
+for (const [user, day, type, description, target, diet] of oldRows) {
+  await q(`insert into public.meal_plans (user_id, day_of_week, meal_type, description, calories, protein, carbs, fats, calories_target, diet_type)
+    values ($1, $2, $3, $4, 300, 20, 30, 10, $5, $6)`, [user, day, type, description, target, diet]);
+}
+const hyphenRowB = (await q(`select id from public.meal_plans where user_id = $1 and meal_type = 'Mid-Morning Snack'`, [id.B])).rows[0].id;
+const food = { paneer: randomUUID(), rice: randomUUID() };
+await q(`insert into public.food_items (id, name, serving_size, serving_unit, calories, protein, carbs, fats) values
+  ($1, 'Paneer', 100, 'g', 265, 18.3, 1.2, 20.8), ($2, 'Rice, cooked', 100, 'g', 130, 2.7, 28, 0.3)`, [food.paneer, food.rice]);
+const week = { A1: randomUUID(), A2: randomUUID(), A3: randomUUID(), B1: randomUUID() };
+await q(`insert into public.weekly_check_ins (id, user_id, created_at, week_start_date) values
+  ($1, $5, '2026-12-01T08:00:00Z', '2026-11-30'), ($2, $5, '2026-12-08T08:00:00Z', '2026-12-07'),
+  ($3, $5, '2026-12-15T08:00:00Z', '2026-12-14'), ($4, $6, '2026-12-02T08:00:00Z', '2026-11-30')`,
+[week.A1, week.A2, week.A3, week.B1, id.A, id.B]);
+
+// Everything the migration may change, to compare after the rollback.
+const schemaState = async () => (await q(`
+  select 'column' as kind, table_name || '.' || column_name || ' ' || data_type || ' ' || is_nullable || ' ' || coalesce(column_default, '') as item
+    from information_schema.columns where table_schema = 'public'
+  union all select 'policy', tablename || '.' || policyname || ' ' || cmd || ' ' || roles::text || ' ' || coalesce(qual, '') || ' ' || coalesce(with_check, '')
+    from pg_policies where schemaname = 'public'
+  union all select 'constraint', conrelid::regclass::text || '.' || conname || ' ' || pg_get_constraintdef(oid)
+    from pg_constraint where connamespace = 'public'::regnamespace
+  union all select 'index', indexdef from pg_indexes where schemaname = 'public'
+  union all select 'table', table_name from information_schema.tables where table_schema = 'public'
+  union all select 'function', p.oid::regprocedure::text || ' ' || coalesce(array_to_string(p.proacl, ','), '')
+    from pg_proc p where p.pronamespace = 'public'::regnamespace
+  union all select 'grant', table_name || ' ' || grantee || ' ' || privilege_type
+    from information_schema.role_table_grants where table_schema = 'public'
+  order by 1, 2`)).rows.map((row) => `${row.kind}: ${row.item}`);
+const before = await schemaState();
+
+const item = (name, foodId, quantity) => ({
+  food_id: foodId, food_name: name, quantity, unit: 'g', unit_base_amount: quantity,
+  base: { serving_size: 100, serving_unit: 'g', calories: 265, protein: 18.3, carbs: 1.2, fats: 20.8 },
+});
+const meals = (overrides = {}) => MEAL_TYPES.map((meal_type, index) => ({
+  meal_type, description: `Paneer ${100 + index} g`, calories: 265 + index, protein: 18.3, carbs: 1.25, fats: 20.8,
+  items: [item('Paneer', food.paneer, 100 + index)], ...overrides[meal_type],
+}));
+const POINTER = { calories: 1750, dietType: 'Vegetarian', protein: 120, carbs: null, fats: 55 };
+// conn: another connection, for the concurrent-save test.
+const save = (client, pointer = POINTER, list = meals(), conn = db) =>
+  conn.query(`select * from public.save_meal_plan($1, $2::jsonb, $3::jsonb)`, [client, JSON.stringify(pointer), JSON.stringify(list)]);
+const countOf = async (user) => Number((await q(`select count(*) as n from public.meal_plans where user_id = $1`, [user])).rows[0].n);
+const rowsOf = async (user) => (await q(`
+  select id, user_id, day_of_week, meal_type, description, calories, protein::float as protein, carbs::float as carbs, fats::float as fats,
+         items, items is null as no_items, calories_target, diet_type, level, updated_at = now() as fresh
+  from public.meal_plans where user_id = $1
+  order by array_position(array['Breakfast', 'Mid Morning Snack', 'Lunch', 'Evening Snack', 'Dinner']::text[], meal_type::text), day_of_week`, [user])).rows;
+const pointerOf = async (user) => (await q(`select active_meal_plan from public.users where id = $1`, [user])).rows[0].active_meal_plan;
+
+async function as(user, work) {
+  await q(user === 'anon' ? 'set local role anon' : 'set local role authenticated');
+  await q(`select set_config('request.jwt.claims', $1, true)`, [JSON.stringify(user === 'anon' ? { role: 'anon' } : { sub: user, role: 'authenticated' })]);
+  // A failed statement aborts the transaction; then reset role fails too, and must not hide the first error.
+  try { return await work(); } finally { await q('reset role').catch(() => {}); }
+}
+// Runs a statement that may fail; returns its error code (null if it worked) and leaves the transaction usable.
+async function attempt(work) {
+  await q('savepoint attempt');
+  try { await work(); } catch (error) { await q('rollback to savepoint attempt'); return error.code ?? error.message; }
+  await q('release savepoint attempt');
+  return null;
+}
+
+let failed = 0;
+const report = (name, error) => {
+  if (!error) { console.log(`ok - ${name}`); return; }
+  failed += 1;
+  console.log(`not ok - ${name}\n  ${String(error.stack).split('\n').slice(0, 4).join('\n  ')}`);
+};
+async function test(name, work) {
+  await q('begin');
+  try { await work(); report(name); } catch (error) { report(name, error); } finally { await q('rollback'); }
+}
+// For steps that must commit (applying the migration or the rollback, concurrent saves).
+async function step(name, work) {
+  try { await work(); report(name); } catch (error) { await q('rollback').catch(() => {}); report(name, error); }
+}
+
+await step('the migration applies, and applies again without error', async () => {
+  await q(read(MIGRATION));
+  await q(read(MIGRATION));
+});
+
+await test('save_meal_plan replaces rows and pointer for own client', async () => {
+  assert.equal(await countOf(id.A), 40);
+  const returned = (await as(id.C1, () => save(id.A))).rows;
+  assert.deepEqual(returned.map((row) => row.meal_type), MEAL_TYPES);
+  const rows = await rowsOf(id.A);
+  assert.equal(rows.length, 5, 'old Monday-Sunday rows and orphan rows of an older pointer are gone');
+  assert.deepEqual(rows.map((row) => row.id), returned.map((row) => row.id), 'returns the new rows');
+  assert.deepEqual(rows.map((row) => [row.user_id, row.day_of_week, row.calories_target, row.diet_type, row.level, row.fresh]),
+    MEAL_TYPES.map(() => [id.A, 'Daily', 1750, 'Vegetarian', 'Beginner', true]));
+  assert.deepEqual(rows.map((row) => [row.meal_type, row.description, row.calories, row.protein, row.carbs, row.fats, row.items]),
+    meals().map((meal) => [meal.meal_type, meal.description, meal.calories, meal.protein, meal.carbs, meal.fats, meal.items]));
+  assert.deepEqual(JSON.parse(await pointerOf(id.A)), POINTER);
+  assert.equal(await countOf(id.B), 5, "another client's rows are untouched");
+  assert.equal(await pointerOf(id.B), OLD_POINTER_B);
+});
+
+await test("save_meal_plan refuses another coach's client", async () => {
+  assert.equal(await as(id.C2, () => attempt(() => save(id.A))), '42501');
+  assert.equal(await as(id.C1, () => attempt(() => save(id.B))), '42501');
+  assert.equal(await as(id.C1, () => attempt(() => save(randomUUID()))), '42501', 'an unknown client');
+  assert.equal(await countOf(id.A), 40);
+  assert.equal(await pointerOf(id.A), OLD_POINTER_A);
+  assert.equal(await countOf(id.B), 5);
+});
+
+await test('a client cannot save a meal plan, even their own, and signed-out callers cannot call it', async () => {
+  assert.equal(await as(id.A, () => attempt(() => save(id.A))), '42501');
+  assert.equal(await as(id.B, () => attempt(() => save(id.A))), '42501');
+  assert.equal(await as('anon', () => attempt(() => save(id.A))), '42501');
+  assert.equal(await countOf(id.A), 40);
+  assert.equal(await pointerOf(id.A), OLD_POINTER_A);
+});
+
+await test('save_meal_plan works for an admin', async () => {
+  const pointer = { calories: 2100, dietType: 'Eggetarian' };
+  const returned = (await as(id.ADM, () => save(id.B, pointer))).rows;
+  assert.equal(returned.length, 5);
+  const rows = await rowsOf(id.B);
+  assert.deepEqual(rows.map((row) => [row.meal_type, row.day_of_week, row.calories_target, row.diet_type]),
+    MEAL_TYPES.map((type) => [type, 'Daily', 2100, 'Eggetarian']));
+  assert.deepEqual(JSON.parse(await pointerOf(id.B)), pointer);
+  assert.equal(await as(id.ADM, () => attempt(() => save(randomUUID()))), '42501', 'an unknown client changes nothing');
+});
+
+await test('save_meal_plan refuses 4 meals or a bad diet type', async () => {
+  const swap = (list, from, to) => list.map((meal) => (meal.meal_type === from ? { ...meal, meal_type: to } : meal));
+  const bad = [
+    ['4 meals', POINTER, meals().slice(0, 4)],
+    ['6 meals', POINTER, [...meals(), meals()[0]]],
+    ['a meal type twice and one missing', POINTER, swap(meals(), 'Dinner', 'Lunch')],
+    ['the hyphenated snack', POINTER, swap(meals(), 'Mid Morning Snack', 'Mid-Morning Snack')],
+    ['meals not a list', POINTER, { Breakfast: meals()[0] }],
+    ['a meal that is not an object', POINTER, [...meals().slice(0, 4), 'Dinner']],
+    ['a meal without a type', POINTER, meals({ Dinner: { meal_type: null } })],
+    ['diet Vegan', { ...POINTER, dietType: 'Vegan' }, meals()],
+    ['diet in lower case', { ...POINTER, dietType: 'vegetarian' }, meals()],
+    ['no diet', { calories: 1750 }, meals()],
+    ['no calories', { dietType: 'Vegetarian' }, meals()],
+    ['calories 0', { ...POINTER, calories: 0 }, meals()],
+    ['calories negative', { ...POINTER, calories: -1750 }, meals()],
+    ['calories fractional', { ...POINTER, calories: 1750.5 }, meals()],
+    ['calories as text', { ...POINTER, calories: '1750' }, meals()],
+    ['calories too large', { ...POINTER, calories: 3000000000 }, meals()],
+    ['pointer protein as text', { ...POINTER, protein: '120' }, meals()],
+    ['pointer not an object', [1750, 'Vegetarian'], meals()],
+    ['pointer null', null, meals()],
+    ['meals null', POINTER, null],
+    ['meal calories negative', POINTER, meals({ Lunch: { calories: -1 } })],
+    ['meal calories fractional', POINTER, meals({ Lunch: { calories: 265.5 } })],
+    ['meal calories as text', POINTER, meals({ Lunch: { calories: '265' } })],
+    ['meal protein as text', POINTER, meals({ Lunch: { protein: '18' } })],
+    ['meal fats true', POINTER, meals({ Lunch: { fats: true } })],
+    ['description a number', POINTER, meals({ Lunch: { description: 5 } })],
+  ];
+  for (const [name, pointer, list] of bad) {
+    assert.equal(await as(id.C1, () => attempt(() => save(id.A, pointer, list))), '22023', name);
+  }
+  assert.equal(await countOf(id.A), 40);
+  assert.equal(await pointerOf(id.A), OLD_POINTER_A);
+});
+
+await test('save_meal_plan is all-or-nothing', async () => {
+  // The 5th row's calories don't fit the integer column, so its insert fails after the delete and four inserts.
+  const code = await as(id.C1, () => attempt(() => save(id.A, POINTER, meals({ Dinner: { calories: 3000000000 } }))));
+  assert.equal(code, '22003');
+  assert.equal(await countOf(id.A), 40, 'the old rows are still there');
+  assert.equal(Number((await q(`select count(*) as n from public.meal_plans where user_id = $1 and calories_target = 1750`, [id.A])).rows[0].n), 0);
+  assert.equal(await pointerOf(id.A), OLD_POINTER_A, 'the pointer is unchanged');
+});
+
+await test('a legacy meal with null numbers saves nulls', async () => {
+  const lunch = { meal_type: 'Lunch', description: 'Dal, rice and salad', calories: null, protein: null, carbs: null, fats: null, items: null };
+  const snack = { meal_type: 'Evening Snack', description: 'Fruit' }; // no numbers and no items at all
+  const list = meals().map((meal) => (meal.meal_type === 'Lunch' ? lunch : meal.meal_type === 'Evening Snack' ? snack : meal));
+  await as(id.C1, () => save(id.A, POINTER, list));
+  const rows = await rowsOf(id.A);
+  assert.deepEqual(rows.filter((row) => row.no_items).map((row) => [row.meal_type, row.description, row.calories, row.protein, row.carbs, row.fats]),
+    [['Lunch', 'Dal, rice and salad', null, null, null, null], ['Evening Snack', 'Fruit', null, null, null, null]]);
+  assert.equal(rows.filter((row) => !row.no_items).length, 3);
+});
+
+await test('items must be an array or null', async () => {
+  for (const items of [{}, 'Paneer 100 g', 5, true]) {
+    assert.equal(await as(id.C1, () => attempt(() => save(id.A, POINTER, meals({ Lunch: { items } })))), '22023', JSON.stringify(items));
+  }
+  await as(id.C1, () => save(id.A, POINTER, meals({ Lunch: { items: [] } })));
+  const lunch = (await rowsOf(id.A)).find((row) => row.meal_type === 'Lunch');
+  assert.deepEqual([lunch.items, lunch.no_items], [[], false]);
+});
+
+await test('coach can add own custom food but not verify it, and cannot edit shared foods', async () => {
+  const addFood = (fields) => q(`insert into public.food_items (name, calories, protein, carbs, fats, coach_id, verified) values ($1, 100, 5, 10, 4, $2, $3) returning id`,
+    [fields.name ?? 'Laddoo', fields.coach_id, fields.verified ?? false]);
+  await as(id.C1, async () => {
+    const mine = (await addFood({ coach_id: id.C1 })).rows[0].id;
+    assert.equal(await attempt(() => addFood({ coach_id: id.C1, verified: true })), '42501', 'cannot add a verified food');
+    assert.equal(await attempt(() => addFood({ coach_id: null })), '42501', 'cannot add a shared food');
+    assert.equal(await attempt(() => addFood({ coach_id: id.C2 })), '42501', "cannot add another coach's food");
+    assert.equal((await q(`update public.food_items set calories = 1 where id = $1`, [food.paneer])).rowCount, 0, 'cannot edit a shared food');
+    assert.equal((await q(`delete from public.food_items where id = $1`, [food.paneer])).rowCount, 0, 'cannot delete a shared food');
+    assert.equal(await attempt(() => q(`update public.food_items set verified = true where id = $1`, [mine])), '42501', 'cannot verify own food');
+    assert.equal(await attempt(() => q(`update public.food_items set coach_id = null where id = $1`, [mine])), '42501', 'cannot share own food');
+    assert.equal((await q(`update public.food_items set name = 'Besan laddoo', hidden = true, diet_tag = 'veg', aliases = '{laddu}', portions = '[{"label":"piece","base_amount":40}]' where id = $1`, [mine])).rowCount, 1);
+    assert.equal(Number((await q(`select count(*) as n from public.food_items`)).rows[0].n), 3, 'reads shared foods and own');
+    assert.equal((await q(`delete from public.food_items where id = $1`, [mine])).rowCount, 1, 'deletes own food');
+  });
+  assert.equal(Number((await q(`select calories from public.food_items where id = $1`, [food.paneer])).rows[0].calories), 265);
+});
+
+await test("other coaches and clients never see or change a coach's custom food; clients cannot add foods", async () => {
+  const mine = (await as(id.C1, () => q(`insert into public.food_items (name, calories, protein, carbs, fats, coach_id) values ('Laddoo', 100, 5, 10, 4, $1) returning id`, [id.C1]))).rows[0].id;
+  for (const user of [id.C2, id.A]) {
+    await as(user, async () => {
+      assert.deepEqual((await q(`select name from public.food_items order by name`)).rows.map((row) => row.name), ['Paneer', 'Rice, cooked']);
+      assert.equal((await q(`update public.food_items set name = 'x' where id = $1`, [mine])).rowCount, 0);
+      assert.equal((await q(`delete from public.food_items where id = $1`, [mine])).rowCount, 0);
+    });
+  }
+  assert.equal(await as(id.A, () => attempt(() => q(`insert into public.food_items (name, calories, protein, carbs, fats, coach_id) values ('Mine', 1, 1, 1, 1, $1)`, [id.A]))), '42501');
+  assert.equal((await q(`select name from public.food_items where id = $1`, [mine])).rows[0].name, 'Laddoo');
+});
+
+await test('admins read and write every food', async () => {
+  const mine = (await as(id.C1, () => q(`insert into public.food_items (name, calories, protein, carbs, fats, coach_id) values ('Laddoo', 100, 5, 10, 4, $1) returning id`, [id.C1]))).rows[0].id;
+  await as(id.ADM, async () => {
+    assert.equal(Number((await q(`select count(*) as n from public.food_items`)).rows[0].n), 3);
+    await q(`insert into public.food_items (name, calories, protein, carbs, fats, verified, diet_tag, source) values ('Moong dal, cooked', 105, 7, 19, 0.4, true, 'vegan', 'IFCT 2017')`);
+    assert.equal((await q(`update public.food_items set verified = true, diet_tag = 'veg', category = 'Dairy' where id = $1`, [food.paneer])).rowCount, 1);
+    assert.equal((await q(`update public.food_items set verified = true where id = $1`, [mine])).rowCount, 1);
+    assert.equal((await q(`delete from public.food_items where id = $1`, [food.rice])).rowCount, 1);
+  });
+  assert.deepEqual((await q(`select name, verified from public.food_items order by name`)).rows.map((row) => [row.name, row.verified]),
+    [['Laddoo', true], ['Moong dal, cooked', true], ['Paneer', true]]);
+});
+
+await test('new food columns have safe defaults on existing rows, and diet_tag is checked', async () => {
+  const row = (await q(`select verified, diet_tag, aliases, category, portions, coach_id, source, hidden from public.food_items where id = $1`, [food.rice])).rows[0];
+  assert.deepEqual(row, { verified: false, diet_tag: null, aliases: [], category: null, portions: [], coach_id: null, source: null, hidden: false });
+  assert.equal(await attempt(() => q(`update public.food_items set diet_tag = 'meat' where id = $1`, [food.rice])), '23514');
+  for (const tag of ['veg', 'egg', 'non_veg', 'vegan']) await q(`update public.food_items set diet_tag = $2 where id = $1`, [food.rice, tag]);
+});
+
+await test("clients cannot read weekly reviews; coaches can mark their client's check-ins reviewed up to a time", async () => {
+  assert.equal((await as(id.C1, () => q(`select public.mark_weekly_reviewed($1, '2026-12-10T00:00:00Z') as n`, [id.A]))).rows[0].n, 2);
+  const reviews = (await q(`select weekly_check_in_id, client_id, reviewed_by, reviewed_at = now() as fresh from public.weekly_check_in_reviews order by weekly_check_in_id`)).rows;
+  assert.deepEqual(reviews, [week.A1, week.A2].sort().map((weekId) => ({ weekly_check_in_id: weekId, client_id: id.A, reviewed_by: id.C1, fresh: true })));
+  const visible = (user) => as(user, async () => Number((await q(`select count(*) as n from public.weekly_check_in_reviews`)).rows[0].n));
+  assert.equal(await visible(id.A), 0, 'the client cannot read reviews');
+  assert.equal(await visible(id.C2), 0, 'another coach cannot read them');
+  assert.equal(await visible(id.C1), 2);
+  assert.equal(await visible(id.ADM), 2);
+  const review = (weekId, client) => q(`insert into public.weekly_check_in_reviews (weekly_check_in_id, client_id) values ($1, $2)`, [weekId, client]);
+  assert.equal(await as(id.A, () => attempt(() => review(week.A3, id.A))), '42501', 'the client cannot mark their own');
+  assert.equal(await as(id.C2, () => attempt(() => review(week.A3, id.A))), '42501', "another coach cannot mark C1's client");
+  assert.equal(await as(id.C1, () => attempt(() => review(week.A3, id.A2))), '42501', 'the check-in must belong to client_id');
+  assert.equal(await as(id.ADM, () => attempt(() => review(week.B1, id.A))), '42501', 'also for an admin');
+  assert.equal(await as(id.A, () => attempt(() => q(`select public.mark_weekly_reviewed($1, now())`, [id.A]))), '42501');
+  assert.equal(await as(id.C2, () => attempt(() => q(`select public.mark_weekly_reviewed($1, now())`, [id.A]))), '42501');
+  assert.equal(await as('anon', () => attempt(() => q(`select public.mark_weekly_reviewed($1, now())`, [id.A]))), '42501');
+  assert.equal(await as(id.C1, () => attempt(() => q(`update public.weekly_check_in_reviews set reviewed_at = now()`))), '42501', 'reviews are never edited');
+  assert.equal((await as(id.C2, () => q(`delete from public.weekly_check_in_reviews`))).rowCount, 0);
+  assert.equal((await as(id.C1, () => q(`delete from public.weekly_check_in_reviews where weekly_check_in_id = $1`, [week.A1]))).rowCount, 1, 'the coach can un-review');
+  assert.equal((await as(id.ADM, () => q(`select public.mark_weekly_reviewed($1, '2026-12-31T00:00:00Z') as n`, [id.B]))).rows[0].n, 1, 'an admin can mark too');
+});
+
+await test('mark_weekly_reviewed returns 0 when everything is already reviewed', async () => {
+  const mark = (user, client) => as(user, async () => (await q(`select public.mark_weekly_reviewed($1, '2026-12-31T00:00:00Z') as n`, [client])).rows[0].n);
+  assert.equal(await mark(id.C1, id.A), 3);
+  assert.equal(await mark(id.C1, id.A), 0);
+  assert.equal(await mark(id.ADM, id.A), 0);
+  assert.equal(await mark(id.C1, id.A2), 0, 'a client with no check-ins');
+  assert.equal(Number((await q(`select count(*) as n from public.weekly_check_in_reviews`)).rows[0].n), 3);
+});
+
+await test('deleting a check-in or a client removes its reviews', async () => {
+  await as(id.C1, () => q(`select public.mark_weekly_reviewed($1, '2026-12-31T00:00:00Z')`, [id.A]));
+  await q(`delete from public.weekly_check_ins where id = $1`, [week.A1]);
+  assert.equal(Number((await q(`select count(*) as n from public.weekly_check_in_reviews`)).rows[0].n), 2);
+  await q(`delete from public.users where id = $1`, [id.A]);
+  assert.equal(Number((await q(`select count(*) as n from public.weekly_check_in_reviews`)).rows[0].n), 0);
+});
+
+await test('meal type spelling is fixed', async () => {
+  assert.equal(Number((await q(`select count(*) as n from public.meal_plans where meal_type = 'Mid-Morning Snack'`)).rows[0].n), 0);
+  assert.equal(Number((await q(`select count(*) as n from public.meal_plans where meal_type = 'Mid Morning Snack'`)).rows[0].n), 9);
+  assert.equal((await q(`select meal_type from public.meal_plans where id = $1`, [hyphenRowB])).rows[0].meal_type, 'Mid Morning Snack');
+});
+
+// Two saves for one client at the same moment (committed data).
+await step('two saves for one client at the same moment leave exactly one plan', async () => {
+  const one = new pg.Client({ connectionString: url });
+  const two = new pg.Client({ connectionString: url });
+  await one.connect(); await two.connect();
+  const begin = async (client) => {
+    await client.query('begin');
+    await client.query('set local role authenticated');
+    await client.query(`select set_config('request.jwt.claims', $1, true)`, [JSON.stringify({ sub: id.C1, role: 'authenticated' })]);
+  };
+  try {
+    await begin(one);
+    await save(id.A2, { calories: 1600, dietType: 'Vegetarian' }, meals(), one);
+    await begin(two);
+    const pending = save(id.A2, { calories: 1900, dietType: 'Non-Vegetarian' }, meals(), two);
+    await new Promise((resolve) => setTimeout(resolve, 300));
+    await one.query('commit');
+    await pending;
+    await two.query('commit');
+    const rows = await rowsOf(id.A2);
+    assert.deepEqual(rows.map((row) => [row.meal_type, row.calories_target, row.diet_type]), MEAL_TYPES.map((type) => [type, 1900, 'Non-Vegetarian']));
+    assert.deepEqual(JSON.parse(await pointerOf(id.A2)), { calories: 1900, dietType: 'Non-Vegetarian' });
+  } finally {
+    await one.query('rollback').catch(() => {}); await two.query('rollback').catch(() => {});
+    await one.end(); await two.end();
+  }
+});
+
+await step('rollback file restores the previous state', async () => {
+  // Data written after the migration: a saved plan, a coach's custom food and a review (committed).
+  await q('begin');
+  await as(id.C1, async () => {
+    await save(id.A);
+    await q(`insert into public.food_items (name, calories, protein, carbs, fats, coach_id) values ('Laddoo', 100, 5, 10, 4, $1)`, [id.C1]);
+    await q(`select public.mark_weekly_reviewed($1, now())`, [id.A]);
+  });
+  await q('commit');
+  await q(read(ROLLBACK));
+  assert.deepEqual(await schemaState(), before);
+  const rows = (await q(`
+    select meal_type, day_of_week, description, calories, calories_target, diet_type from public.meal_plans where user_id = $1
+    order by array_position(array['Breakfast', 'Mid Morning Snack', 'Lunch', 'Evening Snack', 'Dinner']::text[], meal_type::text)`, [id.A])).rows;
+  assert.deepEqual(rows.map((row) => [row.meal_type, row.day_of_week, row.description, row.calories, row.calories_target, row.diet_type]),
+    meals().map((meal) => [meal.meal_type, 'Daily', meal.description, meal.calories, 1750, 'Vegetarian']), 'saved plans keep their text and totals');
+  assert.deepEqual(JSON.parse(await pointerOf(id.A)), POINTER);
+  assert.deepEqual((await q(`select name from public.food_items order by name`)).rows.map((row) => row.name), ['Paneer', 'Rice, cooked'],
+    "coaches' custom foods are removed; shared foods stay");
+});
+
+await step('the rollback leaves the meal-type fix in place', async () => {
+  assert.equal((await q(`select meal_type from public.meal_plans where id = $1`, [hyphenRowB])).rows[0].meal_type, 'Mid Morning Snack');
+  assert.equal(Number((await q(`select count(*) as n from public.meal_plans where meal_type = 'Mid-Morning Snack'`)).rows[0].n), 0);
+});
+
+await step('the rollback runs again without error, and the migration applies again after it', async () => {
+  await q(read(ROLLBACK));
+  assert.deepEqual(await schemaState(), before);
+  await q(read(MIGRATION));
+  await q('begin');
+  try {
+    assert.equal((await as(id.C1, () => save(id.A))).rows.length, 5);
+  } finally { await q('rollback'); }
+});
+
+await db.end();
+console.log(failed ? `\n${failed} failed` : '\nall passed');
+process.exit(failed ? 1 : 0);
