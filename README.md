@@ -1,0 +1,1 @@
+Screenshots for the dashboard redesign pull requests, from `npm run dash:shots` (sample data, no real clients). One folder per PR: `before/` is `main`, `after/` is the PR branch. Safe to delete once the PRs merge.
