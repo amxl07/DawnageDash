@@ -240,3 +240,112 @@ test('replaceFood keeps the lock', () => {
   const paneer = { ...itemFromFood(foods.lowFatPaneer, unitOptions(foods.lowFatPaneer)[0], 100), locked: true };
   assert.equal(replaceFood(paneer, foods.tofu, unitOptions(foods.tofu)[0]).locked, true);
 });
+
+// ---- Task 9: plan-io
+import { fromRows, fromTemplateContent, parsePointer, toPointer, toSaveMeals, toTemplateContent, type MealPlanRow } from '../client/src/lib/nutrition/plan-io';
+
+const ptr = { calories: 1600, dietType: 'Eggetarian' as const, protein: 100, carbs: null, fats: null };
+const textRow = (meal_type: string, description: string, calories: number | string, over: Partial<MealPlanRow> = {}): MealPlanRow => ({
+  meal_type, day_of_week: 'Daily', description, calories, protein: 10, carbs: 20, fats: 5,
+  calories_target: 1600, diet_type: 'Eggetarian', updated_at: null, ...over,
+});
+const ashaTextRows = (): MealPlanRow[] => [
+  textRow('Breakfast', 'Oats with milk', 300), textRow('Mid Morning Snack', 'Apple', 100), textRow('Lunch', 'Dal rice', 500),
+  textRow('Evening Snack', 'Sprouts', 164), textRow('Dinner', 'Roti sabzi', 500),
+];
+
+test('fromRows keeps legacy meals untouched', () => {
+  const d = fromRows(ashaTextRows(), ptr)!;
+  assert.equal(d.meals.length, 5);
+  assert.ok(d.meals.every((m) => m.legacy));
+  assert.equal(d.meals[0].legacy!.description, 'Oats with milk');
+  assert.equal(dayNutrients(d.meals).calories, 1564);
+  assert.equal(mealDescription(d.meals[2]), 'Dal rice');
+});
+test('fromRows reads the hyphen spelling', () => {
+  const rows = ashaTextRows(); rows[1].meal_type = 'Mid-Morning Snack';
+  assert.equal(fromRows(rows, ptr)!.meals[1].legacy!.description, 'Apple');
+});
+test('fromRows ignores rows for another pointer, prefers Daily, falls back to Monday', () => {
+  const other = [textRow('Breakfast', 'Other', 999, { calories_target: 1800 }), textRow('Breakfast', 'Veg', 999, { diet_type: 'Vegetarian' })];
+  assert.equal(fromRows(other, ptr), null);
+  assert.equal(fromRows([], ptr), null);
+  const monday = [textRow('Breakfast', 'Mon', 200, { day_of_week: 'Monday' }), textRow('Lunch', 'Tue', 1, { day_of_week: 'Tuesday' })];
+  const d = fromRows(monday, ptr)!;
+  assert.equal(d.meals[0].legacy!.description, 'Mon'); assert.deepEqual(d.meals[2].items, []); assert.equal(d.meals[2].legacy, undefined);
+  const both = fromRows([...monday, textRow('Breakfast', 'Daily one', 150)], ptr)!;
+  assert.equal(both.meals[0].legacy!.description, 'Daily one');
+  assert.equal(both.targets.calories, 1600); assert.equal(both.targets.protein, 100);
+});
+test('fromRows coerces string numerics', () => {
+  const d = fromRows([textRow('Breakfast', 'x', '404.5', { protein: '12.5', carbs: 'abc', fats: null, calories_target: '1600' })], ptr)!;
+  assert.deepEqual(d.meals[0].legacy, { description: 'x', calories: 404.5, protein: 12.5, carbs: 0, fats: 0 });
+});
+test('toSaveMeals then fromRows round-trips item plans', () => {
+  const draft = { dietType: 'Eggetarian' as const, targets: { calories: 1600, protein: 100, carbs: null, fats: null }, meals: ashaMeals() };
+  const saved = toSaveMeals(draft);
+  assert.deepEqual(saved.map((r) => r.meal_type), MEAL_KEYS.map((k) => MEAL_TYPES[k]));
+  const rows: MealPlanRow[] = saved.map((s) => ({ ...s, day_of_week: 'Daily', calories_target: 1600, diet_type: 'Eggetarian', updated_at: null }));
+  const back = fromRows(rows, parsePointer(toPointer(draft))!)!;
+  assert.deepEqual(back.meals, draft.meals);
+  back.meals.forEach((m, i) => {   // stored numbers equal a fresh recompute
+    const { calories, protein, carbs, fats } = saved[i];
+    assert.deepEqual({ calories, protein, carbs, fats }, roundNutrients(mealNutrients(m)));
+  });
+});
+test('unit_step survives the items round trip and templates', () => {
+  const meals = ashaMeals(); meals[0].items[0] = { ...meals[0].items[0], unit_step: 0.25 };
+  const draft = { dietType: 'Vegetarian' as const, targets: { calories: 1600, protein: null, carbs: null, fats: null }, meals };
+  const row = { ...toSaveMeals(draft)[0], day_of_week: 'Daily', calories_target: 1600, diet_type: 'Vegetarian', updated_at: null };
+  const viaRows = fromRows([JSON.parse(JSON.stringify(row))], parsePointer(toPointer(draft))!)!;
+  assert.equal(viaRows.meals[0].items[0].unit_step, 0.25);
+  assert.equal(fromTemplateContent(toTemplateContent(draft)).meals[0].items[0].unit_step, 0.25);
+});
+test('toSaveMeals: legacy as is, empty item meal, 5 rows', () => {
+  const d = fromRows(ashaTextRows(), ptr)!;
+  d.meals[1] = { key: 'mid_morning_snack', title: '', items: [] }; d.meals[3] = { key: 'evening_snack', title: ' Snack ', items: [] };
+  const s = toSaveMeals(d);
+  assert.equal(s.length, 5);
+  assert.deepEqual(s[0], { meal_type: 'Breakfast', description: 'Oats with milk', calories: 300, protein: 10, carbs: 20, fats: 5, items: null });
+  assert.deepEqual(s[1], { meal_type: 'Mid Morning Snack', description: 'Mid Morning Snack', calories: 0, protein: 0, carbs: 0, fats: 0, items: [] });
+  assert.equal(s[3].description, 'Snack'); assert.deepEqual(s[3].items, []);
+});
+test('parsePointer and toPointer', () => {
+  assert.deepEqual(parsePointer('{"calories":1600,"dietType":"Vegetarian"}'), { calories: 1600, dietType: 'Vegetarian', protein: null, carbs: null, fats: null });
+  assert.deepEqual(parsePointer({ calories: 1599.6, dietType: 'Eggetarian', protein: '90' }), { calories: 1600, dietType: 'Eggetarian', protein: 90, carbs: null, fats: null });
+  for (const bad of [null, '', '  ', '{nope', '{}', '{"calories":0,"dietType":"Vegetarian"}', '{"calories":-5,"dietType":"Vegetarian"}',
+    '{"calories":1600,"dietType":"Keto"}', '{"calories":1600}', '[]', '5']) assert.equal(parsePointer(bad), null, String(bad));
+  const draft = { dietType: 'Vegetarian' as const, targets: { calories: 1600, protein: 100, carbs: 150, fats: null }, meals: [] };
+  assert.equal(toPointer(draft), '{"calories":1600,"dietType":"Vegetarian","protein":100,"carbs":150,"fats":null}');
+});
+
+// A real seed template (sqlmigrationfiles/insert_meal_templates.sql, Option 1, Vegetarian): breakfast/lunch/dinner plus a snacks array.
+const SEED_V1 = '{"breakfast":{"name":"Wheat Bread (2 pcs), Low fat paneer (100g), Vegetables","calories":310,"protein":27,"carbs":32.7,"fats":9.9},"lunch":{"name":"Rice (40g), Low Fat Paneer (100g)","calories":312,"protein":24.6,"carbs":35.7,"fats":8},"dinner":{"name":"Wheat Flour (40g), Soy Chunks (30g), Vegetables","calories":243,"protein":19.2,"carbs":40.7,"fats":0.4},"snacks":[{"id":"snack1","name":"Banana (100g)","calories":89,"protein":1.1,"carbs":22.8,"fats":0.3},{"id":"snack2","name":"Whey Protein (1 Scoop), Low Fat Milk (200ml)","calories":240,"protein":29.6,"carbs":12.2,"fats":8}]}';
+test('template v1 and v2 both read', () => {
+  const v1 = fromTemplateContent(SEED_V1, { dietType: 'Vegetarian', calories: 1200 });
+  assert.equal(v1.meals.length, 5);
+  assert.equal(v1.meals[1].legacy!.description, 'Banana (100g)');
+  assert.equal(v1.meals[3].legacy!.description, 'Whey Protein (1 Scoop), Low Fat Milk (200ml)');
+  assert.equal(v1.meals[2].legacy!.calories, 312);
+  assert.equal(v1.targets.calories, 1200); assert.equal(v1.dietType, 'Vegetarian');
+  assert.equal(fromTemplateContent(SEED_V1).targets.calories, 1194);   // sum when the row gives none
+  const camel = fromTemplateContent('{"breakfast":{"name":"A","calories":1},"midMorningSnack":{"name":"B","calories":2}}');
+  assert.equal(camel.meals[1].legacy!.description, 'B');
+  const draft = { dietType: 'Eggetarian' as const, targets: { calories: 1626, protein: 97, carbs: null, fats: null }, meals: ashaMeals() };
+  const v2 = fromTemplateContent(toTemplateContent(draft));
+  assert.deepEqual(v2, JSON.parse(JSON.stringify(draft)));   // JSON drops undefined fields
+});
+test('toTemplateContent keeps name and macros for older readers', () => {
+  const draft = { dietType: 'Vegetarian' as const, targets: { calories: 1626, protein: null, carbs: null, fats: null }, meals: ashaMeals() };
+  const j = JSON.parse(toTemplateContent(draft));
+  assert.equal(j.version, 2);
+  assert.equal(j.meals.breakfast.name, mealDescription(draft.meals[0]));
+  assert.equal(j.meals.breakfast.calories, 404);
+  assert.equal(j.meals.mid_morning_snack.title, 'Banana and almonds');
+  const legacyDraft = fromTemplateContent(SEED_V1, { dietType: 'Vegetarian', calories: 1200 });
+  assert.deepEqual(fromTemplateContent(toTemplateContent(legacyDraft)), legacyDraft);
+});
+test('unreadable template content throws a clear error', () => {
+  for (const bad of ['', 'nope', '[]', '{}', '{"foo":1}', '{"version":2}', '{"version":3,"meals":{}}', '{"version":2,"dietType":"Keto","targets":{"calories":1},"meals":{}}'])
+    assert.throws(() => fromTemplateContent(bad), /template/i, bad);
+});
