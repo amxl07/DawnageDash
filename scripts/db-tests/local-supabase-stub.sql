@@ -121,6 +121,9 @@ alter table public.food_items enable row level security;
 create policy "Signed-in users can read food items" on public.food_items for select to authenticated
   using (true);
 
+-- TODO: the 2026-12-21 read gave data_type without type modifiers. The original DDL used lengths and precisions (for
+-- example DECIMAL(5,1) macros, VARCHAR(20) meal_type); the controller is getting the live modifiers from the owner,
+-- and these numeric/varchar columns should then match them exactly.
 create table public.meal_plans (
   id uuid primary key default extensions.uuid_generate_v4(),
   user_id uuid not null,

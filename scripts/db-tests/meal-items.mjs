@@ -23,8 +23,9 @@ if (!url || !/@(localhost|127\.0\.0\.1)[:/]/.test(url)) {
 const db = new pg.Client({ connectionString: url });
 await db.connect();
 const q = (sql, params) => db.query(sql, params);
-// A and A2 are C1's clients, B is C2's client.
-const id = { A: randomUUID(), A2: randomUUID(), B: randomUUID(), C1: randomUUID(), C2: randomUUID(), ADM: randomUUID() };
+// A and A2 are C1's clients, B is C2's client. K has coach_id C1 but role coach (the users update policy only lets
+// a coach edit users whose role is 'client').
+const id = { A: randomUUID(), A2: randomUUID(), B: randomUUID(), C1: randomUUID(), C2: randomUUID(), ADM: randomUUID(), K: randomUUID() };
 const MEAL_TYPES = ['Breakfast', 'Mid Morning Snack', 'Lunch', 'Evening Snack', 'Dinner'];
 const DAYS = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'];
 const OLD_POINTER_A = '{"calories":1800,"dietType":"Vegetarian"}';
@@ -51,6 +52,8 @@ for (const [user, day, type, description, target, diet] of oldRows) {
   await q(`insert into public.meal_plans (user_id, day_of_week, meal_type, description, calories, protein, carbs, fats, calories_target, diet_type)
     values ($1, $2, $3, $4, 300, 20, 30, 10, $5, $6)`, [user, day, type, description, target, diet]);
 }
+await q(`insert into public.users (id, role, coach_id) values ($1, 'coach', $2)`, [id.K, id.C1]);
+await q(`insert into public.meal_plans (user_id, day_of_week, meal_type, description) values ($1, 'Daily', 'Breakfast', 'K breakfast')`, [id.K]);
 const hyphenRowB = (await q(`select id from public.meal_plans where user_id = $1 and meal_type = 'Mid-Morning Snack'`, [id.B])).rows[0].id;
 const food = { paneer: randomUUID(), rice: randomUUID() };
 await q(`insert into public.food_items (id, name, serving_size, serving_unit, calories, protein, carbs, fats) values
@@ -127,9 +130,33 @@ async function step(name, work) {
   try { await work(); report(name); } catch (error) { await q('rollback').catch(() => {}); report(name, error); }
 }
 
+const hyphenCount = async () => Number((await q(`select count(*) as n from public.meal_plans where meal_type = 'Mid-Morning Snack'`)).rows[0].n);
+
+// The repo's dry run (node scripts/db-tests/permissions.mjs --migration <file>) runs a file inside its own transaction
+// with fixture rows, then rolls back. The file must not commit that transaction.
+await step('a dry run (begin; fixture rows; migration; rollback) leaves no trace', async () => {
+  const marker = randomUUID();
+  await q('begin');
+  try {
+    await q(`insert into public.users (id, role) values ($1, 'admin')`, [marker]);
+    await q(read(MIGRATION));
+  } finally { await q('rollback'); }
+  assert.equal(Number((await q(`select count(*) as n from public.users where id = $1`, [marker])).rows[0].n), 0, 'the fixture row is gone');
+  assert.deepEqual(await schemaState(), before, 'the schema is unchanged');
+  assert.equal(await hyphenCount(), 2, 'the data fix is rolled back too');
+});
+
 await step('the migration applies, and applies again without error', async () => {
   await q(read(MIGRATION));
   await q(read(MIGRATION));
+});
+
+await step('a dry run of the rollback file (begin; rollback file; rollback) leaves the migration in place', async () => {
+  const applied = await schemaState();
+  await q('begin');
+  try { await q(read(ROLLBACK)); } finally { await q('rollback'); }
+  assert.deepEqual(await schemaState(), applied);
+  assert.equal((await q(`select to_regnamespace('rollback_18') as s`)).rows[0].s, null, 'no stash schema is left behind');
 });
 
 await test('save_meal_plan replaces rows and pointer for own client', async () => {
@@ -157,6 +184,14 @@ await test("save_meal_plan refuses another coach's client", async () => {
   assert.equal(await countOf(id.B), 5);
 });
 
+await test("a coach saving for a user whose role is not 'client' is refused 42501, and their plan stays", async () => {
+  // is_coach_of(K) is true, but the live users update policy refuses the pointer update, so the whole save rolls back.
+  assert.equal(await as(id.C1, () => attempt(() => save(id.K))), '42501');
+  assert.deepEqual((await q(`select description from public.meal_plans where user_id = $1`, [id.K])).rows, [{ description: 'K breakfast' }]);
+  assert.equal(await pointerOf(id.K), null);
+  assert.equal((await as(id.ADM, () => save(id.K))).rows.length, 5, 'an admin can');
+});
+
 await test('a client cannot save a meal plan, even their own, and signed-out callers cannot call it', async () => {
   assert.equal(await as(id.A, () => attempt(() => save(id.A))), '42501');
   assert.equal(await as(id.B, () => attempt(() => save(id.A))), '42501');
@@ -168,12 +203,22 @@ await test('a client cannot save a meal plan, even their own, and signed-out cal
 await test('save_meal_plan works for an admin', async () => {
   const pointer = { calories: 2100, dietType: 'Eggetarian' };
   const returned = (await as(id.ADM, () => save(id.B, pointer))).rows;
+  const stored = { ...pointer, protein: null, carbs: null, fats: null };
   assert.equal(returned.length, 5);
   const rows = await rowsOf(id.B);
   assert.deepEqual(rows.map((row) => [row.meal_type, row.day_of_week, row.calories_target, row.diet_type]),
     MEAL_TYPES.map((type) => [type, 'Daily', 2100, 'Eggetarian']));
-  assert.deepEqual(JSON.parse(await pointerOf(id.B)), pointer);
+  assert.deepEqual(JSON.parse(await pointerOf(id.B)), stored);
   assert.equal(await as(id.ADM, () => attempt(() => save(randomUUID()))), '42501', 'an unknown client changes nothing');
+});
+
+await test('the stored pointer has only the known keys, with calories as a whole number', async () => {
+  const raw = '{"calories": 1750.0, "dietType": "Vegetarian", "protein": 120.5, "junk": "x", "user_id": "someone"}';
+  await as(id.C1, () => q(`select * from public.save_meal_plan($1, $2::jsonb, $3::jsonb)`, [id.A, raw, JSON.stringify(meals())]));
+  const text = await pointerOf(id.A);
+  assert.deepEqual(JSON.parse(text), { calories: 1750, dietType: 'Vegetarian', protein: 120.5, carbs: null, fats: null });
+  assert.match(text, /"calories": 1750[,}]/);
+  assert.equal((await rowsOf(id.A))[0].calories_target, 1750);
 });
 
 await test('save_meal_plan refuses 4 meals or a bad diet type', async () => {
@@ -214,7 +259,8 @@ await test('save_meal_plan refuses 4 meals or a bad diet type', async () => {
 });
 
 await test('save_meal_plan is all-or-nothing', async () => {
-  // The 5th row's calories don't fit the integer column, so its insert fails after the delete and four inserts.
+  // The 5th row's calories don't fit the integer column: the INSERT ... SELECT fails on that row's cast, after the
+  // pointer update and the delete. The old rows and pointer still being there proves both rolled back.
   const code = await as(id.C1, () => attempt(() => save(id.A, POINTER, meals({ Dinner: { calories: 3000000000 } }))));
   assert.equal(code, '22003');
   assert.equal(await countOf(id.A), 40, 'the old rows are still there');
@@ -303,7 +349,13 @@ await test("clients cannot read weekly reviews; coaches can mark their client's 
   assert.equal(await visible(id.C2), 0, 'another coach cannot read them');
   assert.equal(await visible(id.C1), 2);
   assert.equal(await visible(id.ADM), 2);
-  const review = (weekId, client) => q(`insert into public.weekly_check_in_reviews (weekly_check_in_id, client_id) values ($1, $2)`, [weekId, client]);
+  const review = (weekId, client, by) => (by
+    ? q(`insert into public.weekly_check_in_reviews (weekly_check_in_id, client_id, reviewed_by) values ($1, $2, $3)`, [weekId, client, by])
+    : q(`insert into public.weekly_check_in_reviews (weekly_check_in_id, client_id) values ($1, $2)`, [weekId, client]));
+  assert.equal(await as(id.C1, () => attempt(() => review(week.A3, id.A, id.C2))), '42501', 'a review cannot name someone else as the reviewer');
+  assert.equal(await as(id.ADM, () => attempt(() => review(week.A3, id.A, id.C1))), '42501', 'not even by an admin');
+  assert.equal(await as(id.C1, () => attempt(() => review(week.A3, id.A, id.C1))), null, 'naming yourself is fine');
+  await q(`delete from public.weekly_check_in_reviews where weekly_check_in_id = $1`, [week.A3]);
   assert.equal(await as(id.A, () => attempt(() => review(week.A3, id.A))), '42501', 'the client cannot mark their own');
   assert.equal(await as(id.C2, () => attempt(() => review(week.A3, id.A))), '42501', "another coach cannot mark C1's client");
   assert.equal(await as(id.C1, () => attempt(() => review(week.A3, id.A2))), '42501', 'the check-in must belong to client_id');
@@ -361,15 +413,32 @@ await step('two saves for one client at the same moment leave exactly one plan',
     await two.query('commit');
     const rows = await rowsOf(id.A2);
     assert.deepEqual(rows.map((row) => [row.meal_type, row.calories_target, row.diet_type]), MEAL_TYPES.map((type) => [type, 1900, 'Non-Vegetarian']));
-    assert.deepEqual(JSON.parse(await pointerOf(id.A2)), { calories: 1900, dietType: 'Non-Vegetarian' });
+    assert.deepEqual(JSON.parse(await pointerOf(id.A2)), { calories: 1900, dietType: 'Non-Vegetarian', protein: null, carbs: null, fats: null });
   } finally {
     await one.query('rollback').catch(() => {}); await two.query('rollback').catch(() => {});
     await one.end(); await two.end();
   }
 });
 
-await step('rollback file restores the previous state', async () => {
-  // Data written after the migration: a saved plan, a coach's custom food and a review (committed).
+const ORDER = `array_position(array['Breakfast', 'Mid Morning Snack', 'Lunch', 'Evening Snack', 'Dinner']::text[], meal_type::text)`;
+const stashOf = async () => ({
+  foods: (await q(`select name, coach_id from rollback_18.custom_foods order by name`)).rows,
+  items: (await q(`select user_id, count(*)::int as n from rollback_18.meal_items group by user_id order by user_id`)).rows,
+  reviews: (await q(`select client_id, reviewed_by, count(*)::int as n from rollback_18.weekly_reviews group by 1, 2`)).rows,
+});
+// The restore steps written in the rollback file's header, run exactly as written (so the instructions are tested).
+const restoreSql = () => {
+  const lines = read(ROLLBACK).split('\n');
+  const start = lines.findIndex((line) => line.includes('RESTORE (after applying migration 18 again'));
+  const end = lines.findIndex((line, index) => index > start && line.includes('(end of restore)'));
+  assert.ok(start >= 0 && end > start, 'the rollback header has the restore steps');
+  return lines.slice(start + 1, end).map((line) => line.replace(/^--/, '')).join('\n');
+};
+let stashed;
+
+await step('rollback file restores the previous state, and keeps what was written since in rollback_18', async () => {
+  // Data written after the migration: a saved plan, a coach's custom food and reviews (committed). A2 also has the
+  // plan saved by the concurrent-save step.
   await q('begin');
   await as(id.C1, async () => {
     await save(id.A);
@@ -379,29 +448,52 @@ await step('rollback file restores the previous state', async () => {
   await q('commit');
   await q(read(ROLLBACK));
   assert.deepEqual(await schemaState(), before);
-  const rows = (await q(`
-    select meal_type, day_of_week, description, calories, calories_target, diet_type from public.meal_plans where user_id = $1
-    order by array_position(array['Breakfast', 'Mid Morning Snack', 'Lunch', 'Evening Snack', 'Dinner']::text[], meal_type::text)`, [id.A])).rows;
+  const rows = (await q(`select meal_type, day_of_week, description, calories, calories_target, diet_type from public.meal_plans
+    where user_id = $1 order by ${ORDER}`, [id.A])).rows;
   assert.deepEqual(rows.map((row) => [row.meal_type, row.day_of_week, row.description, row.calories, row.calories_target, row.diet_type]),
     meals().map((meal) => [meal.meal_type, 'Daily', meal.description, meal.calories, 1750, 'Vegetarian']), 'saved plans keep their text and totals');
   assert.deepEqual(JSON.parse(await pointerOf(id.A)), POINTER);
   assert.deepEqual((await q(`select name from public.food_items order by name`)).rows.map((row) => row.name), ['Paneer', 'Rice, cooked'],
-    "coaches' custom foods are removed; shared foods stay");
+    "coaches' custom foods leave the food list; shared foods stay");
+  stashed = await stashOf();
+  assert.deepEqual(stashed, {
+    foods: [{ name: 'Laddoo', coach_id: id.C1 }],
+    items: [{ user_id: id.A, n: 5 }, { user_id: id.A2, n: 5 }].sort((a, b) => (a.user_id < b.user_id ? -1 : 1)),
+    reviews: [{ client_id: id.A, reviewed_by: id.C1, n: 3 }],
+  });
+  assert.deepEqual((await q(`select items from rollback_18.meal_items where user_id = $1 order by ${ORDER}`, [id.A])).rows.map((row) => row.items),
+    meals().map((meal) => meal.items));
+  const access = (await q(`select has_schema_privilege('anon', 'rollback_18', 'usage') as anon_usage,
+    has_schema_privilege('authenticated', 'rollback_18', 'usage') as auth_usage,
+    has_table_privilege('authenticated', 'rollback_18.custom_foods', 'select') as auth_select`)).rows[0];
+  assert.deepEqual(access, { anon_usage: false, auth_usage: false, auth_select: false }, 'the stash is not reachable through the API');
 });
 
 await step('the rollback leaves the meal-type fix in place', async () => {
   assert.equal((await q(`select meal_type from public.meal_plans where id = $1`, [hyphenRowB])).rows[0].meal_type, 'Mid Morning Snack');
-  assert.equal(Number((await q(`select count(*) as n from public.meal_plans where meal_type = 'Mid-Morning Snack'`)).rows[0].n), 0);
+  assert.equal(await hyphenCount(), 0);
 });
 
-await step('the rollback runs again without error, and the migration applies again after it', async () => {
+await step('the rollback runs again without error, the migration applies again, and the restore steps bring the data back', async () => {
   await q(read(ROLLBACK));
   assert.deepEqual(await schemaState(), before);
+  assert.deepEqual(await stashOf(), stashed, 'a second run leaves the stash as it was');
   await q(read(MIGRATION));
+  await q(restoreSql());
+  assert.deepEqual((await q(`select name, coach_id, verified from public.food_items where coach_id is not null`)).rows,
+    [{ name: 'Laddoo', coach_id: id.C1, verified: false }]);
+  assert.deepEqual((await rowsOf(id.A)).map((row) => row.items), meals().map((meal) => meal.items));
+  assert.equal((await rowsOf(id.A2)).filter((row) => !row.no_items).length, 5);
+  assert.deepEqual((await q(`select client_id, reviewed_by, count(*)::int as n from public.weekly_check_in_reviews group by 1, 2`)).rows,
+    [{ client_id: id.A, reviewed_by: id.C1, n: 3 }]);
   await q('begin');
   try {
-    assert.equal((await as(id.C1, () => save(id.A))).rows.length, 5);
+    assert.equal((await as(id.C1, () => save(id.A))).rows.length, 5, 'save_meal_plan works again');
   } finally { await q('rollback'); }
+  // Another rollback after the restore: the stash keeps one copy of each row (the latest), not two.
+  await q(read(ROLLBACK));
+  assert.deepEqual(await stashOf(), stashed);
+  assert.deepEqual(await schemaState(), before);
 });
 
 await db.end();

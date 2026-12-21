@@ -16,14 +16,25 @@
 --      at it, all or nothing. It runs as the caller, so today's row security still decides who may do it.
 --   6. Data fix: meal_type 'Mid-Morning Snack' becomes 'Mid Morning Snack'.
 --
--- HOW TO APPLY (the owner, after taking a backup): open the Supabase SQL editor, paste this whole file, run it once.
--- It runs in one transaction, so if anything fails nothing is changed. It waits at most 5 s for each table lock; if it
--- stops with "canceling statement due to lock timeout", nothing changed: run it again a little later. Running it a
--- second time is harmless. Then run the checks at the end of this file.
+-- HOW TO APPLY (the owner, after taking a backup):
+--   * Run it at a quiet time: it briefly locks meal_plans, food_items and users, and app and dashboard reads and saves
+--     of those tables wait until it finishes (seconds).
+--   * Run in the Supabase SQL editor (one run = one transaction) or with `psql -1 -f`. In the editor, paste the whole
+--     file and run it once, with the default postgres role (not impersonating a user). If anything fails, nothing is
+--     changed. The editor may ask you to confirm a destructive operation because of the "drop policy" lines: that is
+--     expected (each dropped policy is replaced in the same run).
+--   * The file has no begin/commit on purpose, so the repo's dry run (node scripts/db-tests/permissions.mjs --migration
+--     <file>) can still roll it back.
+--   * It waits at most 5 s for each table lock; if it stops with "canceling statement due to lock timeout", nothing
+--     changed: run it again a little later. Running it a second time is harmless.
+--   * Pre-check (read only): select count(*) from public.users where coach_id is not null and role is distinct from 'client';
+--     Anyone counted there has a coach but is not role 'client'. Their coach gets error 42501 from save_meal_plan (the
+--     users policy only lets a coach update users whose role is 'client'); an admin can still save their plan.
+--   * Then run the checks at the end of this file.
 -- Tested on a throwaway local Postgres only: scripts/db-tests/meal-items.mjs.
--- Rollback: sqlmigrationfiles/rollback/2026-12-21_18_meal_items_and_reviews.rollback.sql (it keeps the data fix).
+-- Rollback: sqlmigrationfiles/rollback/2026-12-21_18_meal_items_and_reviews.rollback.sql (it keeps the data fix, and
+-- keeps a copy of what was written since in a private rollback_18 schema).
 
-begin;
 set local lock_timeout = '5s';
 
 -- 1. Meal items.
@@ -52,7 +63,9 @@ comment on column public.food_items.coach_id is 'Set on a coach''s own custom fo
 comment on column public.food_items.hidden is 'Left out of search (duplicates, bad rows). The row stays, so saved plans that used it still read.';
 
 -- 3. Food list policies: replace "Signed-in users can read food items" (read only, everything).
---    is_coach() is true for coaches and admins, so a client can't add foods of their own.
+--    is_coach() is true for coaches and admins, so a client can't add foods of their own. A coach's food that an admin
+--    has verified can be edited by that coach only in an update that also sets verified = false.
+alter table public.food_items enable row level security;  -- already on (migration 02); the grant below relies on it
 grant select, insert, update, delete on public.food_items to authenticated;
 drop policy if exists "Signed-in users can read food items" on public.food_items;
 drop policy if exists "read: shared, own, admin" on public.food_items;
@@ -84,12 +97,14 @@ alter table public.weekly_check_in_reviews enable row level security;
 revoke all on public.weekly_check_in_reviews from anon, authenticated;
 grant select, insert, delete on public.weekly_check_in_reviews to authenticated;
 drop policy if exists "read: coach, admin" on public.weekly_check_in_reviews;
-drop policy if exists "insert: coach, admin, own check-in" on public.weekly_check_in_reviews;
+drop policy if exists "insert: coach, admin, as themselves" on public.weekly_check_in_reviews;
 drop policy if exists "delete: coach, admin" on public.weekly_check_in_reviews;
 create policy "read: coach, admin" on public.weekly_check_in_reviews for select to authenticated
   using (public.is_coach_of(client_id) or (select public.is_admin()));
-create policy "insert: coach, admin, own check-in" on public.weekly_check_in_reviews for insert to authenticated
+-- A review always names its own author, and only for a check-in of that client.
+create policy "insert: coach, admin, as themselves" on public.weekly_check_in_reviews for insert to authenticated
   with check ((public.is_coach_of(client_id) or (select public.is_admin()))
+    and reviewed_by = (select auth.uid())
     and exists (select 1 from public.weekly_check_ins w
                 where w.id = weekly_check_in_reviews.weekly_check_in_id and w.user_id = weekly_check_in_reviews.client_id));
 create policy "delete: coach, admin" on public.weekly_check_in_reviews for delete to authenticated
@@ -212,10 +227,14 @@ begin
   end if;
 
   -- Point the client at the new plan first: this locks their users row until the transaction ends, so two saves for
-  -- one client run one after the other and never leave two plans behind. users.active_meal_plan is text; jsonb writes
-  -- the pointer with its own key order and spacing ({"calories": 1750, "dietType": "Vegetarian"}), which is fine:
-  -- the phone and the dashboard parse it as JSON.
-  update public.users set active_meal_plan = p_pointer::text where id = p_client;
+  -- one client run one after the other and never leave two plans behind. users.active_meal_plan is text. Only the known
+  -- keys are stored (a missing macro becomes null), calories as a whole number. jsonb orders the keys its own way and
+  -- adds spaces ({"fats": null, "carbs": null, "protein": 120, "calories": 1750, "dietType": "Vegetarian"}), which is
+  -- fine: the phone and the dashboard parse it as JSON.
+  update public.users
+     set active_meal_plan = jsonb_build_object('calories', target::integer, 'dietType', diet,
+           'protein', p_pointer->'protein', 'carbs', p_pointer->'carbs', 'fats', p_pointer->'fats')::text
+   where id = p_client;
   if not found then
     raise exception 'Client % was not found, or you cannot update them', p_client using errcode = '42501';
   end if;
@@ -251,7 +270,6 @@ grant execute on function public.mark_weekly_reviewed(uuid, timestamptz) to auth
 --    trigger sends nothing (it only notifies for changes made by a signed-in coach).
 update public.meal_plans set meal_type = 'Mid Morning Snack' where meal_type = 'Mid-Morning Snack';
 
-commit;
 
 -- 9. Checks after applying (read only; run as a separate query):
 --
@@ -266,5 +284,6 @@ commit;
 --
 -- Expected: meal_plans.items jsonb; the eight food_items columns; weekly_check_in_reviews with four columns; food_items
 -- policies "read: shared, own, admin", "insert: own unverified (coach), admin", "update: own unverified (coach), admin",
--- "delete: own (coach), admin"; three weekly_check_in_reviews policies; both functions with security_definer false and
+-- "delete: own (coach), admin"; weekly_check_in_reviews policies "read: coach, admin", "insert: coach, admin, as
+-- themselves", "delete: coach, admin"; both functions with security_definer false and
 -- execute for authenticated (plus postgres and service_role) only, not anon; hyphenated_left 0.
