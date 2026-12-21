@@ -1,5 +1,5 @@
 import { userRole as roleOf } from "@/lib/utils";
-import { lazy, Suspense, type ReactNode } from "react";
+import { lazy, Suspense, useEffect, type ReactNode } from "react";
 import { Switch, Route, Redirect } from "wouter";
 import { queryClient } from "./lib/queryClient";
 import { QueryClientProvider } from "@tanstack/react-query";
@@ -48,8 +48,13 @@ function PageLoader() {
 }
 
 function Router() {
-  const { user, viewedUserId, viewedCoachId } = useAuth();
+  const { user, viewedUserId, setViewedUserId, viewedCoachId } = useAuth();
   const role = roleOf(user);
+  const [location] = useLocation();
+  // The roster means no client is being viewed (also when reached with the browser's back/forward buttons).
+  useEffect(() => {
+    if (viewedUserId && (location === '/coach/clients' || location === '/admin/clients')) setViewedUserId(null);
+  }, [location, viewedUserId, setViewedUserId]);
   // A coach or admin who is viewing a client belongs on that client's page, not on the old stand-alone routes.
   const legacy = (path: string, page: ReactNode) => {
     const tab = legacyRouteToTab(path);

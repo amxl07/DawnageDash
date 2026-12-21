@@ -1,12 +1,14 @@
 import { useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { format } from "date-fns";
+import { Link } from "wouter";
 import { MessageCircle, Pencil, Save, Loader2 } from "lucide-react";
 import { supabase } from "@/lib/supabase";
 import { useToast } from "@/hooks/use-toast";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
+import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { StatusChip, type StatusTone } from "@/components/dash/StatusChip";
 import { PackageSelectDialog, type PackageType } from "@/components/PackageSelectDialog";
 import { calculateAttentionScore, mapLegacyPackage } from "@/lib/coach-utils";
@@ -29,20 +31,25 @@ function Fact({ label, children, title, wrap }: { label: string; children: React
   );
 }
 
+/** The client's user row. null means no such client (or no access); shared with ClientWorkspace through the query cache. */
+export function useClientRow(clientId: string) {
+  return useQuery({
+    queryKey: ["client-header", clientId],
+    queryFn: async () => {
+      const { data, error } = await supabase.from("users").select("*").eq("id", clientId).maybeSingle();
+      if (error) throw error;
+      return (data as any) ?? null;
+    },
+  });
+}
+
 /** The client page header card (spec §9): who the client is, how they are doing, and the quick actions. */
 export function ClientHeader({ clientId }: { clientId: string }) {
   const { toast } = useToast();
   const queryClient = useQueryClient();
   const today = format(new Date(), "yyyy-MM-dd");
 
-  const { data: client } = useQuery({
-    queryKey: ["client-header", clientId],
-    queryFn: async () => {
-      const { data, error } = await supabase.from("users").select("*").eq("id", clientId).single();
-      if (error) throw error;
-      return data as any;
-    },
-  });
+  const { data: client, isError, isFetching, refetch } = useClientRow(clientId);
 
   // Same inputs the coach clients page gives calculateAttentionScore (60 days of check-ins, latest weekly, measurements, photos).
   const { data: activity } = useQuery({
@@ -91,6 +98,24 @@ export function ClientHeader({ clientId }: { clientId: string }) {
   const [packageOpen, setPackageOpen] = useState(false);
   const [updatingPackage, setUpdatingPackage] = useState(false);
 
+  if (isError) {
+    return (
+      <section className="rounded-2xl bg-card p-5 shadow-raised" role="alert">
+        <p className="font-display text-lg font-semibold text-foreground">Couldn't load this client</p>
+        <p className="mt-1 text-sm text-muted-foreground">Check your connection and try again.</p>
+        <Button className="mt-3" size="sm" variant="outline" onClick={() => refetch()} disabled={isFetching}>Retry</Button>
+      </section>
+    );
+  }
+  if (client === null) {
+    return (
+      <section className="rounded-2xl bg-card p-5 shadow-raised">
+        <p className="font-display text-lg font-semibold text-foreground">Client not found</p>
+        <p className="mt-1 text-sm text-muted-foreground">This client may have been removed, or you may not have access.</p>
+        <Button asChild className="mt-3" size="sm" variant="outline"><Link href="/coach/clients">Back to Clients</Link></Button>
+      </section>
+    );
+  }
   if (!client) {
     return <div className="h-40 animate-pulse rounded-2xl bg-sunken" aria-hidden />;
   }
@@ -99,7 +124,9 @@ export function ClientHeader({ clientId }: { clientId: string }) {
   const pkg = mapLegacyPackage(client.package_type);
   const pkgLabel = pkg.charAt(0).toUpperCase() + pkg.slice(1);
   const week = packageWeek(client.package_start_date, client.package_duration, today);
-  const attention = activity ? calculateAttentionScore(activity.checkIns, activity.weekly, activity.measurements, activity.photos).level : null;
+  const attentionResult = activity ? calculateAttentionScore(activity.checkIns, activity.weekly, activity.measurements, activity.photos) : null;
+  const attention = attentionResult?.level ?? null;
+  const reasons = attention && attention !== "low" ? attentionResult?.reasons ?? [] : [];
   const profile = (client.profile_data ?? {}) as Record<string, unknown>;
   const a = answers ?? {};
   const goal = answerText(a, "q14", profile.goal as string | undefined);
@@ -146,6 +173,9 @@ export function ClientHeader({ clientId }: { clientId: string }) {
       setPackageOpen(false);
       queryClient.invalidateQueries({ queryKey: ["client-header", clientId] });
       queryClient.invalidateQueries({ queryKey: ["coach-clients"] });
+      queryClient.invalidateQueries({ queryKey: ["userProfile"] });
+      queryClient.invalidateQueries({ queryKey: ["shell-clients"] });
+      queryClient.invalidateQueries({ queryKey: ["admin-all-clients"] });
     } catch {
       toast({ title: "Error", description: "Failed to update package", variant: "destructive" });
     } finally {
@@ -164,13 +194,31 @@ export function ClientHeader({ clientId }: { clientId: string }) {
           <div className="min-w-0">
             <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
               <h1 className="font-display text-[28px] font-semibold leading-[34px] text-foreground">{name}</h1>
-              {attention ? <StatusChip tone={ATTENTION[attention].tone} label={ATTENTION[attention].label} /> : null}
+              {attention ? (
+                reasons.length > 0 ? (
+                  <Tooltip>
+                    <TooltipTrigger asChild>
+                      <button type="button" className="rounded-full focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring" aria-label={`${ATTENTION[attention].label}: ${reasons.join(", ")}`}>
+                        <StatusChip tone={ATTENTION[attention].tone} label={ATTENTION[attention].label} />
+                      </button>
+                    </TooltipTrigger>
+                    <TooltipContent>
+                      <ul className="list-disc pl-4">{reasons.map((r) => <li key={r}>{r}</li>)}</ul>
+                    </TooltipContent>
+                  </Tooltip>
+                ) : (
+                  <StatusChip tone={ATTENTION[attention].tone} label={ATTENTION[attention].label} />
+                )
+              ) : null}
             </div>
             <p className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-1 text-sm text-muted-foreground">
               <StatusChip tone="brand" label={pkgLabel} dot={false} />
               {week ? <span>Week {week.week} of {week.total}</span> : null}
               {goal ? <span>· Goal: {goal}</span> : null}
             </p>
+            {reasons.length > 0 ? (
+              <p className="mt-1 text-xs text-muted-foreground" data-testid="attention-reasons">{reasons.slice(0, 2).join(" · ")}</p>
+            ) : null}
           </div>
         </div>
         <div className="flex flex-wrap items-center gap-2">

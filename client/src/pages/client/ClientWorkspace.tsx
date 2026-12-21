@@ -1,7 +1,7 @@
 import { lazy, Suspense, useEffect, type ComponentType } from "react";
 import { Redirect, useLocation } from "wouter";
 import { useAuth } from "@/contexts/AuthContext";
-import { ClientHeader } from "@/components/client/ClientHeader";
+import { ClientHeader, useClientRow } from "@/components/client/ClientHeader";
 import { ClientTabs } from "@/pages/client/ClientTabs";
 import { clientPath, isClientTab, type ClientTab } from "@/lib/client-routes";
 
@@ -37,6 +37,7 @@ const TAB_BODIES: Record<ClientTab, ComponentType> = {
 export default function ClientWorkspace({ id, tab }: { id: string; tab?: string }) {
   const { viewedUserId, setViewedUserId } = useAuth();
   const [, setLocation] = useLocation();
+  const row = useClientRow(id);
 
   useEffect(() => {
     if (viewedUserId !== id) setViewedUserId(id);
@@ -51,11 +52,13 @@ export default function ClientWorkspace({ id, tab }: { id: string; tab?: string 
     <div className="mx-auto max-w-7xl space-y-6">
       <ClientHeader clientId={id} />
       <ClientTabs clientId={id} tab={tab} onNavigate={setLocation} />
+      {row.isError || row.data === null ? null : (
       <Suspense fallback={<div className="h-40" aria-hidden />}>
         <div key={tab}>
           <Body />
         </div>
       </Suspense>
+      )}
     </div>
   );
 }
