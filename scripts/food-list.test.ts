@@ -80,7 +80,7 @@ test('review sql: updates, escaping, hidden, never delete', () => {
   const { sql, errors } = buildReviewSql([
     row({ keep: 'yes', verified: 'yes', diet_tag: 'veg', aliases: "o'neil; b", portions: 'egg/eggs=50:1', source: 'IFCT 2017' }),
     row({ id: V, keep: 'no' }),
-    row({ keep: `merge into ${V}` }),
+    row({ id: '55555555-5555-4555-8555-555555555555', keep: `merge into ${V}` }),
     row({ id: '33333333-3333-4333-8333-333333333333' }),
   ]);
   assert.deepEqual(errors, []);
@@ -95,9 +95,36 @@ test('review sql: updates, escaping, hidden, never delete', () => {
 });
 test('review sql: reports every invalid row', () => {
   const { errors } = buildReviewSql([
-    row({ diet_tag: 'meat' }), row({ id: 'nope', keep: 'yes' }), row({ verified: 'maybe' }), row({ keep: 'merge into zzz' }), row({ portions: 'a=0' }), row({ keep: 'yes' }),
+    row({ diet_tag: 'meat' }), row({ id: 'nope', keep: 'yes' }), row({ id: V, verified: 'maybe' }), row({ id: '33333333-3333-4333-8333-333333333333', keep: 'merge into zzz' }), row({ id: '44444444-4444-4444-8444-444444444444', portions: 'a=0' }), row({ id: '55555555-5555-4555-8555-555555555555', keep: 'yes' }),
   ]);
   assert.equal(errors.length, 5);
   assert.match(errors[0], /^row 1: /);
   assert.match(errors[4], /^row 5: /);
+});
+
+test('hardening: negatives are impossible_macros on any base', () => {
+  assert.deepEqual(checkFood({ name: 'X', serving_size: 1, serving_unit: 'pcs', calories: 50, protein: -1, carbs: 10, fats: 1 }), ['impossible_macros']);
+  assert.deepEqual(checkFood({ name: 'X', ...base, calories: -5, protein: 0, carbs: 0, fats: 0 }), ['impossible_macros']);
+  assert.deepEqual(checkFood({ name: 'X', serving_size: -100, serving_unit: 'g', calories: 100, protein: 1, carbs: 1, fats: 1 }), ['impossible_macros', 'missing_values']);
+});
+test('hardening: gram and ml unit spellings count as the 100 base', () => {
+  for (const u of ['gm', 'GMS', ' gram ', 'Grams', 'mls'])
+    assert.deepEqual(checkFood({ name: 'X', serving_size: 100, serving_unit: u, calories: 400, protein: 40, carbs: 40, fats: 40 }), ['calorie_mismatch', 'impossible_macros'], u);
+});
+test('hardening: duplicate ids and unknown merge targets', () => {
+  const dup = buildReviewSql([row({ keep: 'yes' }), row({ keep: 'no' })]);
+  assert.deepEqual(dup.errors, [`row 2: duplicate id ${U} (also row 1)`]);
+  const w = buildReviewSql([row({ keep: `merge into ${V}` })]);
+  assert.deepEqual(w.errors, []);
+  assert.equal(w.warnings.length, 1);
+  assert.match(w.warnings[0], /row 1: merge target .* not in the sheet/);
+  assert.deepEqual(buildReviewSql([row({ keep: `merge into ${V}` }), row({ id: V })]).warnings, []);
+});
+test('hardening: non-empty cell with no usable value is an error', () => {
+  assert.deepEqual(buildReviewSql([row({ aliases: ' ; ' })]).errors, ['row 1: aliases has no usable value']);
+  assert.deepEqual(buildReviewSql([row({ portions: ' ; ' })]).errors.length, 1);
+  assert.deepEqual(buildReviewSql([row({ source: '  ' })]).errors, []);
+});
+test('hardening: template names ignore commas inside parentheses', () => {
+  assert.deepEqual([...templateFoodNames('{"name":"Dal (1 katori, cooked), Rice (1 katori)"}')].sort(), ['dal', 'rice']);
 });

@@ -14,6 +14,7 @@ export interface FoodRow {
 }
 
 const isNum = (v: unknown): v is number => typeof v === 'number' && Number.isFinite(v);
+const BASE_UNITS = new Set(['g', 'gm', 'gms', 'gram', 'grams', 'ml', 'mls']);
 export const foodNameKey = (name: string) => name.trim().toLowerCase();
 
 /** Flags in a fixed order: calorie_mismatch, impossible_macros, missing_values, duplicate_name. */
@@ -21,16 +22,17 @@ export function checkFood(row: FoodRow, all?: FoodRow[]): FoodFlag[] {
   const flags: FoodFlag[] = [];
   const { serving_size: size, calories: kcal, protein: p, carbs: c, fats: f } = row;
   const missing = !isNum(size) || size <= 0 || !isNum(kcal) || !isNum(p) || !isNum(c) || !isNum(f);
+  const negative = [size, kcal, p, c, f].some((v) => isNum(v) && v < 0);
+  const unit = (row.serving_unit ?? '').trim().toLowerCase();
+  const per100 = size === 100 && BASE_UNITS.has(unit);
 
   if (!missing) {
     const computed = 4 * p + 4 * c + 9 * f;
     const mismatch = kcal > 20 ? Math.abs(computed - kcal) > 0.25 * kcal : computed > 40;
     if (mismatch) flags.push('calorie_mismatch');
-    const unit = (row.serving_unit ?? '').trim().toLowerCase();
-    if (size === 100 && (unit === 'g' || unit === 'ml') && p + c + f > 100) flags.push('impossible_macros');
-  } else {
-    flags.push('missing_values');
   }
+  if (negative || (!missing && per100 && p + c + f > 100)) flags.push('impossible_macros');
+  if (missing) flags.push('missing_values');
 
   if (all) {
     const key = foodNameKey(row.name ?? '');

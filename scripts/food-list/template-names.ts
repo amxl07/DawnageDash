@@ -8,7 +8,7 @@ export function normalizeFoodName(name: string): string {
 export function templateFoodNames(sql: string): Set<string> {
   const out = new Set<string>();
   for (const m of sql.matchAll(/"name"\s*:\s*"([^"]*)"/g)) {
-    for (const part of m[1].split(',')) {
+    for (const part of m[1].replace(/\([^)]*\)/g, '').split(',')) {
       const food = part.replace(/\([^)]*\)/g, '').trim();
       if (food) out.add(normalizeFoodName(food));
     }
