@@ -253,8 +253,32 @@ const FOODS: [string, number, string, number, number, number][] = [
   ['Makhana (Roasted)', 100, 'g', 9.7, 77, 0.1], ['Buttermilk', 100, 'ml', 0.9, 1.5, 0.9], ['Coconut Water', 100, 'ml', 0.7, 3.7, 0.2], ['Papaya', 100, 'g', 0.5, 11, 0.3],
 ];
 
+type Portion = { label: string; plural?: string; base_amount: number; grams?: number; step?: number };
+const PORTIONS: Record<string, Portion[]> = {
+  'Egg Whites': [{ label: 'egg white', plural: 'egg whites', base_amount: 1, step: 1 }],
+  'Whole Eggs': [{ label: 'egg', plural: 'eggs', base_amount: 1, step: 1 }],
+  'Wheat Bread': [{ label: 'slice', plural: 'slices', base_amount: 1, step: 1 }],
+  'Almond': [{ label: 'almond', plural: 'almonds', base_amount: 1, step: 1 }],
+  'Whey Protein': [{ label: 'scoop', base_amount: 1 }],
+  'Apple': [{ label: 'medium', base_amount: 1 }],
+  'Banana': [{ label: 'medium', base_amount: 118, grams: 118 }],
+  'Low Fat Milk': [{ label: 'glass', base_amount: 200, grams: 200 }],
+  'Curd': [{ label: 'katori', base_amount: 100, grams: 100 }],
+  'Vegetables (Mixed)': [{ label: 'katori', base_amount: 100, grams: 100 }],
+  'Roti (Phulka)': [{ label: 'roti', plural: 'rotis', base_amount: 1, step: 1 }],
+  'Idli': [{ label: 'idli', plural: 'idlis', base_amount: 1, step: 1 }],
+  'Plain Dosa': [{ label: 'dosa', plural: 'dosas', base_amount: 1, step: 1 }],
+  'Dal': [{ label: 'katori', base_amount: 150, grams: 150 }],
+  'Moong Dal (Cooked)': [{ label: 'katori', base_amount: 150, grams: 150 }],
+  'Toor Dal (Cooked)': [{ label: 'katori', base_amount: 150, grams: 150 }],
+};
+const DIET_TAG_OF = (name: string): 'veg' | 'egg' | 'non_veg' | 'vegan' =>
+  /egg/i.test(name) ? 'egg' : /chicken|prawn|fish/i.test(name) ? 'non_veg' : /soy|tofu/i.test(name) ? 'vegan' : 'veg';
+
 export const FOOD_ITEMS: Row[] = FOODS.map(([name, size, unit, protein, carbs, fats], n) => ({
   id: uuid(14, n + 1), name, serving_size: size, serving_unit: unit, calories: Math.round(4 * protein + 4 * carbs + 9 * fats), protein, carbs, fats, created_at: stamp(300),
+  // Migration 18 columns: the template foods are verified and shared.
+  verified: true, diet_tag: DIET_TAG_OF(name), aliases: [], category: null, portions: PORTIONS[name] ?? [], coach_id: null, source: 'seed', hidden: false,
 }));
 
 const CALORIE_LEVELS = [1200, 1400, 1600, 1800, 2000, 2200];

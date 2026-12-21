@@ -113,6 +113,19 @@ export async function fakeSupabase(page: Page, role: 'coach' | 'admin' | 'client
     }
     if (url.pathname.startsWith('/storage/v1/')) return reply(route, 404, { message: 'Not found' });
 
+    if (url.pathname === '/rest/v1/rpc/save_meal_plan') {
+      // Echoes the five rows the real function would return, built from the call's arguments.
+      const args = request.postData() ? JSON.parse(request.postData()!) : {};
+      const meals = (Array.isArray(args.p_meals) ? args.p_meals : []) as Row[];
+      const pointer = (args.p_pointer ?? {}) as Row;
+      writes.push({ table: 'rpc/save_meal_plan', method: 'POST' });
+      const now = new Date().toISOString();
+      return reply(route, 200, meals.map((meal, n) => ({
+        id: `00000000-0000-4000-8000-${String(900 + n).padStart(12, '0')}`, user_id: args.p_client, day_of_week: 'Daily',
+        meal_type: meal.meal_type, description: meal.description, calories: meal.calories, protein: meal.protein, carbs: meal.carbs, fats: meal.fats,
+        items: meal.items ?? null, calories_target: pointer.calories ?? null, diet_type: pointer.dietType ?? null, created_at: now, updated_at: now,
+      })));
+    }
     if (url.pathname.startsWith('/rest/v1/rpc/')) return reply(route, 200, []);
     if (url.pathname.startsWith('/rest/v1/')) {
       const table = url.pathname.split('/').at(-1) ?? '';
