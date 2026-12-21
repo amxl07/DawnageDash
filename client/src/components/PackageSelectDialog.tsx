@@ -181,7 +181,7 @@ export function PackageSelectDialog({
                                 className={cn(
                                     "flex items-center justify-between p-4 rounded-xl border-2 cursor-pointer transition-all hover:bg-muted/50",
                                     selectedPackage === 'beginner'
-                                        ? "border-sidebar-foreground/20 bg-muted"
+                                        ? "border-foreground/20 bg-muted"
                                         : "border-muted"
                                 )}
                             >

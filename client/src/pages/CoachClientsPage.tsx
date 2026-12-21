@@ -202,6 +202,7 @@ export default function CoachClientsPage() {
       if (error) throw error;
       toast({ title: "Note saved" });
       queryClient.invalidateQueries({ queryKey: ["coach-clients"] });
+      queryClient.invalidateQueries({ queryKey: ["client-header-note", clientId] });
     } catch {
       toast({ title: "Error", description: "Failed to save note", variant: "destructive" });
     } finally {
@@ -295,6 +296,8 @@ export default function CoachClientsPage() {
       });
       setIsEditDialogOpen(false);
       queryClient.invalidateQueries({ queryKey: ["coach-clients"] });
+      queryClient.invalidateQueries({ queryKey: ["client-header"] });
+      queryClient.invalidateQueries({ queryKey: ["shell-clients"] });
     } catch (error: any) {
       toast({
         title: "Error",
@@ -349,6 +352,7 @@ export default function CoachClientsPage() {
       setClientToUnassign(null);
       queryClient.invalidateQueries({ queryKey: ["coach-clients"] });
       queryClient.invalidateQueries({ queryKey: ["unassigned-clients"] });
+      queryClient.invalidateQueries({ queryKey: ["shell-clients"] });
     } catch (error: any) {
       toast({
         title: "Error",

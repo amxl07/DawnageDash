@@ -4,6 +4,8 @@ import { format } from "date-fns";
 import { Link } from "wouter";
 import { MessageCircle, Pencil, Save, Loader2 } from "lucide-react";
 import { supabase } from "@/lib/supabase";
+import { useAuth } from "@/contexts/AuthContext";
+import { userRole } from "@/lib/utils";
 import { useToast } from "@/hooks/use-toast";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { Button } from "@/components/ui/button";
@@ -35,6 +37,8 @@ function Fact({ label, children, title, wrap }: { label: string; children: React
 export function useClientRow(clientId: string) {
   return useQuery({
     queryKey: ["client-header", clientId],
+    staleTime: 0,
+    refetchOnMount: "always",
     queryFn: async () => {
       const { data, error } = await supabase.from("users").select("*").eq("id", clientId).maybeSingle();
       if (error) throw error;
@@ -47,6 +51,8 @@ export function useClientRow(clientId: string) {
 export function ClientHeader({ clientId }: { clientId: string }) {
   const { toast } = useToast();
   const queryClient = useQueryClient();
+  const { user } = useAuth();
+  const isAdmin = userRole(user) === "admin";
   const today = format(new Date(), "yyyy-MM-dd");
 
   const { data: client, isError, isFetching, refetch } = useClientRow(clientId);
@@ -54,6 +60,8 @@ export function ClientHeader({ clientId }: { clientId: string }) {
   // Same inputs the coach clients page gives calculateAttentionScore (60 days of check-ins, latest weekly, measurements, photos).
   const { data: activity } = useQuery({
     queryKey: ["client-header-activity", clientId],
+    staleTime: 0,
+    refetchOnMount: "always",
     queryFn: async () => {
       const since = new Date();
       since.setDate(since.getDate() - 60);
@@ -72,6 +80,8 @@ export function ClientHeader({ clientId }: { clientId: string }) {
 
   const { data: answers } = useQuery({
     queryKey: ["client-header-assessment", clientId],
+    staleTime: 0,
+    refetchOnMount: "always",
     queryFn: async () => {
       const { data, error } = await supabase.from("onboarding_questionnaire").select("answers").eq("user_id", clientId).maybeSingle();
       if (error) throw error;
@@ -83,8 +93,10 @@ export function ClientHeader({ clientId }: { clientId: string }) {
     },
   });
 
-  const { data: note } = useQuery({
+  const { data: note, refetch: refetchNote } = useQuery({
     queryKey: ["client-header-note", clientId],
+    staleTime: 0,
+    refetchOnMount: "always",
     queryFn: async () => {
       const { data, error } = await supabase.from("coach_notes").select("client_id, note").eq("client_id", clientId).maybeSingle();
       if (error) throw error;
@@ -95,12 +107,13 @@ export function ClientHeader({ clientId }: { clientId: string }) {
   const [editingNote, setEditingNote] = useState(false);
   const [noteText, setNoteText] = useState("");
   const [savingNote, setSavingNote] = useState(false);
+  const [openingEdit, setOpeningEdit] = useState(false);
   const [packageOpen, setPackageOpen] = useState(false);
   const [updatingPackage, setUpdatingPackage] = useState(false);
 
   if (isError) {
     return (
-      <section className="rounded-2xl bg-card p-5 shadow-raised" role="alert">
+      <section className="rounded-lg bg-card p-5 shadow-raised" role="alert">
         <p className="font-display text-lg font-semibold text-foreground">Couldn't load this client</p>
         <p className="mt-1 text-sm text-muted-foreground">Check your connection and try again.</p>
         <Button className="mt-3" size="sm" variant="outline" onClick={() => refetch()} disabled={isFetching}>Retry</Button>
@@ -109,15 +122,15 @@ export function ClientHeader({ clientId }: { clientId: string }) {
   }
   if (client === null) {
     return (
-      <section className="rounded-2xl bg-card p-5 shadow-raised">
+      <section className="rounded-lg bg-card p-5 shadow-raised">
         <p className="font-display text-lg font-semibold text-foreground">Client not found</p>
         <p className="mt-1 text-sm text-muted-foreground">This client may have been removed, or you may not have access.</p>
-        <Button asChild className="mt-3" size="sm" variant="outline"><Link href="/coach/clients">Back to Clients</Link></Button>
+        <Button asChild className="mt-3" size="sm" variant="outline"><Link href={isAdmin ? "/admin/clients" : "/coach/clients"}>Back to Clients</Link></Button>
       </section>
     );
   }
   if (!client) {
-    return <div className="h-40 animate-pulse rounded-2xl bg-sunken" aria-hidden />;
+    return <div className="h-40 animate-pulse rounded-lg bg-sunken" aria-hidden />;
   }
 
   const name: string = client.full_name || "Client";
@@ -143,6 +156,28 @@ export function ClientHeader({ clientId }: { clientId: string }) {
     /* an unreadable plan reads as not set */
   }
   const whatsapp = whatsappUrl(client.phone_number);
+
+  // Read the note again before editing, so a save never overwrites a newer note written elsewhere.
+  const openNoteEditor = async () => {
+    setOpeningEdit(true);
+    try {
+      const fresh = await refetchNote();
+      setNoteText(fresh.data ?? note ?? "");
+    } finally {
+      setOpeningEdit(false);
+    }
+    setEditingNote(true);
+  };
+
+  const openPackageEditor = async () => {
+    setOpeningEdit(true);
+    try {
+      await refetch();
+    } finally {
+      setOpeningEdit(false);
+    }
+    setPackageOpen(true);
+  };
 
   const saveNote = async () => {
     setSavingNote(true);
@@ -184,12 +219,12 @@ export function ClientHeader({ clientId }: { clientId: string }) {
   };
 
   return (
-    <section className="rounded-2xl bg-card p-5 shadow-raised md:p-6" aria-label={`${name} summary`} data-testid="client-header">
+    <section className="rounded-lg bg-card p-5 shadow-raised md:p-6" aria-label={`${name} summary`} data-testid="client-header">
       <div className="flex flex-wrap items-start justify-between gap-4">
         <div className="flex min-w-0 items-center gap-4">
           <Avatar className="h-14 w-14 shrink-0">
             {client.avatar_url ? <AvatarImage src={client.avatar_url} alt="" /> : null}
-            <AvatarFallback className="bg-brand font-display text-lg font-semibold text-capsule-active">{initialsOf(name)}</AvatarFallback>
+            <AvatarFallback className="bg-primary font-display text-lg font-semibold text-capsule-active">{initialsOf(name)}</AvatarFallback>
           </Avatar>
           <div className="min-w-0">
             <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
@@ -214,7 +249,7 @@ export function ClientHeader({ clientId }: { clientId: string }) {
             <p className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-1 text-sm text-muted-foreground">
               <StatusChip tone="brand" label={pkgLabel} dot={false} />
               {week ? <span>Week {week.week} of {week.total}</span> : null}
-              {goal ? <span>· Goal: {goal}</span> : null}
+              {goal ? <span><span aria-hidden className="hidden sm:inline">· </span>Goal: {goal}</span> : null}
             </p>
             {reasons.length > 0 ? (
               <p className="mt-1 text-xs text-muted-foreground" data-testid="attention-reasons">{reasons.slice(0, 2).join(" · ")}</p>
@@ -230,7 +265,7 @@ export function ClientHeader({ clientId }: { clientId: string }) {
               </a>
             </Button>
           ) : null}
-          <Button variant="outline" size="sm" onClick={() => setPackageOpen(true)}>
+          <Button variant="outline" size="sm" disabled={openingEdit} onClick={openPackageEditor}>
             <Pencil className="mr-1.5 h-4 w-4" aria-hidden />
             Edit package
           </Button>
@@ -251,15 +286,15 @@ export function ClientHeader({ clientId }: { clientId: string }) {
           )}
         </Fact>
         <Fact label="Diet type">{dietType}</Fact>
-        <Fact label="Allergies" title={allergies}>{allergies || "None listed"}</Fact>
-        <Fact label="Activity" title={activityLevel}>{activityLevel || "—"}</Fact>
+        <Fact label="Allergies" wrap>{allergies || "None listed"}</Fact>
+        <Fact label="Activity" wrap>{activityLevel || "—"}</Fact>
       </dl>
 
       <div className="mt-4 rounded-xl bg-sunken p-3">
         <div className="flex items-center justify-between gap-2">
           <p className="text-xs font-semibold uppercase tracking-[0.4px] text-muted-foreground">Private note</p>
           {!editingNote ? (
-            <Button variant="ghost" size="sm" onClick={() => { setNoteText(note ?? ""); setEditingNote(true); }}>
+            <Button variant="ghost" size="sm" disabled={openingEdit} onClick={openNoteEditor}>
               Edit
             </Button>
           ) : null}

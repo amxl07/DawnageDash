@@ -13,7 +13,7 @@ export interface SegmentedTabsProps {
   value: string
   onChange: (id: string) => void
   ariaLabel: string
-  /** When given, each tab is a real link to this address (middle-click and copy-link work); clicks follow the link and onChange runs for arrow keys. */
+  /** When given, each tab is a real link to this address (middle-click and copy-link work); clicks and Enter follow the link; arrow keys only move focus. */
   hrefFor?: (id: string) => string
   className?: string
 }
@@ -29,7 +29,8 @@ export function SegmentedTabs({ items, value, onChange, ariaLabel, hrefFor, clas
     else if (e.key === "End") next = items.length - 1
     else return
     e.preventDefault()
-    onChange(items[next].id)
+    // With links, arrows only move focus; Enter or a click follows the link.
+    if (!hrefFor) onChange(items[next].id)
     refs.current[next]?.focus()
   }
 

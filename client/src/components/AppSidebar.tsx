@@ -126,7 +126,7 @@ export function AppSidebar() {
         <div className="px-4 py-4 border-t">
           <div className="mb-3 px-2">
             <p className="text-sm font-medium truncate">{user?.email}</p>
-            <p className="text-xs text-muted-foreground">Signed in</p>
+            <p className="text-xs text-sidebar-foreground/80">Signed in</p>
           </div>
           <Button
             variant="outline"

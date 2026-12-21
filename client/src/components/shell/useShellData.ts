@@ -4,7 +4,7 @@ import { supabase } from "@/lib/supabase";
 import { userRole } from "@/lib/utils";
 import { fetchAllClients } from "@/lib/admin-utils";
 
-export type ShellClient = { id: string; full_name: string | null; email: string | null };
+export type ShellClient = { id: string; full_name: string | null; email: string | null; coach_id?: string | null };
 
 /** The signed-in user's own name, for the sidebar card and account menu. */
 export function useShellUser() {
@@ -42,7 +42,7 @@ export function useViewedCoach() {
  * The clients the shell works with: the viewed or signed-in coach's clients, or every client for an admin
  * who is not viewing a coach (same source as the admin clients page).
  */
-export function useShellClients(): { clients: ShellClient[]; isLoading: boolean } {
+export function useShellClients(): { clients: ShellClient[]; isLoading: boolean; isAdminAll: boolean } {
   const { user, viewedCoachId } = useAuth();
   const isAdminAll = userRole(user) === "admin" && !viewedCoachId;
   const coachId = viewedCoachId || user?.id || null;
@@ -52,7 +52,7 @@ export function useShellClients(): { clients: ShellClient[]; isLoading: boolean 
       if (isAdminAll) return (await fetchAllClients()) as ShellClient[];
       const { data, error } = await supabase
         .from("users")
-        .select("id, full_name, email")
+        .select("id, full_name, email, coach_id")
         .eq("role", "client")
         .eq("coach_id", coachId!);
       if (error) throw error;
@@ -60,5 +60,5 @@ export function useShellClients(): { clients: ShellClient[]; isLoading: boolean 
     },
     enabled: isAdminAll || !!coachId,
   });
-  return { clients: data ?? [], isLoading };
+  return { clients: data ?? [], isLoading, isAdminAll };
 }
