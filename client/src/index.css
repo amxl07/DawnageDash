@@ -40,7 +40,7 @@
 
   --sidebar-accent-foreground: 0 0% 100%;
 
-  --sidebar-ring: 2 64% 46%;
+  --sidebar-ring: 14 81% 68%;
 
   --popover: 0 0% 100%;
 
@@ -81,7 +81,7 @@
   --success: 148 60% 26%;
   --success-soft: 142 37% 90%;
   --warning: 40 100% 29%;
-  --warning-soft: 41 68% 89%;
+  --warning-soft: 41 68% 92%;
   --capsule: 0 0% 31%;
   --capsule-hover: 0 0% 37%;
   --capsule-active: 0 0% 100%;
@@ -212,7 +212,7 @@
 
   --gold: 43 72% 59%;
 
-  --input: 0 0% 42%;
+  --input: 0 0% 45%;
   /* Dawnage v2 additions */
   --raised: 0 0% 14%;
   --sunken: 0 0% 4%;

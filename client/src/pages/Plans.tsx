@@ -578,6 +578,7 @@ export default function Plans({ section }: { section?: 'training' | 'nutrition' 
 
       queryClient.invalidateQueries({ queryKey: ['mealPlans'] });
       queryClient.invalidateQueries({ queryKey: ['userProfile'] });
+      queryClient.invalidateQueries({ queryKey: ['client-header'] }); // the client header shows the diet type
 
       toast({
         title: "Meal Plan Confirmed",
@@ -725,6 +726,7 @@ export default function Plans({ section }: { section?: 'training' | 'nutrition' 
       });
 
       queryClient.invalidateQueries({ queryKey: ['mealPlans'] });
+      queryClient.invalidateQueries({ queryKey: ['client-header'] });
     } catch (error: any) {
       toast({
         title: "Error",

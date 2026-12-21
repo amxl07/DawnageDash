@@ -18,7 +18,8 @@ type Route = {
   /** File-name prefix, numbered so later tasks can see the order. */
   name: string;
   path: string;
-  role: 'coach' | 'admin';
+  /** null: signed out (no session in storage). */
+  role: 'coach' | 'admin' | 'client' | null;
   /** Set for pages a coach sees while viewing a client (sessionStorage dawnage_viewed_user_id). */
   viewedUserId?: string;
   /** Set for an admin viewing a coach (sessionStorage dawnage_viewed_coach_id). */
@@ -33,6 +34,9 @@ type Route = {
 
 /** Later tasks add routes here. */
 export const ROUTES: Route[] = [
+  { name: '00-login', path: '/login', role: null, waitFor: /sign in/i },
+  // The client app has moved: a client who signs in here sees this page (the shots build sets VITE_CLIENT_APP_URL).
+  { name: '20-client-app-moved', path: '/', role: 'client', waitFor: /Dawnage/ },
   { name: '01-coach-clients', path: '/coach/clients', role: 'coach', waitFor: 'Vikram Shah' },
   { name: '02-coach-templates', path: '/coach/templates', role: 'coach', waitFor: /templates/i },
   { name: '03-dashboard', path: '/', role: 'coach', viewedUserId: ASHA_ID, waitFor: 'Weight Trend', settleMs: 1800 },
@@ -89,11 +93,11 @@ for (const theme of THEMES) {
 
         await page.clock.setFixedTime(NOW);
         await page.setViewportSize({ width: viewport.width, height: viewport.height });
-        const fake = await fakeSupabase(page, route.role);
+        const fake = await fakeSupabase(page, route.role ?? 'coach');
 
-        const session = authSession(route.role);
+        const session = route.role ? authSession(route.role) : null;
         await page.addInitScript(({ session, viewedUserId, viewedCoachId, theme }) => {
-          localStorage.setItem('sb-preview-auth-token', JSON.stringify(session));
+          if (session) localStorage.setItem('sb-preview-auth-token', JSON.stringify(session));
           localStorage.setItem('dawnage-dash-theme', theme);
           if (viewedUserId) sessionStorage.setItem('dawnage_viewed_user_id', viewedUserId);
           if (viewedCoachId) sessionStorage.setItem('dawnage_viewed_coach_id', viewedCoachId);

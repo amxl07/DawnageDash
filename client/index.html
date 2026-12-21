@@ -7,8 +7,19 @@
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=Sora:wght@400;500;600;700&display=swap" rel="stylesheet">
+    <script>
+      // Apply the saved appearance before React mounts, so dark users never see a light flash.
+      (function () {
+        try {
+          var t = localStorage.getItem("dawnage-dash-theme");
+          if (t === "dark" || (t === "system" && window.matchMedia("(prefers-color-scheme: dark)").matches)) {
+            document.documentElement.classList.add("dark");
+          }
+        } catch (e) {}
+      })();
+    </script>
     <title>Dawnage · Coach</title>
-    <meta name="description" content="Gain unprecedented insights into your fitness journey with our comprehensive, user-friendly dashboard. Track progress, stay motivated, and access exclusive content — all in one place." />
+    <meta name="description" content="Dawnage coach dashboard" />
   </head>
   <body>
     <div id="root"></div>

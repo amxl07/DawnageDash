@@ -84,6 +84,8 @@ export default function CoachClaimPage() {
       // Invalidate both queries
       queryClient.invalidateQueries({ queryKey: ["unassigned-clients"] });
       queryClient.invalidateQueries({ queryKey: ["coach-clients"] });
+      queryClient.invalidateQueries({ queryKey: ["shell-clients"] });
+      queryClient.invalidateQueries({ queryKey: ["admin-all-clients"] });
     } catch (error: any) {
       toast({
         title: "Error",

@@ -84,7 +84,7 @@ function select(table: string, url: URL): Row[] {
 }
 
 /** Signs in as the given role; every request is answered from the fixtures. Returns the writes the page made. */
-export async function fakeSupabase(page: Page, role: 'coach' | 'admin'): Promise<{ writes: { table: string; method: string }[]; external: string[] }> {
+export async function fakeSupabase(page: Page, role: 'coach' | 'admin' | 'client'): Promise<{ writes: { table: string; method: string }[]; external: string[] }> {
   const writes: { table: string; method: string }[] = [];
   const external: string[] = [];
   const session = authSession(role);

@@ -58,7 +58,7 @@ function Router() {
   // A coach or admin who is viewing a client belongs on that client's page, not on the old stand-alone routes.
   const legacy = (path: string, page: ReactNode) => {
     const tab = legacyRouteToTab(path);
-    if ((role === 'coach' || role === 'admin') && viewedUserId && tab) return <Redirect to={clientPath(viewedUserId, tab)} />;
+    if ((role === 'coach' || role === 'admin') && viewedUserId && tab) return <Redirect replace to={clientPath(viewedUserId, tab)} />;
     return page;
   };
 
@@ -71,11 +71,11 @@ function Router() {
         <Route path="/">
           <ProtectedRoute>
             {role === 'admin' && !viewedCoachId ? (
-              <Redirect to="/admin/dashboard" />
+              <Redirect replace to="/admin/dashboard" />
             ) : role === 'admin' && viewedCoachId && !viewedUserId ? (
-              <Redirect to="/coach/clients" />
+              <Redirect replace to="/coach/clients" />
             ) : role === 'coach' && !viewedUserId ? (
-              <Redirect to="/coach/clients" />
+              <Redirect replace to="/coach/clients" />
             ) : (
               legacy('/', <Dashboard />)
             )}
@@ -84,7 +84,7 @@ function Router() {
         <Route path="/clients/:id/:tab?">
           {(params) => (
             <ProtectedRoute>
-              {role === 'coach' || role === 'admin' ? <ClientWorkspace id={params.id} tab={params.tab} /> : <Redirect to="/" />}
+              {role === 'coach' || role === 'admin' ? <ClientWorkspace id={params.id} tab={params.tab} /> : <Redirect replace to="/" />}
             </ProtectedRoute>
           )}
         </Route>

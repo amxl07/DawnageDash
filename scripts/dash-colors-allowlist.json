@@ -26,6 +26,5 @@
   "client/src/pages/ResetPassword.tsx",
   "client/src/pages/TemplateBuilderPage.tsx",
   "client/src/pages/WeeklyFeedback.tsx",
-  "client/src/pages/WorkoutLogs.tsx",
-  "client/src/pages/not-found.tsx"
+  "client/src/pages/WorkoutLogs.tsx"
 ]
