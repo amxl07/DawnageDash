@@ -13,7 +13,7 @@ function scaleMeals(meals: Meal[], targetCalories: number): { meals: Meal[]; cha
   // Locked items and legacy meals stay as they are, so the factor only spreads the rest of the target.
   let fixed = 0;
   meals.forEach((meal) => {
-    if (meal.legacy) fixed += meal.legacy.calories;
+    if (meal.legacy) fixed += meal.legacy.calories ?? 0;
     else meal.items.forEach((it) => { if (it.locked) fixed += itemNutrients(it).calories; });
   });
   if (!(targetCalories - fixed > 0) || !(planned - fixed > 0)) return { meals, changes: [] };

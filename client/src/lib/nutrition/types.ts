@@ -28,7 +28,8 @@ export interface MealItem {
   locked?: boolean;
   base: { serving_size: number; serving_unit: string } & Nutrients;
 }
-export interface LegacyMeal { description: string; calories: number; protein: number; carbs: number; fats: number }
+/** A written meal exactly as saved. A number is null when the row never listed it (the phone shows "not listed"). */
+export interface LegacyMeal { description: string; calories: number | null; protein: number | null; carbs: number | null; fats: number | null }
 export interface Meal { key: MealKey; title: string; items: MealItem[]; legacy?: LegacyMeal }
 export interface Targets { calories: number; protein: number | null; carbs: number | null; fats: number | null }
 export interface MealPlanDraft { dietType: ClientDiet; targets: Targets; meals: Meal[] }
@@ -37,6 +38,6 @@ export interface MealPlanDraft { dietType: ClientDiet; targets: Targets; meals: 
 export interface SaveMealRow {
   meal_type: (typeof MEAL_TYPES)[MealKey];
   description: string;
-  calories: number; protein: number; carbs: number; fats: number;
+  calories: number | null; protein: number | null; carbs: number | null; fats: number | null;
   items: MealItem[] | null;
 }

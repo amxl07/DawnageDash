@@ -43,8 +43,9 @@ export function parsePointer(raw: unknown): MealPointer | null {
   }
   if (!p || typeof p !== 'object' || Array.isArray(p)) return null;
   const o = p as Record<string, unknown>;
-  const calories = Math.round(Number(o.calories));
-  if (!Number.isFinite(calories) || calories <= 0) return null;
+  const c = o.calories;
+  const calories = typeof c === 'number' ? c : typeof c === 'string' && c.trim() ? Number(c) : NaN;
+  if (!Number.isInteger(calories) || calories <= 0) return null;
   if (!DIETS.includes(o.dietType as ClientDiet)) return null;
   return { calories, dietType: o.dietType as ClientDiet, protein: optNum(o.protein), carbs: optNum(o.carbs), fats: optNum(o.fats) };
 }
@@ -54,10 +55,23 @@ export function toPointer(draft: MealPlanDraft): string {
   return JSON.stringify({ calories: Math.round(t.calories), dietType: draft.dietType, protein: t.protein, carbs: t.carbs, fats: t.fats });
 }
 
-const keyFromType = (t: unknown): MealKey | null => {
-  const norm = String(t ?? '').trim().toLowerCase().replace(/-/g, ' ').replace(/\s+/g, ' ');
-  return MEAL_KEYS.find((k) => MEAL_TYPES[k].toLowerCase() === norm) ?? null;
+const HYPHEN_SPELLING = 'Mid-Morning Snack';
+/** Exact meal type names only, plus the one known hyphen spelling. */
+const keyFromType = (t: unknown): { key: MealKey; exact: boolean } | null => {
+  const s = String(t ?? '');
+  const key = MEAL_KEYS.find((k) => MEAL_TYPES[k] === s);
+  if (key) return { key, exact: true };
+  return s === HYPHEN_SPELLING ? { key: 'mid_morning_snack', exact: false } : null;
 };
+const fin = (v: unknown): v is number => typeof v === 'number' && Number.isFinite(v);
+function validItem(x: unknown): x is MealItem {
+  if (!rec(x) || typeof x.food_name !== 'string' || typeof x.unit !== 'string') return false;
+  if (!fin(x.quantity) || x.quantity <= 0 || !fin(x.unit_base_amount) || x.unit_base_amount <= 0) return false;
+  const b = x.base;
+  return rec(b) && fin(b.serving_size) && fin(b.calories) && fin(b.protein) && fin(b.carbs) && fin(b.fats);
+}
+const validItems = (v: unknown): v is MealItem[] => Array.isArray(v) && v.every(validItem);
+const rowNum = (v: unknown): number | null => (v === null || v === undefined || v === '' ? null : num(v));
 const emptyMeal = (key: MealKey): Meal => ({ key, title: '', items: [] });
 
 function rowItems(raw: MealPlanRow['items']): MealItem[] | null {
@@ -78,16 +92,31 @@ export function fromRows(rows: MealPlanRow[], pointer: MealPointer): MealPlanDra
   const source = daily.length ? daily : own.filter((r) => r.day_of_week === 'Monday');
   if (!source.length) return null;
   const byKey = new Map<MealKey, MealPlanRow>();
-  for (const r of source) { const k = keyFromType(r.meal_type); if (k) byKey.set(k, r); }
+  const exactKeys = new Set<MealKey>();
+  for (const r of source) {
+    const k = keyFromType(r.meal_type);
+    if (!k) continue;
+    if (k.exact) { byKey.set(k.key, r); exactKeys.add(k.key); } else if (!exactKeys.has(k.key)) byKey.set(k.key, r);
+  }
   if (!byKey.size) return null;
   const meals = MEAL_KEYS.map((key): Meal => {
     const r = byKey.get(key);
     if (!r) return emptyMeal(key);
-    const items = rowItems(r.items);
     const description = r.description ?? '';
-    if (items) return { key, title: description.split('\n')[0].trim(), items };
-    // Legacy text: kept exactly as saved, never recalculated.
-    return { key, title: '', items: [], legacy: { description, calories: num(r.calories), protein: num(r.protein), carbs: num(r.carbs), fats: num(r.fats) } };
+    const legacy: Meal = { key, title: '', items: [], legacy: {
+      description, calories: rowNum(r.calories), protein: rowNum(r.protein), carbs: rowNum(r.carbs), fats: rowNum(r.fats) } };
+    const items = rowItems(r.items);
+    if (!items) return legacy;   // text only: kept exactly as saved, never recalculated
+    // §10.4: a plan shows exactly what was published. Items that are malformed, or whose numbers no longer
+    // match the stored row, are shown as the stored text and numbers instead of being rebuilt.
+    if (!validItems(items)) return legacy;
+    const meal: Meal = { key, title: description.split('\n')[0].trim(), items };
+    const n = roundNutrients(mealNutrients(meal));
+    const l = legacy.legacy!;
+    const same = l.calories !== null && l.protein !== null && l.carbs !== null && l.fats !== null
+      && n.calories === l.calories && Math.abs(n.protein - l.protein) <= 0.05
+      && Math.abs(n.carbs - l.carbs) <= 0.05 && Math.abs(n.fats - l.fats) <= 0.05;
+    return same ? meal : legacy;
   });
   return {
     dietType: pointer.dietType,
@@ -109,7 +138,7 @@ export function toSaveMeals(draft: MealPlanDraft): SaveMealRow[] {
       return { meal_type, description: l.description, calories: l.calories, protein: l.protein, carbs: l.carbs, fats: l.fats, items: null };
     }
     if (!meal.items.length) {
-      return { meal_type, description: meal.title.trim() || meal_type, calories: 0, protein: 0, carbs: 0, fats: 0, items: [] };
+      return { meal_type, description: meal.title.trim(), calories: 0, protein: 0, carbs: 0, fats: 0, items: [] };
     }
     const titled: Meal = { ...meal, title: meal.title.trim() || defaultMealTitle(meal.items) };
     return { meal_type, description: mealDescription(titled), ...roundNutrients(mealNutrients(meal)), items: meal.items };
@@ -130,15 +159,14 @@ const V1_ALIASES: Record<MealKey, string[]> = {
 function legacyFromV1(raw: unknown, key: MealKey): Meal {
   if (!rec(raw)) return emptyMeal(key);
   const description = typeof raw.name === 'string' ? raw.name : typeof raw.description === 'string' ? raw.description : '';
-  const l = { description, calories: num(raw.calories), protein: num(raw.protein), carbs: num(raw.carbs), fats: num(raw.fats) };
+  const n = roundNutrients({ calories: num(raw.calories), protein: num(raw.protein), carbs: num(raw.carbs), fats: num(raw.fats) });
+  const l = { description, ...n };
   if (!description.trim() && !l.calories && !l.protein && !l.carbs && !l.fats) return emptyMeal(key);
   return { key, title: '', items: [], legacy: l };
 }
 
-const r1 = (n: number) => Math.round(n * 10) / 10;
 const sumTargets = (meals: Meal[]): Targets => {
-  const t = roundNutrients(dayNutrients(meals));
-  return { calories: Math.round(t.calories), protein: r1(t.protein), carbs: r1(t.carbs), fats: r1(t.fats) };
+  return roundNutrients(dayNutrients(meals));
 };
 
 /**
@@ -154,17 +182,17 @@ export function fromTemplateContent(content: string, fallback: { dietType?: Clie
 
   if (parsed.version !== undefined) {
     if (parsed.version !== 2) throw new Error(`This template uses version ${String(parsed.version)}, which this dashboard cannot read.`);
-    if (!rec(parsed.meals)) throw new Error('This template could not be read: it has no meals.');
     const dietType = parsed.dietType as ClientDiet;
     if (!DIETS.includes(dietType)) throw new Error('This template could not be read: its diet type is missing or unknown.');
     const t = rec(parsed.targets) ? parsed.targets : {};
     const calories = Math.round(num(t.calories));
     if (calories <= 0) throw new Error('This template could not be read: its calorie target is missing.');
     const meals = MEAL_KEYS.map((key): Meal => {
-      const m = (parsed.meals as Record<string, unknown>)[key];
+      const m = parsed[key];   // meals sit at the top level, under the same keys every other reader uses
       if (!rec(m)) return emptyMeal(key);
       if (m.legacy === true) return legacyFromV1(m, key);
-      const items = Array.isArray(m.items) ? (m.items as MealItem[]) : [];
+      const items = m.items === undefined ? [] : m.items;
+      if (!validItems(items)) throw new Error(`This template could not be read: the items in ${MEAL_TYPES[key]} are not valid.`);
       return { key, title: typeof m.title === 'string' ? m.title : '', items };
     });
     return { dietType, targets: { calories, protein: optNum(t.protein), carbs: optNum(t.carbs), fats: optNum(t.fats) }, meals };
@@ -173,12 +201,10 @@ export function fromTemplateContent(content: string, fallback: { dietType?: Clie
   const snacks = Array.isArray(parsed.snacks) ? parsed.snacks : [];
   let found = false;
   const meals = MEAL_KEYS.map((key): Meal => {
-    let raw: unknown = V1_ALIASES[key].map((a) => parsed[a]).find((v) => v !== undefined && v !== null);
-    if (raw === undefined) {
-      if (key === 'mid_morning_snack') raw = snacks[0];
-      if (key === 'evening_snack') raw = snacks[1];
-    }
-    if (raw !== undefined && rec(raw)) found = true;
+    // A snacks array wins over per-meal snack keys (as MealTemplateTable does).
+    const fromSnacks = key === 'mid_morning_snack' ? snacks[0] : key === 'evening_snack' ? snacks[1] : undefined;
+    const raw: unknown = fromSnacks || V1_ALIASES[key].map((a) => parsed[a]).find((v) => v !== undefined && v !== null);
+    if (rec(raw)) found = true;
     return legacyFromV1(raw, key);
   });
   if (!found) throw new Error('This template could not be read: it has no recognisable meals.');
@@ -192,22 +218,23 @@ export function fromTemplateContent(content: string, fallback: { dietType?: Clie
 }
 
 /**
- * v2: `{version:2, dietType, targets:{calories,protein,carbs,fats}, meals:{<MealKey>:{title,name,calories,protein,carbs,fats,items,legacy?}}}`.
+ * v2: `{version:2, dietType, targets:{calories,protein,carbs,fats}, <MealKey>:{title,name,calories,protein,carbs,fats,items,legacy?}, ...}`
+ * with the five meals at the TOP LEVEL under the snake_case keys the phone and old template readers use.
  * `name` (= description) and the macros stay per meal so older readers of v1 keep working.
  * `legacy: true` marks a written meal whose text must not be rebuilt from items.
  */
 export function toTemplateContent(draft: MealPlanDraft): string {
   const rows = toSaveMeals(draft);
-  const meals: Record<string, unknown> = {};
+  const out: Record<string, unknown> = { version: 2, dietType: draft.dietType, targets: draft.targets };
   MEAL_KEYS.forEach((key, i) => {
     const meal = mealByKey(draft, key);
     const r = rows[i];
-    meals[key] = {
+    out[key] = {
       title: meal.legacy ? '' : meal.title,
       name: r.description, calories: r.calories, protein: r.protein, carbs: r.carbs, fats: r.fats,
       items: meal.legacy ? [] : meal.items,
       ...(meal.legacy ? { legacy: true } : {}),
     };
   });
-  return JSON.stringify({ version: 2, dietType: draft.dietType, targets: draft.targets, meals });
+  return JSON.stringify(out);
 }

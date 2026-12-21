@@ -10,7 +10,8 @@ export function itemNutrients(item: MealItem): Nutrients {
 export function mealNutrients(meal: Meal): Nutrients {
   if (meal.legacy) {
     const { calories, protein, carbs, fats } = meal.legacy;
-    return { calories, protein, carbs, fats };
+    // A number the row never listed counts as 0 in totals; the null itself stays on meal.legacy.
+    return { calories: calories ?? 0, protein: protein ?? 0, carbs: carbs ?? 0, fats: fats ?? 0 };
   }
   return meal.items.reduce<Nutrients>((sum, item) => {
     const n = itemNutrients(item);
