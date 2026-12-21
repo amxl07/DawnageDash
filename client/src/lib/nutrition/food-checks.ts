@@ -1,0 +1,50 @@
+// Pure checks on a food_items row. Relative imports only so `tsx --test` can run it.
+export type DietTag = 'veg' | 'egg' | 'non_veg' | 'vegan';
+export type FoodFlag = 'calorie_mismatch' | 'impossible_macros' | 'missing_values' | 'duplicate_name';
+
+export interface FoodRow {
+  id?: string;
+  name: string;
+  serving_size?: number | null;
+  serving_unit?: string | null;
+  calories?: number | null;
+  protein?: number | null;
+  carbs?: number | null;
+  fats?: number | null;
+}
+
+const isNum = (v: unknown): v is number => typeof v === 'number' && Number.isFinite(v);
+export const foodNameKey = (name: string) => name.trim().toLowerCase();
+
+/** Flags in a fixed order: calorie_mismatch, impossible_macros, missing_values, duplicate_name. */
+export function checkFood(row: FoodRow, all?: FoodRow[]): FoodFlag[] {
+  const flags: FoodFlag[] = [];
+  const { serving_size: size, calories: kcal, protein: p, carbs: c, fats: f } = row;
+  const missing = !isNum(size) || size <= 0 || !isNum(kcal) || !isNum(p) || !isNum(c) || !isNum(f);
+
+  if (!missing) {
+    const computed = 4 * p + 4 * c + 9 * f;
+    const mismatch = kcal > 20 ? Math.abs(computed - kcal) > 0.25 * kcal : computed > 40;
+    if (mismatch) flags.push('calorie_mismatch');
+    const unit = (row.serving_unit ?? '').trim().toLowerCase();
+    if (size === 100 && (unit === 'g' || unit === 'ml') && p + c + f > 100) flags.push('impossible_macros');
+  } else {
+    flags.push('missing_values');
+  }
+
+  if (all) {
+    const key = foodNameKey(row.name ?? '');
+    if (all.filter((r) => foodNameKey(r.name ?? '') === key).length > 1) flags.push('duplicate_name');
+  }
+  return flags;
+}
+
+const NON_VEG = new Set(['chicken', 'mutton', 'fish', 'prawn', 'prawns', 'beef', 'pork', 'keema', 'tuna', 'salmon']);
+
+/** Whole-word guess; null means "needs a human". Non-veg words win over egg. */
+export function guessDietTag(name: string): DietTag | null {
+  const words = name.toLowerCase().match(/[a-z]+/g) ?? [];
+  if (words.some((w) => NON_VEG.has(w))) return 'non_veg';
+  if (words.some((w) => w === 'egg' || w === 'eggs')) return 'egg';
+  return null;
+}
