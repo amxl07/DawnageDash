@@ -15,7 +15,7 @@ export function ClientAppMoved({ appUrl }: { appUrl: string }) {
   return (
     <div className="min-h-screen w-full flex items-center justify-center p-4 bg-muted/30" data-testid="client-app-moved">
       <Card className="w-full max-w-md p-6 sm:p-8 space-y-6 rounded-3xl text-center">
-        <img src={logoUrl} alt="Dawnage" className="w-28 mx-auto" />
+        <img src={logoUrl} alt="Dawnage" className="w-28 mx-auto invert dark:invert-0" />
         <div className="space-y-2">
           <h1 className="text-2xl font-bold tracking-tight">Dawnage has a new home</h1>
           <p className="text-muted-foreground">

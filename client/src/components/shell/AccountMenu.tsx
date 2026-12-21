@@ -1,4 +1,5 @@
 import { useLocation } from "wouter";
+import { queryClient } from "@/lib/queryClient";
 import { ChevronDown, LogOut } from "lucide-react";
 import { useAuth } from "@/contexts/AuthContext";
 import {
@@ -25,7 +26,7 @@ export function AccountMenu({ canSignOut = true }: { canSignOut?: boolean }) {
           aria-label="Account menu"
           className="flex h-11 items-center gap-2 rounded-full bg-card pl-1 pr-3 shadow-raised outline-none focus-visible:ring-2 focus-visible:ring-ring"
         >
-          <span className="flex h-9 w-9 items-center justify-center rounded-full bg-brand font-display text-sm font-semibold text-capsule-active" aria-hidden>
+          <span className="flex h-9 w-9 items-center justify-center rounded-full bg-primary font-display text-sm font-semibold text-capsule-active" aria-hidden>
             {initialsOf(name)}
           </span>
           <span className="hidden min-w-0 text-left leading-tight md:block">
@@ -54,6 +55,7 @@ export function AccountMenu({ canSignOut = true }: { canSignOut?: boolean }) {
               data-testid="button-sign-out"
               onSelect={async () => {
                 await signOut();
+                queryClient.clear();
                 setLocation("/login");
               }}
             >

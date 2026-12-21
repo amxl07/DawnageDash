@@ -1,5 +1,5 @@
 import type { LucideIcon } from "lucide-react";
-import { CalendarDays, IndianRupee, LayoutDashboard, LayoutTemplate, UserCheck, UserPlus, Users, Utensils, Wallet } from "lucide-react";
+import { CalendarDays, IndianRupee, LayoutDashboard, LayoutTemplate, UserCheck, UserPlus, Users, Wallet } from "lucide-react";
 import { Link, useLocation } from "wouter";
 import logoUrl from "@assets/logo.png";
 import { useAuth } from "@/contexts/AuthContext";
@@ -22,7 +22,8 @@ const coachItems: Item[] = [
   { title: "Today", url: "/coach/clients", icon: CalendarDays, activeFor: ["/coach/today"] },
   { title: "Clients", url: "/coach/clients", icon: Users, activeFor: ["/coach/clients", "/clients"] },
   { title: "Templates", url: "/coach/templates", icon: LayoutTemplate },
-  { title: "Food list", url: "/foods", icon: Utensils },
+  // TODO(plan C card C11): show once /foods is routed
+  // { title: "Food list", url: "/foods", icon: Utensils },
   // TODO(plan B task 4): move to a button on Clients
   { title: "Claim clients", url: "/coach/claim", icon: UserPlus },
 ];
@@ -34,7 +35,8 @@ const adminItems: Item[] = [
   { title: "Business", url: "/admin/business", icon: IndianRupee },
   { title: "Payouts", url: "/admin/payouts", icon: Wallet },
   { title: "Templates", url: "/admin/templates", icon: LayoutTemplate },
-  { title: "Food list", url: "/foods", icon: Utensils },
+  // TODO(plan C card C11): show once /foods is routed
+  // { title: "Food list", url: "/foods", icon: Utensils },
 ];
 
 const isOn = (location: string, paths: string[]) => paths.some((p) => location === p || location.startsWith(`${p}/`));
@@ -61,6 +63,7 @@ export function AppSidebar2({ role }: { role: ShellRole }) {
         <div className={cn("flex justify-center pb-4", rail ? "px-0" : "px-2")}>
           <img src={logoUrl} alt="Dawnage AI" className={cn("h-auto", rail ? "w-[72px]" : "w-[148px]")} />
         </div>
+        <nav aria-label="Main">
         <SidebarMenu className="gap-1">
           {items.map((item) => {
             const active = isOn(location, item.activeFor ?? [item.url]);
@@ -76,7 +79,7 @@ export function AppSidebar2({ role }: { role: ShellRole }) {
                   aria-current={active ? "page" : undefined}
                   data-active={active}
                   className={cn(
-                    "flex items-center rounded-full text-sm outline-none focus-visible:ring-2 focus-visible:ring-ring",
+                    "flex items-center rounded-full text-sm outline-none focus-visible:ring-2 focus-visible:ring-sidebar-ring",
                     rail ? "min-h-[3.75rem] flex-col justify-center gap-1 rounded-xl px-1 py-2 text-center text-xs leading-tight" : "h-11 gap-3 px-4",
                     active
                       ? "bg-capsule-active font-display font-semibold text-capsule-ink"
@@ -90,10 +93,11 @@ export function AppSidebar2({ role }: { role: ShellRole }) {
             );
           })}
         </SidebarMenu>
+        </nav>
       </SidebarContent>
       <SidebarFooter className="px-3 pb-3">
         <div className={cn("flex items-center rounded-full bg-capsule-hover", rail ? "justify-center p-1.5" : "gap-3 p-2 pr-4")}>
-          <span title={name} role="img" aria-label={name} className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-brand font-display text-sm font-semibold text-capsule-active">
+          <span title={name} role="img" aria-label={name} className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-primary font-display text-sm font-semibold text-capsule-active">
             {initialsOf(name)}
           </span>
           {!rail && (

@@ -8,7 +8,7 @@
     "build": "vite build",
     "check": "tsc",
     "dash:colors": "node scripts/check-dash-colors.mjs",
-    "dash:build:shots": "VITE_SUPABASE_URL=https://preview.invalid VITE_SUPABASE_ANON_KEY=fake vite build --outDir ../dist-dash-shots --emptyOutDir",
+    "dash:build:shots": "VITE_CLIENT_APP_URL=https://client.preview.invalid VITE_SUPABASE_URL=https://preview.invalid VITE_SUPABASE_ANON_KEY=fake vite build --outDir ../dist-dash-shots --emptyOutDir",
     "dash:shots": "npm run dash:build:shots && playwright test -c playwright.dash.config.ts"
   },
   "dependencies": {

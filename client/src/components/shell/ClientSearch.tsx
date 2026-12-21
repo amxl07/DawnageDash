@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { Search } from "lucide-react";
-import { useLocation } from "wouter";
+import { Link, useLocation } from "wouter";
+import { useAuth } from "@/contexts/AuthContext";
 import { CommandDialog, CommandEmpty, CommandGroup, CommandInput, CommandItem, CommandList } from "@/components/ui/command";
 import { DialogDescription, DialogTitle } from "@/components/ui/dialog";
 import { useShellClients } from "./useShellData";
@@ -10,7 +11,8 @@ const isMac = typeof navigator !== "undefined" && /Mac|iPhone|iPad/.test(navigat
 export function ClientSearch() {
   const [open, setOpen] = useState(false);
   const [, setLocation] = useLocation();
-  const { clients } = useShellClients();
+  const { clients, isLoading, isAdminAll } = useShellClients();
+  const { setViewedCoachId } = useAuth();
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
@@ -41,7 +43,18 @@ export function ClientSearch() {
         <DialogDescription className="sr-only">Find a client by name or email and open their page.</DialogDescription>
         <CommandInput placeholder="Search clients by name or email" />
         <CommandList>
-          <CommandEmpty>No clients match that search.</CommandEmpty>
+          {isLoading ? (
+            <div className="py-6 text-center text-sm text-muted-foreground" role="status">Loading clients…</div>
+          ) : clients.length === 0 ? (
+            <div className="py-6 text-center text-sm text-muted-foreground">
+              No clients yet.{" "}
+              {!isAdminAll ? (
+                <Link href="/coach/claim" onClick={() => setOpen(false)} className="font-medium text-primary underline underline-offset-2">Claim clients</Link>
+              ) : null}
+            </div>
+          ) : (
+            <CommandEmpty>No clients match that search.</CommandEmpty>
+          )}
           <CommandGroup heading="Clients">
             {clients.map((c) => (
               <CommandItem
@@ -49,6 +62,8 @@ export function ClientSearch() {
                 value={`${c.full_name ?? ""} ${c.email ?? ""} ${c.id}`}
                 onSelect={() => {
                   setOpen(false);
+                  // Same as the admin Clients page: open the client in their coach's context.
+                  if (isAdminAll && c.coach_id) setViewedCoachId(c.coach_id);
                   setLocation(`/clients/${c.id}/overview`);
                 }}
               >

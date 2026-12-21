@@ -333,9 +333,9 @@ export const TABLES: Record<string, Row[]> = {
 
 const part = (value: unknown) => Buffer.from(JSON.stringify(value)).toString('base64url');
 
-export function authUser(role: 'coach' | 'admin') {
-  const id = role === 'coach' ? COACH_ID : ADMIN_ID;
-  const name = role === 'coach' ? 'Riya Menon' : 'Dawnage Admin';
+export function authUser(role: 'coach' | 'admin' | 'client') {
+  const id = role === 'coach' ? COACH_ID : role === 'client' ? ASHA_ID : ADMIN_ID;
+  const name = role === 'coach' ? 'Riya Menon' : role === 'client' ? 'Asha Rao' : 'Dawnage Admin';
   return {
     id, aud: 'authenticated', role: 'authenticated', email: emailOf(name), email_confirmed_at: '2026-01-01T00:00:00Z',
     app_metadata: { provider: 'email', providers: ['email'], role }, user_metadata: { role, full_name: name },
@@ -343,7 +343,7 @@ export function authUser(role: 'coach' | 'admin') {
   };
 }
 
-export function authSession(role: 'coach' | 'admin') {
+export function authSession(role: 'coach' | 'admin' | 'client') {
   const user = authUser(role);
   return {
     access_token: `${part({ alg: 'HS256', typ: 'JWT' })}.${part({ sub: user.id, exp: 2208988800, role: 'authenticated' })}.fictional`,
