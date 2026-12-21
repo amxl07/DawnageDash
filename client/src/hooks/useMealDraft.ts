@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { samePlan } from '@/lib/nutrition/draft';
 import { validItems } from '@/lib/nutrition/plan-io';
 import { MEAL_KEYS, type MealPlanDraft } from '@/lib/nutrition/types';
@@ -11,7 +11,10 @@ const fin = (v: unknown) => typeof v === 'number' && Number.isFinite(v);
 
 /** Checks the shape of a stored draft (meals and items included) before it is trusted. */
 function validDraft(v: unknown): v is MealPlanDraft {
-  if (!isRec(v) || !DIETS.includes(v.dietType as string) || !isRec(v.targets) || !fin(v.targets.calories) || !Array.isArray(v.meals)) return false;
+  if (!isRec(v) || !DIETS.includes(v.dietType as string) || !isRec(v.targets) || !Array.isArray(v.meals)) return false;
+  const t = v.targets;
+  if (!fin(t.calories) || (t.calories as number) <= 0) return false;
+  if (!(['protein', 'carbs', 'fats'] as const).every((k) => t[k] === null || fin(t[k]))) return false;   // missing counts as invalid
   return v.meals.every((m) => {
     if (!isRec(m) || !MEAL_KEYS.includes(m.key as never) || typeof m.title !== 'string' || !Array.isArray(m.items) || !validItems(m.items)) return false;
     if (m.legacy === undefined) return true;
@@ -19,23 +22,32 @@ function validDraft(v: unknown): v is MealPlanDraft {
   });
 }
 
+/** Clients whose stored draft was ignored as invalid: it stays in storage until the coach's next change overwrites it. */
+const ignoredInvalid = new Set<string>();
+
 /** A stored draft that is unreadable or invalid is ignored and left in storage untouched. */
 function readStored(clientId: string): MealPlanDraft | null {
   try {
     const raw = localStorage.getItem(keyOf(clientId));
     if (!raw) return null;
     const v: unknown = JSON.parse(raw);
-    if (validDraft(v)) return v;
+    if (validDraft(v)) { ignoredInvalid.delete(clientId); return v; }
+    ignoredInvalid.add(clientId);
     console.warn(`Ignoring the saved meal plan draft for ${clientId}: it is not a valid draft.`);
   } catch (e) {
+    ignoredInvalid.add(clientId);
     console.warn(`Could not read the saved meal plan draft for ${clientId}.`, e);
   }
   return null;
 }
 function writeStored(clientId: string, draft: MealPlanDraft): boolean {
-  try { localStorage.setItem(keyOf(clientId), JSON.stringify(draft)); return true; } catch { return false; }
+  try {
+    localStorage.setItem(keyOf(clientId), JSON.stringify(draft));
+    ignoredInvalid.delete(clientId);   // the overwrite replaced the ignored data
+    return true;
+  } catch { return false; }
 }
-const clearStored = (clientId: string) => { try { localStorage.removeItem(keyOf(clientId)); } catch { /* ignore */ } };
+const clearStored = (clientId: string) => { ignoredInvalid.delete(clientId); try { localStorage.removeItem(keyOf(clientId)); } catch { /* ignore */ } };
 
 const initial = (clientId: string, published: MealPlanDraft | null) => {
   const stored = readStored(clientId);
@@ -60,7 +72,7 @@ export function useMealDraft(clientId: string, published: MealPlanDraft | null) 
   const [storedLocally, setStoredLocally] = useState(true);
   const prevPublished = useRef(published);
   const latest = useRef(state);
-  latest.current = state;
+  useLayoutEffect(() => { latest.current = state; });
 
   // Switching client: re-seed during render so no render pairs one client's draft with another's id.
   let current = state;
@@ -74,12 +86,16 @@ export function useMealDraft(clientId: string, published: MealPlanDraft | null) 
     const before = prevPublished.current;
     prevPublished.current = published;
     if (samePlan(before, published)) return;
-    setState((s) => (s.clientId === clientId && samePlan(s.draft, before) ? { clientId, draft: initial(clientId, published) } : s));
+    const next = initial(clientId, published);   // read storage here, not inside the updater
+    setState((s) => (s.clientId === clientId && samePlan(s.draft, before) ? { clientId, draft: next } : s));
   }, [clientId, published]);
 
   useEffect(() => {
     if (state.clientId !== clientId) return;   // never write one client's draft under another's key
-    if (samePlan(state.draft, published)) { clearStored(clientId); setStoredLocally(true); }
+    if (samePlan(state.draft, published)) {
+      if (!ignoredInvalid.has(clientId)) clearStored(clientId);   // an ignored invalid draft is left as it is
+      setStoredLocally(true);
+    }
     else if (state.draft) setStoredLocally(writeStored(clientId, state.draft));
   }, [clientId, state, published]);
 

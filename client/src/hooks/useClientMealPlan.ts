@@ -61,7 +61,7 @@ export function useClientMealPlan(clientId: string) {
     queryFn: async (): Promise<ClientMealPlan> => {
       const since = format(subDays(new Date(), 6), 'yyyy-MM-dd');
       const [user, plans, questionnaire, scores, weight] = await Promise.all([
-        supabase.from('users').select('id, active_meal_plan, coach_id, profile_data').eq('id', clientId).maybeSingle(),
+        supabase.from('users').select('id, active_meal_plan, profile_data').eq('id', clientId).maybeSingle(),
         supabase.from('meal_plans').select('*').eq('user_id', clientId),
         supabase.from('onboarding_questionnaire').select('answers').eq('user_id', clientId).order('created_at', { ascending: false }).limit(1),   // no unique key on user_id: take the latest row
         supabase.from('daily_check_ins').select('nutrition_score').eq('user_id', clientId).gte('date', since).not('nutrition_score', 'is', null),
@@ -69,7 +69,7 @@ export function useClientMealPlan(clientId: string) {
       ]);
       if (user.error) throw user.error;
       if (plans.error) throw plans.error;
-      const row = user.data as { active_meal_plan?: unknown; coach_id?: string | null; profile_data?: Record<string, unknown> | null } | null;
+      const row = user.data as { active_meal_plan?: unknown; profile_data?: Record<string, unknown> | null } | null;
       const rows = (plans.data ?? []) as MealPlanRow[];
 
       const pointer = parsePointer(row?.active_meal_plan);
