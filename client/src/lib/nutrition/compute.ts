@@ -1,6 +1,8 @@
 import type { Food, Meal, MealItem, Nutrients } from './types';
 
 export function itemNutrients(item: MealItem): Nutrients {
+  // A food saved with serving_size 0 has no usable per-amount values: count it as 0 rather than NaN/Infinity.
+  if (!(item.base.serving_size > 0)) return { calories: 0, protein: 0, carbs: 0, fats: 0 };
   const f = (item.quantity * item.unit_base_amount) / item.base.serving_size;
   return { calories: item.base.calories * f, protein: item.base.protein * f, carbs: item.base.carbs * f, fats: item.base.fats * f };
 }

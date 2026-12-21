@@ -167,3 +167,76 @@ test('splitLegacyDescription splits on newlines', () => {
 test('meal types', () => {
   assert.deepEqual(MEAL_KEYS.map(k => MEAL_TYPES[k]), ['Breakfast', 'Mid Morning Snack', 'Lunch', 'Evening Snack', 'Dinner']);
 });
+
+// ---- review fix round 1 ----
+import type { Food } from '../client/src/lib/nutrition/types';
+const mk = (o: Partial<Food> & { id: string; name: string }): Food => ({
+  serving_size: 100, serving_unit: 'g', calories: 100, protein: 5, carbs: 10, fats: 3,
+  verified: true, diet_tag: 'veg', aliases: [], portions: [], coach_id: null, ...o,
+});
+
+test('a food whose own unit word is the whole query is an exact match', () => {
+  for (const q of ['egg', '2 egg', '2 eggs']) assert.equal(top(searchFoods(allFoods, q, 'Eggetarian'))[0], 'Whole egg', q);
+  assert.deepEqual(top(searchFoods(allFoods, '2 eggs', 'Eggetarian')), ['Whole egg', 'egg', 2]);
+  assert.deepEqual(top(searchFoods(allFoods, '4 egg whites', 'Eggetarian')), ['Egg white', 'egg white', 4]);
+});
+test('scalePlan ignores locked and legacy calories when computing the factor', () => {
+  const meals = ashaMeals();
+  meals[0].items = meals[0].items.map(i => ({ ...i, locked: true }));
+  const legacy = { description: 'Thali', calories: 600, protein: 20, carbs: 80, fats: 20 };
+  meals[2] = { ...meals[2], items: [], legacy };
+  const before = JSON.stringify([meals[0], meals[2]]);
+  const { meals: out } = scalePlan(meals, 2200);
+  const kcal = dayNutrients(out).calories;
+  assert.ok(Math.abs(kcal - 2200) / 2200 <= 0.05, `got ${kcal}`);
+  assert.equal(JSON.stringify([out[0], out[2]]), before);
+  assert.deepEqual(scalePlan(meals, 300).changes, []);   // fixed calories already above target
+});
+test('allergyWarning handles short allergens, plurals and filler words', () => {
+  assert.equal(allergyWarning(foods.egg, 'Allergic to egg'), 'Check allergy: egg');
+  const soy = mk({ id: 'f-soy', name: 'Soy chunks' });
+  assert.equal(allergyWarning(soy, 'Allergic to soy'), 'Check allergy: soy');
+  assert.equal(allergyWarning({ name: 'Coconut', aliases: [] }, 'Allergic to nuts'), null);
+  assert.equal(allergyWarning({ name: 'Poha with peanuts', aliases: [] }, 'Fine with everything'), null);
+  assert.equal(allergyWarning({ name: 'Tomato', aliases: [] }, 'Allergic to tomatoes'), 'Check allergy: tomatoes');
+});
+test('search cleans punctuation and reads fractions', () => {
+  assert.deepEqual(top(searchFoods(allFoods, '2 roti,', 'Eggetarian')), ['Roti (wheat flour)', 'roti', 2]);
+  assert.deepEqual(top(searchFoods(allFoods, 'paneer, 100g', 'Eggetarian')), ['Low fat paneer', 'g', 100]);
+  assert.deepEqual(top(searchFoods(allFoods, '1/2 katori dal', 'Vegetarian')), ['Masoor dal, cooked', 'katori', 0.5]);
+  assert.equal(parseFoodQuery('1/2 katori dal').quantity, 0.5);
+});
+test('a zero or negative quantity counts as no quantity', () => {
+  assert.equal(parseFoodQuery('paneer 0').quantity, null);
+  assert.deepEqual(top(searchFoods(allFoods, 'paneer 0', 'Vegetarian')), ['Low fat paneer', 'g', 100]);
+});
+test('per-piece base foods', () => {
+  const samosa = mk({ id: 'f-sam', name: 'Samosa', serving_size: 1, serving_unit: 'pcs', calories: 260, portions: [{ label: 'box', base_amount: 6, grams: 180 }] });
+  const laddu = mk({ id: 'f-lad', name: 'Laddu', serving_size: 1, serving_unit: 'pcs', calories: 200 });
+  assert.deepEqual(top(searchFoods([samosa], 'samosa 2', 'Vegetarian')), ['Samosa', 'pcs', 2]);
+  assert.deepEqual(top(searchFoods([samosa], 'samosa 360g', 'Vegetarian')), ['Samosa', 'box', 2]);
+  assert.deepEqual(top(searchFoods([laddu], 'laddu 100g', 'Vegetarian')), ['Laddu', 'pcs', 1]);
+});
+test('convertQuantity to the same unit changes nothing', () => {
+  const egg = { ...itemFromFood(foods.egg, unitOptions(foods.egg)[1], 1.5) };
+  assert.deepEqual(convertQuantity(egg, unitOptions(foods.egg)[1]), egg);
+});
+test('bad data never produces NaN or Infinity', () => {
+  const bad = mk({ id: 'f-bad', name: 'Bad', serving_size: 0, portions: [{ label: 'x', base_amount: 0 }, { label: 'y', base_amount: 10, step: 0 }, { label: 'z', base_amount: 5, step: -1 }] });
+  assert.deepEqual(unitOptions(bad).map(u => [u.id, u.step]), [['g', 'mass'], ['y', 0.5], ['z', 0.5]]);
+  const item = itemFromFood(bad, unitOptions(bad)[0], 50);
+  const n = itemNutrients(item);
+  assert.deepEqual(n, { calories: 0, protein: 0, carbs: 0, fats: 0 });
+  const r = replaceFood(ashaMeals()[0].items[0], bad, unitOptions(bad)[0]);
+  assert.ok(Number.isFinite(r.quantity) && r.quantity > 0);
+  const { meals } = scalePlan([{ key: 'breakfast', title: 't', items: [item] }, ...ashaMeals().slice(1)], 1750);
+  assert.ok(Number.isFinite(dayNutrients(meals).calories));
+});
+test('legacy fractions', () => {
+  const [p] = splitLegacyDescription('Milk (1/2 glass)');
+  assert.deepEqual([p.name, p.quantity, p.unit], ['Milk', 0.5, 'glass']);
+});
+test('replaceFood keeps the lock', () => {
+  const paneer = { ...itemFromFood(foods.lowFatPaneer, unitOptions(foods.lowFatPaneer)[0], 100), locked: true };
+  assert.equal(replaceFood(paneer, foods.tofu, unitOptions(foods.tofu)[0]).locked, true);
+});

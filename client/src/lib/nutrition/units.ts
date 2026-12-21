@@ -17,9 +17,9 @@ export function unitOptions(food: Food): UnitOption[] {
     id: food.serving_unit, label: food.serving_unit, plural: food.serving_unit,
     base_amount: 1, step: mass ? 'mass' : 0.5,
   };
-  const portions = food.portions.map<UnitOption>((p) => ({
+  const portions = food.portions.filter((p) => p.base_amount > 0).map<UnitOption>((p) => ({
     id: p.label, label: p.label, plural: p.plural ?? p.label,
-    base_amount: p.base_amount, grams: p.grams, step: p.step ?? 0.5,
+    base_amount: p.base_amount, grams: p.grams, step: p.step && p.step > 0 ? p.step : 0.5,
   }));
   return [base, ...portions];
 }
@@ -31,12 +31,15 @@ export function stepFor(step: number | 'mass', quantity: number, direction: 1 | 
 }
 
 export function roundToStep(q: number, step: number): number {
+  if (!(step > 0)) return q;
   return fixTo(Math.max(step, Math.round(q / step) * step), step);
 }
 
 const stepNumber = (u: UnitOption): number => (u.step === 'mass' ? 5 : u.step);
 
 export function convertQuantity(item: MealItem, to: UnitOption): MealItem {
+  if (!(to.base_amount > 0)) return item;
+  if (to.label === item.unit && to.base_amount === item.unit_base_amount) return item;
   const amount = item.quantity * item.unit_base_amount;
   const step = stepNumber(to);
   return {

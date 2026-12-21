@@ -1,11 +1,15 @@
 import { dietWarning } from './guards';
 import type { ClientDiet, Food } from './types';
-import { isMassUnit, unitOptions, type UnitOption } from './units';
+import { isMassUnit, roundToStep, unitOptions, type UnitOption } from './units';
 
 export interface FoodMatch { food: Food; unit: UnitOption; quantity: number; dietWarning: string | null }
 
 const MASS_WORDS = new Set(['g', 'gm', 'gms', 'gram', 'grams', 'ml', 'mls']);
-const NUM = /^\d+(?:\.\d+)?$/;
+const NUM = /^(?:\d+(?:\.\d+)?|\d+\/[1-9]\d*)$/;
+const toNum = (s: string): number => {
+  const [a, b] = s.split('/');
+  return b ? Number(a) / Number(b) : Number(a);
+};
 const norm = (w: string) => {
   const k = w.toLowerCase();
   return k.length > 3 && k.endsWith('s') ? k.slice(0, -1) : k;
@@ -13,23 +17,24 @@ const norm = (w: string) => {
 const tokens = (s: string) => s.toLowerCase().split(/[^a-z0-9.]+/).filter(Boolean);
 
 export function parseFoodQuery(text: string): { quantity: number | null; unitWord: string | null; words: string[] } {
-  const parts = text.toLowerCase().trim().split(/\s+/).filter(Boolean);
+  const parts = text.toLowerCase().replace(/[^a-z0-9./\s]/g, ' ').trim().split(/\s+/).filter(Boolean);
   let quantity: number | null = null;
   let unitWord: string | null = null;
   const words: string[] = [];
   for (let i = 0; i < parts.length; i++) {
     const p = parts[i];
-    const glued = p.match(/^(\d+(?:\.\d+)?)([a-z]+)$/);
+    const glued = p.match(/^(\d+(?:\.\d+)?|\d+\/[1-9]\d*)([a-z]+)$/);
     if (quantity === null && glued) {
-      quantity = Number(glued[1]);
+      quantity = toNum(glued[1]);
       if (MASS_WORDS.has(glued[2])) unitWord = glued[2]; else words.push(glued[2]);
     } else if (quantity === null && NUM.test(p)) {
-      quantity = Number(p);
+      quantity = toNum(p);
       if (i + 1 < parts.length && MASS_WORDS.has(parts[i + 1])) { unitWord = parts[i + 1]; i++; }
     } else {
       words.push(p);
     }
   }
+  if (quantity !== null && !(quantity > 0)) quantity = null;
   return { quantity, unitWord, words };
 }
 
@@ -63,28 +68,43 @@ export function searchFoods(
     // A word equal to one of this food's portion labels is the unit word.
     let unit: UnitOption | undefined;
     let foodWords = q.words;
+    let ownUnitOnly = false;
     if (!q.unitWord) {
       const idx = q.words.findIndex((w) => options.slice(1).some((o) => norm(o.label) === norm(w) || norm(o.plural) === norm(w)));
       if (idx >= 0) {
         const w = q.words[idx];
         unit = options.slice(1).find((o) => norm(o.label) === norm(w) || norm(o.plural) === norm(w));
         foodWords = q.words.filter((_, i) => i !== idx);
-        if (foodWords.length === 0) foodWords = [w];
+        if (foodWords.length === 0) { foodWords = [w]; ownUnitOnly = true; }
       }
     }
-    const tier = matchTier(food, foodWords);
-    if (tier === null) continue;
+    const found = matchTier(food, foodWords);
+    if (found === null) continue;
+    const tier = ownUnitOnly ? 0 : found;
 
     const base = options[0];
-    let quantity: number;
+    const massBase = isMassUnit(base.id);
+    let quantity: number | null = null;
     if (!unit) {
-      if (q.unitWord && isMassUnit(base.id)) unit = base;
+      if (q.unitWord) {
+        if (massBase) unit = base;
+        else {
+          // Typed grams on a per-piece food: convert through a portion that knows its grams, else ignore the number.
+          const p = options.slice(1).find((o) => o.grams && o.grams > 0);
+          if (p && q.quantity !== null) {
+            unit = p;
+            quantity = roundToStep(q.quantity / p.grams!, p.step === 'mass' ? 5 : p.step);
+          } else unit = base;
+        }
+      } else if (!massBase) unit = base;
       else if (q.quantity !== null && q.quantity >= 20) unit = base;
       else if (q.quantity !== null && options.length > 1) unit = options[1];
       else unit = base;
     }
-    if (q.quantity !== null) quantity = q.quantity;
-    else quantity = unit.step === 'mass' ? 100 : 1;
+    if (quantity === null) {
+      const ignoreNumber = q.unitWord && !massBase && unit === base;
+      quantity = q.quantity !== null && !ignoreNumber ? q.quantity : unit.step === 'mass' ? 100 : 1;
+    }
     rows.push({ m: { food, unit, quantity, dietWarning: warning }, tier, ok: !warning });
   }
 

@@ -4,13 +4,20 @@ import { isMassUnit, roundToStep, itemFromFood, type UnitOption } from './units'
 
 export interface ScaleChange { key: MealKey; index: number; food_name: string; unit: string; from: number; to: number }
 
-const stepOf = (item: MealItem): number => (isMassUnit(item.unit) ? 5 : item.unit_step || 0.5);
+const stepOf = (item: MealItem): number => (isMassUnit(item.unit) ? 5 : item.unit_step && item.unit_step > 0 ? item.unit_step : 0.5);
 const scalable = (meal: Meal, item: MealItem) => !meal.legacy && !item.locked;
 
 function scaleMeals(meals: Meal[], targetCalories: number): { meals: Meal[]; changes: ScaleChange[] } {
   const planned = dayNutrients(meals).calories;
   if (!(planned > 0) || !(targetCalories > 0)) return { meals, changes: [] };
-  const factor = targetCalories / planned;
+  // Locked items and legacy meals stay as they are, so the factor only spreads the rest of the target.
+  let fixed = 0;
+  meals.forEach((meal) => {
+    if (meal.legacy) fixed += meal.legacy.calories;
+    else meal.items.forEach((it) => { if (it.locked) fixed += itemNutrients(it).calories; });
+  });
+  if (!(targetCalories - fixed > 0) || !(planned - fixed > 0)) return { meals, changes: [] };
+  const factor = (targetCalories - fixed) / (planned - fixed);
 
   // Pass 1: every unlocked item, to its own step.
   let next = meals.map((meal) => ({
@@ -50,7 +57,9 @@ export function scaleMeal(meal: Meal, targetCalories: number): { meal: Meal; cha
 export function replaceFood(item: MealItem, food: Food, unit: UnitOption): MealItem {
   const kcal = itemNutrients(item).calories;
   const step = unit.step === 'mass' ? 5 : unit.step;
-  const perBaseUnit = food.calories / food.serving_size;
-  const quantity = perBaseUnit > 0 ? roundToStep(kcal / perBaseUnit / unit.base_amount, step) : step;
-  return itemFromFood(food, unit, quantity);
+  // serving_size 0 (bad data) has no per-amount calories: fall back to one step instead of Infinity.
+  const perBaseUnit = food.serving_size > 0 ? food.calories / food.serving_size : 0;
+  const quantity = perBaseUnit > 0 && unit.base_amount > 0 ? roundToStep(kcal / perBaseUnit / unit.base_amount, step) : step;
+  const next = itemFromFood(food, unit, quantity);
+  return item.locked ? { ...next, locked: true } : next;
 }

@@ -4,8 +4,11 @@ export interface LegacyPart { text: string; name: string; quantity: number | nul
 
 export function splitLegacyDescription(text: string): LegacyPart[] {
   return text.split(/[,\n]/).map((s) => s.trim()).filter(Boolean).map((part) => {
-    const m = part.match(/^(.*?)\s*\(\s*(\d+(?:\.\d+)?)\s*([^)]*?)\s*\)$/);
-    if (m && m[1]) return { text: part, name: m[1].trim(), quantity: Number(m[2]), unit: m[3] || null };
+    const m = part.match(/^(.*?)\s*\(\s*(\d+(?:\.\d+)?|\d+\/[1-9]\d*)\s*([a-zA-Z][^)]*?)?\s*\)$/);
+    if (m && m[1]) {
+      const [a, b] = m[2].split('/');
+      return { text: part, name: m[1].trim(), quantity: b ? Number(a) / Number(b) : Number(a), unit: m[3] || null };
+    }
     return { text: part, name: part, quantity: null, unit: null };
   });
 }

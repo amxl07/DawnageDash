@@ -7,7 +7,9 @@ export function dietWarning(food: Pick<Food, 'diet_tag'>, diet: ClientDiet): str
   return null;
 }
 
-const IGNORED = new Set(['none', 'nil', 'known', 'allergic', 'allergy', 'allergies', 'and', 'any', 'not']);
+const IGNORED = new Set(['none', 'nil', 'known', 'allergic', 'allergy', 'allergies', 'and', 'any', 'not',
+  'with', 'from', 'free', 'have', 'like', 'food', 'foods', 'only', 'also', 'some', 'mild', 'eat', 'eating']);
+const SHORT_ALLERGENS = new Set(['egg', 'soy', 'nut', 'oat']);
 const singular = (w: string) => (w.length > 3 && w.endsWith('s') ? w.slice(0, -1) : w);
 const wordsOf = (s: string) => s.toLowerCase().split(/[^a-z]+/).filter(Boolean);
 
@@ -15,8 +17,9 @@ export function allergyWarning(food: Pick<Food, 'name' | 'aliases'>, allergyAnsw
   if (!allergyAnswer) return null;
   const foodWords = new Set([food.name, ...food.aliases].flatMap(wordsOf).map(singular));
   for (const w of wordsOf(allergyAnswer)) {
-    if (w.length < 4 || IGNORED.has(w)) continue;
-    if (foodWords.has(singular(w))) return `Check allergy: ${w}`;
+    if ((w.length < 4 && !SHORT_ALLERGENS.has(w)) || IGNORED.has(w)) continue;
+    const forms = [singular(w), w.endsWith('oes') ? w.slice(0, -2) : singular(w)];
+    if (forms.some((f) => foodWords.has(f))) return `Check allergy: ${w}`;
   }
   return null;
 }
