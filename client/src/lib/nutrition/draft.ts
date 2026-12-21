@@ -1,5 +1,6 @@
 // Draft comparison for the meal plan builder. Pure; relative imports only so `tsx --test` can run it.
 import type { MealPlanDraft } from './types';
+import { toPointer, toSaveMeals } from './plan-io';
 
 const EPSILON = 1e-9;
 
@@ -28,4 +29,16 @@ function same(a: unknown, b: unknown): boolean {
  */
 export function draftsEqual(a: MealPlanDraft | null, b: MealPlanDraft | null): boolean {
   return same(a, b);
+}
+
+const published = (d: MealPlanDraft) => ({ pointer: JSON.parse(toPointer(d)), meals: toSaveMeals(d) });
+
+/**
+ * True when two drafts would publish the same plan (same pointer, same rows). Unlike draftsEqual this survives
+ * a publish round trip: an empty title becoming the default title, trailing spaces, a fractional calorie target.
+ * Used for dirty, restore, follow and autosave decisions. Two nulls are equal.
+ */
+export function samePlan(a: MealPlanDraft | null, b: MealPlanDraft | null): boolean {
+  if (a === null || b === null) return a === b;
+  return same(published(a), published(b));
 }

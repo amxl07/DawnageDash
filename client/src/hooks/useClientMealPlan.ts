@@ -1,11 +1,13 @@
 import { useQuery } from '@tanstack/react-query';
 import { format, subDays } from 'date-fns';
 import { supabase } from '@/lib/supabase';
-import { fromRows, parsePointer, type MealPlanRow } from '@/lib/nutrition/plan-io';
+import { fromRows, parsePointer, type MealPlanRow, type MealPointer } from '@/lib/nutrition/plan-io';
 import type { MealPlanDraft } from '@/lib/nutrition/types';
 
 export interface ClientMealProfile {
   allergies: string | null;
+  /** True when the allergy answer could not be read (the read failed or the answers were malformed): show "Couldn't read allergies", not "none". */
+  allergiesUnknown: boolean;
   usualMeals: string | null;
   eatingChallenges: string | null;
   goal: string | null;
@@ -17,6 +19,8 @@ export interface ClientMealProfile {
 
 export interface ClientMealPlan {
   draft: MealPlanDraft | null;
+  /** The client's active plan pointer (users.active_meal_plan), null when unset or unreadable. */
+  pointer: MealPointer | null;
   profile: ClientMealProfile;
   publishedAt: string | null;
   publishedBy: string | null;
@@ -27,11 +31,13 @@ const text = (v: unknown): string | null => {
   return s.trim() ? s.trim() : null;
 };
 
-function answersOf(raw: unknown): Record<string, unknown> {
+/** null when the answers are present but unreadable. A missing row or empty answers read as {}. */
+function answersOf(raw: unknown): Record<string, unknown> | null {
+  if (raw === null || raw === undefined) return {};
   try {
     const parsed = typeof raw === 'string' ? JSON.parse(raw || '{}') : raw;
-    return parsed && typeof parsed === 'object' && !Array.isArray(parsed) ? (parsed as Record<string, unknown>) : {};
-  } catch { return {}; }
+    return parsed && typeof parsed === 'object' && !Array.isArray(parsed) ? (parsed as Record<string, unknown>) : null;
+  } catch { return null; }
 }
 
 /**
@@ -42,9 +48,10 @@ function answersOf(raw: unknown): Record<string, unknown> {
  *   v2_eating_challenges / q14, falling back to users.profile_data.allergies / .goal (as the client header does).
  * - profile.weightKg: latest non-null daily_check_ins.morning_weight; profile.nutritionAvg7d: mean daily_check_ins.nutrition_score, last 7 days.
  * - publishedAt: latest meal_plans.updated_at over all the client's rows.
- * - publishedBy: the client's coach's name (users.full_name via users.coach_id) when readable, else null.
- *   It is the coach assigned now, not a record of who published.
- * The secondary reads (answers, check-ins, coach name) fail soft to null; the plan reads throw.
+ * - publishedBy: always null (nothing records who published); kept so the UI can show "Published {date}".
+ * - pointer: the parsed users.active_meal_plan (null when unset), so the builder can say the client sees the shared template when there are no rows.
+ * - profile.allergiesUnknown: the questionnaire read failed or its answers were malformed (no answers at all is not unknown).
+ * The questionnaire row is the latest by created_at (the table has no unique user key). Check-in reads fail soft to null; the plan reads throw.
  */
 export function useClientMealPlan(clientId: string) {
   const query = useQuery({
@@ -56,7 +63,7 @@ export function useClientMealPlan(clientId: string) {
       const [user, plans, questionnaire, scores, weight] = await Promise.all([
         supabase.from('users').select('id, active_meal_plan, coach_id, profile_data').eq('id', clientId).maybeSingle(),
         supabase.from('meal_plans').select('*').eq('user_id', clientId),
-        supabase.from('onboarding_questionnaire').select('answers').eq('user_id', clientId).maybeSingle(),
+        supabase.from('onboarding_questionnaire').select('answers').eq('user_id', clientId).order('created_at', { ascending: false }).limit(1),   // no unique key on user_id: take the latest row
         supabase.from('daily_check_ins').select('nutrition_score').eq('user_id', clientId).gte('date', since).not('nutrition_score', 'is', null),
         supabase.from('daily_check_ins').select('morning_weight').eq('user_id', clientId).not('morning_weight', 'is', null).order('date', { ascending: false }).limit(1),
       ]);
@@ -69,23 +76,20 @@ export function useClientMealPlan(clientId: string) {
       const draft = pointer ? fromRows(rows, pointer) : null;
       const publishedAt = rows.reduce<string | null>((latest, r) => (r.updated_at && (!latest || r.updated_at > latest) ? r.updated_at : latest), null);
 
-      const a = questionnaire.error ? {} : answersOf((questionnaire.data as { answers?: unknown } | null)?.answers);
+      const answers = questionnaire.error ? null : answersOf((questionnaire.data?.[0] as { answers?: unknown } | undefined)?.answers);
+      const a = answers ?? {};
       const pd = row?.profile_data ?? {};
       const nums = (scores.error ? [] : (scores.data ?? [])).map((s) => Number((s as { nutrition_score: unknown }).nutrition_score)).filter(Number.isFinite);
       const w = weight.error ? null : Number((weight.data?.[0] as { morning_weight?: unknown } | undefined)?.morning_weight);
 
-      let publishedBy: string | null = null;
-      if (publishedAt && row?.coach_id) {
-        const coach = await supabase.from('users').select('full_name').eq('id', row.coach_id).maybeSingle();
-        if (!coach.error) publishedBy = text((coach.data as { full_name?: unknown } | null)?.full_name);
-      }
-
       return {
         draft,
+        pointer,
         publishedAt,
-        publishedBy,
+        publishedBy: null,
         profile: {
           allergies: text(a.q64) ?? text(pd.allergies),
+          allergiesUnknown: answers === null,
           usualMeals: text(a.v2_usual_meals),
           eatingChallenges: text(a.v2_eating_challenges),
           goal: text(a.q14) ?? text(pd.goal),
@@ -99,7 +103,8 @@ export function useClientMealPlan(clientId: string) {
   const d = query.data;
   return {
     draft: d?.draft ?? null,
-    profile: d?.profile ?? { allergies: null, usualMeals: null, eatingChallenges: null, goal: null, weightKg: null, nutritionAvg7d: null },
+    pointer: d?.pointer ?? null,
+    profile: d?.profile ?? { allergies: null, allergiesUnknown: false, usualMeals: null, eatingChallenges: null, goal: null, weightKg: null, nutritionAvg7d: null },
     publishedAt: d?.publishedAt ?? null,
     publishedBy: d?.publishedBy ?? null,
     isLoading: query.isLoading,

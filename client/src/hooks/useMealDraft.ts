@@ -1,66 +1,98 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { draftsEqual } from '@/lib/nutrition/draft';
-import type { MealPlanDraft } from '@/lib/nutrition/types';
+import { samePlan } from '@/lib/nutrition/draft';
+import { validItems } from '@/lib/nutrition/plan-io';
+import { MEAL_KEYS, type MealPlanDraft } from '@/lib/nutrition/types';
 
 const keyOf = (clientId: string) => `dawnage-meal-draft:${clientId}`;
+const DIETS = ['Vegetarian', 'Eggetarian', 'Non-Vegetarian'];
 
+const isRec = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v);
+const fin = (v: unknown) => typeof v === 'number' && Number.isFinite(v);
+
+/** Checks the shape of a stored draft (meals and items included) before it is trusted. */
+function validDraft(v: unknown): v is MealPlanDraft {
+  if (!isRec(v) || !DIETS.includes(v.dietType as string) || !isRec(v.targets) || !fin(v.targets.calories) || !Array.isArray(v.meals)) return false;
+  return v.meals.every((m) => {
+    if (!isRec(m) || !MEAL_KEYS.includes(m.key as never) || typeof m.title !== 'string' || !Array.isArray(m.items) || !validItems(m.items)) return false;
+    if (m.legacy === undefined) return true;
+    return isRec(m.legacy) && typeof m.legacy.description === 'string';
+  });
+}
+
+/** A stored draft that is unreadable or invalid is ignored and left in storage untouched. */
 function readStored(clientId: string): MealPlanDraft | null {
   try {
     const raw = localStorage.getItem(keyOf(clientId));
     if (!raw) return null;
-    const v = JSON.parse(raw) as Partial<MealPlanDraft> | null;
-    return v && typeof v.dietType === 'string' && v.targets && typeof v.targets === 'object' && Array.isArray(v.meals) ? (v as MealPlanDraft) : null;
-  } catch { return null; }
+    const v: unknown = JSON.parse(raw);
+    if (validDraft(v)) return v;
+    console.warn(`Ignoring the saved meal plan draft for ${clientId}: it is not a valid draft.`);
+  } catch (e) {
+    console.warn(`Could not read the saved meal plan draft for ${clientId}.`, e);
+  }
+  return null;
 }
-const writeStored = (clientId: string, draft: MealPlanDraft) => { try { localStorage.setItem(keyOf(clientId), JSON.stringify(draft)); } catch { /* storage full or blocked: editing still works */ } };
+function writeStored(clientId: string, draft: MealPlanDraft): boolean {
+  try { localStorage.setItem(keyOf(clientId), JSON.stringify(draft)); return true; } catch { return false; }
+}
 const clearStored = (clientId: string) => { try { localStorage.removeItem(keyOf(clientId)); } catch { /* ignore */ } };
 
 const initial = (clientId: string, published: MealPlanDraft | null) => {
   const stored = readStored(clientId);
-  return stored && !draftsEqual(stored, published) ? stored : published;
+  return stored && !samePlan(stored, published) ? stored : published;
 };
+
+interface State { clientId: string; draft: MealPlanDraft | null }
 
 /**
  * The coach's working copy of a client's plan, autosaved to localStorage `dawnage-meal-draft:<clientId>`.
- * - Restores a stored draft on load only when it differs from the published plan.
- * - dirty: the draft differs from the published plan (draftsEqual).
+ * All comparisons use samePlan (what would be published), so a published draft reads back as unchanged.
+ * - Restores a valid stored draft on load only when it differs from the published plan.
+ * - dirty: the draft would publish something different from the published plan.
  * - discard(): clears the stored draft and resets to the published plan.
- * - markPublished(draft): call right after a successful publish. It clears the stored draft and keeps `draft`
- *   as the new baseline, so nothing stale is written back before the refetched published plan arrives.
- * - When `published` changes (loaded, or refetched) and the coach has no unpublished edits, the draft follows it.
+ * - markPublished(draft): call right after a successful publish, passing the draft that was published. If the draft is
+ *   still that plan it is kept as the baseline and the stored copy is cleared. Edits typed while publishing are kept.
+ * - storedLocally: false when the last write to localStorage failed (the draft is then only in memory).
+ * - When `published` changes and the coach has no unpublished edits, the draft follows it.
  */
 export function useMealDraft(clientId: string, published: MealPlanDraft | null) {
-  const [draft, setDraftState] = useState<MealPlanDraft | null>(() => initial(clientId, published));
-  const prev = useRef({ clientId, published });
-  const justPublished = useRef<MealPlanDraft | null>(null);
+  const [state, setState] = useState<State>(() => ({ clientId, draft: initial(clientId, published) }));
+  const [storedLocally, setStoredLocally] = useState(true);
+  const prevPublished = useRef(published);
+  const latest = useRef(state);
+  latest.current = state;
+
+  // Switching client: re-seed during render so no render pairs one client's draft with another's id.
+  let current = state;
+  if (state.clientId !== clientId) {
+    current = { clientId, draft: initial(clientId, published) };
+    setState(current);
+  }
+  const draft = current.draft;
 
   useEffect(() => {
-    const before = prev.current;
-    prev.current = { clientId, published };
-    if (before.clientId !== clientId) {
-      justPublished.current = null;
-      setDraftState(initial(clientId, published));
-    } else if (!draftsEqual(before.published, published)) {
-      // The published plan moved. Follow it unless the coach has unpublished edits.
-      setDraftState((current) => (draftsEqual(current, before.published) ? initial(clientId, published) : current));
-    }
+    const before = prevPublished.current;
+    prevPublished.current = published;
+    if (samePlan(before, published)) return;
+    setState((s) => (s.clientId === clientId && samePlan(s.draft, before) ? { clientId, draft: initial(clientId, published) } : s));
   }, [clientId, published]);
 
   useEffect(() => {
-    if (draftsEqual(draft, published) || (justPublished.current && draftsEqual(draft, justPublished.current))) clearStored(clientId);
-    else if (draft) writeStored(clientId, draft);
-  }, [clientId, draft, published]);
+    if (state.clientId !== clientId) return;   // never write one client's draft under another's key
+    if (samePlan(state.draft, published)) { clearStored(clientId); setStoredLocally(true); }
+    else if (state.draft) setStoredLocally(writeStored(clientId, state.draft));
+  }, [clientId, state, published]);
 
   const setDraft = useCallback((next: MealPlanDraft | null | ((current: MealPlanDraft | null) => MealPlanDraft | null)) => {
-    justPublished.current = null;
-    setDraftState(next);
-  }, []);
-  const discard = useCallback(() => { justPublished.current = null; clearStored(clientId); setDraftState(published); }, [clientId, published]);
+    setState((s) => ({ clientId, draft: typeof next === 'function' ? next(s.clientId === clientId ? s.draft : null) : next }));
+  }, [clientId]);
+  const discard = useCallback(() => { clearStored(clientId); setState({ clientId, draft: published }); }, [clientId, published]);
   const markPublished = useCallback((publishedDraft: MealPlanDraft) => {
-    justPublished.current = publishedDraft;
+    const s = latest.current;
+    if (s.clientId !== clientId || !samePlan(s.draft, publishedDraft)) return;   // edits made during publish stay
     clearStored(clientId);
-    setDraftState(publishedDraft);
+    setState((cur) => (cur.clientId === clientId && samePlan(cur.draft, publishedDraft) ? { clientId, draft: publishedDraft } : cur));
   }, [clientId]);
 
-  return { draft, setDraft, dirty: !draftsEqual(draft, published) && !(justPublished.current && draftsEqual(draft, justPublished.current)), discard, markPublished };
+  return { draft, setDraft, dirty: !samePlan(draft, published), discard, markPublished, storedLocally };
 }

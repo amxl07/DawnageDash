@@ -42,6 +42,8 @@ export function foodFromRow(row: Record<string, unknown>): Food {
   };
 }
 
+const tenth = (v: number) => Math.round(v * 10) / 10;
+
 export interface CustomFoodInput {
   name: string;
   serving_size: number;
@@ -64,9 +66,17 @@ export function useFoods() {
     queryKey: ['foods'],
     staleTime: 24 * 60 * 60 * 1000,
     queryFn: async (): Promise<Food[]> => {
-      const { data, error } = await supabase.from('food_items').select('*').eq('hidden', false);
-      if (error) throw error;
-      return ((data ?? []) as Record<string, unknown>[]).map(foodFromRow);
+      // Page through the list (the API returns at most 1000 rows a call) until a short page, so it never truncates.
+      const PAGE = 1000;
+      const rows: Record<string, unknown>[] = [];
+      for (let from = 0; ; from += PAGE) {
+        const { data, error } = await supabase.from('food_items').select('*').eq('hidden', false).order('id').range(from, from + PAGE - 1);
+        if (error) throw error;
+        const page = (data ?? []) as Record<string, unknown>[];
+        rows.push(...page);
+        if (page.length < PAGE) break;
+      }
+      return rows.map(foodFromRow);
     },
   });
 
@@ -76,7 +86,8 @@ export function useFoods() {
       name: input.name.trim(),
       serving_size: input.serving_size,
       serving_unit: input.serving_unit,
-      calories: input.calories, protein: input.protein, carbs: input.carbs, fats: input.fats,
+      calories: Math.round(input.calories),   // the column is an integer
+      protein: tenth(input.protein), carbs: tenth(input.carbs), fats: tenth(input.fats),
       diet_tag: input.diet_tag ?? null,
       aliases: input.aliases ?? [],
       portions: input.portions ?? [],

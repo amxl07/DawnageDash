@@ -1,7 +1,8 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { ashaMeals } from './fixtures/meal-plan-asha';
-import { draftsEqual } from '../client/src/lib/nutrition/draft';
+import { draftsEqual, samePlan } from '../client/src/lib/nutrition/draft';
+import { fromRows, parsePointer, toPointer, toSaveMeals } from '../client/src/lib/nutrition/plan-io';
 import type { MealPlanDraft } from '../client/src/lib/nutrition/types';
 
 const draft = (): MealPlanDraft => ({
@@ -57,4 +58,31 @@ test('draftsEqual: null equals null only', () => {
   assert.equal(draftsEqual(null, null), true);
   assert.equal(draftsEqual(null, draft()), false);
   assert.equal(draftsEqual(draft(), null), false);
+});
+
+const roundTrip = (d: MealPlanDraft) => {
+  const rows = toSaveMeals(d).map((m) => ({ ...m, day_of_week: 'Daily', calories_target: Math.round(d.targets.calories), diet_type: d.dietType }));
+  return fromRows(JSON.parse(JSON.stringify(rows)), parsePointer(JSON.parse(toPointer(d)))!);
+};
+
+test('samePlan: a published draft equals what it reads back as, even when draftsEqual says otherwise', () => {
+  const untitled = draft(); untitled.meals[0].title = '';
+  assert.equal(draftsEqual(untitled, roundTrip(untitled)), false);
+  assert.equal(samePlan(untitled, roundTrip(untitled)), true);
+  const spaced = draft(); spaced.meals[1].title += ' ';
+  assert.equal(samePlan(spaced, roundTrip(spaced)), true);
+  const frac = draft(); frac.targets.calories = 1600.4;
+  assert.equal(samePlan(frac, roundTrip(frac)), true);
+  const emptyMeal = draft(); emptyMeal.meals[3] = { key: 'evening_snack', title: '', items: [] };
+  assert.equal(samePlan(emptyMeal, roundTrip(emptyMeal)), true);
+});
+
+test('samePlan: a real edit is not the same plan; nulls', () => {
+  const a = draft(); const b = clone(a);
+  b.meals[0].items[0].quantity += 1;
+  assert.equal(samePlan(a, b), false);
+  const t = clone(a); t.targets.protein = 130;
+  assert.equal(samePlan(a, t), false);
+  assert.equal(samePlan(null, null), true);
+  assert.equal(samePlan(null, a), false);
 });

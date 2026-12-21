@@ -70,7 +70,7 @@ function validItem(x: unknown): x is MealItem {
   const b = x.base;
   return rec(b) && fin(b.serving_size) && fin(b.calories) && fin(b.protein) && fin(b.carbs) && fin(b.fats);
 }
-const validItems = (v: unknown): v is MealItem[] => Array.isArray(v) && v.every(validItem);
+export const validItems = (v: unknown): v is MealItem[] => Array.isArray(v) && v.every(validItem);
 const rowNum = (v: unknown): number | null => (v === null || v === undefined || v === '' ? null : num(v));
 const emptyMeal = (key: MealKey): Meal => ({ key, title: '', items: [] });
 
