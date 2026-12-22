@@ -430,7 +430,7 @@ for (const how of ['template', 'client', 'blank'] as const) {
 
 // ------------------------------------------------------------------------------------------- leaving with unpublished changes (T11-11)
 
-const prompt = (page: Page) => page.getByRole('dialog', { name: 'Unpublished changes' });
+const prompt = (page: Page) => page.getByRole('dialog', { name: /^(Unpublished changes|Still publishing)$/ });
 const tab = (page: Page, name: string) => page.getByRole('tab', { name, exact: true });
 const rice80 = () => { const plan = structuredClone(ITEM_PLAN); plan.meals[2].items[0].quantity = 80; return plan; };
 const dirtyPlan = async (page: Page) => {
@@ -615,15 +615,16 @@ test('a click that opens a new tab passes through', async ({ page, context }) =>
   await expect(prompt(page)).toHaveCount(0);
 });
 
-test('leaving while a publish is on its way waits for it, and can’t discard what was sent', async ({ page }) => {
+test('leaving while a publish is on its way can wait for it, and there is nothing to discard', async ({ page }) => {
   coach.allow('rpc/save_meal_plan');
   await dirtyPlan(page);
   const release = await holdPublish(page);
   await page.getByRole('button', { name: 'Publish to Priya' }).click();
   await tab(page, 'Training').click();
-  await expect(prompt(page).getByRole('button', { name: 'Discard' })).toBeDisabled();
-  await prompt(page).getByRole('button', { name: 'Publish now' }).click();
-  await expect(prompt(page).getByRole('button', { name: 'Publishing…' })).toBeDisabled();
+  const dialog = page.getByRole('dialog', { name: 'Still publishing' });
+  await expect(dialog.getByRole('button', { name: 'Discard' })).toHaveCount(0);
+  await dialog.getByRole('button', { name: 'Wait' }).click();
+  await expect(dialog.getByRole('button', { name: 'Publishing…' })).toBeDisabled();
   await expect(page).toHaveURL(/\/nutrition$/);
   release();
   await expect(page).toHaveURL(/\/training$/);
@@ -682,7 +683,7 @@ test('when the browser cannot keep the changes, leaving says they would be lost'
   void page.close({ runBeforeUnload: true });
   const dialog = await asked;
   expect(dialog.type()).toBe('beforeunload');
-  await dialog.dismiss();
+  await Promise.all([page.waitForEvent('close'), dialog.accept()]);
 });
 
 // ------------------------------------------------------------------------------------------- diet and allergies of what was started (T11-16, T11-17)
@@ -786,4 +787,115 @@ test('I3, M9: a written meal is checked inside its brackets, on the card and whi
   const dialog = await convertDialog(page, 'breakfast');
   await expect(dialog.getByRole('listitem', { name: 'Oats (50 g with peanut butter)' })).toContainText('Check allergy: peanuts');
   await expect(dialog.getByRole('listitem', { name: 'Curry (150 g chicken)' })).toContainText('Not eggetarian');
+});
+
+for (const way of ['tab', 'Back'] as const) {
+  test(`I5: edits made after coming back (left by ${way}) survive the publish that was still running`, async ({ page }) => {
+    coach.allow('rpc/save_meal_plan');
+    await page.goto(`/clients/${PRIYA_ID}/overview`);
+    await tab(page, 'Nutrition').click();
+    await amount(page, 'Rice, raw').fill('80');
+    const release = await holdPublish(page);
+    await page.getByRole('button', { name: 'Publish to Priya' }).click();
+    await expect(page.getByRole('button', { name: 'Publishing…' })).toBeVisible();
+    if (way === 'tab') {
+      await tab(page, 'Overview').click();
+      await page.getByRole('dialog').getByRole('button', { name: /^(Leave now|Keep for later)$/ }).click();
+    } else await page.goBack();
+    await expect(page).toHaveURL(/\/overview$/);
+    await tab(page, 'Nutrition').click();
+    await expect(amount(page, 'Rice, raw')).toHaveValue('80');
+    await amount(page, 'Rice, raw').fill('90');
+    await amount(page, 'Whole egg').fill('3');
+    const saved = page.waitForEvent('requestfinished', (r) => r.url().includes('save_meal_plan') && r.method() === 'POST');
+    release();
+    await saved;
+    await expect(page.getByRole('button', { name: 'Publish to Priya' })).toBeVisible();
+    await page.waitForTimeout(300);
+    await expect(status(page)).toHaveText(UNPUBLISHED);
+    expect((await storedDraft(page, PRIYA_ID))?.meals[2].items[0].quantity).toBe(90);   // what the page says is kept, is kept
+    await page.reload();
+    await expect(amount(page, 'Rice, raw')).toHaveValue('90');
+    await expect(amount(page, 'Whole egg')).toHaveValue('3');
+    await planMenu(page, 'Discard unpublished changes');
+    await expect(amount(page, 'Rice, raw')).toHaveValue('80');
+  });
+}
+
+test('T11-23: an editor that comes back waits for the running publish, so the newer plan is the last to land', async ({ page }) => {
+  coach.allow('rpc/save_meal_plan');
+  await dirtyPlan(page);
+  const release = await holdPublish(page);
+  await page.getByRole('button', { name: 'Publish to Priya' }).click();
+  await tab(page, 'Overview').click();
+  await page.getByRole('dialog').getByRole('button', { name: /^(Leave now|Keep for later)$/ }).click();
+  await tab(page, 'Nutrition').click();
+  await expect(page.getByRole('button', { name: 'Publishing…' })).toHaveAttribute('aria-disabled', 'true');   // it knows
+  await amount(page, 'Rice, raw').fill('90');
+  await page.getByRole('button', { name: 'Publishing…' }).click({ force: true });   // off while the first one runs
+  // Leaving with the newer edit: "Publish now" waits for its turn.
+  await tab(page, 'Overview').click();
+  await prompt(page).getByRole('button', { name: 'Publish now' }).click();
+  await page.waitForTimeout(200);
+  expect(coach.writes).toEqual([]);
+  release();
+  await expect(page).toHaveURL(/\/overview$/);
+  const plan = rice80();
+  plan.meals[2].items[0].quantity = 90;
+  expect(coach.writes).toEqual([payload(PRIYA_ID, rice80()), payload(PRIYA_ID, plan)]);
+  await tab(page, 'Nutrition').click();
+  await expect(amount(page, 'Rice, raw')).toHaveValue('90');
+  await expect(status(page)).toHaveText('Published 19 Dec');
+  expect(await storedDraft(page, PRIYA_ID)).toBeNull();
+});
+
+test('coming back to a publish that is still running shows how it ends', async ({ page }) => {
+  coach.allow('rpc/save_meal_plan');
+  await dirtyPlan(page);
+  const release = await holdPublish(page);
+  await page.getByRole('button', { name: 'Publish to Priya' }).click();
+  await page.evaluate(() => history.pushState(null, '', location.pathname.replace('nutrition', 'overview')));
+  await tab(page, 'Nutrition').click();
+  await expect(page.getByRole('button', { name: 'Publishing…' })).toBeVisible();
+  release();
+  await expect(status(page)).toHaveText('Published just now · Priya will see it in the app');
+  expect(await storedDraft(page, PRIYA_ID)).toBeNull();
+});
+
+test('M7: while the plan is being published, the question says so and offers to wait or leave', async ({ page }) => {
+  coach.allow('rpc/save_meal_plan');
+  await dirtyPlan(page);
+  const release = await holdPublish(page, 'fails');
+  await page.getByRole('button', { name: 'Publish to Priya' }).click();
+  await tab(page, 'Training').click();
+  const dialog = page.getByRole('dialog', { name: 'Still publishing' });
+  await expect(dialog).toContainText("Priya's plan is being published. Wait for it, or leave now?");
+  await expect(dialog.getByRole('button', { name: /Keep for later|Discard|Publish now/ })).toHaveCount(0);
+  await dialog.getByRole('button', { name: 'Leave now' }).click();
+  await expect(page).toHaveURL(/\/training$/);
+  // It fails after the coach has gone: they hear about it where they are.
+  await page.getByRole('navigation', { name: 'Main' }).getByRole('link', { name: 'Templates' }).click();
+  release();
+  const message = page.getByRole('status').filter({ hasText: "Couldn't publish Priya's plan." });
+  await expect(message).toContainText("The changes are kept on this device, in Priya's Nutrition tab.");
+  await page.waitForTimeout(6000);
+  await expect(message).toBeVisible();                                 // not gone before it is read
+  await open(page, PRIYA_ID, UNPUBLISHED);
+  await expect(amount(page, 'Rice, raw')).toHaveValue('80');
+  expect(coach.writes).toEqual([]);
+});
+
+test('M7: with the plan open again, a failure shows there and not as a message too', async ({ page }) => {
+  coach.allow('rpc/save_meal_plan');
+  await dirtyPlan(page);
+  const release = await holdPublish(page, 'fails');
+  await page.getByRole('button', { name: 'Publish to Priya' }).click();
+  await tab(page, 'Training').click();
+  await page.getByRole('button', { name: 'Leave now' }).click();
+  await tab(page, 'Nutrition').click();
+  await expect(page.getByRole('button', { name: 'Publishing…' })).toBeVisible();
+  release();
+  await expect(page.getByRole('alert')).toContainText("Couldn't publish. Your changes are kept on this device.");
+  await expect(page.getByText("Couldn't publish Priya's plan.")).toHaveCount(0);
+  await expect(amount(page, 'Rice, raw')).toHaveValue('80');
 });

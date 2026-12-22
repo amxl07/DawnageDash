@@ -10,7 +10,10 @@ export interface LeavePromptProps {
   name: string | null;
   /** There are unpublished changes, so leaving asks first. */
   dirty: boolean;
+  /** A publish is on its way. */
   publishing: boolean;
+  /** And it carries exactly the plan on screen. */
+  sending: boolean;
   /** The browser holds the changes. When it can't, leaving without publishing loses them. */
   kept: boolean;
   failure: PublishFailure | null;
@@ -20,7 +23,7 @@ export interface LeavePromptProps {
 }
 
 /** "Publish now, keep for later, or discard?" (spec §10.9). Closing it stays on the page, and so does a publish that fails. */
-export function LeavePrompt({ name, dirty, publishing, kept, failure, onPublish, onDiscard }: LeavePromptProps) {
+export function LeavePrompt({ name, dirty, publishing, sending, kept, failure, onPublish, onDiscard }: LeavePromptProps) {
   const { toast } = useToast();
   const [open, setOpen] = useState(false);
   const [waiting, setWaiting] = useState(false);
@@ -28,6 +31,8 @@ export function LeavePrompt({ name, dirty, publishing, kept, failure, onPublish,
   const from = useRef<Element | null>(null);       // what they clicked, which takes the focus back when they stay
   const body = useRef<HTMLDivElement>(null);
   const who = name ?? "your client";
+  const whose = name ? `${name}'s` : "This";
+  const onItsWay = sending || waiting;   // nothing is left to decide but whether to wait for it
 
   useLeaveGuard(dirty, (next) => {
     go.current = next;
@@ -72,22 +77,41 @@ export function LeavePrompt({ name, dirty, publishing, kept, failure, onPublish,
         onCloseAutoFocus={(e) => { e.preventDefault(); if (from.current?.isConnected) (from.current as HTMLElement).focus(); }}
       >
         <DialogHeader>
-          <DialogTitle>Unpublished changes</DialogTitle>
+          <DialogTitle>{onItsWay ? "Still publishing" : "Unpublished changes"}</DialogTitle>
           <DialogDescription>
-            {name ? `${name}'s` : "This"} plan has changes that {who} can't see yet. {kept ? "Publish now, keep for later, or discard?" : "This browser can't keep them, so leaving without publishing loses them."}
+            {onItsWay ? (
+              <>
+                {whose} plan is being published. Wait for it, or leave now?{" "}
+                {kept ? "If it fails, a message tells you, and the changes stay on this device." : "This browser can't keep the changes: if you leave and it fails, they are lost."}
+              </>
+            ) : (
+              <>
+                {whose} plan has changes that {who} can't see yet.{" "}
+                {kept ? "Publish now, keep for later, or discard?" : "This browser can't keep them, so leaving without publishing loses them."}
+              </>
+            )}
           </DialogDescription>
         </DialogHeader>
-        {failure && !waiting ? (
+        {failure && !onItsWay ? (
           <div role="alert" className="rounded-md bg-danger-soft px-4 py-2.5 text-sm text-danger">
             <span className="font-semibold">{failure.message}</span>
             {failure.detail ? <span className="block text-xs">{failure.detail}</span> : null}
           </div>
         ) : null}
         <DialogFooter className="gap-2 sm:space-x-0">
-          {/* A plan on its way to the client can't be taken back from here. */}
-          <Button variant="ghost" className="text-danger" disabled={publishing} onClick={() => { onDiscard(); leave(); }}>Discard</Button>
-          {kept ? <Button variant="secondary" onClick={leave}>Keep for later</Button> : null}
-          <Button disabled={waiting} onClick={() => void publish()}>{waiting ? "Publishing…" : "Publish now"}</Button>
+          {onItsWay ? (
+            <>
+              <Button variant="secondary" onClick={leave}>Leave now</Button>
+              <Button disabled={waiting} onClick={() => void publish()}>{waiting ? "Publishing…" : "Wait"}</Button>
+            </>
+          ) : (
+            <>
+              {/* An older version is on its way to the client: that can't be taken back from here. */}
+              <Button variant="ghost" className="text-danger" disabled={publishing} onClick={() => { onDiscard(); leave(); }}>Discard</Button>
+              {kept ? <Button variant="secondary" onClick={leave}>Keep for later</Button> : null}
+              <Button onClick={() => void publish()}>Publish now</Button>
+            </>
+          )}
         </DialogFooter>
       </DialogContent>
     </Dialog>

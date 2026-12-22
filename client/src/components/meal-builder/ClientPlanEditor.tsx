@@ -31,8 +31,8 @@ export interface ClientPlanEditorProps extends Pick<MealPlanBuilderProps, "onSav
 /** One client's plan: starting it, editing it on this device, and publishing it. */
 export function ClientPlanEditor({ clientId, plan, name, onSaveAsTemplate, onCopyToClients }: ClientPlanEditorProps) {
   const work = useMealDraft(clientId, plan.draft);
-  const { draft, setDraft, dirty, discard, storedLocally, publishing } = work;
-  const { publish, justPublished, failure } = usePublishPlan(clientId, work);
+  const { draft, setDraft, dirty, discard, storedLocally, publishing, sending } = work;
+  const { publish, justPublished, failure } = usePublishPlan(clientId, name, work);
   const edits = useDraftEdits(draft, setDraft);
   const { data: activity } = useClientActivity(clientId);
   const { change } = weightWithChange(activity?.checkIns ?? [], format(new Date(), "yyyy-MM-dd"));
@@ -127,7 +127,7 @@ export function ClientPlanEditor({ clientId, plan, name, onSaveAsTemplate, onCop
           }}
         />
       ) : null}
-      <LeavePrompt name={name} dirty={dirty} publishing={publishing} kept={storedLocally} failure={failure} onPublish={publish} onDiscard={discard} />
+      <LeavePrompt name={name} dirty={dirty} publishing={publishing} sending={sending} kept={storedLocally} failure={failure} onPublish={publish} onDiscard={discard} />
     </BuilderFoodsProvider>
   );
 }

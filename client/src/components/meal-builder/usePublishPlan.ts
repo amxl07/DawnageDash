@@ -1,65 +1,38 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import type { useMealDraft } from "@/hooks/useMealDraft";
-import { publishMealPlan } from "@/lib/meal-plan-save";
+import { publishClientPlan, publishRuns, refusal } from "@/lib/meal-plan-publisher";
 import { samePlan } from "@/lib/nutrition/draft";
-import type { MealPlanDraft } from "@/lib/nutrition/types";
-
-/** React Query tells the screen about cache changes in a timeout. Waiting one keeps "publishing" on until the saved plan is in. */
-const cacheSettled = () => new Promise((resolve) => setTimeout(resolve));
 
 export interface PublishFailure { message: string; detail: string | null }
 
-function describe(error: unknown, storedLocally: boolean): PublishFailure {
-  const { code, message } = error as { code?: string; message?: string };
-  return {
-    message: storedLocally ? "Couldn't publish. Your changes are kept on this device." : "Couldn't publish. Keep this page open: your changes aren't saved on this device.",
-    // The save function's own refusals say what to fix; anything else (a dropped connection) is only noise.
-    detail: code === "42501" || code === "22023" ? message ?? null : null,
-  };
-}
+const describe = (error: unknown, storedLocally: boolean): PublishFailure => ({
+  message: storedLocally ? "Couldn't publish. Your changes are kept on this device." : "Couldn't publish. Keep this page open: your changes aren't saved on this device.",
+  detail: refusal(error),
+});
 
-/** Publishing the plan on screen, and what came of it. */
-export function usePublishPlan(clientId: string, work: ReturnType<typeof useMealDraft>) {
+/** Publishing the plan on screen, and what came of it. Also of a publish that was already on its way when this page was opened. */
+export function usePublishPlan(clientId: string, name: string | null, work: ReturnType<typeof useMealDraft>) {
   const queryClient = useQueryClient();
-  const { draft, dirty, storedLocally, markPublished, publishStarted, publishEnded } = work;
+  const { draft, dirty, storedLocally } = work;
   const [justPublished, setJustPublished] = useState(false);
   const [failed, setFailed] = useState<unknown>(null);
-  const running = useRef<{ plan: MealPlanDraft; done: Promise<boolean> } | null>(null);
+
+  useEffect(() => publishRuns.watch(clientId, (ended) => {
+    if (!ended) return;
+    if (ended.ok) setJustPublished(true);
+    setFailed(ended.ok ? null : ended.error);
+  }), [clientId]);
 
   // A failure is about the changes that couldn't be sent. Once those are gone, it must not greet the next edit.
   useEffect(() => { if (!dirty) setFailed(null); }, [dirty, failed]);
 
-  const send = async (plan: MealPlanDraft): Promise<boolean> => {
-    publishStarted(plan);
-    try {
-      await publishMealPlan(clientId, plan, queryClient);
-      await cacheSettled();
-      markPublished(plan);
-      setJustPublished(true);
-      setFailed(null);
-      return true;
-    } catch (error) {
-      setFailed(error);
-      return false;
-    } finally {
-      publishEnded();
-    }
-  };
-
-  /**
-   * Publishes the plan on screen and says whether it is out. A publish already on its way is waited for: when it carries this
-   * very plan, that is the answer.
-   */
+  /** Publishes the plan on screen and says whether it is out. When it is already on its way, that is the answer to wait for. */
   const publish = async (): Promise<boolean> => {
     if (!draft) return false;
-    const before = running.current;
-    if (before && (await before.done) && samePlan(before.plan, draft)) return true;
-    const run = { plan: draft, done: send(draft) };
-    running.current = run;
-    const done = await run.done;
-    if (running.current === run) running.current = null;
-    return done;
+    const running = publishRuns.current(clientId);
+    if (running && (await running.done).ok && samePlan(running.plan, draft)) return true;
+    return (await publishClientPlan(clientId, name, draft, queryClient)).ok;
   };
 
   return { publish, justPublished, failure: failed ? describe(failed, storedLocally) : null };
