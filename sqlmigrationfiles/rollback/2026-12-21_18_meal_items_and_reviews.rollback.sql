@@ -15,7 +15,8 @@
 --   rollback_18.food_reviews   the review fields of each shared food that has any of them filled in
 --   rollback_18.meal_items     id, user_id, meal_type and items of each meal that had items
 --   rollback_18.weekly_reviews the reviewed check-ins
--- Running the rollback again keeps the latest copy of each row. If a later migration has added to these tables, roll that
+-- Running the rollback again keeps the latest copy of each row. Something cleared or deleted since an earlier rollback
+-- can come back on a later restore; to avoid that, drop schema rollback_18 after a successful restore. If a later migration has added to these tables, roll that
 -- one back first: this file only copies the columns migration 18 knows about.
 --
 -- RESTORE (after applying migration 18 again; run these lines as one query in the SQL editor):

@@ -20,8 +20,8 @@ It removes no existing column and deletes no rows.
 
 - **Today's dashboard and phone app keep working** after the migration.
 - **PR 7** can merge before or after the migration.
-- **PR 8 must not merge until the migration is applied and step 5 is all correct.** It needs the new parts of the database.
-- **After PR 7 is deployed, run the rename below once more.** Until then, the live dashboard can still save "Mid-Morning Snack". This query changes data, and running it more than once is safe:
+- **PR 8 must not merge until the migration is applied and step 5 is all correct.** It needs the new parts of the database, so no version of the dashboard that contains PR 8 may go live before then.
+- **Once the redesign has reached `main` and is live, run the rename below once more.** Merging PR 7 is not enough on its own, because it merges into the redesign branch first. Until the new version is live, the dashboard can still save "Mid-Morning Snack". This query changes data, and running it more than once is safe:
 
 <!-- run: rename-again -->
 ```sql
@@ -50,7 +50,9 @@ update public.meal_plans set meal_type = 'Mid Morning Snack' where meal_type = '
    openssl enc -d -aes-256-cbc -pbkdf2 -iter 600000 -in FILE.enc | tar tz
    ```
 
-   It must list `roles.sql`, `schema.sql` and `data.sql`. An error means the backup can't be used, so stop.
+   It must list `roles.sql`, `schema.sql` and `data.sql`. An error means the backup can't be used, so stop. This shows that the file opens; it doesn't test a full restore.
+
+   The command needs a Mac or Linux terminal. On Windows, use Git Bash or WSL.
 
 Two things to know:
 - Once the secrets are added, the workflow stores a new encrypted file every night, also downloadable by anyone signed in to GitHub.
@@ -135,7 +137,7 @@ negative_macros
 
 You can skip this step. The migration has already been tested on a separate local database.
 
-**This connects to the production database.** It adds temporary test users, applies the migration, checks the existing permissions, then undoes all of it. Only do it **after the backup, at a quiet time**, because it briefly takes the same locks as the real run. It needs the database address in a `DATABASE_URL` line in the `.env` file at the top of the repository on your computer. Never commit that file.
+**This connects to the production database.** It adds temporary test users, applies the migration, checks the existing permissions, then undoes all of it. Only do it **after the backup, at a quiet time**, because it briefly takes the same locks as the real run. It needs the database address in a `DATABASE_URL` line in the `.env` file at the top of the repository on your computer. Never commit that file. Use a copy of the repository with the branch `dash/redesign-phase2` checked out (or `dash/redesign` after PR 7 is merged).
 
 ```sh
 npm install --prefix scripts/db-tests
@@ -148,10 +150,11 @@ Afterwards, run query 2.1 again. It must still say `false`.
 
 ## 4. Apply
 
-1. **Pick a quiet time.** The migration briefly locks meal plans, foods, users and weekly check-ins. The app and dashboard may pause for a few seconds.
-2. Open `sqlmigrationfiles/2026-12-21_18_meal_items_and_reviews.sql` on the branch `dash/redesign-phase2` and copy **the whole file**.
-3. In the Supabase SQL editor, open a new query, check that the role is **postgres**, and paste the file. Make sure no text is selected, because the editor may run only the selected part.
-4. Click **Run** once and wait.
+1. **Stop unless you made a backup today, downloaded it, and saw the three `.sql` files listed in step 1.** If not, go back to step 1.
+2. **Pick a quiet time.** The migration briefly locks meal plans, foods, users and weekly check-ins. The app and dashboard may pause for a few seconds.
+3. Open `sqlmigrationfiles/2026-12-21_18_meal_items_and_reviews.sql` on the branch `dash/redesign-phase2` (or `dash/redesign` after PR 7 is merged) and copy **the whole file**.
+4. In the Supabase SQL editor, open a new query, check that the role is **postgres**, and paste the file. Make sure no text is selected, because the editor may run only the selected part.
+5. Click **Run** once and wait.
 
 **The editor may show a warning first.** The exact wording hasn't been checked:
 
@@ -299,7 +302,7 @@ When everything matches, open one client in today's dashboard and in the phone a
 
 ### The editor showed a database error
 
-Nothing was changed: the whole file works or none of it does.
+The whole file should work or none of it, so nothing should have changed. Confirm it: query 5.1 must say `false`, and query 5.3 must show only one row, the old rule "Signed-in users can read food items". If they show anything else, send the output. Running the whole file again is safe.
 - **"canceling statement due to lock timeout":** the database was busy. Try again at a quieter time.
 - **Any other database error:** stop and send the message.
 
