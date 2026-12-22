@@ -78,6 +78,8 @@ test('saying no is no warning; "not allergic to milk" is no worse than it was, a
   assert.deepEqual(warns('Not only allergic to milk', plan), ['Milk', 'Curd', 'Paneer', 'Til laddu']);
   assert.deepEqual(warns('No milk', plan), ['Milk', 'Curd', 'Paneer', 'Til laddu']);
   assert.deepEqual(warns('no fish please', plan), ['Fish']);
+  assert.deepEqual(warns('No allergies for now - lactose intolerance', plan), ['Milk', 'Curd', 'Paneer', 'Til laddu']);
+  assert.deepEqual(warns('No allergies to pollen/lactose intolerant', plan), ['Milk', 'Curd', 'Paneer', 'Til laddu']);
 });
 
 test('a plain no, as people write it', () => {
@@ -88,6 +90,16 @@ test('a plain no, as people write it', () => {
   for (const other of ['Milk', 'No milk', 'no dairy', 'None except peanuts', 'No allergies but dust', 'No. Lactose intolerant', "Don't know", 'not sure', 'I do not know', 'Not known', 'maybe', 'yes', 'Yes, many', '?', 'dust, penicillin',
     'Nothing major', 'not allergic to milk', 'दूध', 'Allergic', 'any', 'food', 'I have allergies', 'Not tested yet', '👍', 'everything'])
     assert.equal(isPlainNo(other), false, other);
+});
+
+test('a "no" for one thing is no "no" for the next', () => {
+  for (const claim of ['No allergies, have intolerance', 'No, i have allergies', 'I have allergies, not specific', 'Allergy: no. Intolerance: have', 'No allergy. Food intolerance', 'Nothing specific, i have problem',
+    'No i have intolerance', 'No allergies but have intolerance', 'no allergies / intolerance', 'No allergy - intolerance', 'None\nI am allergic', 'No. I do have allergies', 'no allergies and i have intolerance', 'No I am intolerant', 'No have intolerance', 'No allergies have intolerance',
+    'Allergies yes, intolerance no', 'No date'])
+    assert.equal(isPlainNo(claim), false, claim);
+  for (const no of ['No allergies or intolerances', 'No allergies and intolerance', 'None. Not allergic, not intolerant', 'I have no allergies', 'No, I have no allergies', 'No, I am not allergic', 'I do not have any allergy', 'Allergies: none', 'Allergies - no',
+    'Allergy: no. Intolerance: no', 'None at the moment', 'no allergies till date', 'As of now I have no allergies', 'No, none that I know of', 'No allergies, no intolerance', 'Food allergies - nil', 'koi allergy nahi hai', 'Allergies none', 'I am not aware of any allergies'])
+    assert.equal(isPlainNo(no), true, no);
 });
 
 test('a long answer is shortened at a word', () => {
