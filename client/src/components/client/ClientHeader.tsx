@@ -100,8 +100,9 @@ export function ClientHeader({ clientId }: { clientId: string }) {
     },
   });
 
-  const { data: note, refetch: refetchNote } = useQuery({
+  const { data: note, isError: noteUnread, refetch: refetchNote } = useQuery({
     queryKey: ["client-header-note", clientId],
+    networkMode: "always",   // without a connection it fails at once, instead of leaving the Edit button waiting
     staleTime: 0,
     refetchOnMount: "always",
     queryFn: async () => {
@@ -173,16 +174,17 @@ export function ClientHeader({ clientId }: { clientId: string }) {
   }
   const whatsapp = whatsappUrl(client.phone_number);
 
-  // Read the note again before editing, so a save never overwrites a newer note written elsewhere.
+  // Read the note again before editing, so a save never overwrites a newer note written elsewhere. If that fails, there is no editing.
   const openNoteEditor = async () => {
     setOpeningEdit(true);
     try {
       const fresh = await refetchNote();
-      setNoteText(fresh.data ?? note ?? "");
+      if (!fresh.isSuccess) return;   // the note says so
+      setNoteText(fresh.data);
+      setEditingNote(true);
     } finally {
       setOpeningEdit(false);
     }
-    setEditingNote(true);
   };
 
   const openPackageEditor = async () => {
@@ -310,8 +312,8 @@ export function ClientHeader({ clientId }: { clientId: string }) {
         <div className="flex items-center justify-between gap-2">
           <p className="text-xs font-semibold uppercase tracking-[0.4px] text-muted-foreground">Private note</p>
           {!editingNote ? (
-            <Button variant="ghost" size="sm" disabled={openingEdit} onClick={openNoteEditor}>
-              Edit
+            <Button variant="ghost" size="sm" disabled={openingEdit} onClick={() => void (note === undefined && noteUnread ? refetchNote() : openNoteEditor())}>
+              {noteUnread ? "Try again" : "Edit"}
             </Button>
           ) : null}
         </div>
@@ -327,7 +329,12 @@ export function ClientHeader({ clientId }: { clientId: string }) {
             </div>
           </div>
         ) : (
-          <p className="mt-1 whitespace-pre-wrap text-sm text-foreground">{note || <span className="text-muted-foreground">No note yet.</span>}</p>
+          <>
+            {note === undefined && noteUnread ? null : (
+              <p className="mt-1 whitespace-pre-wrap text-sm text-foreground">{note || <span className="text-muted-foreground">{note === undefined ? "Reading the note…" : "No note yet."}</span>}</p>
+            )}
+            {noteUnread ? <p role="alert" className="mt-1 text-sm text-danger">{note === undefined ? "Couldn't read the note." : "Couldn't read the latest note, so it can't be edited yet."}</p> : null}
+          </>
         )}
       </div>
 
