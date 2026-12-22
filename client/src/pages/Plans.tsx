@@ -10,6 +10,7 @@ import { Card } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { supabase } from "@/lib/supabase";
+import { whileGoing } from "@/lib/work-going";
 import { useAuth } from "@/contexts/AuthContext";
 import { Loader2, Dumbbell, UtensilsCrossed, CheckCircle2, Copy } from "lucide-react";
 import { useToast } from "@/hooks/use-toast";
@@ -393,7 +394,7 @@ export default function Plans({ section }: { section?: 'training' } = {}) {
   }, [daysPerWeek]);
 
   // Handle confirming the plan
-  const handleConfirmPlan = async () => {
+  const handleConfirmPlan = () => whileGoing(async () => {
     if (!targetUserId || !isSelectionComplete || !isCoach) return; // Only coaches can confirm plans
 
     try {
@@ -461,7 +462,7 @@ export default function Plans({ section }: { section?: 'training' } = {}) {
         variant: "destructive"
       });
     }
-  };
+  });
 
   // Check if current selection matches active plan
   const isCurrentActive = useMemo(() => {
@@ -480,7 +481,7 @@ export default function Plans({ section }: { section?: 'training' } = {}) {
   }, [userProfile, level, workoutType, subCategory, daysPerWeek]);
 
   // Copy workout plan from current client to selected clients
-  const handleCopyWorkoutPlan = async (targetClientIds: string[]) => {
+  const handleCopyWorkoutPlan = (targetClientIds: string[]) => whileGoing(async () => {
     if (!targetUserId || !isSelectionComplete || !workoutPlans || workoutPlans.length === 0) return;
 
     try {
@@ -545,10 +546,10 @@ export default function Plans({ section }: { section?: 'training' } = {}) {
       });
       throw error; // Re-throw so dialog knows it failed
     }
-  };
+  });
 
   // Copy training notes to selected clients
-  const handleCopyTrainingNotes = async (targetClientIds: string[]) => {
+  const handleCopyTrainingNotes = (targetClientIds: string[]) => whileGoing(async () => {
     if (!targetUserId) return;
 
     try {
@@ -582,7 +583,7 @@ export default function Plans({ section }: { section?: 'training' } = {}) {
       });
       throw error;
     }
-  };
+  });
 
   // Check if the current plan has actual content (not empty defaults)
   const hasWorkoutPlanContent = workoutPlans && workoutPlans.length > 0 && !workoutPlans[0]?.isTemplate;

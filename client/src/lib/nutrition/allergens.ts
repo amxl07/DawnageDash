@@ -100,7 +100,7 @@ const isIn = (text: string[], { names, dishes, without, except }: Family) => pla
 // ---------------------------------------------------------------- the client's answer
 
 /** "Not allergic to milk", up to where the sentence turns. Those words count as they always did, but don't bring their family. */
-const DENIED = /\b(?:not|no)\s+(?:(?:known|any|really|food)\s+)?allerg(?:ic|y|ies)\s+(?:to|for|with|from)\s+(?:(?!\b(?:but|except|only|just|besides|apart|other|unless|though|although|however|while|i|am|is|are|has|have|allerg\w*|avoid|not|no)\b)[^.,;:()\n])*/gi;
+const DENIED = /\b(?:not|no)\s+(?:(?:known|any|really|food)\s+)?allerg(?:ic|y|ies)\s+(?:to|for|with|from)\s+(?:(?!\b(?:but|except|only|just|besides|apart|other|unless|though|although|however|while|i|am|is|are|has|have|allerg\w*|avoid|not|no)\b)[^.,;:()\n/\-–—])*/gi;
 
 const IGNORED = new Set(['none', 'nil', 'known', 'allergic', 'allergy', 'allergies', 'and', 'any', 'not',
   'with', 'from', 'free', 'have', 'like', 'food', 'foods', 'only', 'also', 'some', 'mild', 'eat', 'eating']);
@@ -149,18 +149,48 @@ export function allergenCheck(answer: string | null): (food: Pick<Food, 'name' |
 export const allergensIn = (food: Pick<Food, 'name' | 'aliases'>, answer: string | null): string[] => allergenCheck(answer)(food);
 
 const NO = new Set(['no', 'non', 'none', 'nil', 'nill', 'null', 'na', 'nka', 'nkda', 'nkfa', 'not', 'nothing', 'never', 'nope', 'nah', 'dont', 'havent', 'without', 'nahi', 'nahin', 'nhi', 'nai']);
-const AROUND_NO = new Set([...Array.from(NO), ...`i im am ive do have has had got my me to of the as is are there that which any anything all such so far yet till now until date currently present presently at moment
+const AROUND_NO = new Set([...Array.from(NO), ...`i im am ive do have has had got my me to of the as is are there that which any anything all such so far yet till now until currently present presently at moment
   know known aware best knowledge think believe suffer from food foods allergy allergies allergic allergen allergens intolerance intolerances intolerant kind type sort in particular specific special applicable mention
   or and nor problem problems issue issues sir maam thanks thank you hai hain koi kuch mujhe`.split(/\s+/)]);
 /** "Don't know" is not a no. "Not that I know of" and "I don't know of any" are. */
 const UNSURE = /\b(?:not|dont|never) (?:know|known|aware)\b(?! of)/;
 
+const TOPIC = /^(?:allerg|intoleran|problem|issue)/;
+const SPEAKER = new Set(['i', 'im', 'ive', 'my']);
+const CLAIM = new Set(['have', 'has', 'had', 'got', 'am', 'is', 'are']);
+/** A "no" that can stand after what it is about: "Allergies: none", "koi allergy nahi hai". */
+const AFTER = new Set(['no', 'none', 'nil', 'nill', 'null', 'na', 'nka', 'nothing', 'nope', 'nah', 'nahi', 'nahin', 'nhi', 'nai']);
+
+/** Every allergy, intolerance or problem has a "no" of its own. "No allergies, have intolerance" and "No, I have allergies" don't. */
+function allDenied(parts: string[][]): boolean {
+  return parts.every((part, p) => {
+    let denied = false;
+    let claimed = false;
+    let spoken = false;   // this part has already said what it is about
+    return part.every((w, i) => {
+      if (NO.has(w)) denied = true;
+      else if (SPEAKER.has(w)) denied = false;
+      else if (CLAIM.has(w)) {
+        if (spoken || AFTER.has(part[i - 1])) denied = false;   // "no allergies have intolerance", "no have intolerance"
+        claimed = claimed || !denied;
+      }
+      if (!TOPIC.test(w)) return true;
+      spoken = true;
+      if (denied) return true;
+      const rest = i + 1 < part.length ? part.slice(i + 1) : parts[p + 1] ?? [];
+      return !claimed && AFTER.has(rest[0]) && !rest.some((r) => TOPIC.test(r));
+    });
+  });
+}
+
 /** The client says they have no allergies, and says nothing else. Anything unclear is not a plain no, so that the coach reads it. */
 export function isPlainNo(answer: string): boolean {
-  const text = answer.toLowerCase().replace(/[’']/g, '').replace(/\bn\s*[./]?\s*a\b/g, 'na').replace(/\bdo not\b/g, 'dont');
+  const text = answer.toLowerCase().replace(/[’']/g, '').replace(/\bn\s*[./]?\s*a\b/g, 'na').replace(/\bdo not\b/g, 'dont').replace(/\b(?:till|until|to) date\b/g, 'till now');
   if (/^[\s\-–—_./0]+$/.test(text)) return true;
-  const words = text.match(/[^\s!->@[-`{-~–—…“”‘]+/g) ?? [];   // in any script, and "?" is one too
-  return words.some((w) => NO.has(w)) && words.every((w) => AROUND_NO.has(w)) && !UNSURE.test(words.join(' '));
+  const wordsIn = (t: string): string[] => t.match(/[^\s!->@[-`{-~–—…“”‘]+/g) ?? [];   // in any script, and "?" is one too
+  const words = wordsIn(text);
+  if (!words.some((w) => NO.has(w)) || !words.every((w) => AROUND_NO.has(w)) || UNSURE.test(words.join(' '))) return false;
+  return allDenied(text.split(/[.,;:/()\n\-–—]|\bbut\b/).map(wordsIn).filter((part) => part.length > 0));
 }
 
 const LONG = 120;

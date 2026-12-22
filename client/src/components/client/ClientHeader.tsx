@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { format } from "date-fns";
 import { Link } from "wouter";
@@ -117,6 +117,15 @@ export function ClientHeader({ clientId }: { clientId: string }) {
   const [openingEdit, setOpeningEdit] = useState(false);
   const [packageOpen, setPackageOpen] = useState(false);
   const [updatingPackage, setUpdatingPackage] = useState(false);
+
+  // The note stays open while the coach goes through the tabs. Closing the tab asks first, and the app doesn't reload itself (lib/page-code).
+  const noteUnsaved = editingNote && noteText !== (note ?? "");
+  useEffect(() => {
+    if (!noteUnsaved) return;
+    const warn = (event: BeforeUnloadEvent) => event.preventDefault();
+    window.addEventListener("beforeunload", warn);
+    return () => window.removeEventListener("beforeunload", warn);
+  }, [noteUnsaved]);
 
   if (isError) {
     return (
