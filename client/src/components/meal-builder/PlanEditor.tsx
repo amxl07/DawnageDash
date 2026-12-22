@@ -2,7 +2,7 @@ import { useMemo, useRef, useState, type ReactNode } from "react";
 import { dayNutrients } from "@/lib/nutrition/compute";
 import { formatKcal, missingCalories } from "@/lib/nutrition/summary";
 import type { Meal, MealPlanDraft } from "@/lib/nutrition/types";
-import { FoodListNotice } from "./FoodListNotice";
+import { FoodListNotice, UncheckedDietNotice } from "./FoodListNotice";
 import { MealCard } from "./MealCard";
 import { useRowKeysHint } from "./RowKeysHint";
 import { ScalePreview } from "./ScalePreview";
@@ -39,6 +39,7 @@ export function PlanEditor({ draft, edits, weightKg, startWithTargets = false, c
       <div onFocusCapture={hint.onFocusCapture} className="group/meals flex min-w-0 grow-[999] basis-[520px] flex-col gap-4 max-sm:basis-full">
         {hint.top}
         <FoodListNotice />
+        <UncheckedDietNotice meals={draft.meals} />
         {draft.meals.map((meal) => (
           <MealCard key={meal.key} meal={meal} meals={draft.meals} dayKcal={day.calories} edits={edits} legacyAction={legacyAction?.(meal)} />
         ))}

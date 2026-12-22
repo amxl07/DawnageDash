@@ -1,5 +1,5 @@
 import { CircleCheck } from "lucide-react";
-import { allergyWarning, dietWarning } from "@/lib/nutrition/guards";
+import { allergyWarning, dietWarning, writtenWarnings } from "@/lib/nutrition/guards";
 import type { Food } from "@/lib/nutrition/types";
 import { useBuilderFoods } from "./food-context";
 
@@ -18,6 +18,12 @@ export function FoodWarnings({ food }: { food: Pick<Food, "name" | "aliases" | "
       {allergy ? <WarningChip>{allergy}</WarningChip> : null}
     </>
   );
+}
+
+/** The same warnings for a written meal, read from its text. */
+export function WrittenWarnings({ description }: { description: string }) {
+  const { foods, diet, allergies } = useBuilderFoods();
+  return <>{writtenWarnings(description, foods, diet, allergies).map((w) => <WarningChip key={w}>{w}</WarningChip>)}</>;
 }
 
 /** The green tick on a checked food, or a small "unverified". */
