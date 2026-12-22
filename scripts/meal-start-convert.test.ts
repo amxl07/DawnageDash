@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { allFoods, ashaMeals, foods } from './fixtures/meal-plan-asha';
 import {
-  changeAmount, changeUnit, chooseFood, convertedMeal, convertSummary, partItem, setPartState, startConvert, type ConvertPart,
+  changeAmount, changeUnit, chooseFood, convertedMeal, convertSummary, doubtfulValues, partItem, setPartState, startConvert, type ConvertPart,
 } from '../client/src/lib/nutrition/convert';
 import { samePlan } from '../client/src/lib/nutrition/draft';
 import { blankDraft } from '../client/src/lib/nutrition/edit';
@@ -119,6 +119,28 @@ test('the old editor also wrote "100g Rice", "2 eggs" and "Rice 100g": read when
   assert.deepEqual(read('Vegetables, Milk 2%, Tea/Coffee, Vitamin B12'), [['Vegetables', null, null], ['Milk 2%', null, null], ['Tea/Coffee', null, null], ['Vitamin B12', null, null]]);
   const amounts = (text: string) => startConvert(written(text), list).map(show);
   assert.deepEqual(amounts('100g Rice, 2 almonds, 2 Rice'), [['Rice, raw', '100', 'g'], ['Almonds', '2', 'almond'], ['Rice, raw', '', null]]);   // 2 of what? the coach says
+});
+
+test('I2: a weight never stands in for a piece', () => {
+  const amount = (text: string, food: Food) => { const [p] = startConvert(written(text), [food]); return [p.food?.name, p.amount, p.unitId]; };
+  // As stored in the live list: 72 of this unit are 250 kcal, so one of it is 3 kcal, not one cornet.
+  const cornetto = untagged('Kwality walls cornetto', { serving_size: 72, serving_unit: 'g(1cone)', calories: 250 });
+  assert.deepEqual(amount('Kwality walls cornetto (1 pc)', cornetto), ['Kwality walls cornetto', '', null]);
+  assert.deepEqual(amount('Kwality walls cornetto (1 pc)', { ...cornetto, serving_size: 1 }), ['Kwality walls cornetto', '', null]);
+  const pork = untagged('Pork loin', { serving_size: 100, serving_unit: 'unit' });
+  for (const text of ['Pork loin (1 pc)', 'Pork loin (1 unit)']) assert.deepEqual(amount(text, pork), ['Pork loin', '', null], text);
+  // One of these is one piece, whatever the list calls it, and a household unit knows its own weight.
+  assert.deepEqual(amount('Oreo (2 pcs)', untagged('Oreo', { serving_size: 1, serving_unit: 'pc (11g)' })), ['Oreo', '2', 'pc (11g)']);
+  assert.deepEqual(amount('Whole Egg (2 pcs)', untagged('Whole Egg', { serving_size: 1, serving_unit: 'Whole' })), ['Whole Egg', '2', 'Whole']);
+  assert.deepEqual(amount('Cornetto (1 pc)', untagged('Cornetto', { serving_size: 72, serving_unit: 'g(1cone)', portions: [{ label: 'cone', base_amount: 72 }] })), ['Cornetto', '1', 'cone']);
+});
+
+test('I2: a food whose values don’t add up is doubtful until it is verified', () => {
+  const pineNuts = untagged('Pine Nuts', { serving_size: 1, serving_unit: 'pc (11g)', calories: 673, protein: 14, carbs: 13, fats: 7.5, verified: false });
+  assert.equal(doubtfulValues(pineNuts), true);
+  assert.equal(doubtfulValues({ ...pineNuts, verified: true }), false);
+  assert.equal(doubtfulValues({ ...foods.lowFatPaneer, verified: false }), false);
+  assert.equal(doubtfulValues({ ...foods.rice, serving_size: 100, protein: 80, carbs: 60, fats: 0, calories: 560, verified: false }), true);   // more than 100 g in 100 g
 });
 
 test('I1: a number in a food’s name is never an amount, and neither is a range', () => {

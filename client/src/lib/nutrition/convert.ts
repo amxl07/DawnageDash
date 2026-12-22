@@ -1,6 +1,7 @@
 // Turning a written meal ("Wheat Bread (2 pcs), Vegetables") into foods, one part at a time. Pure; relative imports only.
 // Nothing is guessed into the plan: a part counts only once the coach has confirmed its food, unit and amount.
 import { mealNutrients, roundNutrients } from './compute';
+import { checkFood } from './food-checks';
 import { splitLegacyDescription, suggestFood, type LegacyPart } from './legacy';
 import { formatAmount, formatKcal, legacyNumbers, signedAmount } from './summary';
 import type { Food, LegacyMeal, Meal, MealItem } from './types';
@@ -23,6 +24,8 @@ const MASS: Record<string, string[]> = { g: ['g', 'gm', 'gram'], ml: ['ml'] };
 const PIECE = ['pc', 'piece', 'no', 'unit', 'whole'];
 /** Units that measure a food out. "2 pcs" never means two of these. */
 const MEASURES = ['katori', 'bowl', 'cup', 'glass', 'plate', 'tbsp', 'tsp', 'tablespoon', 'teaspoon', 'spoon', 'ladle', 'scoop', 'handful', 'serving', 'packet', 'bottle', 'can'];
+/** A base unit that is really a weight, however the food list spells it: "g", "g(1cone)". */
+const WEIGHT = /^(?:g|gms?|grams?|kg|mls?|l)(?![a-z])/i;
 const norm = (w: string): string => {
   const k = w.trim().toLowerCase().replace(/\.$/, '');
   return k.length > 2 && k.endsWith('s') && !k.endsWith('ss') ? k.slice(0, -1) : k;
@@ -31,9 +34,11 @@ const norm = (w: string): string => {
 /** The food's unit that a written unit means, or null when the food has none that it clearly means. */
 function unitNamed(word: string, food: Food): UnitOption | null {
   const w = norm(word);
-  const options = unitOptions(food);
+  const [base, ...portions] = unitOptions(food);
   const mass = Object.keys(MASS).find((id) => MASS[id].includes(w));
-  if (mass) return options.find((o) => o.id === mass) ?? null;
+  if (mass) return base.id === mass ? base : null;
+  // "72 g(1cone)" or "100 unit": one of that is a gram or a crumb, not the piece the text means. Only "1 pc" is one piece.
+  const options = food.serving_size === 1 && !WEIGHT.test(base.label) ? [base, ...portions] : portions;
   const named = options.find((o) => norm(o.label) === w || norm(o.plural) === w);
   if (named || !PIECE.includes(w)) return named ?? null;
   const whole = options.filter((o) => !isMassUnit(o.id) && !MEASURES.includes(norm(o.label)));   // "2 pcs" of bread: 2 slices
@@ -72,6 +77,12 @@ export function chooseFood(part: ConvertPart, food: Food, typed: { unit: UnitOpt
   if (!typed) return withFood(part.written, food);
   return { written: part.written, food, amount: formatAmount(typed.quantity), unitId: typed.unit.id, note: null, state: 'open' };
 }
+
+/**
+ * The food list has rows with impossible numbers (673 kcal for one pine nut). A matching name says nothing about those, so the
+ * coach is told, until someone has verified the food.
+ */
+export const doubtfulValues = (food: Food): boolean => !food.verified && checkFood(food).length > 0;
 
 const unitOf = (part: ConvertPart): UnitOption | undefined => part.food ? unitOptions(part.food).find((o) => o.id === part.unitId) : undefined;
 

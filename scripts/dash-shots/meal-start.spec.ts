@@ -756,3 +756,20 @@ test('I1: a number in the written name never becomes an amount', async ({ page }
   }
   await expect(part('1/2 cup Oats')).toContainText('The text says “1/2 cup”, which is not a unit of Oats.');
 });
+
+test('I2: one cornet is not one gram, and doubtful values are said before confirming', async ({ page }) => {
+  const add = (id: string, patch: Partial<Food>) => ({ ...foods.rice, id, verified: false, portions: [], aliases: [], hidden: false, ...patch }) as unknown as Row;
+  coach.tables.food_items = [...coach.tables.food_items,
+    add('x-cone', { name: 'Kwality walls cornetto', serving_size: 72, serving_unit: 'g(1cone)', calories: 250, protein: 3, carbs: 32, fats: 12 }),
+    add('x-pine', { name: 'Pine Nuts', serving_size: 1, serving_unit: 'pc (11g)', calories: 673, protein: 14, carbs: 13, fats: 7.5 }),
+  ];
+  patchMeal(ASHA_ID, 'Breakfast', { description: 'Kwality walls cornetto (1 pc), Pine Nuts (5 pcs), Wheat Bread (2 pcs)' });
+  await open(page, ASHA_ID, 'Written meal');
+  const dialog = await convertDialog(page, 'breakfast');
+  const part = (text: string) => dialog.getByRole('listitem', { name: text });
+  const doubt = "This food's values look wrong. Check them before you confirm.";
+  await expect(part('Kwality walls cornetto (1 pc)').getByRole('textbox')).toHaveValue('');
+  await expect(part('Kwality walls cornetto (1 pc)')).toContainText('The text says “1 pc”, which is not a unit of Kwality walls cornetto.');
+  await expect(part('Pine Nuts (5 pcs)')).toContainText(doubt);
+  await expect(part('Wheat Bread (2 pcs)')).not.toContainText(doubt);
+});
