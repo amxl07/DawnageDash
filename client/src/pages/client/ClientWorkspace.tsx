@@ -54,7 +54,7 @@ export default function ClientWorkspace({ id, tab }: { id: string; tab?: string 
     <div className="mx-auto max-w-7xl space-y-6">
       <ClientHeader clientId={id} />
       <ClientTabs clientId={id} tab={tab} onNavigate={setLocation} />
-      {row.isError || row.data === null ? null : (
+      {row.unread || row.data === null ? null : (
       <PageBoundary>
         <Suspense fallback={<div className="h-40" aria-hidden />}>
           <div key={tab}>

@@ -104,12 +104,15 @@ test('a "no" for one thing is no "no" for the next', () => {
 
 test('ordinary ways to say no: misspelt, with a smile, "no restrictions", "none found", or with the diet type beside it', () => {
   for (const no of ['No alergies', 'No allergie', 'no allergys', 'No alergic', 'Not alergic to anything', 'Noo', 'Nooo', 'None 😊', 'No 🙂', 'None 👍', 'No 🙏🏽', 'No restrictions', 'No dietary restrictions', 'No food restrictions or allergies', 'No allergies found', 'None found',
-    'No, vegetarian', 'None, pure veg', 'No allergies. I am vegetarian', 'Vegetarian. No allergies', 'None (vegetarian)'])
+    'No, vegetarian', 'None, pure veg', 'No allergies. I am vegetarian', 'Vegetarian. No allergies', 'None (vegetarian)',
+    'No allergy issues', 'No allergic problem', 'No diet restrictions', 'No allergies or food restrictions', 'No allergies & intolerances', 'No allergies no intolerance', 'No allergies 😊', 'No allergies nor any food intolerance'])
     assert.equal(isPlainNo(no), true, no);
   // A real one never slips through: each thing it mentions needs a "no" of its own, and what is unclear is left to the coach.
   for (const other of ['No alergies, have restrictions', 'No allergies, restrictions', 'No allergies, special diet', 'I have alergies', 'Alergies', 'No, found allergies', 'No found allergies', 'No allergies, found intolerance', 'No allergies found but intolerance',
     'No 🥜', 'None, 🥛', 'No 🤧', 'No 😷', '😊', '👍', 'No vegetarian', 'Non-vegetarian', 'Non veg', 'nonveg', 'No non veg', 'No, non - vegetarian', 'Not vegetarian', 'Vegetarian', 'veg only', 'No, veg only', 'No, vegan', 'No eggs, vegetarian', 'No, vegetarian, lactose intolerant',
-    'No, vegetarian and no eggs', 'No restrictions except milk', 'No restrictions, dust'])
+    'No, vegetarian and no eggs', 'No restrictions except milk', 'No restrictions, dust',
+    // Two things side by side: the "no" is only for the first.
+    'No restrictions intolerant', 'No food restrictions food allergies', 'No allergies special diet', 'No allergies diet restrictions', 'No alergies intolerant', 'No allergies intolerant', 'No 😊 allergic to food', 'No 👍 intolerant', 'No & have allergies', 'No and have allergies', 'None + have intolerance'])
     assert.equal(isPlainNo(other), false, other);
 });
 

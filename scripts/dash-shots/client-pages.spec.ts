@@ -83,6 +83,57 @@ test('a client with two assessments: the Profile tab opens with the latest, and 
   expect([answers(second.id).q64, answers(second.id).q14, answers(mine.id).q64]).toEqual(['Cashews and milk', 'Run 10 km', 'Allergic to peanuts and prawns']);
 });
 
+test('a publish that fails because the connection is gone: the client’s page stays, with the changes and Retry', async ({ page }) => {
+  coach.allow('rpc/save_meal_plan');
+  // The browser can't keep the changes, so they are only on the screen.
+  await page.addInitScript(() => {
+    const set = Storage.prototype.setItem;
+    Storage.prototype.setItem = function (key: string, value: string) {
+      if (key.startsWith('dawnage-meal-draft')) throw new DOMException('full', 'QuotaExceededError');
+      return set.call(this, key, value);
+    };
+  });
+  await open(page, PRIYA_ID, 'Rice, raw');
+  await amount(page, 'Rice, raw').fill('80');
+  const gone = '**/rest/v1/**';
+  await page.route(gone, (route) => route.abort('failed'));
+  const readAgain = page.waitForEvent('requestfailed', (r) => r.method() === 'GET' && r.url().includes('/rest/v1/users?') && r.url().includes(PRIYA_ID));
+  await page.getByRole('button', { name: 'Publish to Priya' }).click();
+  await readAgain;
+  await expect(page.getByRole('main').getByRole('alert')).toContainText("Couldn't publish.");
+  await page.waitForTimeout(1500);                                          // whatever is read again has failed by now
+  await expect(page.getByText("Couldn't load this client")).toHaveCount(0);
+  await expect(summary(page)).toBeVisible();
+  await expect(amount(page, 'Rice, raw')).toHaveValue('80');
+  await page.unroute(gone);
+  await page.getByRole('button', { name: 'Retry' }).click();
+  await expect(status(page)).toContainText('Published');
+  expect(coach.writes).toHaveLength(1);
+});
+
+test('the package isn’t edited from old data when it can’t be read again', async ({ page }) => {
+  await open(page, PRIYA_ID, 'Rice, raw');
+  const row = (url: URL) => url.pathname.endsWith('/rest/v1/users') && url.search.includes(PRIYA_ID);
+  await page.route(row, (route) => route.abort('failed'));
+  await summary(page).getByRole('button', { name: 'Edit package' }).click();
+  await expect(page.getByRole('region', { name: /^Notifications/ })).toContainText("Couldn't read the package");
+  await expect(page.getByRole('dialog')).toHaveCount(0);
+  await expect(amount(page, 'Rice, raw')).toBeVisible();
+  await page.unroute(row);
+  await summary(page).getByRole('button', { name: 'Edit package' }).click();
+  await expect(page.getByRole('dialog')).toBeVisible();
+});
+
+test('a client who can’t be loaded at all says so, and Retry opens the page', async ({ page }) => {
+  const row = (url: URL) => url.pathname.endsWith('/rest/v1/users') && url.search.includes(PRIYA_ID);
+  await page.route(row, (route) => route.abort('failed'));
+  await page.goto(`/clients/${PRIYA_ID}/nutrition`);
+  await expect(page.getByRole('alert')).toContainText("Couldn't load this client");
+  await page.unroute(row);
+  await page.getByRole('button', { name: 'Retry' }).click();
+  await expect(amount(page, 'Rice, raw')).toBeVisible();
+});
+
 // ------------------------------------------------------------------------- a Profile save goes on when the coach leaves
 
 const notices = (page: Page) => page.getByRole('region', { name: /^Notifications/ });
@@ -193,6 +244,37 @@ test('it fails after signing out: the message names nobody', async ({ page }) =>
   release();
   await expect(notices(page)).toContainText("Couldn't finish saving a profile.");
   await expect(notices(page)).not.toContainText('Priya');
+});
+
+test('a new name of one’s own never lands on the account of whoever signs in next', async ({ page }) => {
+  coach.allow('users', 'onboarding_questionnaire');
+  await page.goto('/profile');
+  await page.getByTestId('button-edit-profile').click();
+  await page.getByTestId('input-name').fill('Riya Renamed');
+  let release = () => {};
+  const held = new Promise<void>((resolve) => { release = resolve; });
+  await page.route('**/rest/v1/onboarding_questionnaire?*', async (route) => { await held; await route.fallback(); });
+  const renamed: string[] = [];
+  await page.route('**/auth/v1/**', async (route) => {
+    const [method, path] = [route.request().method(), new URL(route.request().url()).pathname];
+    if (method === 'PUT') renamed.push(route.request().headers().authorization);
+    if (method === 'OPTIONS' || path.endsWith('/logout')) return route.fallback();
+    await route.fulfill({ status: 200, headers: { 'access-control-allow-origin': '*' }, contentType: 'application/json', body: JSON.stringify(path.endsWith('/user') ? authSession('admin').user : authSession('admin')) });
+  });
+  const asked = page.waitForRequest((r) => r.url().includes('/rest/v1/onboarding_questionnaire'));
+  await page.getByTestId('button-edit-profile').click();
+  await asked;
+  await page.getByRole('button', { name: 'Account menu' }).click();
+  await page.getByRole('menuitem', { name: 'Sign out' }).click();
+  await expect(page).toHaveURL(/\/login/);
+  await page.getByLabel(/email/i).fill('admin@preview.invalid');
+  await page.locator('input[type=password]').fill('fictional');
+  await page.getByRole('button', { name: /sign in/i }).click();
+  await expect(page).toHaveURL(/\/admin/);
+  release();
+  await expect(notices(page)).toContainText("Couldn't finish saving a profile.");
+  expect(renamed).toEqual([]);
+  expect(coach.writes).toEqual([]);
 });
 
 test('coming back to Profile during the save: it waits, and shows what was saved', async ({ page }) => {

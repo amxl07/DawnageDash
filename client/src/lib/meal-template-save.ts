@@ -78,14 +78,18 @@ export async function saveTemplate(store: TemplateStore, template: TemplateToSav
   const landed = now && !asOpened && [values, ...tried].some((v) => same(now, v)) ? now : null;
   if (now && !asOpened && !landed) return { ok: false, why: 'changed', now };
 
-  const takesPair = coachId === null && !(opened && samePair(opened, values));
+  // It had this pair when it was opened, and has it still: an earlier try may have moved it since, and then someone else may have taken it.
+  const hasPair = !!opened && !!now && samePair(opened, values) && samePair(now, values);
+  const takesPair = coachId === null && !hasPair;
   const other = async () => (takesPair ? (await store.shared(values.caloriesTarget, values.dietType)).find((t) => t.id !== id) ?? null : null);
   const checked = (row: MealTemplateItem) => other().catch(() => {
     throw new NotChecked(`“${row.name}” is saved, but we couldn't check whether someone else shared a template for ${pairLabel(row.caloriesTarget, row.dietType)} at the same moment. Retry to check again.`);
   });
-  /** Puts things back to how they were before this save. */
+  /** Puts things back to how they were before this save: as it was opened, or where an earlier try left it when `second` is there by now. */
   const takeBack = async (row: MealTemplateItem, second: MealTemplateItem): Promise<SaveResult> => {
-    const back = await (opened ? store.update(row, opened) : store.remove(id)).catch(() => null);
+    const free = opened && [opened, now!].find((t) => !samePair(t, second));
+    if (free && same(free, row)) return { ok: false, why: 'taken', by: second };
+    const back = await (!opened ? store.remove(id) : free ? store.update(row, free) : Promise.resolve(null)).catch(() => null);
     if (back) return { ok: false, why: 'taken', by: second };
     if (!samePair(row, second)) throw new Error("An earlier try couldn't be taken back.");
     throw new TwoShared(`There are now two shared templates for ${pairLabel(row.caloriesTarget, row.dietType)}: “${row.name}” and “${second.name}”. Clients who rely on them see an error in the app. Delete one of them.`);
