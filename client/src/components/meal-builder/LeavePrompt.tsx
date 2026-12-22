@@ -22,6 +22,9 @@ export interface LeavePromptProps {
   onDiscard: () => void;
 }
 
+/** How long Discard stays off after the question appears or changes, so a click meant for what was there before can't hit it. */
+const SETTLE_MS = 700;
+
 /** "Publish now, keep for later, or discard?" (spec §10.9). Closing it stays on the page, and so does a publish that fails. */
 export function LeavePrompt({ name, dirty, publishing, sending, kept, failure, onPublish, onDiscard }: LeavePromptProps) {
   const { toast } = useToast();
@@ -33,6 +36,14 @@ export function LeavePrompt({ name, dirty, publishing, sending, kept, failure, o
   const who = name ?? "your client";
   const whose = name ? `${name}'s` : "This";
   const onItsWay = sending || waiting;   // nothing is left to decide but whether to wait for it
+
+  const [settled, setSettled] = useState(false);
+  useEffect(() => {
+    setSettled(false);
+    if (!open || onItsWay) return;
+    const timer = setTimeout(() => setSettled(true), SETTLE_MS);
+    return () => clearTimeout(timer);
+  }, [open, onItsWay]);
 
   useLeaveGuard(dirty, (next) => {
     go.current = next;
@@ -101,15 +112,16 @@ export function LeavePrompt({ name, dirty, publishing, sending, kept, failure, o
         <DialogFooter className="gap-2 sm:space-x-0">
           {onItsWay ? (
             <>
-              <Button variant="secondary" onClick={leave}>Leave now</Button>
-              <Button disabled={waiting} onClick={() => void publish()}>{waiting ? "Publishing…" : "Wait"}</Button>
+              <Button key="leave" variant="secondary" onClick={leave}>Leave now</Button>
+              <Button key="wait" disabled={waiting} onClick={() => void publish()}>{waiting ? "Publishing…" : "Wait"}</Button>
             </>
           ) : (
             <>
-              {/* An older version is on its way to the client: that can't be taken back from here. */}
-              <Button variant="ghost" className="text-danger" disabled={publishing} onClick={() => { onDiscard(); leave(); }}>Discard</Button>
-              {kept ? <Button variant="secondary" onClick={leave}>Keep for later</Button> : null}
-              <Button onClick={() => void publish()}>Publish now</Button>
+              {/* Off while an older version is on its way to the client: that can't be taken back from here. The keys keep React from
+                  turning one button into another while it is being pressed. */}
+              <Button key="discard" variant="ghost" className="text-danger" disabled={publishing || !settled} onClick={() => { onDiscard(); leave(); }}>Discard</Button>
+              {kept ? <Button key="keep" variant="secondary" onClick={leave}>Keep for later</Button> : null}
+              <Button key="publish" onClick={() => void publish()}>Publish now</Button>
             </>
           )}
         </DialogFooter>

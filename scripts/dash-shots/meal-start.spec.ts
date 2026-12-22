@@ -888,6 +888,35 @@ test('M7: while the plan is being published, the question says so and offers to 
   expect(coach.writes).toEqual([]);
 });
 
+test('M7: a publish that fails under the coach’s finger never turns "Leave now" into "Discard"', async ({ page }) => {
+  coach.allow('rpc/save_meal_plan');
+  await dirtyPlan(page);
+  const release = await holdPublish(page, 'fails');
+  await page.getByRole('button', { name: 'Publish to Priya' }).click();
+  await tab(page, 'Training').click();
+  const box = (await prompt(page).getByRole('button', { name: 'Leave now' }).boundingBox())!;
+  await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+  await page.mouse.down();
+  // The question that comes in its place: Discard can't be pressed until the coach has had a moment to see it.
+  const early = page.evaluate(() => new Promise<boolean | null>((resolve) => {
+    new MutationObserver((_, o) => {
+      const discard = Array.from(document.querySelectorAll('[role=dialog] button')).find((b) => b.textContent === 'Discard') as HTMLButtonElement | undefined;
+      if (discard) { o.disconnect(); resolve(discard.disabled); }
+    }).observe(document.body, { subtree: true, childList: true, characterData: true });
+    setTimeout(() => resolve(null), 5000);
+  }));
+  release();
+  expect(await early).toBe(true);
+  await expect(prompt(page).getByRole('alert')).toContainText("Couldn't publish.");
+  await page.mouse.up();
+  await expect(prompt(page)).toBeVisible();
+  await expect(page).toHaveURL(/\/nutrition$/);
+  expect((await storedDraft(page, PRIYA_ID))?.meals[2].items[0].quantity).toBe(80);
+  await prompt(page).getByRole('button', { name: 'Discard' }).click();     // and after that moment it works
+  await expect(page).toHaveURL(/\/training$/);
+  expect(await storedDraft(page, PRIYA_ID)).toBeNull();
+});
+
 test('M7: with the plan open again, a failure shows there and not as a message too', async ({ page }) => {
   coach.allow('rpc/save_meal_plan');
   await dirtyPlan(page);
