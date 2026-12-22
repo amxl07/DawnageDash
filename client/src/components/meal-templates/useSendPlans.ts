@@ -5,6 +5,7 @@ import { useInView } from "@/hooks/useInView";
 import { publishToClient } from "@/lib/meal-plan-publisher";
 import type { ClientCheck } from "@/lib/nutrition/assign";
 import type { MealPlanDraft } from "@/lib/nutrition/types";
+import { whileGoing } from "@/lib/work-going";
 import { sendSummary, sendToAll, type SendResult, type SendState } from "@/lib/send-plans";
 
 /** Sends one plan to the chosen clients and keeps, for each, how it stands. Retry takes only those who don't have it. */
@@ -31,7 +32,7 @@ export function useSendPlans(plan: MealPlanDraft) {
     const unsure = new Set(ids.filter((id) => results.current.get(id)?.state === "unknown"));
     setRunning(true);
     setStates((s) => new Map([...Array.from(s.entries()), ...ids.map((id): [string, SendState] => [id, { state: "waiting" }])]));
-    const sent = await sendToAll(ids, (id) => publishToClient(id, plan, queryClient), (id, state) => setStates((s) => new Map(s).set(id, state)), { stopped: () => stopped.current, unsure });
+    const sent = await whileGoing(() => sendToAll(ids, (id) => publishToClient(id, plan, queryClient), (id, state) => setStates((s) => new Map(s).set(id, state)), { stopped: () => stopped.current, unsure }));
     sent.forEach((result, id) => results.current.set(id, result));
     setRunning(false);
     if (inView()) return;

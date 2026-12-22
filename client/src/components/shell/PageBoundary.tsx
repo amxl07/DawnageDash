@@ -1,0 +1,38 @@
+import { Component, useSyncExternalStore, type ReactNode } from "react";
+import { useLocation } from "wouter";
+import { Button } from "@/components/ui/button";
+import { PageCodeMissing } from "@/lib/page-code";
+import { watchWork, workGoing } from "@/lib/work-going";
+
+/** Shows a message in place of a page that can't be shown, so everything around it stays. Opening another page takes the message away. */
+export function PageBoundary({ children }: { children: ReactNode }) {
+  const [location] = useLocation();
+  return <Boundary at={location}>{children}</Boundary>;
+}
+
+interface Props { at: string; children: ReactNode }
+interface State { error: unknown; at: string }
+
+class Boundary extends Component<Props, State> {
+  state: State = { error: null, at: this.props.at };
+  static getDerivedStateFromError(error: unknown): Partial<State> { return { error: error ?? new Error("Unknown") }; }
+  static getDerivedStateFromProps({ at }: Props, state: State): Partial<State> | null { return at === state.at ? null : { at, error: null }; }
+  render() { return this.state.error === null ? this.props.children : <PageProblem error={this.state.error} />; }
+}
+
+function PageProblem({ error }: { error: unknown }) {
+  const saving = useSyncExternalStore(watchWork, workGoing);
+  const missing = error instanceof PageCodeMissing;
+  return (
+    <section role="alert" className="mx-auto w-full max-w-xl rounded-lg bg-card p-6 text-sm shadow-raised">
+      <p className="font-display text-lg font-medium text-foreground">{missing ? "Couldn't open this page" : "Something went wrong"}</p>
+      <p className="mt-1 text-muted-foreground">
+        {!missing ? "This page couldn't be shown. Reload it, or open another page."
+          : error.offline ? "Check your connection, then reload."
+          : "There is a new version. Reload to open this page. If that doesn't help, try again in a few minutes."}
+      </p>
+      {saving ? <p className="mt-1 text-muted-foreground">A plan is still being sent. You can reload once that is done.</p> : null}
+      <Button className="mt-3" size="sm" variant="outline" disabled={saving} onClick={() => window.location.reload()}>Reload</Button>
+    </section>
+  );
+}

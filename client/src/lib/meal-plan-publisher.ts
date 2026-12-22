@@ -8,6 +8,7 @@ import { createPublishRuns, type PublishResult } from './publish-runs';
 import { refusal } from './refusal';
 import { sendPlan, type SendResult } from './send-plans';
 import { TimedOut, withinTime } from './time-limit';
+import { whileGoing } from './work-going';
 
 /** The publishes on their way, for the whole app. */
 export const publishRuns = createPublishRuns();
@@ -17,11 +18,11 @@ const cacheSettled = () => new Promise((resolve) => setTimeout(resolve));
 
 /** One publish, in its turn. The draft kept on this device goes only when it is this very plan. */
 const publishInTurn = (clientId: string, plan: MealPlanDraft, queryClient: QueryClient): Promise<PublishResult> =>
-  publishRuns.publish(clientId, plan, async () => {
+  whileGoing(() => publishRuns.publish(clientId, plan, async () => {
     await publishMealPlan(clientId, plan, queryClient);
     await cacheSettled();
     clearStoredIfSame(clientId, plan);
-  });
+  }));
 
 /** One of many: publishes a plan for this client and says exactly how it ended, without a message of its own (T12-11). */
 export function publishToClient(clientId: string, plan: MealPlanDraft, queryClient: QueryClient): Promise<SendResult> {

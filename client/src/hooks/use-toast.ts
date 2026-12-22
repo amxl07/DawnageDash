@@ -188,4 +188,7 @@ function useToast() {
   }
 }
 
-export { useToast, toast }
+/** A message is on screen that stays until someone closes it. */
+const messageWaiting = () => memoryState.toasts.some((t) => t.open && t.duration === Infinity)
+
+export { useToast, toast, messageWaiting }
