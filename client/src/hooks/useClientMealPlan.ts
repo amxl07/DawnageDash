@@ -108,6 +108,9 @@ export function useClientMealPlan(clientId: string) {
     publishedAt: d?.publishedAt ?? null,
     publishedBy: d?.publishedBy ?? null,
     isLoading: query.isLoading,
+    /** True once the client has been read at least once; a later failed refresh keeps the last data. */
+    isLoaded: d !== undefined,
     error: query.error,
+    refetch: query.refetch,
   };
 }

@@ -145,6 +145,16 @@ export function toSaveMeals(draft: MealPlanDraft): SaveMealRow[] {
   });
 }
 
+/**
+ * What the client's plan is right after `draft` was saved, read from the rows save_meal_plan returned. When the rows
+ * are missing or don't match the pointer, the draft itself is what was saved.
+ */
+export function publishedState(rows: MealPlanRow[], draft: MealPlanDraft): { draft: MealPlanDraft; pointer: MealPointer | null; publishedAt: string | null } {
+  const pointer = parsePointer(toPointer(draft));
+  const publishedAt = rows.reduce<string | null>((latest, r) => (r.updated_at && (!latest || r.updated_at > latest) ? r.updated_at : latest), null);
+  return { draft: (pointer && fromRows(rows, pointer)) ?? draft, pointer, publishedAt };
+}
+
 // ---------------------------------------------------------------- templates
 
 const rec = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v);

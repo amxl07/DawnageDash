@@ -8,7 +8,8 @@ const MASS_WORDS = new Set(['g', 'gm', 'gms', 'gram', 'grams', 'ml', 'mls']);
 const NUM = /^(?:\d+(?:\.\d+)?|\d+\/[1-9]\d*)$/;
 const toNum = (s: string): number => {
   const [a, b] = s.split('/');
-  return b ? Number(a) / Number(b) : Number(a);
+  // Kept to the 2 decimals the quantity field shows, so "1/3 katori" adds exactly what is on screen.
+  return Math.round((b ? Number(a) / Number(b) : Number(a)) * 100) / 100;
 };
 const norm = (w: string) => {
   const k = w.toLowerCase();
@@ -49,6 +50,13 @@ function matchTier(food: Food, foodWords: string[]): number | null {
   const aliasWords = food.aliases.flatMap(tokens).map(norm);
   if (foodWords.every((w) => aliasWords.some((a) => a.startsWith(norm(w))))) return 3;
   return null;
+}
+
+/** The unit and amount a food starts with: the typed number (household unit when it is small), else 100 g or 1. */
+export function startingAmount(food: Food, typed: number | null): { unit: UnitOption; quantity: number } {
+  const [base, ...portions] = unitOptions(food);
+  const unit = isMassUnit(base.id) && typed !== null && typed < 20 && portions.length > 0 ? portions[0] : base;
+  return { unit, quantity: typed ?? (unit.step === 'mass' ? 100 : 1) };
 }
 
 export function searchFoods(
@@ -96,10 +104,7 @@ export function searchFoods(
             quantity = roundToStep(q.quantity / p.grams!, p.step === 'mass' ? 5 : p.step);
           } else unit = base;
         }
-      } else if (!massBase) unit = base;
-      else if (q.quantity !== null && q.quantity >= 20) unit = base;
-      else if (q.quantity !== null && options.length > 1) unit = options[1];
-      else unit = base;
+      } else unit = startingAmount(food, q.quantity).unit;
     }
     if (quantity === null) {
       const ignoreNumber = q.unitWord && !massBase && unit === base;

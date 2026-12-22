@@ -1,6 +1,6 @@
 import { itemNutrients, dayNutrients } from './compute';
 import type { Food, Meal, MealItem, MealKey } from './types';
-import { isMassUnit, roundToStep, itemFromFood, type UnitOption } from './units';
+import { fixTo, isMassUnit, roundToStep, itemFromFood, unitOptions, type UnitOption } from './units';
 
 export interface ScaleChange { key: MealKey; index: number; food_name: string; unit: string; from: number; to: number }
 
@@ -62,4 +62,20 @@ export function replaceFood(item: MealItem, food: Food, unit: UnitOption): MealI
   const quantity = perBaseUnit > 0 && unit.base_amount > 0 ? roundToStep(kcal / perBaseUnit / unit.base_amount, step) : step;
   const next = itemFromFood(food, unit, quantity);
   return item.locked ? { ...next, locked: true } : next;
+}
+
+/**
+ * "Refresh numbers": the item takes the food's current values and keeps its amount.
+ * If the food is now measured in another base unit (pieces, then grams), the same unit name is used, else the item's
+ * known weight, else the amount with the same calories.
+ */
+export function refreshItem(item: MealItem, food: Food): MealItem {
+  const fresh = itemFromFood(food, unitOptions(food)[0], item.quantity);
+  if (food.serving_unit === item.base.serving_unit) return { ...item, base: fresh.base };
+  const keepLock = (next: MealItem): MealItem => (item.locked ? { ...next, locked: true } : next);
+  const [base, ...portions] = unitOptions(food);
+  const sameName = portions.find((p) => p.label === item.unit);
+  if (sameName) return keepLock(itemFromFood(food, sameName, item.quantity));
+  if (isMassUnit(food.serving_unit) && item.unit_grams) return keepLock(itemFromFood(food, base, fixTo(item.quantity * item.unit_grams, 0.01)));
+  return replaceFood(item, food, base);
 }

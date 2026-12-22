@@ -61,3 +61,44 @@ export function itemFromFood(food: Food, unit: UnitOption, quantity: number): Me
     },
   };
 }
+
+/** Largest amount the quantity field accepts (a typo guard; a day's macros must stay under the saved 9999.9). */
+const MAX_QUANTITY = 9999;
+
+/**
+ * What a coach typed in the quantity field: "2", "1.5", "1,5" or "1/2", kept to the 2 decimals the screen and the phone show.
+ * null for anything that isn't an amount above 0, so an emptied field never puts 0 or NaN in the plan.
+ */
+export function parseQuantity(text: string): number | null {
+  const m = text.trim().match(/^(\d+(?:[.,]\d+)?|[.,]\d+)(?:\s*\/\s*(\d+))?$/);
+  if (!m) return null;
+  const value = Number(m[1].replace(',', '.')) / (m[2] === undefined ? 1 : Number(m[2]));
+  const q = Math.round(value * 100) / 100;
+  return Number.isFinite(q) && q > 0 && q <= MAX_QUANTITY ? q : null;
+}
+
+/** The quantity after pressing + (1) or − (-1): the next multiple of the unit's step. "Less" stops at one step and never adds food. */
+export function stepQuantity(item: MealItem, direction: 1 | -1): number {
+  const unitStep = isMassUnit(item.unit) ? 'mass' : item.unit_step && item.unit_step > 0 ? item.unit_step : 0.5;
+  const step = stepFor(unitStep, item.quantity, direction);
+  const steps = item.quantity / step;
+  if (direction > 0) return fixTo((Math.floor(steps + 1e-9) + 1) * step, step);
+  return Math.min(item.quantity, fixTo(Math.max(1, Math.ceil(steps - 1e-9) - 1) * step, step));
+}
+
+/**
+ * The units to offer for an item already in a plan: the food's own units plus the item's current one.
+ * When the food left the list, or is now measured in another base unit (pieces, then grams), its units don't fit the
+ * item's saved values, so only the item's own units are offered.
+ */
+export function itemUnitOptions(item: MealItem, food: Food | undefined): UnitOption[] {
+  const current: UnitOption = {
+    id: item.unit, label: item.unit, plural: item.unit_plural ?? item.unit, base_amount: item.unit_base_amount,
+    grams: item.unit_grams, step: isMassUnit(item.unit) ? 'mass' : item.unit_step ?? 0.5,
+  };
+  const fits = food && food.serving_unit === item.base.serving_unit;
+  const options = fits ? unitOptions(food) : unitOptions({ serving_unit: item.base.serving_unit, portions: [] } as unknown as Food);
+  const at = options.findIndex((o) => o.id === current.id);
+  if (at < 0) return [...options, current];
+  return options.map((o, i) => (i === at ? current : o));
+}
