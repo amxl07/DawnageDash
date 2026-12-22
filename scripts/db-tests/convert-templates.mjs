@@ -1,7 +1,7 @@
 // The template conversion from end to end, on a throwaway local Postgres only:
 //   sh scripts/db-tests/with-local-pg.sh scripts/db-tests/convert-templates.mjs
 // Puts templates and foods in the database, exports both to CSV, runs scripts/convert-meal-templates.ts on the files (review, an
-// answer, SQL), and runs that SQL. Then checks that only untouched shared templates changed, and that the rollback puts the text back.
+// answer, review, SQL), and runs that SQL. Then checks that only untouched shared templates changed, and that the rollback puts the text back.
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
@@ -70,6 +70,7 @@ await exportCsv('food_items');
 const exported = await rows();
 run('review', file('review.md'));
 fs.writeFileSync(file('review.md'), fs.readFileSync(file('review.md'), 'utf8').replace(/(### \d+\. “Vegetables”[\s\S]*?\*\*Your answer:\*\*)/, '$1 100 g'));
+run('review', file('review.md'));   // the totals with the answer: what the owner approves
 run('sql', file('review.md'), file('convert.sql'));
 const sql = fs.readFileSync(file('convert.sql'), 'utf8');
 const rollback = fs.readFileSync(file('convert.rollback.sql'), 'utf8');

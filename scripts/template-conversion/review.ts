@@ -1,4 +1,5 @@
 // The review file: what the conversion would do, in plain words, with a place for the owner's answers. Written and read back here.
+import { createHash } from 'node:crypto';
 import { DIET_LABELS, formatAmount, formatKcal, MEAL_LABELS, signedAmount } from '../../client/src/lib/nutrition/summary';
 import { roundNutrients } from '../../client/src/lib/nutrition/compute';
 import { doubtfulValues } from '../../client/src/lib/nutrition/convert';
@@ -89,17 +90,36 @@ const details = (t: TemplateResult) => [
   ])),
 ].join('\n');
 
-export function writeReview({ templates, questions, leftAlone }: Conversion): string {
+/** Where the file stands: is it to be answered, or to be approved? */
+function nextStep(questions: Question[]): string {
+  const open = questions.filter((q) => !q.answer.trim());
+  const problems = questions.filter((q) => q.problem);
+  const stay = open.length === 0 ? '' : ` ${count(open.length, 'question')} ${open.length === 1 ? 'is' : 'are'} open: the meals with ${open.length === 1 ? 'that text' : 'those texts'} stay as they are written today.`;
+  if (problems.length === 0 && open.length < Math.max(1, questions.length)) {
+    return `**The totals below include your answers.**${stay} If you are happy with them, approve this file. If you change an answer, you get the file back once more, with other totals.`;
+  }
+  return `${problems.length > 0 ? `**${count(problems.length, 'answer')} can't be used yet:** the reason is under the question. ` : ''}After you answer, you get this file back with the new totals. **Approve that one, not this one.**`;
+}
+
+/** Stands for everything the SQL would write. The file carries it, so SQL is only made from a file whose totals are those of its answers. */
+export function checkCode({ templates }: Conversion): string {
+  const hash = createHash('sha256').update(JSON.stringify(templates.map((t) => [t.id, t.old, t.content])), 'utf8').digest('hex');
+  return `${hash.slice(0, 4)}-${hash.slice(4, 8)}`;
+}
+export const codeIn = (markdown: string): string | null => markdown.match(/check code\W+([0-9a-f]{4}-[0-9a-f]{4})\b/i)?.[1].toLowerCase() ?? null;
+
+export function writeReview(result: Conversion): string {
+  const { templates, questions, leftAlone } = result;
   const meals = templates.flatMap((t) => t.meals);
   const parts = meals.flatMap((m) => m.parts);
-  const open = questions.filter((q) => !q.answer.trim() || q.problem);
   const look = worthALook(templates, questions);
   return `${[
     '# Converting the shared meal templates: your review',
     `The ${count(templates.length, 'shared template')} the app uses were written as text, with calories and macros typed by hand. The new meal plan builder works with foods from the food list. This file shows what each template becomes, and asks what the text doesn't say.
 
-**Nothing has been changed yet.** Once you have answered and are happy with this file, it is turned into one database script. You run that yourself, after migration 18 and once the new dashboard is live. The script only touches templates that are still exactly as they were exported. A meal that isn't fully clear stays as it is written today.`,
-    `**Where it stands:** ${parts.filter((p) => p.food).length} of ${parts.length} foods in the text are matched, and ${meals.filter((m) => m.converted).length} of ${meals.length} meals are ready. ${open.length === 0 ? 'Every question is answered.' : `${count(open.length, 'question')} ${open.length === 1 ? 'is' : 'are'} open.`}`,
+**Nothing has been changed yet.** Only the file you approve is turned into a database script. You run that yourself, after migration 18 and once the new dashboard is live. The script only touches templates that are still exactly as they were exported. A meal that isn't fully clear stays as it is written today.`,
+    `**Where it stands:** ${parts.filter((p) => p.food).length} of ${parts.length} foods in the text are matched, and ${meals.filter((m) => m.converted).length} of ${meals.length} meals are ready.`,
+    nextStep(questions),
     '## Questions for you',
     questions.length === 0 ? 'None.' : HOW_TO_ANSWER,
     ...questions.map((q, i) => questionText(q, i + 1)),
@@ -113,6 +133,7 @@ export function writeReview({ templates, questions, leftAlone }: Conversion): st
     '## Every template, meal by meal',
     'P, C and F are grams of protein, carbs and fat.',
     ...templates.map(details),
+    `Check code: ${checkCode(result)}. It shows that the totals above belong to the answers above, so please leave it in.`,
   ].join('\n\n')}\n`;
 }
 

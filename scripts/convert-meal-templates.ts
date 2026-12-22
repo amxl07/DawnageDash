@@ -2,16 +2,18 @@
  * Converts the shared meal templates from text to foods, in two runs. It reads and writes files only.
  *
  *   npx tsx scripts/convert-meal-templates.ts review <meal_templates.csv> <food_items.csv> <review.md>
- *     Writes the review file for the owner. Run it again on a filled-in file to bring the totals up to date: the answers stay.
+ *     Writes the review file for the owner. Run it again on a filled-in file to bring the totals up to date: the answers stay. The
+ *     owner approves that second file, because only its totals include the answers.
  *   npx tsx scripts/convert-meal-templates.ts sql <meal_templates.csv> <food_items.csv> <review.md> <convert.sql>
- *     Reads the filled-in review file and writes the SQL, and next to it <convert>.rollback.sql, which puts the old text back.
+ *     Reads the approved review file and writes the SQL, and next to it <convert>.rollback.sql, which puts the old text back. It
+ *     refuses a file whose totals aren't those of its answers and of these exports.
  *
  * The exports hold the live data, and this repository is public: keep them, the review file and the SQL out of it.
  */
 import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { convertTemplates, type Answers, type Conversion } from './template-conversion/convert';
 import { foodsFromCsv, templatesFromCsv } from './template-conversion/input';
-import { readAnswers, writeReview } from './template-conversion/review';
+import { checkCode, codeIn, readAnswers, writeReview } from './template-conversion/review';
 import { conversionSql, rollbackSql } from './template-conversion/sql';
 
 const USAGE = `usage:
@@ -41,8 +43,12 @@ function main([step, templatesPath, foodsPath, reviewPath, sqlPath]: string[]): 
     console.log(`${summary(result)}\nwrote ${reviewPath}`);
     return 0;
   }
-  const result = convert(readAnswers(read(reviewPath)));
+  const review = read(reviewPath);
+  const result = convert(readAnswers(review));
   const [sql, rollback] = [conversionSql(result), rollbackSql(result)];
+  if (codeIn(review) !== checkCode(result)) {
+    throw new Error(`The totals in ${reviewPath} are not the ones this SQL would give: an answer or an export has changed since. No SQL was written.\nRun “review” on this file first, show the owner the new totals, and make the SQL once those are approved.`);
+  }
   const rollbackPath = `${sqlPath.replace(/\.sql$/, '')}.rollback.sql`;
   writeFileSync(sqlPath, sql);
   writeFileSync(rollbackPath, rollback);

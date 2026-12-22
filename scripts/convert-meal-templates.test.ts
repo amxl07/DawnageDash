@@ -247,28 +247,70 @@ test('the SQL changes only the exported text, one row by id, and never deletes',
   assert.throws(() => conversionSql(one([['Vegetables', 0]], { Vegetables: 'Gravy 5 g' })), /Gravy/);
 });
 
-test('the two runs on files: review, fill in, SQL; a bad answer writes no SQL', () => {
+/** The script itself, on files in a folder of its own. `fill` writes the answer to the only question. */
+function onFiles(work: (at: { run: (...args: string[]) => { status: number | null; stdout: string; stderr: string }; fill: (answer: string) => void; path: (name: string) => string; review: string; out: string; paths: string[] }) => void) {
   const dir = mkdtempSync(join(tmpdir(), 'convert-templates-'));
-  const at = (name: string) => join(dir, name);
-  const run = (...args: string[]) => spawnSync(process.execPath, ['--import', 'tsx', 'scripts/convert-meal-templates.ts', ...args], { encoding: 'utf8', cwd: join(import.meta.dirname, '..') });
-  const [templates, list, review, out] = ['templates.csv', 'foods.csv', 'review.md', 'convert.sql'].map(at);
+  const path = (name: string) => join(dir, name);
+  const [review, out, paths] = [path('review.md'), path('convert.sql'), [path('templates.csv'), path('foods.csv'), path('review.md')]];
   try {
-    writeFileSync(templates, csvOf(['Plan 1200', 1200, 'Vegetarian', content(['Rice (100 g), Vegetables', 355])]));
-    writeFileSync(list, foodCsv);
-    assert.equal(run('review', templates, list, review).status, 0);
-    const fill = (answer: string) => writeFileSync(review, readFileSync(review, 'utf8').replace(/(\*\*Your answer:\*\*).*/, `$1 ${answer}`));
-    fill('Gravy 100 g');
-    const bad = run('sql', templates, list, review, out);
-    assert.equal(bad.status, 1);
-    assert.match(bad.stderr, /Vegetables.*Gravy/s);
-    assert.equal(existsSync(out), false);
-    fill('100 g');
-    assert.equal(run('review', templates, list, review).status, 0, 'a second look at the totals');
-    assert.match(readFileSync(review, 'utf8'), /\*\*Your answer:\*\* 100 g/, 'the answer is still there');
-    const good = run('sql', templates, list, review, out);
-    assert.equal(good.status, 0, good.stderr);
-    assert.match(readFileSync(out, 'utf8'), /"food_name":"Vegetables"/);
-    assert.ok(existsSync(at('convert.rollback.sql')));
-    assert.notEqual(run('sql', templates, list).status, 0, 'missing paths');
+    writeFileSync(paths[0], csvOf(['Plan 1200', 1200, 'Vegetarian', content(['Rice (100 g), Vegetables', 355])]));
+    writeFileSync(paths[1], foodCsv);
+    work({
+      path, review, out, paths,
+      run: (...args) => spawnSync(process.execPath, ['--import', 'tsx', 'scripts/convert-meal-templates.ts', ...args], { encoding: 'utf8', cwd: join(import.meta.dirname, '..') }),
+      fill: (answer) => writeFileSync(review, readFileSync(review, 'utf8').replace(/(\*\*Your answer:\*\*).*/, `$1 ${answer}`)),
+    });
   } finally { rmSync(dir, { recursive: true, force: true }); }
+}
+
+test('the runs on files: review, fill in, review again, SQL; a bad answer writes no SQL', () => onFiles(({ run, fill, path, review, out, paths }) => {
+  assert.equal(run('review', ...paths).status, 0);
+  fill('Gravy 100 g');
+  const bad = run('sql', ...paths, out);
+  assert.equal(bad.status, 1);
+  assert.match(bad.stderr, /Vegetables.*Gravy/s);
+  assert.equal(existsSync(out), false);
+  fill('100 g');
+  assert.equal(run('review', ...paths).status, 0, 'the totals with the answer in them');
+  assert.match(readFileSync(review, 'utf8'), /\*\*Your answer:\*\* 100 g/, 'the answer is still there');
+  const good = run('sql', ...paths, out);
+  assert.equal(good.status, 0, good.stderr);
+  assert.match(readFileSync(out, 'utf8'), /"food_name":"Vegetables"/);
+  assert.ok(existsSync(path('convert.rollback.sql')));
+  assert.notEqual(run('sql', paths[0], paths[1]).status, 0, 'missing paths');
+}));
+
+test('no SQL from a file whose totals are not those of its answers', () => onFiles(({ run, fill, review, out, paths }) => {
+  const refused = (why: string) => {
+    const { status, stderr } = run('sql', ...paths, out);
+    assert.equal(status, 1, why);
+    assert.match(stderr, /totals in .*review\.md are not the ones this SQL would give.*Run “review”.*owner/s, why);
+    assert.equal(existsSync(out), false, why);
+  };
+  run('review', ...paths);
+  fill('100 g');
+  refused('answered, but the totals are from before');
+  run('review', ...paths);
+  fill('150 g');
+  refused('another answer than the totals were made with');
+  run('review', ...paths);
+  const approved = readFileSync(review, 'utf8');
+  writeFileSync(review, approved.replace(/check code/i, ''));
+  refused('nothing says which answers the totals belong to');
+  writeFileSync(review, approved);
+  writeFileSync(paths[1], foodCsv.replace(',355,', ',365,'));
+  refused('the food list was exported again since');
+  writeFileSync(paths[1], foodCsv);
+  writeFileSync(review, approved.replace(/\n/g, '\r\n').replace(/\*\*/g, ''));
+  assert.equal(run('sql', ...paths, out).status, 0, 'the approved file, also when it was saved another way');
+}));
+
+test('the file says which version is the one to approve', () => {
+  const meals: Written[] = [['Rice (100 g), Vegetables', 355]];
+  assert.match(writeReview(one(meals)), /you get this file back with the new totals\. \*\*Approve that one, not this one\.\*\*/);
+  assert.match(writeReview(one(meals, { Vegetables: '100 g' })), /totals below include your answers.*approve/is);
+  assert.doesNotMatch(writeReview(one(meals, { Vegetables: '100 g' })), /not this one/);
+  assert.match(writeReview(one(meals, { Vegetables: 'Gravy 100 g' })), /not this one/, 'an answer that could not be used is not in the totals');
+  // Leaving a question empty is an answer too, as long as another one is filled in.
+  assert.match(writeReview(one([...meals, ['Cashew (5 pcs)', 55]], { Vegetables: '100 g' })), /totals below include your answers.*1 question is open.*stay as they are written/is);
 });
