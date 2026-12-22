@@ -1,0 +1,99 @@
+// Allergy warnings by related food (T12-12): the client's word and the food's name are often two names for one thing.
+import assert from 'node:assert/strict';
+import { test } from 'node:test';
+import { allFoods, foods } from './fixtures/meal-plan-asha';
+import { allergensIn, isPlainNo, shortAnswer } from '../client/src/lib/nutrition/allergens';
+import { allergenIn, allergyWarning, inWords, writtenWarnings } from '../client/src/lib/nutrition/guards';
+
+const warns = (answer: string, names: string[]) => names.filter((n) => allergenIn(inWords(n), answer) !== null);
+const all = (answer: string, names: string) => { const list = names.split(', '); assert.deepEqual(warns(answer, list), list, `all of these for "${answer}"`); };
+const none = (answer: string, names: string) => assert.deepEqual(warns(answer, names.split(', ')), [], `none of these for "${answer}"`);
+
+test('milk: every way to say it finds every food made of it', () => {
+  const dairy = 'Milk (Toned), Curd, Dahi, Low Fat Paneer, Whey Protein Isolate, Ghee, Lassi, Chaas, Buttermilk, Greek Yogurt, Cheese Slice, Chocolate, Tea, Butter, Butter chicken, Fresh Cream, Ice Cream, Gulab Jamun, Kheer';
+  for (const answer of ['Lactose intolerant', 'Dairy', 'milk', 'Milk products', 'I get a rash from paneer', 'doodh', 'casein']) all(answer, dairy);
+});
+
+test('what only sounds like milk is not dairy', () => {
+  none('Lactose intolerant', 'Coconut Milk, Almond Milk, Soya Milk, Milk Soya, Oat Milk, Peanut Butter, Almond Butter, Butter Beans, Butter Lettuce, Cream Crackers, Custard Apple, Black Coffee, Green Tea, Coconut Oil, Rice');
+});
+
+test('every warning of before still fires, whatever the family says', () => {
+  all('milk', 'Coconut Milk, Almond Milk, Oat Milk');
+  assert.equal(allergyWarning(inWords('Coconut Milk'), 'Allergic to milk'), 'Check allergy: milk');
+  all('butter', 'Peanut Butter, Butter Beans');
+  all('Allergic to tomatoes', 'Tomato, Tomato Juice');
+  assert.equal(allergenIn(foods.almonds, 'badam'), 'badam');                                     // another name of the food
+});
+
+test('nuts, and peanuts with them; a peanut allergy says nothing about almonds', () => {
+  const tree = 'Almonds, Badam (10 pcs), Cashew Nuts, Kaju, Walnuts, Akhrot, Pista Barfi, Pistachios Raw, Hazelnuts, Dry fruit laddoo, Kheer';
+  for (const answer of ['Nuts', 'nut allergy', 'tree nuts', 'dry fruits', 'almonds', 'kaju']) all(answer, tree);
+  const peanut = 'Peanut Butter, Peanuts, Groundnut chutney, Ground Nuts, Moongphali';
+  for (const answer of ['Peanuts', 'groundnut', 'moong phali']) { all(answer, peanut); none(answer, 'Almonds, Cashew Nuts, Pine Nuts, Walnuts, Almond Butter, Foxnuts'); }
+  assert.equal(allergyWarning(foods.peanutButter, 'Nuts'), 'Check allergy: nuts (maybe peanuts)');
+  assert.equal(allergyWarning(foods.almonds, 'Nuts'), 'Check allergy: nuts');
+  assert.equal(allergyWarning(foods.peanutButter, 'nuts and peanuts'), 'Check allergy: peanuts');
+  none('tree nuts', 'Peanut Butter, Groundnut chutney');
+  none('Nuts', 'Coconut, Coconut Oil, Whole Nutmeg, Foxnuts (makhana)');
+});
+
+test('fish and shellfish: seafood is both', () => {
+  const fish = 'Salmon, Tuna Fish, Rohu curry, Machli fry, Pomfret, Anchovies';
+  const shell = 'Prawn, Prawns masala, Shrimp, Jhinga, Crab, Squid, Mussels';
+  for (const answer of ['Seafood', 'sea food', 'fish and shell fish']) { all(answer, fish); all(answer, shell); }
+  all('Fish', fish); none('Fish', shell);
+  all('Shellfish', shell); none('shellfish', fish);
+  none('Shellfish', 'Oyster mushroom');
+});
+
+test('gluten, egg, soy and sesame', () => {
+  const wheat = 'Wheat Bread, Wheat Flour, Roti, Tandoori roti, Chapati, Atta, Maida, Suji halwa, Rava idli, Naan, Paratha, Pasta, Noodles, Biscuits, Pizza';
+  for (const answer of ['Gluten', 'wheat', 'Coeliac disease', 'atta']) all(answer, wheat);
+  none('Gluten', 'Rice, Rice Flour, Corn Flour, Besan, Coconut Flour, Rice Noodles, Ragi roti, Jowar roti, Buckwheat, Rice Cakes');
+  all('Eggs', 'Whole Egg, Omelette, Anda bhurji, Mayonnaise, Chocolate Cake');
+  none('Eggs', 'Eggless Cake, Paneer, Rice Cakes, Pancake Syrup');
+  for (const answer of ['Soy', 'soya', 'soybean', 'tofu']) all(answer, 'Soya Chunks, Tofu, Soy sauce, Soybean Oil, Soya Chaap');
+  for (const answer of ['sesame', 'til']) all(answer, 'Sesame Seeds, Til laddu, Tahini, Hummus');
+});
+
+test('the warning is in the client’s words, one for each thing they wrote', () => {
+  assert.equal(allergyWarning(inWords('Paneer'), 'Lactose intolerant'), 'Check allergy: lactose');
+  assert.equal(allergyWarning(inWords('Prawn curry'), 'All sea food'), 'Check allergy: sea food');
+  assert.equal(allergyWarning(inWords('Milk'), 'curd and milk'), 'Check allergy: milk');          // the word that is in the name, when there is one
+  assert.equal(allergyWarning(inWords('Curd'), 'milk, dairy, cheese'), 'Check allergy: milk');    // three words, one allergy
+  assert.deepEqual(allergensIn(inWords('Pizza'), 'Gluten and dairy, no eggs'), ['gluten', 'dairy']);
+  assert.equal(allergyWarning(inWords('Peanut Butter'), 'peanut butter'), 'Check allergy: peanut');
+  assert.equal(allergyWarning(inWords('Soya Milk'), 'milk, soy'), 'Check allergy: soy');
+  assert.deepEqual(writtenWarnings('Roti (2 pcs), Curd (100 g), Rice (60 g)', allFoods, 'Vegetarian', 'gluten, lactose'), ['Check allergy: gluten', 'Check allergy: lactose']);
+});
+
+test('saying no is no warning; "not allergic to milk" is no worse than it was, and "no milk" warns', () => {
+  const plan = ['Milk', 'Curd', 'Paneer', 'Peanut Butter', 'Almonds', 'Roti', 'Whole Egg', 'Fish', 'Til laddu', 'Tofu', 'Prawn'];
+  for (const answer of ['no allergies', 'NA', 'N/A', 'nil', '-', 'None', 'No known allergies', 'not that I know of', '']) assert.deepEqual(warns(answer, plan), [], answer);
+  assert.deepEqual(warns('Not allergic to milk', plan), ['Milk']);
+  assert.deepEqual(warns('I have no allergy to milk or nuts, but fish', plan), ['Milk', 'Fish']);
+  assert.deepEqual(warns('not allergic to anything other than nuts', plan), ['Peanut Butter', 'Almonds', 'Til laddu']);
+  assert.deepEqual(warns('Not allergic to milk I am allergic to fish', plan), ['Milk', 'Fish']);
+  assert.deepEqual(warns('Not only allergic to milk', plan), ['Milk', 'Curd', 'Paneer', 'Til laddu']);
+  assert.deepEqual(warns('No milk', plan), ['Milk', 'Curd', 'Paneer', 'Til laddu']);
+  assert.deepEqual(warns('no fish please', plan), ['Fish']);
+});
+
+test('a plain no, as people write it', () => {
+  for (const no of ['No', 'no.', 'NONE', 'None', 'nil', 'Nill', 'NA', 'N/A', 'n.a.', 'n a', '-', '--', '—', '.', '0', 'Nope', 'nothing', 'Nothing as such', 'no allergies', 'No allergy', 'No known allergies',
+    'No known food allergies', 'None known', 'none that I know of', 'not that I know of', "Not that I'm aware of", 'Not aware of any', 'No, I don’t have any allergies', "I don't have any food allergies",
+    'I am not allergic to anything', 'Not allergic to any food', 'No such allergies', 'nothing so far', 'Not yet', 'Not applicable', 'nahi', 'koi nahi', 'No food allergies or intolerances', 'NKDA', 'Allergies: none', 'No\nNone'])
+    assert.equal(isPlainNo(no), true, no);
+  for (const other of ['Milk', 'No milk', 'no dairy', 'None except peanuts', 'No allergies but dust', 'No. Lactose intolerant', "Don't know", 'not sure', 'I do not know', 'Not known', 'maybe', 'yes', 'Yes, many', '?', 'dust, penicillin',
+    'Nothing major', 'not allergic to milk', 'दूध', 'Allergic', 'any', 'food', 'I have allergies', 'Not tested yet', '👍', 'everything'])
+    assert.equal(isPlainNo(other), false, other);
+});
+
+test('a long answer is shortened at a word', () => {
+  assert.equal(shortAnswer('  dust,\n penicillin '), 'dust, penicillin');
+  const long = `${'I had a reaction to many things as a child '.repeat(5)}`;
+  const short = shortAnswer(long);
+  assert.ok(short.length <= 121 && short.endsWith('…') && long.startsWith(short.slice(0, -1)) && !/\s…$/.test(short), short);
+  assert.equal(shortAnswer('x'.repeat(300)).length, 121);
+});

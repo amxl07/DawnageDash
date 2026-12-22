@@ -1,6 +1,7 @@
 // Giving one plan to other clients: what they get, and what the coach has to know first. Pure; relative imports only.
 import { dayNutrients } from './compute';
-import { allergenIn, dietWarning, inWords, partFoods, type Named } from './guards';
+import { allergenCheck, isPlainNo } from './allergens';
+import { dietWarning, inWords, partFoods, type Named } from './guards';
 import { splitLegacyDescription, suggestFood } from './legacy';
 import { planFromSource } from './start-plan';
 import { DIET_LABELS, MEAL_LABELS } from './summary';
@@ -45,6 +46,10 @@ export interface ClientCheck {
   hasDraft: boolean;
   /** "Allergic to peanuts: Peanut butter", "Vegetarian now, this plan is Eggetarian: Whole egg". */
   warnings: string[];
+  /** What they wrote about allergies, and whether a food here goes against it. null when they said no, or it couldn't be read. */
+  allergies: { answer: string; matched: boolean } | 'none on file' | null;
+  /** To check first; nothing known about their allergies; or nothing to check: they said they have none (T12-12, T12-14). */
+  group: 'check' | 'no answer' | 'clear';
 }
 
 /** Every food of the plan, as the coach reads it, with what there is to check about it. */
@@ -61,24 +66,25 @@ const named = (labels: string[]) => {
   return all.length > FEW ? `${all.slice(0, FEW).join(', ')} and ${all.length - FEW} more` : all.join(', ');
 };
 
-/** What the plan does to each client. Those with a warning come first, then by name. */
+/** What the plan does to each client. Those with a warning come first, then the other groups in order; each by name. */
 export function checkClients(plan: MealPlanDraft, clients: ClientNow[], foods: Food[]): ClientCheck[] {
   const all = planFoods(plan, foods);
-  const warningsFor = ({ target, allergies, allergiesUnknown }: ClientNow): string[] => {
+  const check = ({ target, allergies, allergiesUnknown }: ClientNow): Pick<ClientCheck, 'warnings' | 'allergies' | 'group'> => {
+    const against = allergenCheck(allergies);
     const found = new Map<string, string[]>();
-    for (const { label, checked } of all) {
-      for (const allergen of checked.map((f) => allergenIn(f, allergies))) if (allergen) found.set(allergen, [...(found.get(allergen) ?? []), label]);
-    }
+    for (const { label, checked } of all) for (const allergen of checked.flatMap(against)) found.set(allergen, [...(found.get(allergen) ?? []), label]);
     const warnings = Array.from(found.entries()).map(([allergen, labels]) => `Allergic to ${allergen}: ${named(labels)}`);
-    if (allergiesUnknown) warnings.push("Allergies couldn't be read, so they aren't checked");
+    if (allergiesUnknown) warnings.push(allergies ? "The assessment couldn't be read, so only the allergies in the profile are checked" : "Allergies couldn't be read, so they aren't checked");
     if (target && target.diet !== plan.dietType) {
       const unfit = all.filter((f) => f.checked.some((c) => dietWarning(c, target.diet))).map((f) => f.label);
       warnings.push(`${DIET_LABELS[target.diet]} now, this plan is ${DIET_LABELS[plan.dietType]}${unfit.length > 0 ? `: ${named(unfit)}` : ''}`);
     }
-    return warnings;
+    const wrote = !allergies ? (allergiesUnknown ? null : 'none on file') : isPlainNo(allergies) ? null : { answer: allergies.replace(/\s+/g, ' '), matched: found.size > 0 };
+    return { warnings, allergies: wrote, group: warnings.length > 0 || (wrote && wrote !== 'none on file') ? 'check' : wrote ? 'no answer' : 'clear' };
   };
+  const place = (c: ClientCheck) => (c.warnings.length > 0 ? 0 : ['check', 'no answer', 'clear'].indexOf(c.group) + 1);
   return clients.map((c): ClientCheck => ({
-    id: c.id, name: c.name, hasDraft: c.hasDraft, warnings: warningsFor(c),
+    id: c.id, name: c.name, hasDraft: c.hasDraft, ...check(c),
     replaces: c.plan && { pair: pairLabel(c.plan.calories, c.plan.diet), publishedAt: c.plan.publishedAt },
-  })).sort((a, b) => Number(b.warnings.length > 0) - Number(a.warnings.length > 0) || a.name.localeCompare(b.name));
+  })).sort((a, b) => place(a) - place(b) || a.name.localeCompare(b.name));
 }

@@ -49,7 +49,8 @@ test('warns by name when an allergy matches a food in the plan, wherever it is w
   const warnings = (allergies: string | null, extra: Partial<ClientNow> = {}) => checkClients(written, [client('Asha', { allergies, ...extra })], allFoods)[0].warnings;
   assert.deepEqual(warnings('Allergic to peanuts and prawns'), ['Allergic to peanuts: Peanut chikki', 'Allergic to prawns: Prawns (100 g)']);
   assert.deepEqual(warnings('badam'), ['Allergic to badam: Almonds']);           // another name of the food
-  assert.deepEqual(warnings('milk'), ['Allergic to milk: Low fat milk']);
+  assert.deepEqual(warnings('milk'), ['Allergic to milk: Low fat milk, Curd (dahi), Whey protein']);
+  assert.deepEqual(warnings('Nuts, gluten'), ['Allergic to gluten: Wheat bread', 'Allergic to nuts (maybe peanuts): Peanut chikki', 'Allergic to nuts: Almonds']);
   assert.deepEqual(warnings('none'), []);
   assert.deepEqual(warnings(null, { allergiesUnknown: true }), ["Allergies couldn't be read, so they aren't checked"]);
 });
@@ -64,9 +65,22 @@ test('warns when the diet type changes, and names the foods that do not fit the 
   assert.deepEqual(warnings('Vegetarian', chicken), ['Vegetarian now, this plan is Non-vegetarian: Chicken breast, raw']);
 });
 
-test('clients with a warning come first, the rest by name', () => {
-  const order = checkClients(plan(), [client('Zoya'), client('Asha'), client('Vikram', { allergies: 'milk' }), client('Neha', { target: { calories: 1, diet: 'Vegetarian' } })], allFoods);
-  assert.deepEqual(order.map((c) => c.name), ['Neha', 'Vikram', 'Asha', 'Zoya']);
+test('T12-12, T12-14: "No warnings" holds only clients who said they have no allergies', () => {
+  const order = checkClients(plan(), [client('Zoya', { allergies: 'None' }), client('Asha'), client('Vikram', { allergies: 'milk' }), client('Neha', { target: { calories: 1, diet: 'Vegetarian' } }),
+    client('Bela', { allergies: 'dust,\npenicillin' }), client('Dev', { allergies: 'No known allergies' }), client('Omar', { allergiesUnknown: true })], allFoods);
+  assert.deepEqual(order.map((c) => `${c.name}: ${c.group}`), ['Neha: check', 'Omar: check', 'Vikram: check', 'Bela: check', 'Asha: no answer', 'Dev: clear', 'Zoya: clear']);
+  const of = (name: string) => order.find((c) => c.name === name)!;
+  assert.deepEqual(of('Vikram').allergies, { answer: 'milk', matched: true });
+  assert.deepEqual([of('Bela').allergies, of('Bela').warnings], [{ answer: 'dust, penicillin', matched: false }, []]);
+  assert.deepEqual([of('Dev').allergies, of('Asha').allergies, of('Neha').allergies, of('Omar').allergies], [null, 'none on file', 'none on file', null]);
+});
+
+test('an assessment that can’t be read, with an answer in the profile: that one is checked, and it says so', () => {
+  const [c] = checkClients(plan(), [client('Omar', { allergies: 'badam', allergiesUnknown: true })], allFoods);
+  assert.deepEqual(c.warnings, ['Allergic to badam: Almonds', "The assessment couldn't be read, so only the allergies in the profile are checked"]);
+  assert.deepEqual([c.group, c.allergies], ['check', { answer: 'badam', matched: true }]);
+  const [no] = checkClients(plan(), [client('Omar', { allergies: 'none', allergiesUnknown: true })], allFoods);
+  assert.deepEqual([no.group, no.allergies], ['check', null]);
 });
 
 test('the allergy answer: from the assessment, else the profile; unreadable is not "none"', () => {

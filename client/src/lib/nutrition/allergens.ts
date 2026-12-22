@@ -1,0 +1,173 @@
+// What a client's allergy answer means for a food (spec §10.7, T12-12). When unsure it warns: a warning never stops anyone. Pure.
+import type { Food } from './types';
+
+const singular = (w: string) => (w.length > 3 && w.endsWith('s') ? w.slice(0, -1) : w);
+const wordsOf = (s: string) => s.toLowerCase().split(/[^a-z]+/).filter(Boolean);
+/** A comma list of words and names of up to three words, each word in its singular. */
+const terms = (list: string) => new Set(list.split(',').map((t) => wordsOf(t).map(singular).join(' ')));
+const each = (firsts: string, last: string) => firsts.split(' ').map((f) => `${f} ${last}`).join(',');
+
+interface Family {
+  /** Its names, in an answer as in a food. An answer with one of them means the whole family: who writes "milk" is not told about curd otherwise. */
+  names: Set<string>;
+  /** Foods that usually have it in them without saying so. Not looked for in answers. */
+  dishes?: Set<string>;
+  /** A food with one of these words is a dish without it. */
+  without?: Set<string>;
+  /** Names that hold one of the words above and are something else. */
+  except?: Set<string>;
+  /** Words of an answer that may mean this too, and how the warning says so. */
+  maybe?: { said: Set<string>; note: string };
+}
+
+const BAKED = 'cake, cupcake, cheesecake, pastry, pastries, brownie, muffin, waffle, pancake, french toast, cookie, pie, tart, strudel, tiramisu, trifle, croissant, donut, doughnut';
+const MITHAI = 'gulab jamun, soan papdi, nan khatai, nankhatai, halwa, laddoo, laddu, laddo, ladoo, ladu';
+const MILK_MITHAI = 'barfi, burfi, peda, kheer, kulfi, rabdi, rabri, shrikhand, rasmalai, cassata';
+const GRAINS = 'almond coconut corn rice besan gram chickpea ragi jowar bajra makki maize millet soy soya quinoa buckwheat singhara';
+
+const FAMILIES: Family[] = [
+  { // milk
+    names: terms(`dairy, lactose, casein, whey, milk, milky, milkshake, doodh, dudh, curd, dahi, yogurt, yoghurt, yogourt, paneer, panir, chenna, chhena, cheese, cheddar, mozzarella, parmesan, feta, ricotta,
+      butter, makhan, ghee, cream, malai, creamer, buttermilk, chaas, chhaas, chaach, lassi, khoya, khoa, mawa`),
+    dishes: terms(`${BAKED}, ${MITHAI}, ${MILK_MITHAI}, icecream, rasgulla, rusgulla, sandesh, kalakand, raita, kadhi, makhani, alfredo, queso, pizza, naan, garlic bread, salad dressing,
+      chocolate, choclate, choco, caramel, cadbury, cadburry, kit kat, kitkat, amul, kwality wall, custard, pudding, mousse, frosting, biscuit, marie, parle, toffee, butterscotch, margarine, nutella, ferrero, smoothie, tea, chai, coffee, latte, cappuccino, horlicks, bournvita,
+      protein powder, protein shake, protein bar`),
+    without: terms('vegan'),
+    except: terms(`${each('coconut almond soy soya oat rice cashew hemp', 'milk')}, milk soy, milk soya, ${each('peanut almond cashew nut cocoa', 'butter')}, butter bean, butter lettuce, butter fruit, cream cracker,
+      cream of tartar, coconut cream, custard apple, rice cake, ${each('green black lemon herbal', 'tea')}, tea spoon, pancake syrup, black coffee, coffee black, plant protein, pea protein`),
+  },
+  { // tree nuts. Coconut and nutmeg are none.
+    names: terms('nut, tree nut, almond, badam, cashew, kaju, walnut, akhrot, pistachio, pista, hazelnut, pecan, macadamia, chilgoza, dry fruit, dryfruit'),
+    dishes: terms(`${MITHAI}, ${MILK_MITHAI}, nutella, ferrero, praline, marzipan, baklava, granola, muesli, trail mix, pesto, korma, shahi`),
+    except: terms('ground nut, pea nut, fox nut, coco nut'),
+  },
+  { // peanuts
+    names: terms('peanut, pea nut, groundnut, ground nut, moongphali, mungphali, moongfali, mungfali, moomfali, mumfali, moong phali, mung phali, moong fali, mung fali, shengdana, singdana'),
+    dishes: terms('nut, chikki, satay, namkeen, chivda, chiwda, bhel, bhelpuri, murmura, trail mix, sabudana khichdi'),
+    except: terms(`${each('tree cashew pine brazil macadamia hazel pecan almond fox coco', 'nut')}`),
+    maybe: { said: terms('nut'), note: 'maybe peanuts' },
+  },
+  { // fish
+    names: terms('seafood, sea food, fish, machli, machhli, machali, macchi, meen, salmon, tuna, cod, sardine, mackerel, bangda, trout, anchovy, anchovies, pomfret, surmai, rohu, katla, catla, hilsa, ilish, basa, tilapia, haddock, herring, kingfish'),
+    dishes: terms('sushi, surimi, omega'),
+    except: terms('shell fish'),
+  },
+  { // shellfish
+    names: terms('seafood, sea food, shellfish, shell fish, prawn, shrimp, jhinga, jheenga, kolambi, crab, kekda, lobster, crayfish, mussel, oyster, clam, scallop, cockle, squid, calamari, octopus'),
+    dishes: terms('sushi'),
+    except: terms('oyster mushroom'),
+  },
+  { // wheat and the other cereals with gluten
+    names: terms(`gluten, celiac, coeliac, wheat, gehu, gehun, atta, aata, maida, suji, sooji, rava, rawa, semolina, dalia, daliya, bulgur, barley, jau, rye, spelt, seitan, malt, bread, roti, chapati, chapathi, chappati,
+      chapatti, phulka, paratha, parantha, naan, kulcha, poori, puri, bhatura, pav, thepla, khakhra, khakra, khakhara`),
+    dishes: terms(`${BAKED}, ${MITHAI}, flour, nan, bun, toast, bagel, tortilla, pita, wrap, roll, pasta, macaroni, mac, spaghetti, penne, fettuccine, lasagna, vermicelli, semiya, seviyan, noodle, noddle, maggi, maggie, yippee, ramen,
+      momo, couscous, pizza, taco, burger, sandwich, sandwiches, hot dog, biscuit, marie, parle, oreo, kit kat, kitkat, cracker, rusk, khari, wafer, pretzel, samosa, kachori, jalebi, golgappa, golgappe, bhelpuri, bhakarwadi, mathri, dhokla, upma, onion ring, fish and chip, multigrain, multi grain, cereal, granola, muesli,
+      cornflake, corn flake, oat, oatmeal, porridge, beer, soy sauce, soya sauce, sauce soy, horlicks, bournvita, nugget, meatloaf, chaap`),
+    except: terms(`${each(GRAINS, 'flour')}, ${each(GRAINS, 'atta')}, ${each('ragi jowar bajra makki rice', 'roti')}, makki ki roti, rice noodle, rice noddle, rice vermicelli, rice cake, rice cracker, potato wafer, pancake syrup`),
+  },
+  { // egg
+    names: terms('egg, anda, ande, omelette, omelet, omlette, omlet'),
+    dishes: terms(`${BAKED}, mayonnaise, mayo, salad dressing, meringue, custard, mousse, eclair, ice cream, icecream, meatloaf, fettuccine`),
+    without: terms('eggless, vegan'),
+    except: terms('egg plant, custard apple, rice cake, pancake syrup'),
+  },
+  { // soy
+    names: terms('soy, soya, soybean, soyabean, tofu, edamame, tempeh, miso, nutrela'),
+    dishes: terms('chaap, manchurian, chilli chicken, chilli paneer, veggie burger'),
+  },
+  { // sesame
+    names: terms('sesame, til, tahini, gingelly'),
+    dishes: terms('hummus, gajak, tilgul, burger'),
+  },
+];
+
+/** Where the words name one of `wanted`, longest first and past the exceptions: [place, number of words]. */
+function places(words: string[], wanted: Set<string>, except?: Set<string>): [number, number][] {
+  const found: [number, number][] = [];
+  for (let i = 0; i < words.length;) {
+    const longest = (set?: Set<string>) => [3, 2, 1].find((n) => i + n <= words.length && set?.has(words.slice(i, i + n).join(' '))) ?? 0;
+    const other = longest(except);
+    const named = other > 0 ? 0 : longest(wanted);
+    if (named > 0) found.push([i, named]);
+    i += Math.max(1, other, named);
+  }
+  return found;
+}
+
+const isIn = (text: string[], { names, dishes, without, except }: Family) => places(text, names, except).length > 0
+  || (!!dishes && places(text, dishes, except).length > 0 && !(without && places(text, without).length > 0));
+
+// ---------------------------------------------------------------- the client's answer
+
+/** "Not allergic to milk", up to where the sentence turns. Those words count as they always did, but don't bring their family. */
+const DENIED = /\b(?:not|no)\s+(?:(?:known|any|really|food)\s+)?allerg(?:ic|y|ies)\s+(?:to|for|with|from)\s+(?:(?!\b(?:but|except|only|just|besides|apart|other|unless|though|although|however|while|i|am|is|are|has|have|allerg\w*|avoid|not|no)\b)[^.,;:()\n])*/gi;
+
+const IGNORED = new Set(['none', 'nil', 'known', 'allergic', 'allergy', 'allergies', 'and', 'any', 'not',
+  'with', 'from', 'free', 'have', 'like', 'food', 'foods', 'only', 'also', 'some', 'mild', 'eat', 'eating']);
+const SHORT = new Set(['egg', 'soy', 'nut', 'oat']);
+const isFamilyWord = (w: string) => FAMILIES.some((f) => f.names.has(w));
+
+interface Mention { word: string; label: string }
+
+function readAnswer(answer: string) {
+  const written = wordsOf(answer.replace(DENIED, ' , '));
+  const words = written.map(singular);
+  const said = ([i, n]: [number, number]) => written.slice(i, i + n).join(' ');
+  const families = FAMILIES.flatMap((family) => {
+    const direct = places(words, family.names, family.except);
+    const maybe = direct.length === 0 && family.maybe ? places(words, family.maybe.said, family.except) : [];
+    const mentions: Mention[] = [...direct.map((p) => ({ word: said(p), label: said(p) })), ...maybe.map((p) => ({ word: said(p), label: `${said(p)} (${family.maybe!.note})` }))];
+    return mentions.length > 0 ? [{ family, mentions, at: (direct[0] ?? maybe[0])[0] }] : [];
+  }).sort((a, b) => a.at - b.at);
+  const own = wordsOf(answer).filter((w) => (w.length >= 4 || SHORT.has(w)) && !IGNORED.has(w));
+  return { families, own };
+}
+
+/** Reads the answer once, and says for each food what in the answer it goes against, in the client's words. */
+export function allergenCheck(answer: string | null): (food: Pick<Food, 'name' | 'aliases'>) => string[] {
+  if (!answer) return () => [];
+  const { families, own } = readAnswer(answer);
+  return (food) => {
+    const texts = [food.name, ...food.aliases].map((t) => wordsOf(t).map(singular));
+    const foodWords = new Set(texts.flat());
+    const found = new Map<string, string>();
+    for (const { family, mentions } of families) {
+      if (!texts.some((t) => isIn(t, family))) continue;
+      const { word, label } = mentions.find((m) => foodWords.has(singular(m.word))) ?? mentions[0];
+      if (!found.has(word)) found.set(word, label);
+    }
+    // The client's own word in the food's name always counts: "milk" and Coconut Milk. Not beside a better reason: "milk, soy" and Soya Milk.
+    const related = found.size > 0;
+    for (const w of own) {
+      const forms = [singular(w), w.endsWith('oes') ? w.slice(0, -2) : singular(w)];
+      if (forms.some((f) => foodWords.has(f)) && !(related && isFamilyWord(singular(w))) && !found.has(w)) found.set(w, w);
+    }
+    return Array.from(found.values());
+  };
+}
+
+export const allergensIn = (food: Pick<Food, 'name' | 'aliases'>, answer: string | null): string[] => allergenCheck(answer)(food);
+
+const NO = new Set(['no', 'non', 'none', 'nil', 'nill', 'null', 'na', 'nka', 'nkda', 'nkfa', 'not', 'nothing', 'never', 'nope', 'nah', 'dont', 'havent', 'without', 'nahi', 'nahin', 'nhi', 'nai']);
+const AROUND_NO = new Set([...Array.from(NO), ...`i im am ive do have has had got my me to of the as is are there that which any anything all such so far yet till now until date currently present presently at moment
+  know known aware best knowledge think believe suffer from food foods allergy allergies allergic allergen allergens intolerance intolerances intolerant kind type sort in particular specific special applicable mention
+  or and nor problem problems issue issues sir maam thanks thank you hai hain koi kuch mujhe`.split(/\s+/)]);
+/** "Don't know" is not a no. "Not that I know of" and "I don't know of any" are. */
+const UNSURE = /\b(?:not|dont|never) (?:know|known|aware)\b(?! of)/;
+
+/** The client says they have no allergies, and says nothing else. Anything unclear is not a plain no, so that the coach reads it. */
+export function isPlainNo(answer: string): boolean {
+  const text = answer.toLowerCase().replace(/[’']/g, '').replace(/\bn\s*[./]?\s*a\b/g, 'na').replace(/\bdo not\b/g, 'dont');
+  if (/^[\s\-–—_./0]+$/.test(text)) return true;
+  const words = text.match(/[^\s!->@[-`{-~–—…“”‘]+/g) ?? [];   // in any script, and "?" is one too
+  return words.some((w) => NO.has(w)) && words.every((w) => AROUND_NO.has(w)) && !UNSURE.test(words.join(' '));
+}
+
+const LONG = 120;
+/** The answer on one line, cut at a word when it is long. */
+export function shortAnswer(answer: string): string {
+  const line = answer.trim().replace(/\s+/g, ' ');
+  if (line.length <= LONG + 1) return line;
+  const cut = line.slice(0, LONG + 1);
+  return `${cut.slice(0, cut.lastIndexOf(' ') > LONG / 2 ? cut.lastIndexOf(' ') : LONG).replace(/[\s,;:.]+$/, '')}…`;
+}

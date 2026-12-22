@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef } from "react";
+import { type ReactNode, useEffect, useMemo, useRef, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { TriangleAlert, X } from "lucide-react";
 import { PlanTotals } from "@/components/meal-builder/PlanTotals";
@@ -8,6 +8,7 @@ import { DialogFooter } from "@/components/ui/dialog";
 import { Skeleton } from "@/components/ui/skeleton";
 import { useFoods } from "@/hooks/useFoods";
 import { fetchClientsNow } from "@/lib/clients-now";
+import { shortAnswer } from "@/lib/nutrition/allergens";
 import { checkClients, type ClientCheck } from "@/lib/nutrition/assign";
 import { dayNutrients } from "@/lib/nutrition/compute";
 import type { MealPlanDraft } from "@/lib/nutrition/types";
@@ -39,7 +40,7 @@ export function AssignCheck({ action, plan, notes, ids, onLeaveOut, onBack, onCo
   const heading = useRef<HTMLParagraphElement>(null);
   useEffect(() => { if (!loading) heading.current?.focus(); }, [loading]);
 
-  const warned = clients.filter((c) => c.warnings.length > 0);
+  const [toCheck, noAnswer, clear] = (["check", "no answer", "clear"] as const).map((group) => clients.filter((c) => c.group === group));
   const replaced = clients.filter((c) => c.replaces !== null).length;
 
   return (
@@ -60,8 +61,9 @@ export function AssignCheck({ action, plan, notes, ids, onLeaveOut, onBack, onCo
             <PlanTotals totals={dayNutrients(plan.meals)} />
             {notes.map((n) => <p key={n} className="font-medium text-warning">{n}</p>)}
           </div>
-          <ClientGroup title={`Check these first (${warned.length})`} clients={warned} onLeaveOut={onLeaveOut} />
-          <ClientGroup title={warned.length > 0 ? `No warnings (${clients.length - warned.length})` : "Clients"} clients={clients.filter((c) => c.warnings.length === 0)} onLeaveOut={onLeaveOut} />
+          <ClientGroup title={`Check these first (${toCheck.length})`} clients={toCheck} onLeaveOut={onLeaveOut} />
+          <ClientGroup title={`No allergy answer on file (${noAnswer.length})`} clients={noAnswer} onLeaveOut={onLeaveOut} />
+          <ClientGroup title={`No warnings (${clear.length})`} clients={clear} onLeaveOut={onLeaveOut} />
         </div>
       )}
       <DialogFooter className="gap-2 sm:space-x-0">
@@ -70,6 +72,23 @@ export function AssignCheck({ action, plan, notes, ids, onLeaveOut, onBack, onCo
       </DialogFooter>
     </>
   );
+}
+
+function Warning({ children }: { children: ReactNode }) {
+  return <span className="flex items-start gap-1.5 font-medium text-danger"><TriangleAlert className="mt-0.5 h-3.5 w-3.5 shrink-0" aria-hidden /><span className="min-w-0 break-words">{children}</span></span>;
+}
+
+/** What the client wrote, because only the coach can judge it. When no food matches it, that is what there is to check. */
+function AllergyAnswer({ answer, matched }: { answer: string; matched: boolean }) {
+  const [whole, setWhole] = useState(false);
+  const short = shortAnswer(answer);
+  const text = (
+    <>
+      Wrote “{whole ? answer : short}” about allergies.{matched ? null : " No food here matches by name."}
+      {short === answer.trim() ? null : <>{" "}<button type="button" aria-expanded={whole} className="font-semibold text-foreground underline underline-offset-2" onClick={() => setWhole(!whole)}>{whole ? "Show less" : "Show all"}</button></>}
+    </>
+  );
+  return matched ? <span className="break-words text-muted-foreground">{text}</span> : <Warning>{text}</Warning>;
 }
 
 function ClientGroup({ title, clients, onLeaveOut }: { title: string; clients: ClientCheck[]; onLeaveOut: (id: string) => void }) {
@@ -82,7 +101,8 @@ function ClientGroup({ title, clients, onLeaveOut }: { title: string; clients: C
           <li key={c.id} aria-label={c.name} className="flex items-start gap-3 rounded-md bg-secondary py-2 pl-4 pr-2">
             <div className="flex min-w-0 grow flex-col gap-0.5 py-0.5">
               <span className="break-words font-semibold text-foreground">{c.name}</span>
-              {c.warnings.map((w) => <span key={w} className="flex items-start gap-1.5 font-medium text-danger"><TriangleAlert className="mt-0.5 h-3.5 w-3.5 shrink-0" aria-hidden />{w}</span>)}
+              {c.warnings.map((w) => <Warning key={w}>{w}</Warning>)}
+              {c.allergies === "none on file" ? (c.group === "check" ? <span className="text-muted-foreground">No allergy answer on file.</span> : null) : c.allergies ? <AllergyAnswer {...c.allergies} /> : null}
               <span className="text-xs text-muted-foreground">
                 {c.replaces ? `Now: ${c.replaces.pair}${c.replaces.publishedAt ? `, published ${shortDate(c.replaces.publishedAt)}` : ""}. It will be replaced.` : "No plan of their own yet."}
               </span>

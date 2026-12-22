@@ -1,3 +1,4 @@
+import { allergensIn } from './allergens';
 import { guessDietTag } from './food-checks';
 import { searchWords, splitLegacyDescription, suggestFood, type LegacyPart } from './legacy';
 import type { ClientDiet, Food, Meal } from './types';
@@ -12,23 +13,8 @@ export function dietWarning(food: Pick<Food, 'name' | 'diet_tag'>, diet: ClientD
   return null;
 }
 
-const IGNORED = new Set(['none', 'nil', 'known', 'allergic', 'allergy', 'allergies', 'and', 'any', 'not',
-  'with', 'from', 'free', 'have', 'like', 'food', 'foods', 'only', 'also', 'some', 'mild', 'eat', 'eating']);
-const SHORT_ALLERGENS = new Set(['egg', 'soy', 'nut', 'oat']);
-const singular = (w: string) => (w.length > 3 && w.endsWith('s') ? w.slice(0, -1) : w);
-const wordsOf = (s: string) => s.toLowerCase().split(/[^a-z]+/).filter(Boolean);
-
-/** The word of the client's answer that this food matches, null when there is none. */
-export function allergenIn(food: Pick<Food, 'name' | 'aliases'>, allergyAnswer: string | null): string | null {
-  if (!allergyAnswer) return null;
-  const foodWords = new Set([food.name, ...food.aliases].flatMap(wordsOf).map(singular));
-  for (const w of wordsOf(allergyAnswer)) {
-    if ((w.length < 4 && !SHORT_ALLERGENS.has(w)) || IGNORED.has(w)) continue;
-    const forms = [singular(w), w.endsWith('oes') ? w.slice(0, -2) : singular(w)];
-    if (forms.some((f) => foodWords.has(f))) return w;
-  }
-  return null;
-}
+/** What in the client's answer this food goes against, in their words: "milk", "gluten, dairy". null when there is nothing. */
+export const allergenIn = (food: Pick<Food, 'name' | 'aliases'>, allergyAnswer: string | null): string | null => allergensIn(food, allergyAnswer).join(', ') || null;
 
 export function allergyWarning(food: Pick<Food, 'name' | 'aliases'>, allergyAnswer: string | null): string | null {
   const allergen = allergenIn(food, allergyAnswer);

@@ -604,6 +604,28 @@ test('warnings by name: an allergy, another diet type, and changes kept on this 
   expect((await storedDraft(page, PRIYA_ID))?.meals[2].items[0].quantity).toBe(90);   // still there, as promised
 });
 
+test('T12-12, T12-14: allergies by family, the client’s own words, and nobody unanswered under "No warnings"', async ({ page }) => {
+  const long = `Lactose intolerant. ${'It started when I was small and comes back every winter. '.repeat(4)}Penicillin too.`;
+  const said: [string, string][] = [[VIKRAM_ID, 'Nuts'], [RAHUL_ID, long], [SANA_ID, 'dust,\npenicillin'], [NO_PLAN_ID, 'Not that I know of']];
+  coach.tables.onboarding_questionnaire = said.map(([user_id, q64], n) => ({ id: `q${n}`, user_id, created_at: '2026-12-01T10:00:00', answers: JSON.stringify({ q64 }) }));
+  coach.tables.users = coach.tables.users.map((u) => (u.id === SANA_ID ? { ...u, active_meal_plan: null } : u));
+  addItemTemplate();
+  await templatesPage(page);
+  await card(page, /Riya canteen days/).click();
+  await page.getByRole('button', { name: 'Assign to clients' }).click();
+  await pick(page, 'Vikram Shah', 'Rahul Iyer', 'Sana Qureshi', 'Priya Nair', 'Neha Kapoor');
+  await expect(page.getByRole('region', { name: 'Check these first (3)' }).getByRole('listitem')).toHaveText([/Rahul Iyer/, /Vikram Shah/, /Sana Qureshi/]);
+  await expect(page.getByRole('region', { name: 'No allergy answer on file (1)' }).getByRole('listitem')).toHaveText([/Priya Nair/]);
+  await expect(page.getByRole('region', { name: 'No warnings (1)' }).getByRole('listitem')).toHaveText([/Neha Kapoor/]);
+  await expect(listed(page, 'Vikram Shah')).toContainText('Allergic to nuts: Almonds');
+  await expect(listed(page, 'Vikram Shah')).toContainText('Wrote “Nuts” about allergies.');
+  await expect(listed(page, 'Sana Qureshi')).toContainText('Wrote “dust, penicillin” about allergies. No food here matches by name.');
+  await expect(listed(page, 'Rahul Iyer')).toContainText('Allergic to lactose: Low fat milk, Curd (dahi)');
+  await expect(listed(page, 'Rahul Iyer')).not.toContainText('Penicillin');
+  await listed(page, 'Rahul Iyer').getByRole('button', { name: 'Show all' }).click();
+  await expect(listed(page, 'Rahul Iyer')).toContainText('Penicillin too.” about allergies.');
+});
+
 test('the answer of a save is lost: the client’s own plan decides who has it', async ({ page }) => {
   coach.allow('rpc/save_meal_plan');
   addItemTemplate();

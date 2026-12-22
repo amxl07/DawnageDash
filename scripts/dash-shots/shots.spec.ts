@@ -2,7 +2,7 @@ import { mkdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { expect, test, type Page } from '@playwright/test';
 import { fakeSupabase } from './fake-supabase';
-import { ASHA_ID, COACH_ID, ITEM_PLAN, NOW, PRIYA_ID, SANA_ID, authSession, type Row } from './fixtures';
+import { ASHA_ID, COACH_ID, ITEM_PLAN, NOW, PRIYA_ID, SANA_ID, authSession, clientId, type Row } from './fixtures';
 import { toTemplateContent } from '../../client/src/lib/nutrition/plan-io';
 
 /** Themes to shoot. The app picks one from localStorage `dawnage-dash-theme` (next-themes). */
@@ -104,19 +104,25 @@ export const ROUTES: Route[] = [
   },
   { name: '26-template-builder', path: '/coach/templates', role: 'coach', waitFor: /templates/i, data: addItemTemplate, before: openItemTemplate },
   {
-    // Who loses what, before anything is sent: an allergy, another diet type, a plan that is replaced and one that isn't there yet.
+    // Who loses what, before anything is sent, in all three groups: allergies (in the client's words, one long and one that no food matches), another
+    // diet type, no allergy answer, and one who said no.
     name: '27-template-assign', path: '/coach/templates', role: 'coach', waitFor: /templates/i,
     data: (tables) => {
       addItemTemplate(tables);
-      tables.onboarding_questionnaire = tables.onboarding_questionnaire.map((r) => (r.user_id === ASHA_ID ? { ...r, answers: JSON.stringify({ q64: 'Allergic to milk' }) } : r));
+      const wrote: [string, string][] = [
+        [ASHA_ID, 'Lactose intolerant since childhood, my stomach gets upset within an hour of having it. Also peanuts, but only when they are roasted, and dust in the summer months.'],
+        [clientId(1), 'Dust and penicillin'], [clientId(6), 'No known allergies'],
+      ];
+      const others = tables.onboarding_questionnaire.filter((r) => !wrote.some(([id]) => id === r.user_id));
+      tables.onboarding_questionnaire = [...others, ...wrote.map(([user_id, q64], n) => ({ id: `wrote-${n}`, user_id, created_at: '2026-12-01T10:00:00', answers: JSON.stringify({ q64 }) }))];
     },
     before: async (page) => {
       await openItemTemplate(page);
       await page.getByRole('button', { name: 'Assign to clients' }).click();
       const dialog = page.getByRole('dialog');
-      for (const name of ['Asha Rao', 'Sana Qureshi', 'Priya Nair', 'Neha Kapoor']) await dialog.getByRole('checkbox', { name }).click();
-      await dialog.getByRole('button', { name: 'Check 4 clients' }).click();
-      await expect(dialog.getByRole('button', { name: 'Assign to 4 clients' })).toBeEnabled();
+      for (const name of ['Asha Rao', 'Vikram Shah', 'Sana Qureshi', 'Priya Nair', 'Neha Kapoor']) await dialog.getByRole('checkbox', { name }).click();
+      await dialog.getByRole('button', { name: 'Check 5 clients' }).click();
+      await expect(dialog.getByRole('button', { name: 'Assign to 5 clients' })).toBeEnabled();
     },
   },
   { name: '19-client-check-ins', path: `/clients/${ASHA_ID}/check-ins`, role: 'coach', waitFor: 'Week 9 of 26' },
