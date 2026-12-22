@@ -2,7 +2,7 @@
 import type { Food } from './types';
 
 const singular = (w: string) => (w.length > 3 && w.endsWith('s') ? w.slice(0, -1) : w);
-const wordsOf = (s: string) => s.toLowerCase().split(/[^a-z]+/).filter(Boolean);
+const wordsOf = (s: string) => s.toLowerCase().replace(/\bbutter[\s-]+milk\b/g, 'buttermilk').split(/[^a-z]+/).filter(Boolean);
 /** A comma list of words and names of up to three words, each word in its singular. */
 const terms = (list: string) => new Set(list.split(',').map((t) => wordsOf(t).map(singular).join(' ')));
 const each = (firsts: string, last: string) => firsts.split(' ').map((f) => `${f} ${last}`).join(',');
@@ -16,20 +16,24 @@ interface Family {
   without?: Set<string>;
   /** Names that hold one of the words above and are something else. */
   except?: Set<string>;
+  /** A food that is called this has none of it, whatever its other words are. */
+  free?: RegExp;
   /** Words of an answer that may mean this too, and how the warning says so. */
   maybe?: { said: Set<string>; note: string };
 }
 
 const BAKED = 'cake, cupcake, cheesecake, pastry, pastries, brownie, muffin, waffle, pancake, french toast, cookie, pie, tart, strudel, tiramisu, trifle, croissant, donut, doughnut';
 const MITHAI = 'gulab jamun, soan papdi, nan khatai, nankhatai, halwa, laddoo, laddu, laddo, ladoo, ladu';
-const MILK_MITHAI = 'barfi, burfi, peda, kheer, kulfi, rabdi, rabri, shrikhand, rasmalai, cassata';
+const MILK_MITHAI = 'barfi, burfi, peda, kheer, kulfi, rabdi, rabri, shrikhand, rasmalai, cassata, basundi, phirni, firni, payasam, thandai';
 const GRAINS = 'almond coconut corn rice besan gram chickpea ragi jowar bajra makki maize millet soy soya quinoa buckwheat singhara';
+
+const GLUTEN_FREE = /\bgluten[\s-]*free\b/gi;
 
 const FAMILIES: Family[] = [
   { // milk
-    names: terms(`dairy, lactose, casein, whey, milk, milky, milkshake, doodh, dudh, curd, dahi, yogurt, yoghurt, yogourt, paneer, panir, chenna, chhena, cheese, cheddar, mozzarella, parmesan, feta, ricotta,
+    names: terms(`dairy, diary, lactose, casein, whey, milk, milky, milkshake, doodh, dudh, curd, dahi, yogurt, yoghurt, yogourt, paneer, panir, panner, panneer, chenna, chhena, cheese, cheddar, mozzarella, parmesan, feta, ricotta,
       butter, makhan, ghee, cream, malai, creamer, buttermilk, chaas, chhaas, chaach, lassi, khoya, khoa, mawa`),
-    dishes: terms(`${BAKED}, ${MITHAI}, ${MILK_MITHAI}, icecream, rasgulla, rusgulla, sandesh, kalakand, raita, kadhi, makhani, alfredo, queso, pizza, naan, garlic bread, salad dressing,
+    dishes: terms(`${BAKED}, ${MITHAI}, ${MILK_MITHAI}, mishti doi, misti doi, mysore pak, icecream, rasgulla, rusgulla, sandesh, kalakand, raita, kadhi, makhani, alfredo, queso, pizza, naan, garlic bread, salad dressing,
       chocolate, choclate, choco, caramel, cadbury, cadburry, kit kat, kitkat, amul, kwality wall, custard, pudding, mousse, frosting, biscuit, marie, parle, toffee, butterscotch, margarine, nutella, ferrero, smoothie, tea, chai, coffee, latte, cappuccino, horlicks, bournvita,
       protein powder, protein shake, protein bar`),
     without: terms('vegan'),
@@ -37,33 +41,34 @@ const FAMILIES: Family[] = [
       cream of tartar, coconut cream, custard apple, rice cake, ${each('green black lemon herbal', 'tea')}, tea spoon, pancake syrup, black coffee, coffee black, plant protein, pea protein`),
   },
   { // tree nuts. Coconut and nutmeg are none.
-    names: terms('nut, tree nut, almond, badam, cashew, kaju, walnut, akhrot, pistachio, pista, hazelnut, pecan, macadamia, chilgoza, dry fruit, dryfruit'),
+    names: terms('nut, tree nut, almond, badam, cashew, cashewnut, kaju, kajoo, walnut, akhrot, pistachio, pista, hazelnut, pecan, macadamia, chilgoza, dry fruit, dryfruit'),
     dishes: terms(`${MITHAI}, ${MILK_MITHAI}, nutella, ferrero, praline, marzipan, baklava, granola, muesli, trail mix, pesto, korma, shahi`),
     except: terms('ground nut, pea nut, fox nut, coco nut'),
   },
   { // peanuts
-    names: terms('peanut, pea nut, groundnut, ground nut, moongphali, mungphali, moongfali, mungfali, moomfali, mumfali, moong phali, mung phali, moong fali, mung fali, shengdana, singdana'),
+    names: terms('peanut, pea nut, groundnut, ground nut, moongphali, mungphali, moongfali, mungfali, moomfali, mumfali, moong phali, mung phali, moong fali, mung fali, mungfalli, moongfalli, shengdana, singdana'),
     dishes: terms('nut, chikki, satay, namkeen, chivda, chiwda, bhel, bhelpuri, murmura, trail mix, sabudana khichdi'),
     except: terms(`${each('tree cashew pine brazil macadamia hazel pecan almond fox coco', 'nut')}`),
     maybe: { said: terms('nut'), note: 'maybe peanuts' },
   },
   { // fish
-    names: terms('seafood, sea food, fish, machli, machhli, machali, macchi, meen, salmon, tuna, cod, sardine, mackerel, bangda, trout, anchovy, anchovies, pomfret, surmai, rohu, katla, catla, hilsa, ilish, basa, tilapia, haddock, herring, kingfish'),
+    names: terms('seafood, sea food, see food, seefood, fish, fishes, machli, machhli, machali, macchi, meen, salmon, tuna, cod, sardine, mackerel, bangda, trout, anchovy, anchovies, pomfret, surmai, rohu, katla, catla, hilsa, ilish, basa, tilapia, haddock, herring, kingfish'),
     dishes: terms('sushi, surimi, omega'),
     except: terms('shell fish'),
   },
   { // shellfish
-    names: terms('seafood, sea food, shellfish, shell fish, prawn, shrimp, jhinga, jheenga, kolambi, crab, kekda, lobster, crayfish, mussel, oyster, clam, scallop, cockle, squid, calamari, octopus'),
+    names: terms('seafood, sea food, see food, seefood, shellfish, shell fish, prawn, prawan, shrimp, jhinga, jheenga, kolambi, crab, kekda, lobster, crayfish, mussel, oyster, clam, scallop, cockle, squid, calamari, octopus'),
     dishes: terms('sushi'),
     except: terms('oyster mushroom'),
   },
   { // wheat and the other cereals with gluten
-    names: terms(`gluten, celiac, coeliac, wheat, gehu, gehun, atta, aata, maida, suji, sooji, rava, rawa, semolina, dalia, daliya, bulgur, barley, jau, rye, spelt, seitan, malt, bread, roti, chapati, chapathi, chappati,
-      chapatti, phulka, paratha, parantha, naan, kulcha, poori, puri, bhatura, pav, thepla, khakhra, khakra, khakhara`),
-    dishes: terms(`${BAKED}, ${MITHAI}, flour, nan, bun, toast, bagel, tortilla, pita, wrap, roll, pasta, macaroni, mac, spaghetti, penne, fettuccine, lasagna, vermicelli, semiya, seviyan, noodle, noddle, maggi, maggie, yippee, ramen,
+    names: terms(`gluten, glutten, celiac, coeliac, wheat, gehu, gehun, atta, aata, maida, suji, sooji, rava, rawa, semolina, dalia, daliya, bulgur, barley, jau, rye, spelt, seitan, malt, bread, roti, chapati, chapathi, chappati,
+      chapatti, phulka, paratha, parantha, naan, kulcha, poori, puri, bhatura, bhature, parotta, porotta, litti, bati, baati, thalipeeth, pav, thepla, khakhra, khakra, khakhara`),
+    dishes: terms(`${BAKED}, ${MITHAI}, flour, nan, bun, toast, bagel, tortilla, pita, wrap, roll, pasta, macaroni, mac, spaghetti, penne, fettuccine, lasagna, vermicelli, semiya, seviyan, sevai, noodle, noddle, maggi, maggie, yippee, ramen,
       momo, couscous, pizza, taco, burger, sandwich, sandwiches, hot dog, biscuit, marie, parle, oreo, kit kat, kitkat, cracker, rusk, khari, wafer, pretzel, samosa, kachori, jalebi, golgappa, golgappe, bhelpuri, bhakarwadi, mathri, dhokla, upma, onion ring, fish and chip, multigrain, multi grain, cereal, granola, muesli,
       cornflake, corn flake, oat, oatmeal, porridge, beer, soy sauce, soya sauce, sauce soy, horlicks, bournvita, nugget, meatloaf, chaap`),
-    except: terms(`${each(GRAINS, 'flour')}, ${each(GRAINS, 'atta')}, ${each('ragi jowar bajra makki rice', 'roti')}, makki ki roti, rice noodle, rice noddle, rice vermicelli, rice cake, rice cracker, potato wafer, pancake syrup`),
+    except: terms(`${each(GRAINS, 'flour')}, ${each(GRAINS, 'atta')}, ${each('ragi jowar bajra makki rice', 'roti')}, makki ki roti, rice noodle, rice noddle, rice vermicelli, rice sevai, ragi sevai, rice cake, rice cracker, potato wafer, pancake syrup`),
+    free: GLUTEN_FREE,
   },
   { // egg
     names: terms('egg, anda, ande, omelette, omelet, omlette, omlet'),
@@ -128,10 +133,12 @@ export function allergenCheck(answer: string | null): (food: Pick<Food, 'name' |
   if (!answer) return () => [];
   const { families, own } = readAnswer(answer);
   return (food) => {
-    const texts = [food.name, ...food.aliases].map((t) => wordsOf(t).map(singular));
-    const foodWords = new Set(texts.flat());
+    const names = [food.name, ...food.aliases];
+    const texts = names.map((t) => wordsOf(t).map(singular));
+    const foodWords = new Set(names.flatMap((t) => wordsOf(t.replace(GLUTEN_FREE, ' ')).map(singular)));   // "gluten free" is no gluten
     const found = new Map<string, string>();
     for (const { family, mentions } of families) {
+      if (family.free && names.some((t) => t.search(family.free!) >= 0)) continue;
       if (!texts.some((t) => isIn(t, family))) continue;
       const { word, label } = mentions.find((m) => foodWords.has(singular(m.word))) ?? mentions[0];
       if (!found.has(word)) found.set(word, label);
@@ -149,15 +156,17 @@ export function allergenCheck(answer: string | null): (food: Pick<Food, 'name' |
 export const allergensIn = (food: Pick<Food, 'name' | 'aliases'>, answer: string | null): string[] => allergenCheck(answer)(food);
 
 const NO = new Set(['no', 'non', 'none', 'nil', 'nill', 'null', 'na', 'nka', 'nkda', 'nkfa', 'not', 'nothing', 'never', 'nope', 'nah', 'dont', 'havent', 'without', 'nahi', 'nahin', 'nhi', 'nai']);
-const AROUND_NO = new Set([...Array.from(NO), ...`i im am ive do have has had got my me to of the as is are there that which any anything all such so far yet till now until currently present presently at moment
+const AROUND_NO = new Set([...Array.from(NO), ...`i im am ive do have has had got my me to of the as is are there that which any anything all such so far yet till now until currently present presently at moment found
   know known aware best knowledge think believe suffer from food foods allergy allergies allergic allergen allergens intolerance intolerances intolerant kind type sort in particular specific special applicable mention
-  or and nor problem problems issue issues sir maam thanks thank you hai hain koi kuch mujhe`.split(/\s+/)]);
+  or and nor problem problems issue issues restriction restrictions diet dietary sir maam thanks thank you hai hain koi kuch mujhe`.split(/\s+/)]);
 /** "Don't know" is not a no. "Not that I know of" and "I don't know of any" are. */
 const UNSURE = /\b(?:not|dont|never) (?:know|known|aware)\b(?! of)/;
 
-const TOPIC = /^(?:allerg|intoleran|problem|issue)/;
+/** Also as people misspell it. */
+const ALLERGY = /^al{1,2}er?g(?:y|ys|i|ie|ies|is|es|ic|en|ens|ry|ries)$/;
+const TOPIC = /^(?:al{1,2}er?g|intoleran|problem|issue|restriction|diet)/;
 const SPEAKER = new Set(['i', 'im', 'ive', 'my']);
-const CLAIM = new Set(['have', 'has', 'had', 'got', 'am', 'is', 'are']);
+const CLAIM = new Set(['have', 'has', 'had', 'got', 'am', 'is', 'are', 'found']);
 /** A "no" that can stand after what it is about: "Allergies: none", "koi allergy nahi hai". */
 const AFTER = new Set(['no', 'none', 'nil', 'nill', 'null', 'na', 'nka', 'nothing', 'nope', 'nah', 'nahi', 'nahin', 'nhi', 'nai']);
 
@@ -183,14 +192,22 @@ function allDenied(parts: string[][]): boolean {
   });
 }
 
+/** Smiles, thanks and thumbs up. Any other picture may say something: a peanut, a sneeze. */
+const FRIENDLY = /(?:\ud83d(?:[\ude00-\ude0e\ude42\ude43\ude45\ude4c\ude4f]|\udc4d|\udc4c)|[\u263a\u2705])(?:\ud83c[\udffb-\udfff])?\ufe0f?/g;
+/** The diet type, as a sentence of its own: "No, vegetarian". The coach has it on file, and it is no allergy. */
+const DIET = /(^|[.,;:/()\n])\s*(?:(?:i am|im)\s+)?(?:a\s+)?(?:pure\s+)?veg(?:et[ae]rian)?\s*(?=$|[.,;:/()\n!])/g;
+const NON_VEG = /\bnon?[\s\-–—]*veg/;
+
 /** The client says they have no allergies, and says nothing else. Anything unclear is not a plain no, so that the coach reads it. */
 export function isPlainNo(answer: string): boolean {
-  const text = answer.toLowerCase().replace(/[’']/g, '').replace(/\bn\s*[./]?\s*a\b/g, 'na').replace(/\bdo not\b/g, 'dont').replace(/\b(?:till|until|to) date\b/g, 'till now');
+  const text = answer.toLowerCase().replace(FRIENDLY, ' ').replace(/[’']/g, '').replace(/\bnoo+\b/g, 'no').replace(/\bn\s*[./]?\s*a\b/g, 'na').replace(/\bdo not\b/g, 'dont').replace(/\b(?:till|until|to) date\b/g, 'till now').trim();
   if (/^[\s\-–—_./0]+$/.test(text)) return true;
   const wordsIn = (t: string): string[] => t.match(/[^\s!->@[-`{-~–—…“”‘]+/g) ?? [];   // in any script, and "?" is one too
-  const words = wordsIn(text);
-  if (!words.some((w) => NO.has(w)) || !words.every((w) => AROUND_NO.has(w)) || UNSURE.test(words.join(' '))) return false;
-  return allDenied(text.split(/[.,;:/()\n\-–—]|\bbut\b/).map(wordsIn).filter((part) => part.length > 0));
+  if (NON_VEG.test(text)) return false;
+  const said = text.replace(DIET, '$1');
+  const words = wordsIn(said);
+  if (!words.some((w) => NO.has(w)) || !words.every((w) => AROUND_NO.has(w) || ALLERGY.test(w)) || UNSURE.test(words.join(' '))) return false;
+  return allDenied(said.split(/[.,;:/()\n\-–—]|\bbut\b/).map(wordsIn).filter((part) => part.length > 0));
 }
 
 const LONG = 120;

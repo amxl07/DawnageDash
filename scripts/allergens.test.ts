@@ -102,6 +102,46 @@ test('a "no" for one thing is no "no" for the next', () => {
     assert.equal(isPlainNo(no), true, no);
 });
 
+test('ordinary ways to say no: misspelt, with a smile, "no restrictions", "none found", or with the diet type beside it', () => {
+  for (const no of ['No alergies', 'No allergie', 'no allergys', 'No alergic', 'Not alergic to anything', 'Noo', 'Nooo', 'None 😊', 'No 🙂', 'None 👍', 'No 🙏🏽', 'No restrictions', 'No dietary restrictions', 'No food restrictions or allergies', 'No allergies found', 'None found',
+    'No, vegetarian', 'None, pure veg', 'No allergies. I am vegetarian', 'Vegetarian. No allergies', 'None (vegetarian)'])
+    assert.equal(isPlainNo(no), true, no);
+  // A real one never slips through: each thing it mentions needs a "no" of its own, and what is unclear is left to the coach.
+  for (const other of ['No alergies, have restrictions', 'No allergies, restrictions', 'No allergies, special diet', 'I have alergies', 'Alergies', 'No, found allergies', 'No found allergies', 'No allergies, found intolerance', 'No allergies found but intolerance',
+    'No 🥜', 'None, 🥛', 'No 🤧', 'No 😷', '😊', '👍', 'No vegetarian', 'Non-vegetarian', 'Non veg', 'nonveg', 'No non veg', 'No, non - vegetarian', 'Not vegetarian', 'Vegetarian', 'veg only', 'No, veg only', 'No, vegan', 'No eggs, vegetarian', 'No, vegetarian, lactose intolerant',
+    'No, vegetarian and no eggs', 'No restrictions except milk', 'No restrictions, dust'])
+    assert.equal(isPlainNo(other), false, other);
+});
+
+test('common spellings find the foods too', () => {
+  for (const answer of ['cashewnuts', 'kajoo']) all(answer, 'Almonds, Cashew Nuts, Kaju');
+  for (const answer of ['panner', 'panneer', 'diary products']) all(answer, 'Milk, Curd, Paneer');
+  for (const answer of ['fishes', 'see food']) all(answer, 'Salmon, Rohu curry');
+  for (const answer of ['prawans', 'see food']) all(answer, 'Prawn, Shrimp');
+  all('glutten', 'Roti, Wheat Bread');
+  all('mungfalli', 'Peanut Butter, Groundnut chutney');
+  none('mungfalli', 'Almonds, Moong Dal');
+});
+
+test('sweets and breads that don’t say what is in them', () => {
+  all('milk', 'Basundi, Phirni, Semiya Payasam, Thandai, Mishti Doi, Mysore Pak');
+  all('nuts', 'Basundi, Phirni, Payasam, Thandai');
+  all('gluten', 'Chole Bhature, Malabar Parotta, Litti Chokha, Dal Bati, Sevai, Thalipeeth');
+  none('gluten', 'Rice Sevai, Ragi Sevai');
+  none('milk', 'Mysore Masala Dosa');
+});
+
+test('"gluten free" is without gluten, and "butter milk" is no butter', () => {
+  none('Gluten', 'Gluten free bread, Gluten-Free Pasta, Pizza (gluten free)');
+  all('Gluten', 'Bread, Sugar free biscuits, Free range egg sandwich');
+  all('bread', 'Gluten free bread');                                       // the client's own word still counts
+  all('Lactose', 'Gluten free pizza');
+  all('butter milk', 'Buttermilk, Butter milk, Curd, Milk');
+  none('butter milk', 'Peanut Butter, Butter Beans');
+  all('butter, milk', 'Peanut Butter, Milk');
+  assert.equal(allergyWarning(inWords('Curd'), 'Butter milk'), 'Check allergy: buttermilk');
+});
+
 test('a long answer is shortened at a word', () => {
   assert.equal(shortAnswer('  dust,\n penicillin '), 'dust, penicillin');
   const long = `${'I had a reaction to many things as a child '.repeat(5)}`;
