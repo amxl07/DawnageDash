@@ -56,13 +56,13 @@ export function ClientPlanEditor({ clientId, plan, name, onSaveAsTemplate, onCop
     if (borrowed.targets) borrowedTargets.current.add(started.targets);
     if (borrowed.diet) borrowedDiets.current.add(started.dietType); else borrowedDiets.current.clear();
   };
-  const targets = draft ? draft.targets : plan.pointer && pointerTargets(plan.pointer);
-  const diet = draft ? draft.dietType : plan.pointer?.dietType ?? null;
+  // The client's own: what the coach has set in this draft, otherwise what is published for them, however it got there.
+  const published = plan.pointer && { targets: pointerTargets(plan.pointer), diet: plan.pointer.dietType };
   const client = {
     clientId, name,
-    targets: targets && !borrowedTargets.current.has(targets) ? targets : null,
-    diet: diet && !borrowedDiets.current.has(diet) ? diet : null,
-    planDiet: diet,
+    targets: draft && !borrowedTargets.current.has(draft.targets) ? draft.targets : published?.targets ?? null,
+    diet: draft && !borrowedDiets.current.has(draft.dietType) ? draft.dietType : published?.diet ?? null,
+    planDiet: draft?.dietType ?? published?.diet ?? null,
     weightKg: plan.profile.weightKg,
   };
 

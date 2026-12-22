@@ -1234,3 +1234,23 @@ test('N5: the targets of a blank start stay open when a discarded first plan lan
   await expect(status(page)).toHaveText(/^Published/);
   await expect(page.getByRole('heading', { name: 'Meal plan', exact: true })).toBeFocused();
 });
+
+test('N4: once a plan is published, its diet type and targets are the client’s own', async ({ page }) => {
+  coach.allow('rpc/save_meal_plan');
+  coach.tables.meal_plans = coach.tables.meal_plans.map((r) => (r.user_id === PRIYA_ID ? { ...r, diet_type: 'Non-Vegetarian' } : r));
+  patchUser(PRIYA_ID, { active_meal_plan: JSON.stringify({ calories: 1750, dietType: 'Non-Vegetarian', protein: 110 }) });
+  await open(page, NO_PLAN_ID, 'No meal plan yet');                        // Neha: no targets, no diet type
+  await page.getByRole('combobox', { name: 'Diet type of the templates' }).click();
+  await page.getByRole('option', { name: 'Vegetarian', exact: true }).click();
+  await page.getByRole('button', { name: 'Use Option 1: ~1200 Kcals' }).click();
+  await page.getByRole('button', { name: 'Publish to Neha' }).click();
+  await expect(status(page)).toHaveText('Published just now · Neha will see it in the app');
+  await planMenu(page, 'Start over from a template');
+  await expect(page.getByText("Only the meals are used. Neha's targets and diet type stay as they are.")).toBeVisible();
+  await page.getByRole('tab', { name: 'From another client' }).click();
+  await page.getByRole('button', { name: 'Priya Nair' }).click();
+  await page.getByRole('button', { name: "Copy Priya's plan" }).click();
+  await expect(day(page)).toContainText('/ 1,200');
+  await expect(page.getByRole('combobox', { name: 'Diet type', exact: true })).toHaveText('Vegetarian');
+  await expect(row(page, 'Whole egg')).toContainText('Not vegetarian');
+});
