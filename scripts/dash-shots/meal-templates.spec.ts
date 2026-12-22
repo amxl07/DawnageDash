@@ -374,9 +374,13 @@ test('a template someone else changed or deleted meanwhile is never overwritten 
   await changed.getByRole('button', { name: 'Save yours over it' }).click();
   await expect(status(page)).toHaveText('Saved just now');
   expect(templates().find((t) => t.id === id)!.name).toBe('Mine');
-  // Deleted: it can be saved again, as the same template.
+  // Deleted: the changes here are still in the list, and can be saved again as the same template.
   await nameField(page).fill('Mine again');
   coach.tables.meal_templates = templates().filter((t) => t.id !== id);
+  await back(page).click();
+  await page.getByRole('dialog').getByRole('button', { name: 'Keep for later' }).click();
+  await card(page, /Mine again/).click();
+  await expect(page.getByText('Someone deleted this template after you started these changes.')).toBeVisible();
   await save(page).click();
   await page.getByRole('dialog', { name: '“Mine again” was deleted' }).getByRole('button', { name: 'Save it again' }).click();
   await expect(status(page)).toHaveText('Saved just now');
@@ -400,6 +404,48 @@ test('deleting a shared template says what clients lose', async ({ page }) => {
   await expect(library(page)).toHaveCount(17);
   expect(coach.writes.map((w) => w.method)).toEqual(['DELETE']);
   expect(sharedPairs()).not.toContain('1600 Vegetarian');
+});
+
+test('"Save now" while leaving asks first when clients would lose a template, and stays', async ({ page }) => {
+  coach.allow('meal_templates');
+  await templatesPage(page, 'Shared');
+  await card(page, /~1600 Kcals.*Vegetarian/).first().click();
+  await page.getByRole('button', { name: 'Edit targets' }).click();
+  await setTargets(page, '1650');
+  await page.getByRole('navigation', { name: 'Main' }).getByRole('link', { name: 'Clients', exact: true }).click();
+  await page.getByRole('dialog', { name: 'Unsaved changes' }).getByRole('button', { name: 'Save now' }).click();
+  await expect(page.getByRole('dialog', { name: 'Move “Option 3: ~1600 Kcals” to 1,650 kcal Vegetarian?' })).toBeVisible();
+  await expect(page.getByRole('dialog')).toHaveCount(1);
+  await expect(page).toHaveURL(/\/coach\/templates$/);
+  await page.getByRole('dialog').getByRole('button', { name: 'Save template' }).click();
+  await expect(status(page)).toHaveText('Saved just now');
+  await page.getByRole('navigation', { name: 'Main' }).getByRole('link', { name: 'Clients', exact: true }).click();
+  await expect(page).toHaveURL(/\/coach\/clients$/);
+});
+
+test('a save that is still on its way: leaving says so, and a failure is told wherever the coach is', async ({ page }) => {
+  coach.allow('meal_templates');
+  addItemTemplate();
+  await templatesPage(page);
+  await card(page, /Riya canteen days/).click();
+  await amount(page, 'Rice, raw').fill('80');
+  let release = () => {};
+  const held = new Promise<void>((resolve) => { release = resolve; });
+  await page.route(`${FAKE_SUPABASE}/rest/v1/meal_templates**`, async (route) => {
+    if (route.request().method() !== 'PATCH') return route.fallback();
+    await held;
+    return route.abort('failed');
+  });
+  await save(page).click();
+  await back(page).click();
+  const still = page.getByRole('dialog', { name: 'Still saving' });
+  await expect(still).toContainText('“Riya canteen days” is being saved. Wait for it, or leave now?');
+  await still.getByRole('button', { name: 'Leave now' }).click();
+  await expect(card(page, /Riya canteen days/)).toBeVisible();
+  release();
+  await expect(page.getByRole('region', { name: /^Notifications/ })).toContainText('Couldn\'t save “Riya canteen days”.');
+  await card(page, /Riya canteen days/).click();
+  await expect(amount(page, 'Rice, raw')).toHaveValue('80');
 });
 
 test('a coach without the permission can use a shared template but not change it', async ({ page }) => {

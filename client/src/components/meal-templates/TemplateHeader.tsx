@@ -53,17 +53,19 @@ export function TemplateHeader({ name, defaultName, onName, shared, status, diet
       </div>
       <div className="flex flex-wrap items-center gap-2.5">
         <Button ref={assignRef} variant="secondary" onClick={onAssign}>Assign to clients</Button>
-        <MainAction ref={saveButton} label="Save template" busyLabel="Saving…" busy={saving} disabled={!canSave} onClick={onSave} />
-        <DropdownMenu modal={false}>
-          <DropdownMenuTrigger asChild>
-            <Button ref={menuRef} variant="secondary" size="icon" aria-label="More template options"><MoreHorizontal aria-hidden /></Button>
-          </DropdownMenuTrigger>
-          <DropdownMenuContent align="end" onCloseAutoFocus={afterMenu.onCloseAutoFocus}>
-            {menu.map((m) => (
-              <DropdownMenuItem key={m.label} disabled={m.disabled} onSelect={() => (m.opens ? afterMenu.later(m.onSelect) : m.onSelect())}>{m.label}</DropdownMenuItem>
-            ))}
-          </DropdownMenuContent>
-        </DropdownMenu>
+        <div className="flex items-center gap-2.5">
+          <MainAction ref={saveButton} label="Save template" busyLabel="Saving…" busy={saving} disabled={!canSave} onClick={onSave} />
+          <DropdownMenu modal={false}>
+            <DropdownMenuTrigger asChild>
+              <Button ref={menuRef} variant="secondary" size="icon" aria-label="More template options"><MoreHorizontal aria-hidden /></Button>
+            </DropdownMenuTrigger>
+            <DropdownMenuContent align="end" onCloseAutoFocus={afterMenu.onCloseAutoFocus}>
+              {menu.map((m) => (
+                <DropdownMenuItem key={m.label} disabled={m.disabled} onSelect={() => (m.opens ? afterMenu.later(m.onSelect) : m.onSelect())}>{m.label}</DropdownMenuItem>
+              ))}
+            </DropdownMenuContent>
+          </DropdownMenu>
+        </div>
       </div>
       {warning ? <p role="status" className="basis-full rounded-md bg-warning-soft px-4 py-2 font-medium text-warning">{warning}</p>
         : note ? <p className="basis-full text-xs text-muted-foreground">{note}</p> : null}

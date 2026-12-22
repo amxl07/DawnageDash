@@ -140,6 +140,23 @@ await step('the new content holds foods where every part was clear, and the old 
   assert.deepEqual(half.dinner.items.map((i) => [i.food_name, i.quantity]), [['Almonds', 10]]);
 });
 
+await step('a template that is open in the dashboard while the SQL runs is not saved over it', async () => {
+  // The dashboard saves only while updated_at is what it read, as text from the API.
+  await q(`update public.users set can_edit_global_templates = true where id = $1`, [coach]);
+  const stamp = async (key) => (await q(`select to_json(updated_at)::text as t from public.meal_templates where id = $1`, [key])).rows[0].t.replace(/"/g, '');
+  const saveAs = async (key, seen) => {
+    await q('begin');
+    await q('set local role authenticated');
+    await q(`select set_config('request.jwt.claims', $1, true)`, [JSON.stringify({ sub: coach, role: 'authenticated' })]);
+    const { rowCount } = await q(`update public.meal_templates set name = 'Saved', updated_at = '2026-12-19T04:45:00.123Z' where id = $1 and updated_at = $2`, [key, seen]);
+    await q('rollback');
+    return rowCount;
+  };
+  assert.equal(await saveAs(id.half, '2026-01-11T23:36:43.465833'), 0, 'opened before the SQL ran');
+  assert.equal(await saveAs(id.half, await stamp(id.half)), 1, 'opened after it');
+  assert.equal(await saveAs(id.edited, '2026-01-11T23:36:43.465833'), 1, 'microseconds and all');
+});
+
 await step('running it again changes nothing', async () => {
   const again = await apply(sql);
   assert.equal(again.Half, 'left alone: already converted');

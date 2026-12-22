@@ -40,8 +40,9 @@ export function TemplateLibrary({ scope, onScope, coachId, canCreate, onNew, onO
   // Read when the library opens: changes are only made with a template open.
   const kept = useMemo(() => keptTemplates().filter((k) => k.coachId === owner), [owner, data]);
   const cards = useMemo(() => {
-    const unsaved = kept.filter((k) => k.opened === null).map((k) => ({ ...templateValues({ name: k.name, plan: k.draft }), id: k.id, coachId: k.coachId }));
-    return libraryCards([...(data ?? []), ...unsaved]);
+    // Never saved, or deleted by someone else while there were changes here: only this device has them.
+    const onlyHere = kept.filter((k) => !data?.some((t) => t.id === k.id)).map((k) => ({ ...templateValues({ name: k.name, plan: k.draft }), id: k.id, coachId: k.coachId }));
+    return libraryCards([...(data ?? []), ...onlyHere]);
   }, [data, kept]);
   const found = useMemo(() => filterTemplates(cards, filter), [cards, filter]);
   const clashes = scope === "global" ? sharedClashes(data ?? []) : [];

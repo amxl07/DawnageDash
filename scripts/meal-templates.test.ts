@@ -11,6 +11,7 @@ import { fromTemplateContent, toTemplateContent } from '../client/src/lib/nutrit
 import { templatePlan } from '../client/src/lib/nutrition/start-plan';
 import { filterTemplates, libraryCards, sharedClashes, type LibraryFilter } from '../client/src/lib/nutrition/template-library';
 import type { MealPlanDraft } from '../client/src/lib/nutrition/types';
+import { clearKept, keptTemplates, readKept, writeKept, type KeptTemplate } from '../client/src/lib/template-draft-store';
 
 const plan = (over: Partial<MealPlanDraft> = {}): MealPlanDraft => ({ dietType: 'Vegetarian', targets: { calories: 1600, protein: 110, carbs: null, fats: null }, meals: ashaMeals(), ...over });
 const at = (calories: number) => ({ ...plan().targets, calories });
@@ -225,4 +226,26 @@ test('what clients see is said before a shared template is moved or deleted', ()
   assert.equal(retargetNote(item('t', { coachId: 'riya' }), { calories: 1800, dietType: 'Vegetarian' }), null);
   assert.equal(deleteNote(item('t')), "Clients with a 1,600 kcal Vegetarian target and no plan of their own see this template in the app. Once it is deleted, they see no plan. This can't be undone.");
   assert.equal(deleteNote(item('t', { coachId: 'riya' })), "Clients who already have this plan keep it. This can't be undone.");
+});
+
+// ---------------------------------------------------------------- changes kept on the device
+test('unsaved changes are kept whole and read back; anything that is not a template is ignored', () => {
+  const data = new Map<string, string>();
+  (globalThis as { localStorage?: unknown }).localStorage = {
+    getItem: (k: string) => data.get(k) ?? null, setItem: (k: string, v: string) => { data.set(k, v); }, removeItem: (k: string) => { data.delete(k); },
+    key: (i: number) => Array.from(data.keys())[i] ?? null, get length() { return data.size; },
+  };
+  const kept: KeptTemplate = { id: 'a', name: 'Mine', coachId: 'riya', draft: plan(), opened: item('a', { coachId: 'riya' }) };
+  assert.equal(writeKept(kept), true);
+  assert.equal(writeKept({ ...kept, id: 'b', coachId: null, opened: null }), true);
+  data.set('dawnage-meal-draft:priya', JSON.stringify(plan()));            // a client's draft is something else
+  data.set('dawnage-template-draft:c', 'not json');
+  data.set('dawnage-template-draft:d', JSON.stringify({ ...kept, id: 'other' }));
+  data.set('dawnage-template-draft:e', JSON.stringify({ ...kept, id: 'e', draft: { ...plan(), targets: { calories: 0 } } }));
+  assert.deepEqual(readKept('a'), JSON.parse(JSON.stringify(kept)));
+  assert.deepEqual(keptTemplates().map((k) => [k.id, k.opened === null]), [['a', false], ['b', true]]);
+  clearKept('a');
+  assert.deepEqual(keptTemplates().map((k) => k.id), ['b']);
+  (globalThis as { localStorage?: unknown }).localStorage = { getItem: () => null, setItem: () => { throw new Error('full'); } };
+  assert.equal(writeKept(kept), false);
 });

@@ -20,6 +20,7 @@ function useClientsToAssign() {
     queryKey: ["clients-to-assign", coachId],
     enabled: !!coachId,
     staleTime: 0,
+    gcTime: 0,   // it shows each client's targets, which a run may just have changed
     queryFn: async (): Promise<Client[]> => {
       const { data, error } = await supabase.from("users").select("id, full_name, email, active_meal_plan").eq("coach_id", coachId!).eq("role", "client").order("full_name");
       if (error) throw error;

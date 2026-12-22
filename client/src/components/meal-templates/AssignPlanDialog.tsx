@@ -1,5 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
-import { useQueryClient } from "@tanstack/react-query";
+import { useMemo, useState } from "react";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { planForOthers, planNotes, type ClientCheck } from "@/lib/nutrition/assign";
 import { DIET_LABELS, formatAmount, formatKcal } from "@/lib/nutrition/summary";
@@ -31,22 +30,18 @@ function targetsText({ targets, dietType }: MealPlanDraft): string {
 
 /** Gives one plan to several clients: choose them, see what it does to each, and then exactly who has it. */
 export function AssignPlanDialog({ action, what, source, note, excludeClientId, onClose }: AssignPlanDialogProps) {
-  const queryClient = useQueryClient();
   const [open, setOpen] = useState(true);
   const [step, setStep] = useState<"pick" | "check" | "send">("pick");
   const [chosen, setChosen] = useState<Set<string>>(new Set());
-  const plan = useMemo(() => planForOthers(source)!, [source]);   // both builders always have a calorie target
+  const plan = useMemo(() => planForOthers(source) ?? source, [source]);   // without a calorie target the database refuses it, and says why
   const notes = useMemo(() => [...(note ? [note] : []), ...planNotes(plan)], [note, plan]);
   const sending = useSendPlans(plan);
 
   const send = (clients: ClientCheck[]) => { setStep("send"); void sending.start(clients); };
 
-  // The list shows each client's current plan, so it is read again after some have changed.
-  useEffect(() => () => { void queryClient.invalidateQueries({ queryKey: ["clients-to-assign"] }); }, [queryClient]);
-
   const close = () => { if (!sending.running) setOpen(false); };
   const title = step === "send" ? (sending.running ? `${action === "Assign" ? "Assigning" : "Copying"} ${what}` : `${action} ${what}: result`)
-    : step === "check" ? "Check before you replace anything" : `${action} ${what} to clients`;
+    : step === "check" ? `${action} ${what}: check first` : `${action} ${what} to clients`;
 
   return (
     <Dialog open={open} onOpenChange={(now) => { if (!now) close(); }}>

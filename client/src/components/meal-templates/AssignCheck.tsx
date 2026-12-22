@@ -61,7 +61,7 @@ export function AssignCheck({ action, plan, notes, ids, onLeaveOut, onBack, onCo
             {notes.map((n) => <p key={n} className="font-medium text-warning">{n}</p>)}
           </div>
           <ClientGroup title={`Check these first (${warned.length})`} clients={warned} onLeaveOut={onLeaveOut} />
-          <ClientGroup title={warned.length > 0 ? "Nothing to check" : "Clients"} clients={clients.filter((c) => c.warnings.length === 0)} onLeaveOut={onLeaveOut} />
+          <ClientGroup title={warned.length > 0 ? `No warnings (${clients.length - warned.length})` : "Clients"} clients={clients.filter((c) => c.warnings.length === 0)} onLeaveOut={onLeaveOut} />
         </div>
       )}
       <DialogFooter className="gap-2 sm:space-x-0">

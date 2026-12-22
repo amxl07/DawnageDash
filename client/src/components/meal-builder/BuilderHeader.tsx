@@ -59,17 +59,19 @@ export function BuilderHeader({
       <div className="flex flex-wrap items-center gap-2.5">
         {onSaveAsTemplate ? <Button variant="secondary" onClick={onSaveAsTemplate}>Save as template</Button> : null}
         {onCopyToClients ? <Button variant="secondary" onClick={onCopyToClients}>Copy to clients</Button> : null}
-        <MainAction ref={publishButton} label={`Publish to ${name ?? "client"}`} busyLabel="Publishing…" busy={publishing} disabled={!canPublish} onClick={onPublish} />
-        <DropdownMenu modal={false}>
-          <DropdownMenuTrigger asChild>
-            <Button ref={menuRef} variant="secondary" size="icon" aria-label="More plan options"><MoreHorizontal aria-hidden /></Button>
-          </DropdownMenuTrigger>
-          <DropdownMenuContent align="end" onCloseAutoFocus={menu.onCloseAutoFocus}>
-            <DropdownMenuItem disabled={!onDiscard} onSelect={onDiscard}>Discard unpublished changes</DropdownMenuItem>
-            <DropdownMenuItem onSelect={() => menu.later(onStartOver)}>Start over from a template</DropdownMenuItem>
-            <DropdownMenuItem disabled={!onClear} onSelect={onClear}>Clear plan</DropdownMenuItem>
-          </DropdownMenuContent>
-        </DropdownMenu>
+        <div className="flex items-center gap-2.5">
+          <MainAction ref={publishButton} label={`Publish to ${name ?? "client"}`} busyLabel="Publishing…" busy={publishing} disabled={!canPublish} onClick={onPublish} />
+          <DropdownMenu modal={false}>
+            <DropdownMenuTrigger asChild>
+              <Button ref={menuRef} variant="secondary" size="icon" aria-label="More plan options"><MoreHorizontal aria-hidden /></Button>
+            </DropdownMenuTrigger>
+            <DropdownMenuContent align="end" onCloseAutoFocus={menu.onCloseAutoFocus}>
+              <DropdownMenuItem disabled={!onDiscard} onSelect={onDiscard}>Discard unpublished changes</DropdownMenuItem>
+              <DropdownMenuItem onSelect={() => menu.later(onStartOver)}>Start over from a template</DropdownMenuItem>
+              <DropdownMenuItem disabled={!onClear} onSelect={onClear}>Clear plan</DropdownMenuItem>
+            </DropdownMenuContent>
+          </DropdownMenu>
+        </div>
       </div>
       {failure ? <FailureBar failure={failure} busy={publishing} onRetry={() => { publishButton.current?.focus(); onPublish(); }} /> : null}
     </section>

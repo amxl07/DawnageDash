@@ -5,7 +5,7 @@ import { defineConfig } from '@playwright/test';
  * Screenshot harness for the coach dashboard: `npm run dash:shots [-- --grep <route>]`.
  * Builds the app against a fictional Supabase (https://preview.invalid, answered by scripts/dash-shots/fake-supabase.ts),
  * serves it like Vercel does, and writes test-results/dash-shots/<name>-<viewport>-<theme>.png.
- * meal-builder.spec.ts and meal-start.spec.ts drive the meal plan builder against the same fake data.
+ * The other spec files drive the meal plan builder and the meal templates against the same fake data.
  * PW_CHROMIUM overrides the browser; otherwise a preinstalled /opt/pw-browsers/chromium is used when it exists.
  */
 const port = 4321;
