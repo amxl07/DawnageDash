@@ -13,12 +13,12 @@ import { isMassUnit } from '../../client/src/lib/nutrition/units';
 // ---------------------------------------------------------------- reading it
 
 const LEAVE = /^(?:leave|skip)(?: (?:it|this|that|one|question|meal|as|text|written|empty|blank|for|now))*$|^(?:no|none|nothing|no (?:idea|change|answer)|not sure|unsure|(?:i )?(?:don['’]?t|do not) know|later|n\/a|as (?:text|written)|keep (?:it )?as (?:text|written)|[-–—?]+)$/i;
-/** "yes", also at the end ("Paneer 100 g, yes"): the owner has seen what is odd about the answer. */
+/** "yes", also at the end: "Paneer 100 g, yes". */
 const YES = /^(?:yes|yep|yeah|y|ok|okay|correct|right)\b[\s,.:;–—-]*|[\s,.:;–—-]+yes$/i;
 /** What people add to a yes. */
 const IT_IS_RIGHT = /^(?:please|keep)?\s*(?:(?:it|that|this)(?:['’]?s| is)?\s*)?(?:right|correct|fine|ok|okay|good|true)?(?: as (?:it (?:is|stands)|written))?$/i;
-/** "No, use Low Fat Paneer". */
-const NO_BUT = /^no\b[\s,.:;–—-]+(?:it (?:is|should be) |use |take )?/i;
+/** "No, use Low Fat Paneer". Not "no low fat paneer", which may mean the opposite. */
+const NO_BUT = /^no(?:\s*[,.:;–—-]\s*|\s+(?=it |use |take ))(?:it (?:is|should be) |use |take )?/i;
 
 const NUMBER = String.raw`\d+\/[1-9]\d*|\d[\d.,]*`;
 const RANGE = /\d\s*(?:g|ml|pcs)?\s*(?:[-–—]|\bto\b|\bor\b)\s*\d/i;
@@ -38,9 +38,10 @@ function readAnswer(answer: string, isFood: (name: string) => boolean): Reading 
   if (!isFood(said)) said = trim(said.replace(/[.!,;:\s]+$/, ''));
   if (!said || LEAVE.test(said)) return { kind: 'leave' };
 
-  const sure = !isFood(said) && YES.test(said);
-  if (sure) said = trim(said.replace(YES, ''));
-  if (sure && IT_IS_RIGHT.test(said)) return { kind: 'yes' };
+  const yes = isFood(said) ? null : said.match(YES);
+  if (yes) said = trim(said.replace(YES, ''));
+  if (yes && IT_IS_RIGHT.test(said)) return { kind: 'yes' };
+  const sure = yes !== null && /\by/i.test(yes[0]);   // "ok, Paneer" is only a way to start; "yes, Paneer" is what a problem asks for
   if (!isFood(said)) said = said.replace(NO_BUT, '');
 
   const unclear = (problem: string): Reading => ({ kind: 'unclear', problem });
@@ -112,6 +113,7 @@ export function applyAnswer(part: ConvertPart, answer: string, foods: Food[], di
       ? `More than one food in the list is called “${name}”, with different values.`
       : `No food in the list is called “${name}”.${closest ? ` Closest: ${closest}.` : ''}` };
   }
+  if (amount && !name && doubtfulValues(food) && !UNIT.test(amount.unit)) return { problem: NOT_CALORIES };   // "275": which number is right is what the file asks
   if (amount && !amount.unit) return { problem: `“${said}” needs a unit, for example “${food.name} ${amount.number} ${food.serving_unit}”.` };
   const quantity = amount && readNumber(amount.number);
   if (amount && (quantity === null || !CLEAR_COMMA.test(amount.number))) return { problem: `The amount “${amount.number}” isn't clear. Write it without a comma, for example “${exampleAmount(food)}”, with a point for a part of one: “1.5”.` };

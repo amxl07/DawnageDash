@@ -176,6 +176,10 @@ test('an answer that cannot be used says what is wrong with it, and what to writ
     ['Cashew (5 pcs)', '5 cashew nuts', /needs a unit.*“Cashew Nuts 5 pcs”/],
     ['Full Fat Paneer (100 g)', '275 kcal', /calories.*food list/], ['Full Fat Paneer (100 g)', 'No, 275 calories', /calories.*food list/],
     ['Vegetables', '100 g gravy', /No food in the list is called “gravy”/], ['Vegetables', 'skip the oil, 100 g', /No food/], ['Rice and Dal (100 g)', 'Rice', /isn't clear.*“Rice 10 g”/],
+    // The owner is asked which number is right, so the number alone is about calories, not about grams.
+    ['Full Fat Paneer (100 g)', '275', /calories.*food list/], ['Full Fat Paneer (100 g)', '275 is right', /calories.*food list/],
+    // Said in passing, or against it: neither is a yes to what is odd.
+    ['Full Fat Paneer (100 g)', 'ok, Paneer', /look wrong/], ['Full Fat Paneer (100 g)', 'no low fat paneer', /No food in the list is called “no low fat paneer”.*Closest: Low Fat Paneer/],
     ['Tea/Coffee (1 cup)', 'Coffee', /No food in the list is called “Coffee”.*Closest: .*Black Coffee/],
   ] as [string, string, RegExp][]) assert.match(answered(written, answer), why, answer);
 });
@@ -315,6 +319,16 @@ test('the file shows what each meal becomes, and how it looks in the app', () =>
   assert.match(writeReview(one([['Rice (100 g), Vegetables', 355]], { Vegetables: 'skip' })), /^- \*\*Breakfast\*\* stays as text: Rice \(100 g\), Vegetables\. 355 kcal, as today\./m);
   // Protein, carbs and fat are mentioned where they change by a gram or more: written 2.5, 2.6 and 6.
   assert.match(writeReview(one([['Rice (100 g)', 355]])), /Rice 100 g\. 355 kcal, as today\. Protein 2\.5 → 9 g, carbs 2\.6 → 78 g, fat 6 → 0 g\./);
+});
+
+test('what counts today comes from the written totals, also for a food whose numbers look wrong', () => {
+  // Written when the food had other numbers: 320 kcal, not the 375 in the list.
+  const written: Written[] = [['Rice (100 g), Full Fat Paneer (100 g)', 675], ['Almonds (10 pcs), Full Fat Paneer (100 g)', 390]];
+  const file = writeReview(one(written));
+  assert.match(file, /Today the templates count 320 kcal for it/);
+  assert.match(file, /`yes`: it stays Full Fat Paneer — 100 g, 375 kcal, 55 more than today/);
+  assert.match(file, /If 275 is right, each of these meals goes down by 45 kcal/);
+  assert.doesNotMatch(file, /probably wrong/);
 });
 
 test('every template says why its numbers change', () => {

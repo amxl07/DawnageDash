@@ -55,8 +55,9 @@ function foodsToCorrect(result: Conversion): string[] {
     [
       ...named.map((q) => {
         const food = q.looksWrong!;
-        const [listed, less] = [q.today ?? 0, (q.today ?? 0) * (1 - macroKcal(food) / food.calories)];
-        return `- **${food.name}:** ${wrongNumbers(food)}. One of the two is wrong. It is in ${count(q.templates.length, 'template')}: ${nameList(q.templates.map((id) => nameOf.get(id)!))}. **Their numbers in this file will change** once it is corrected.${listed > 0 && Number.isFinite(less) ? ` If ${macroKcal(food)} is right, each of these meals goes ${less > 0 ? 'down' : 'up'} by ${formatKcal(Math.abs(less))} kcal, and so does the day.` : ''}`;
+        const listed = q.options.find((o) => o.answer === 'yes')?.kcal;
+        const less = q.today !== null && listed && food.calories > 0 ? Math.round(q.today - listed * (macroKcal(food) / food.calories)) : 0;
+        return `- **${food.name}:** ${wrongNumbers(food)}. One of the two is wrong. It is in ${count(q.templates.length, 'template')}: ${nameList(q.templates.map((id) => nameOf.get(id)!))}. **Their numbers in this file will change** once it is corrected.${less !== 0 ? ` If ${macroKcal(food)} is right, each of these meals goes ${less > 0 ? 'down' : 'up'} by ${formatKcal(Math.abs(less))} kcal, and so does the day.` : ''}`;
       }),
       ...others.map(({ food, question }) => `- **${food.name}:** ${wrongNumbers(food)}. No template uses it, so correcting it changes no template. It only matters if you want it as the answer to question ${question}: then correct it first.`),
     ].join('\n'),

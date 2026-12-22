@@ -23,7 +23,7 @@ export interface PartResult {
   /** The food it becomes ("Almonds — 10 pcs") with its calories; null while it is open. */
   food: string | null;
   kcal: number | null;
-  /** The calories the written total counts for it: its own food and amount, else what the other foods leave. null when that can't be told. */
+  /** The calories the written total counts for it: those of its food when that is sure, else what the other foods leave. null when that can't be told. */
   counted: number | null;
 }
 
@@ -165,12 +165,12 @@ export function convertTemplates(rows: TemplateRow[], foods: Food[], answers: An
     const converted = parts.length > 0 && parts.every((p) => p.state === 'confirmed') ? convertedMeal(meal, parts) : null;
     const before = roundNutrients(mealNutrients(meal));
     const after = converted ? roundNutrients(mealNutrients(converted)) : before;
-    // What each part counts for in the written total. Its food as written says so. When there is none, the other foods do.
+    // What each part counts for in the written total. A food that is sure says so itself. For any other, the rest of the meal does.
     const own = read.map((p) => { const item = partItem(p); return item ? itemNutrients(item).calories : null; });
     const others = (i: number) => own.reduce<number | null>((sum, kcal, j) => (j === i ? sum : sum === null || (kcal === null && read[j].written.quantity !== null) ? null : sum + (kcal ?? 0)), 0);
     const counted = own.map((kcal, i) => {
       const rest = others(i);
-      if (kcal !== null || rest === null) return kcal;
+      if (sure.has(i) || rest === null) return kcal;
       return before.calories - rest <= ODD_KCAL ? 0 : before.calories - rest;
     });
     return {
