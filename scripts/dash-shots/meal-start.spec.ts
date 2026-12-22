@@ -1333,6 +1333,20 @@ test('N5: on a narrow phone the menu moves when a publish lands: it stays at its
   await expect(page.getByText('Plan cleared.')).toBeVisible();
 });
 
+test('N6: a publish that fails just after "Leave now", before the page has changed, says so', async ({ page }) => {
+  coach.allow('rpc/save_meal_plan');
+  await dirtyPlan(page);
+  const release = await holdPublish(page, 'fails');
+  await page.getByRole('button', { name: 'Publish to Priya' }).click();
+  await tab(page, 'Check-ins').click();
+  // The answer comes in while the question is closing.
+  await page.exposeFunction('answerNow', release);
+  await page.evaluate(() => document.addEventListener('click', () => { void (window as unknown as { answerNow: () => void }).answerNow(); }, true));
+  await prompt(page).getByRole('button', { name: 'Leave now' }).click();
+  await expect(page).toHaveURL(/\/check-ins$/);
+  await expect(page.getByRole('region', { name: /^Notifications/ })).toContainText("Couldn't publish Priya's plan.");
+});
+
 test('R1: once a plan is published, the message that it couldn’t be goes', async ({ page }) => {
   coach.allow('rpc/save_meal_plan');
   await dirtyPlan(page);
@@ -1349,4 +1363,30 @@ test('R1: once a plan is published, the message that it couldn’t be goes', asy
   await page.getByRole('button', { name: 'Publish to Priya' }).click();
   await expect(status(page)).toHaveText('Published just now · Priya will see it in the app');
   await expect(messages).not.toContainText("Couldn't publish");
+});
+
+test('R2: a second press on "Keep for later" still leaves', async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: 'no-preference' });             // the question takes a moment to close
+  await dirtyPlan(page);
+  await tab(page, 'Training').click();
+  await prompt(page).getByRole('button', { name: 'Keep for later' }).evaluate((button: HTMLElement) => { button.click(); setTimeout(() => button.click(), 40); });
+  await expect(page).toHaveURL(/\/training$/);
+  await expect(prompt(page)).toHaveCount(0);
+});
+
+test('R3: Back while the question is open takes the question away too, also when the page it goes to is still loading', async ({ page }) => {
+  await dirtyPlan(page);
+  const loaded = await holdPageCode(page, 'CheckIns');
+  await page.evaluate(() => { const here = location.pathname; history.replaceState(null, '', here.replace('nutrition', 'check-ins')); history.pushState(null, '', here); });
+  await tab(page, 'Training').click();
+  await expect(prompt(page)).toBeVisible();
+  await page.goBack();
+  await expect(page).toHaveURL(/\/check-ins$/);
+  await expect(prompt(page)).toHaveCount(0);
+  await tab(page, 'Nutrition').click();                                    // the page is not locked, and the changes are kept
+  await expect(amount(page, 'Rice, raw')).toHaveValue('80');
+  await tab(page, 'Training').click();                                     // and the question works again
+  await prompt(page).getByRole('button', { name: 'Keep for later' }).click();
+  await expect(page).toHaveURL(/\/training$/);
+  loaded();
 });
