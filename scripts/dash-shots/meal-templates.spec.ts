@@ -494,9 +494,11 @@ const pick = async (page: Page, ...names: string[]) => {
 };
 const listed = (page: Page, name: string) => page.getByRole('dialog').getByRole('listitem', { name });
 const sentTo = () => coach.writes.filter((w) => w.table === 'rpc/save_meal_plan').map((w) => (w.body as { p_client: string }).p_client);
+/** The database answers that it didn't save. */
 const failFor = (page: Page, id: string, times = 1) => {
   let left = times;
-  return page.route(RPC, (route) => ((route.request().postDataJSON() as { p_client: string }).p_client === id && left-- > 0 ? route.abort('failed') : route.fallback()));
+  return page.route(RPC, (route) => ((route.request().postDataJSON() as { p_client: string }).p_client === id && left-- > 0
+    ? route.fulfill({ status: 500, headers: { 'access-control-allow-origin': '*' }, json: { code: '57014', message: 'canceling statement due to statement timeout', details: null, hint: null } }) : route.fallback()));
 };
 
 test('assigning to three clients: whose plan goes is shown first, one fails, and Retry sends only that one', async ({ page }) => {
@@ -661,9 +663,37 @@ test('the answer of a save is lost: the client’s own plan decides who has it',
     await route.abort('failed');
   });
   await page.getByRole('button', { name: 'Assign to 2 clients' }).click();
-  await expect(page.getByRole('dialog').getByRole('status').first()).toHaveText("1 of 2 clients has the new plan. We couldn't check which plan Neha Kapoor has.");
+  await expect(page.getByRole('dialog').getByRole('status').first()).toHaveText("1 of 2 clients has the new plan. We couldn't confirm that Neha Kapoor has the new plan.");
   await expect(listed(page, 'Rahul Iyer')).toContainText('Has the new plan');
   await expect(page.getByRole('button', { name: 'Retry 1 client' })).toBeEnabled();
+});
+
+test('T12-16: a lost connection is never "Nothing changed", also when a Retry is stopped', async ({ page }) => {
+  coach.allow('rpc/save_meal_plan');
+  addItemTemplate();
+  await templatesPage(page);
+  await card(page, /Riya canteen days/).click();
+  await page.getByRole('button', { name: 'Assign to clients' }).click();
+  const five = ['Vikram Shah', 'Karan Malhotra', 'Rahul Iyer', 'Neha Kapoor', 'Arjun Mehta'];
+  await pick(page, ...five);
+  const dialog = page.getByRole('dialog');
+  await page.route(RPC, (route) => route.abort('failed'));
+  await dialog.getByRole('button', { name: 'Assign to 5 clients' }).click();
+  await expect(dialog.getByRole('status').first()).toHaveText(/^We couldn't confirm that .* have the new plan\.$/);
+  await expect(dialog.getByText('Nothing changed')).toHaveCount(0);
+  await expect(dialog.getByRole('listitem').filter({ hasText: "Couldn't confirm that they have it" })).toHaveCount(5);
+  // Three go out again and wait. The coach stops: those three still end, and nobody knows more about the other two.
+  const held: (() => Promise<void>)[] = [];
+  await page.unroute(RPC);
+  await page.route(RPC, (route) => { held.push(() => route.fallback()); });
+  await dialog.getByRole('button', { name: 'Retry 5 clients' }).click();
+  await expect.poll(() => held.length).toBe(3);
+  await dialog.getByRole('button', { name: 'Stop' }).click();
+  await Promise.all(held.map((go) => go()));
+  await expect(dialog.getByRole('status').first()).toHaveText(/^3 of 5 clients have the new plan\. We couldn't confirm that .* have the new plan\.$/);
+  await expect(dialog.getByRole('listitem').filter({ hasText: "Couldn't confirm that they have it" }).filter({ hasText: 'Not sent again: you stopped it.' })).toHaveCount(2);
+  await expect(dialog.getByText('Nothing changed')).toHaveCount(0);
+  await expect(dialog.getByRole('button', { name: 'Retry 2 clients' })).toBeEnabled();
 });
 
 test('nothing goes out before everything about the clients has been read', async ({ page }) => {

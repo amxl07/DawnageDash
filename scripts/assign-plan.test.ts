@@ -5,6 +5,7 @@ import { allFoods, ashaMeals, foods } from './fixtures/meal-plan-asha';
 import { allergyAnswer } from '../client/src/lib/client-facts';
 import { checkClients, labelNote, planForOthers, planNotes, type ClientNow } from '../client/src/lib/nutrition/assign';
 import type { MealPlanDraft } from '../client/src/lib/nutrition/types';
+import { TimedOut } from '../client/src/lib/time-limit';
 import { sendPlan, sendSummary, sendToAll, type SendResult } from '../client/src/lib/send-plans';
 
 const plan = (over: Partial<MealPlanDraft> = {}): MealPlanDraft => ({ dietType: 'Eggetarian', targets: { calories: 1750, protein: 110, carbs: null, fats: null }, meals: ashaMeals(), ...over });
@@ -122,8 +123,15 @@ test('one client: done, refused by the database, or not known', async () => {
   // No answer: look at what the client has now. The save may have landed all the same.
   const dropped = async () => { throw new Error('Failed to fetch'); };
   assert.deepEqual(await sendPlan(sent, dropped, stored), { state: 'done' });
-  assert.deepEqual(await sendPlan(sent, dropped, async () => plan({ dietType: 'Vegetarian' })), { state: 'failed', reason: null });
-  assert.deepEqual(await sendPlan(sent, dropped, async () => null), { state: 'failed', reason: null });
+  // T12-16: still the old plan, or none, a moment later says nothing. The request may have left the device and land yet.
+  assert.deepEqual(await sendPlan(sent, dropped, async () => plan({ dietType: 'Vegetarian' })), { state: 'unknown', reason: null });
+  assert.deepEqual(await sendPlan(sent, dropped, async () => null), { state: 'unknown', reason: null });
+  assert.deepEqual(await sendPlan(sent, async () => { throw new TimedOut(); }, async () => null), { state: 'unknown', reason: null });
+  // Any error from the database itself is an answer: the function is one transaction, so nothing changed.
+  const broke = async () => { throw Object.assign(new Error('canceling statement due to statement timeout'), { code: '57014' }); };
+  assert.deepEqual(await sendPlan(sent, broke, async () => null), { state: 'failed', reason: null });
+  const lost = async () => { throw Object.assign(new Error('connection lost'), { code: '08006' }); };
+  assert.deepEqual(await sendPlan(sent, lost, async () => null), { state: 'unknown', reason: null });
   assert.deepEqual(await sendPlan(sent, dropped, async () => { throw new Error('offline'); }), { state: 'unknown', reason: null });
 });
 
@@ -148,8 +156,18 @@ test('a few at a time, one failure never stops the others, and every client gets
 
 test('stopping sends no more, and the rest is reported as not changed', async () => {
   let stop = false;
-  const results = await sendToAll(['a', 'b', 'c', 'd', 'e'], async (id): Promise<SendResult> => { if (id === 'b') stop = true; return { state: 'done' }; }, () => {}, () => stop, 1);
+  const results = await sendToAll(['a', 'b', 'c', 'd', 'e'], async (id): Promise<SendResult> => { if (id === 'b') stop = true; return { state: 'done' }; }, () => {}, { stopped: () => stop, atOnce: 1 });
   assert.deepEqual(Array.from(results.entries()), [['a', { state: 'done' }], ['b', { state: 'done' }], ...['c', 'd', 'e'].map((id) => [id, { state: 'failed', reason: 'Not sent: you stopped it.' }])]);
+});
+
+test('T12-16: a client who stood at unknown stays there when a Retry is stopped or refused, and says why', async () => {
+  let stop = false;
+  const send = async (id: string): Promise<SendResult> => { if (id === 'c') stop = true; return id === 'a' ? { state: 'done' } : { state: 'failed', reason: 'No' }; };
+  const results = await sendToAll(['a', 'b', 'c', 'd', 'e'], send, () => {}, { stopped: () => stop, unsure: new Set(['a', 'b', 'd']), atOnce: 1 });
+  assert.deepEqual(Array.from(results.values()), [
+    { state: 'done' }, { state: 'unknown', reason: 'No' }, { state: 'failed', reason: 'No' },
+    { state: 'unknown', reason: 'Not sent again: you stopped it.' }, { state: 'failed', reason: 'Not sent: you stopped it.' },
+  ]);
 });
 
 test('the summary says who has it and who does not', () => {
@@ -158,6 +176,8 @@ test('the summary says who has it and who does not', () => {
   assert.equal(of(['a', { state: 'done' }], ['n', { state: 'done' }]), '2 clients have the new plan.');
   assert.equal(of(['a', { state: 'done' }]), 'Asha Rao has the new plan.');
   assert.equal(of(['a', { state: 'done' }], ['n', { state: 'failed', reason: null }], ['r', { state: 'unknown', reason: null }]),
-    "1 of 3 clients has the new plan. Nothing changed for Neha Kapoor. We couldn't check which plan Rahul Iyer has.");
+    "1 of 3 clients has the new plan. Nothing changed for Neha Kapoor. We couldn't confirm that Rahul Iyer has the new plan.");
+  // "Nobody has it" would say more than anyone knows.
+  assert.equal(of(['n', { state: 'unknown', reason: null }], ['r', { state: 'unknown', reason: null }]), "We couldn't confirm that Neha Kapoor and Rahul Iyer have the new plan.");
   assert.equal(of(['a', { state: 'failed', reason: null }], ['n', { state: 'failed', reason: null }]), 'Nobody has the new plan. Nothing changed for Asha Rao and Neha Kapoor.');
 });

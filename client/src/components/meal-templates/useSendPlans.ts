@@ -28,15 +28,17 @@ export function useSendPlans(plan: MealPlanDraft) {
 
   const run = async (all: ClientCheck[], ids: string[]) => {
     stopped.current = false;
+    const unsure = new Set(ids.filter((id) => results.current.get(id)?.state === "unknown"));
     setRunning(true);
     setStates((s) => new Map([...Array.from(s.entries()), ...ids.map((id): [string, SendState] => [id, { state: "waiting" }])]));
-    const sent = await sendToAll(ids, (id) => publishToClient(id, plan, queryClient), (id, state) => setStates((s) => new Map(s).set(id, state)), () => stopped.current);
+    const sent = await sendToAll(ids, (id) => publishToClient(id, plan, queryClient), (id, state) => setStates((s) => new Map(s).set(id, state)), { stopped: () => stopped.current, unsure });
     sent.forEach((result, id) => results.current.set(id, result));
     setRunning(false);
     if (mounted.current) return;
     // The coach pressed Back while it ran. It went on, so they hear how it ended wherever they are.
-    const missing = Array.from(results.current.values()).some((r) => r.state !== "done");
-    toast({ title: missing ? "Not every client has the new plan" : "All clients have the new plan", description: summaryOf(all), variant: missing ? "destructive" : "default", ...(missing ? { duration: Infinity } : {}) });
+    const ends = Array.from(results.current.values()).map((r) => r.state);
+    const missing = ends.some((state) => state !== "done");
+    toast({ title: ends.includes("failed") ? "Not every client has the new plan" : missing ? "Couldn't confirm that every client has the new plan" : "All clients have the new plan", description: summaryOf(all), variant: missing ? "destructive" : "default", ...(missing ? { duration: Infinity } : {}) });
   };
   const summaryOf = (all: ClientCheck[]) => sendSummary(results.current, new Map(all.map((c) => [c.id, c.name])));
 
