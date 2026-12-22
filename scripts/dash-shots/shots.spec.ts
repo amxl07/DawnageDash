@@ -4,6 +4,7 @@ import { expect, test, type Page } from '@playwright/test';
 import { fakeSupabase } from './fake-supabase';
 import { ADMIN_ID, ASHA_ID, COACH_ID, ITEM_PLAN, NOW, PRIYA_ID, SANA_ID, authSession, clientId, type Row } from './fixtures';
 import { draftKey } from './meal-page';
+import { pageErrors } from './page-errors';
 import { toTemplateContent } from '../../client/src/lib/nutrition/plan-io';
 
 /** Themes to shoot. The app picks one from localStorage `dawnage-dash-theme` (next-themes). */
@@ -166,8 +167,7 @@ for (const theme of THEMES) {
   for (const viewport of VIEWPORTS) {
     for (const route of ROUTES) {
       test(`${route.name} ${viewport.name} ${theme}`, async ({ page }) => {
-        const errors: string[] = [];
-        page.on('pageerror', (error) => errors.push(error.message));
+        const errors = await pageErrors(page);
 
         await page.clock.setFixedTime(NOW);
         await page.setViewportSize({ width: viewport.width, height: viewport.height });

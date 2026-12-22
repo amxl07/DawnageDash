@@ -175,6 +175,7 @@ test('without a connection there is a message, not the browser’s own error pag
 });
 
 test('a page that fails to draw says so, and the menu stays', async ({ page }) => {
+  coach.expectNotDrawn();
   coach.tables.users = coach.tables.users.map((u) => (u.id === PRIYA_ID ? { ...u, phone_number: 9198000 } : u));
   await page.goto(`/clients/${PRIYA_ID}/nutrition`);
   await expect(notice(page)).toContainText('Something went wrong');
@@ -186,6 +187,7 @@ test('a page that fails to draw says so, and the menu stays', async ({ page }) =
 });
 
 test('one tab that fails to draw leaves the client’s other tabs open', async ({ page }) => {
+  coach.expectNotDrawn();
   await open(page, PRIYA_ID, 'Rice, raw');
   await page.route('**/assets/WeeklyFeedback-*.js', (route) => route.fulfill({ contentType: 'text/javascript', body: 'export default function Broken() { throw new Error("cannot draw"); }' }));
   await tab(page, 'Feedback').click();
