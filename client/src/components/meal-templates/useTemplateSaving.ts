@@ -57,6 +57,9 @@ export function useTemplateSaving({ id, coachId, work, shared, onOpen }: Templat
   const last = useRef(opened);
   useEffect(() => { last.current = opened; }, [opened]);
 
+  /** Retry comes later than the save it repeats, so it takes what is on screen by then, not what was there when the save was made. */
+  const latest = useRef<{ save: () => Promise<boolean>; share: (copy: TemplateToSave) => Promise<void>; replace: (by: MealTemplateItem, copy: TemplateToSave | null) => Promise<void> } | null>(null);
+
   // A failure is about changes that couldn't be saved. Once those are gone, it has nothing to say.
   useEffect(() => { if (!dirty) setFailure(null); }, [dirty]);
 
@@ -75,7 +78,7 @@ export function useTemplateSaving({ id, coachId, work, shared, onOpen }: Templat
     if (!inView.current()) {
       toast({ variant: "destructive", title: `“${name}” wasn't saved.`, description: "Something about it was changed by someone else. Your changes are kept on this device: open the template to go on.", duration: Infinity });
     } else if (result.why === "refused") {
-      setFailure({ message: "You don't have permission to change this template.", detail: null, retry: () => void save() });
+      setFailure({ message: "You don't have permission to change this template.", detail: null, retry: () => void latest.current?.save() });
     } else if (result.why === "taken") setQuestion({ kind: "taken", by: result.by, copy });
     else if (result.why === "changed") setQuestion({ kind: "changed", now: result.now });
     else setQuestion({ kind: "gone" });
@@ -89,7 +92,7 @@ export function useTemplateSaving({ id, coachId, work, shared, onOpen }: Templat
   };
 
   const sendNow = async (from: MealTemplateItem | null): Promise<boolean> => {
-    const result = await attempt({ id, name, plan, coachId }, from, () => void send(from));
+    const result = await attempt({ id, name, plan, coachId }, from, () => void latest.current?.save());
     if (!result) return false;
     if (!result.ok) { ask(result, null); return false; }
     // Also when this page has gone: what is kept on the device must know about the save.
@@ -115,14 +118,16 @@ export function useTemplateSaving({ id, coachId, work, shared, onOpen }: Templat
       const landed = await running.current;
       if (sending || !landed) return landed;
     }
-    const note = opened && !twin ? retargetNote(opened, pair) : null;
+    const note = last.current && !twin ? retargetNote(last.current, pair) : null;
     if (note) { setQuestion({ kind: "retarget", note }); return false; }
     return send(last.current);
   };
 
-  const share = async (targets: Targets = plan.targets) => {
-    const copy: TemplateToSave = { id: crypto.randomUUID(), name, plan: { ...plan, targets }, coachId: null };
-    const result = await attempt(copy, null, () => void share(targets));
+  const copyToShare = (targets: Targets): TemplateToSave => ({ id: crypto.randomUUID(), name, plan: { ...plan, targets }, coachId: null });
+
+  /** The same copy again on Retry: one whose answer got lost must not come back as a second. */
+  const share = async (copy: TemplateToSave = copyToShare(plan.targets)) => {
+    const result = await attempt(copy, null, () => void latest.current?.share(copy));
     if (!result) return;
     if (result.ok) toast({ title: "Shared with all coaches", description: `“${name}” is now the shared template for ${pairLabel(copy.plan.targets.calories, copy.plan.dietType)}.` });
     else ask(result, copy);
@@ -130,15 +135,21 @@ export function useTemplateSaving({ id, coachId, work, shared, onOpen }: Templat
 
   /** Puts this plan in the place of the shared template that has its calories and diet type. That row changes, and no other. */
   const replace = async (by: MealTemplateItem, copy: TemplateToSave | null) => {
-    const result = await attempt({ id: by.id, name, plan: copy?.plan ?? plan, coachId: null }, by, () => void replace(by, copy));
+    const result = await attempt({ id: by.id, name, plan: copy?.plan ?? plan, coachId: null }, by, () => void latest.current?.replace(by, copy));
     if (!result) return;
-    if (!result.ok) { ask(result.why === "changed" ? { ok: false, why: "taken", by: result.now } : result, copy); return; }
+    if (!result.ok) {
+      if (result.why === "refused") { ask(result, copy); return; }
+      // Someone changed, moved or deleted it since the question. Start again: that finds out who has the calories and diet type now.
+      if (copy) await latest.current?.share(copy); else await latest.current?.save();
+      return;
+    }
     toast({ title: `“${by.name}” replaced`, description: `“${name}” is now the shared template for ${pairLabel(by.caloriesTarget, by.dietType)}.` });
     if (copy) return;
     work.discard();                // the template it came from stays as it was saved
     onOpen(by.id);
   };
 
-  return { name, twin, saving: mutation.isPending, sending, justSaved, failure, setFailure, question, setQuestion, save, send, share, replace };
+  latest.current = { save, share, replace };
+  return { name, twin, saving: mutation.isPending, sending, justSaved, failure, setFailure, question, setQuestion, save, send, copyToShare, share, replace };
 }
 export type TemplateSaving = ReturnType<typeof useTemplateSaving>;

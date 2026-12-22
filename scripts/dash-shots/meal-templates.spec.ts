@@ -266,10 +266,13 @@ test('a save that fails keeps everything and offers Retry', async ({ page }) => 
   await save(page).click();
   await expect(header(page).getByRole('alert')).toContainText("Couldn't save the template. Your changes are kept on this device.");
   await expect(status(page)).toHaveText(`Unsaved changes · ${KEPT}`);
+  await amount(page, 'Whole egg').fill('3');                              // edited since: Retry saves what is on screen
   await page.unroute(`${FAKE_SUPABASE}/rest/v1/meal_templates**`);
   await page.getByRole('button', { name: 'Retry' }).click();
   await expect(status(page)).toHaveText('Saved just now');
   await expect(header(page).getByRole('alert')).toHaveCount(0);
+  const content = JSON.parse(byName('Riya canteen days').content as string);
+  expect([content.lunch.items[0].quantity, content.breakfast.items[0].quantity]).toEqual([80, 3]);
 });
 
 // ------------------------------------------------------------------------------------------- never two shared templates for one pair
@@ -329,6 +332,23 @@ test('a new shared template for a taken pair can replace the one that is there',
   await back(page).click();
   await expect(library(page)).toHaveCount(18);
   await expect(page.getByText('Not saved yet')).toHaveCount(0);
+});
+
+test('replacing: when the shared one was moved in the meantime, nothing of it is taken', async ({ page }) => {
+  coach.allow('meal_templates');
+  await templatesPage(page, 'Shared');
+  await page.getByRole('button', { name: 'New template' }).click();
+  await setTargets(page, '1400', 'Vegetarian');
+  await nameField(page).fill('Better 1400');
+  await save(page).click();
+  await expect(page.getByRole('dialog', { name: '1,400 kcal Vegetarian already has a shared template' })).toBeFocused();
+  const there = templates().find((t) => t.coach_id === null && t.calories_target === 1400 && t.diet_type === 'Vegetarian')!;
+  coach.tables.meal_templates = templates().map((t) => (t.id === there.id ? { ...t, calories_target: 1450, updated_at: '2026-12-19T04:44:00' } : t));
+  await page.getByRole('dialog').getByRole('button', { name: 'Replace “Option 2: ~1400 Kcals”' }).click();
+  await expect(status(page)).toHaveText('Saved just now');                // 1,400 is free now, so it is simply saved
+  expect(templates().find((t) => t.id === there.id)).toMatchObject({ name: 'Option 2: ~1400 Kcals', calories_target: 1450 });
+  expect(byName('Better 1400')).toMatchObject({ calories_target: 1400, coach_id: null });
+  expect(new Set(sharedPairs()).size).toBe(sharedPairs().length);
 });
 
 test('sharing a copy: refused for a taken pair, with a free value it goes, and the coach’s own stays', async ({ page }) => {
@@ -508,6 +528,39 @@ test('assigning to three clients: whose plan goes is shown first, one fails, and
   }
   await dialog.getByRole('button', { name: 'Done' }).click();
   await expect(page.getByRole('button', { name: 'Assign to clients' })).toBeFocused();
+});
+
+test('assigning works with the keyboard alone', async ({ page }) => {
+  coach.allow('rpc/save_meal_plan');
+  addItemTemplate();
+  await templatesPage(page);
+  await card(page, /Riya canteen days/).focus();
+  await page.keyboard.press('Enter');
+  await expect(back(page)).toBeFocused();
+  await page.getByRole('button', { name: 'Assign to clients' }).focus();
+  await page.keyboard.press('Enter');
+  await expect(page.getByRole('textbox', { name: 'Find a client' })).toBeFocused();
+  await page.keyboard.type('neha');
+  await page.keyboard.press('Tab');                                      // all that match
+  await page.keyboard.press('Tab');
+  await expect(page.getByRole('checkbox', { name: 'Neha Kapoor' })).toBeFocused();
+  await page.keyboard.press('Space');
+  await page.keyboard.press('Tab');
+  await page.keyboard.press('Tab');
+  await expect(page.getByRole('button', { name: 'Check 1 client' })).toBeFocused();
+  await page.keyboard.press('Enter');
+  await expect(page.getByText('None of the chosen clients has a plan of their own yet.')).toBeFocused();   // read out first
+  await expect(page.getByRole('button', { name: 'Assign to 1 client' })).toBeEnabled();
+  await page.keyboard.press('Tab');
+  await expect(page.getByRole('button', { name: 'Leave out Neha Kapoor' })).toBeFocused();
+  await page.keyboard.press('Tab');
+  await page.keyboard.press('Tab');
+  await page.keyboard.press('Enter');
+  await expect(page.getByRole('dialog').getByText('Neha Kapoor has the new plan.')).toBeFocused();
+  await page.keyboard.press('Tab');
+  await page.keyboard.press('Enter');
+  await expect(page.getByRole('button', { name: 'Assign to clients' })).toBeFocused();
+  expect(sentTo()).toEqual([NO_PLAN_ID]);
 });
 
 test('an old text template is assigned as it was written, snack included', async ({ page }) => {

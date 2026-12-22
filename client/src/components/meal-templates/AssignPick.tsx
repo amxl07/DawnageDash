@@ -68,7 +68,7 @@ export function AssignPick({ chosen, onChange, excludeClientId, onCancel, onNext
       ) : clients.length === 0 ? <p className="rounded-md bg-secondary px-4 py-3 text-muted-foreground">There are no clients to give it to.</p> : (
         <>
           <div className="flex flex-col gap-2">
-            <Input aria-label="Find a client" placeholder="Find a client" value={find} onChange={(e) => setFind(e.target.value)} autoComplete="off" />
+            <Input autoFocus aria-label="Find a client" placeholder="Find a client" value={find} onChange={(e) => setFind(e.target.value)} autoComplete="off" />
             <div className="flex min-h-9 flex-wrap items-center justify-between gap-2 px-1">
               <label className="flex cursor-pointer items-center gap-3 py-1 font-medium">
                 <Checkbox checked={allShown ? true : shown.some((c) => chosen.has(c.id)) ? "indeterminate" : false} disabled={shown.length === 0} onCheckedChange={() => set(shown.map((c) => c.id), !allShown)} />

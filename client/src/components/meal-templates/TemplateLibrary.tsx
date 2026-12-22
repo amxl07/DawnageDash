@@ -49,16 +49,18 @@ export function TemplateLibrary({ scope, onScope, coachId, canCreate, onNew, onO
   const filtering = filter.find.trim() !== "" || filter.diet !== "all" || filter.calories !== "all";
   const set = (patch: Partial<LibraryFilter>) => setFilter((f) => ({ ...f, ...patch }));
 
+  // Back from a template: to its card, or to the list when it has none any more.
   const back = useRef<HTMLButtonElement>(null);
-  const returned = useRef(false);
+  const list = useRef<HTMLElement>(null);
+  const returned = useRef(returnTo === null);
   useEffect(() => {
-    if (returned.current || !back.current) return;
+    if (returned.current || !data) return;
     returned.current = true;
-    back.current.focus();
-  });
+    (back.current ?? list.current)?.focus();
+  }, [data]);
 
   return (
-    <section aria-label="Meal templates" className="flex flex-col gap-4 text-sm">
+    <section ref={list} tabIndex={-1} aria-label="Meal templates" className="flex flex-col gap-4 text-sm outline-none">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <SegmentedTabs ariaLabel="Whose templates" items={SCOPES} value={scope} onChange={(id) => { setFilter(NO_FILTER); onScope(id as TemplateScope); }} />
         {canCreate ? <Button onClick={onNew}><Plus aria-hidden />New template</Button> : null}

@@ -155,7 +155,7 @@ export function TemplateEditor({ start, newer, canShare, onClose, onOpen, onCopy
             calories.current = null;
             setAsking(null);
             menuButton.current?.focus();
-            if (targets) void saving.share(targets);
+            if (targets) void saving.share(saving.copyToShare(targets));
           }}
         />
       ) : null}
