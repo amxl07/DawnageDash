@@ -4,7 +4,7 @@ import { useSaveMealTemplate } from "@/hooks/useTemplates";
 import { useInView } from "@/hooks/useInView";
 import { useToast } from "@/hooks/use-toast";
 import type { TemplateWork } from "@/hooks/useTemplateDraft";
-import { retargetNote, TwoShared, twinOf, type MealTemplateItem, type SaveResult, type TemplateToSave } from "@/lib/meal-template-save";
+import { NotChecked, retargetNote, templateValues, TwoShared, twinOf, type MealTemplateItem, type SaveResult, type TemplateToSave, type Values } from "@/lib/meal-template-save";
 import { samePlan } from "@/lib/nutrition/draft";
 import { pairLabel } from "@/lib/nutrition/template-library";
 import type { Targets } from "@/lib/nutrition/types";
@@ -58,12 +58,22 @@ export function useTemplateSaving({ id, coachId, work, shared, onOpen }: Templat
   // A failure is about changes that couldn't be saved. Once those are gone, it has nothing to say.
   useEffect(() => { if (!dirty) setFailure(null); }, [dirty]);
 
+  /** What was sent without a clear answer, for each template. A row that has it now is this coach's own, not someone else's change. */
+  const tried = useRef(new Map<string, Values[]>());
+
   const attempt = async (template: TemplateToSave, from: MealTemplateItem | null, retry: () => void): Promise<SaveResult | null> => {
     setFailure(null);
-    try { return await mutation.mutateAsync({ template, opened: from }); } catch (error) {
+    const before = tried.current.get(template.id) ?? [];
+    try {
+      const result = await mutation.mutateAsync({ template, opened: from, tried: before });
+      tried.current.delete(template.id);
+      return result;
+    } catch (error) {
+      tried.current.set(template.id, [...before, templateValues(template)]);
       const kept = readKept(id) ? "Your changes are kept on this device." : "Keep this page open: your changes aren't kept on this device.";
-      const message = error instanceof TwoShared ? error.message : `${error instanceof TimedOut ? "Couldn't confirm that the template was saved." : "Couldn't save the template."} ${kept}`;
-      if (inView()) setFailure({ message, detail: null, retry }); else toast({ variant: "destructive", title: `Couldn't save “${template.name}”.`, description: message, duration: Infinity });
+      const landed = error instanceof TwoShared || error instanceof NotChecked;   // saved, and still not right: the message says how
+      const message = landed ? (error as Error).message : `${error instanceof TimedOut ? "Couldn't confirm that the template was saved." : "Couldn't save the template."} ${kept}`;
+      if (inView()) setFailure({ message, detail: null, retry }); else toast({ variant: "destructive", title: landed ? `“${template.name}” needs another look.` : `Couldn't save “${template.name}”.`, description: message, duration: Infinity });
       return null;
     }
   };

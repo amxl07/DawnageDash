@@ -378,6 +378,63 @@ test('replacing: when the shared one was moved in the meantime, nothing of it is
   expect(new Set(sharedPairs()).size).toBe(sharedPairs().length);
 });
 
+test('I1: a second shared template that couldn’t be taken back is not forgotten by Retry', async ({ page }) => {
+  coach.allow('meal_templates');
+  await templatesPage(page, 'Shared');
+  await page.getByRole('button', { name: 'New template' }).click();
+  await setTargets(page, '1450', 'Vegetarian');
+  await nameField(page).fill('Mine 1450');
+  let offline = true;
+  await page.route(TABLE, async (route) => {
+    if (route.request().method() === 'DELETE' && offline) return route.abort('failed');
+    if (route.request().method() === 'POST') addShared({ calories_target: 1450, diet_type: 'Vegetarian' });   // someone else, at the same moment
+    return route.fallback();
+  });
+  await save(page).click();
+  const alert = header(page).getByRole('alert');
+  await expect(alert).toContainText('There are now two shared templates for 1,450 kcal Vegetarian: “Mine 1450” and “Theirs”.');
+  await page.getByRole('button', { name: 'Retry' }).click();
+  await expect(page.getByRole('button', { name: 'Retry' })).toBeEnabled();
+  await expect(alert).toContainText('There are now two shared templates for 1,450 kcal Vegetarian');
+  await expect(status(page)).not.toHaveText('Saved just now');
+  offline = false;
+  await page.getByRole('button', { name: 'Retry' }).click();
+  await expect(page.getByRole('dialog', { name: '1,450 kcal Vegetarian already has a shared template' })).toContainText('That is “Theirs”.');
+  expect(sharedPairs().filter((p) => p === '1450 Vegetarian')).toHaveLength(1);
+  expect(byName('Mine 1450')).toBeUndefined();
+});
+
+test('I1: when the look after saving fails, that is said, and Retry looks again', async ({ page }) => {
+  coach.allow('meal_templates');
+  await templatesPage(page, 'Shared');
+  await page.getByRole('button', { name: 'New template' }).click();
+  await setTargets(page, '1450', 'Vegetarian');
+  await nameField(page).fill('Mine 1450');
+  let offline = true;
+  await page.route(TABLE, async (route) => (offline && route.request().method() === 'GET' && coach.writes.length > 0 ? route.abort('failed') : route.fallback()));
+  await save(page).click();
+  await expect(header(page).getByRole('alert')).toContainText('“Mine 1450” is saved, but we couldn\'t check whether someone else shared a template for 1,450 kcal Vegetarian at the same moment.');
+  offline = false;
+  await page.getByRole('button', { name: 'Retry' }).click();
+  await expect(status(page)).toHaveText('Saved just now');
+  await expect(header(page).getByRole('alert')).toHaveCount(0);
+  expect(coach.writes.map((w) => w.method)).toEqual(['POST']);
+});
+
+test('T12-22: the database’s refusal of a second shared one is the question who has the pair', async ({ page }) => {
+  coach.allow('meal_templates');
+  await templatesPage(page, 'Shared');
+  await page.getByRole('button', { name: 'New template' }).click();
+  await setTargets(page, '1450', 'Vegetarian');
+  await page.route(TABLE, async (route) => {
+    if (route.request().method() !== 'POST') return route.fallback();
+    addShared({ calories_target: 1450, diet_type: 'Vegetarian' });
+    return route.fulfill({ status: 409, json: { code: '23505', details: null, hint: null, message: 'duplicate key value violates unique constraint "meal_templates_one_shared_per_pair"' } });
+  });
+  await save(page).click();
+  await expect(page.getByRole('dialog', { name: '1,450 kcal Vegetarian already has a shared template' })).toContainText('That is “Theirs”.');
+});
+
 test('sharing a copy: refused for a taken pair, with a free value it goes, and the coach’s own stays', async ({ page }) => {
   coach.allow('meal_templates');
   await templatesPage(page);

@@ -16,10 +16,10 @@ const columns = (t: Pick<MealTemplateItem, 'name' | 'caloriesTarget' | 'dietType
   updated_at: new Date().toISOString(),   // the column's default only counts for new rows, and other pages notice a change by it
 });
 
-type Answer = { data: unknown; error: { message: string } | null };
+type Answer = { data: unknown; error: { message: string; code?: string } | null };
 async function rows(ask: (signal: AbortSignal) => PromiseLike<Answer>): Promise<MealTemplateItem[]> {
   const { data, error } = await withinTime(LIMIT_MS, ask);
-  if (error) throw new Error(error.message);
+  if (error) throw Object.assign(new Error(error.message), { code: error.code });
   return ((data ?? []) as Record<string, unknown>[]).map(templateFromRow);
 }
 const table = () => supabase.from('meal_templates');

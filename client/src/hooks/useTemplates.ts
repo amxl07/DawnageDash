@@ -3,7 +3,7 @@ import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { supabase } from "@/lib/supabase";
 import { useAuth } from "@/contexts/AuthContext";
 import type { Level } from "@/lib/workout-constants";
-import { saveTemplate, type MealTemplateItem, type TemplateToSave } from "@/lib/meal-template-save";
+import { saveTemplate, type MealTemplateItem, type TemplateToSave, type Values } from "@/lib/meal-template-save";
 import { templateFromRow, templateStore } from "@/lib/meal-template-store";
 
 export type { MealTemplateItem };
@@ -354,7 +354,7 @@ export function useSaveMealTemplate() {
   const queryClient = useQueryClient();
 
   return useMutation({
-    mutationFn: ({ template, opened }: { template: TemplateToSave; opened: MealTemplateItem | null }) => saveTemplate(templateStore, template, opened),
+    mutationFn: ({ template, opened, tried }: { template: TemplateToSave; opened: MealTemplateItem | null; tried?: Values[] }) => saveTemplate(templateStore, template, opened, tried),
     onSettled: () => { void queryClient.invalidateQueries({ queryKey: ['mealTemplateList'] }); },
   });
 }
