@@ -13,22 +13,22 @@ const Plans = lazy(() => import("@/pages/Plans"));
 const WorkoutLogs = lazy(() => import("@/pages/WorkoutLogs"));
 const WeeklyFeedback = lazy(() => import("@/pages/WeeklyFeedback"));
 const Profile = lazy(() => import("@/pages/Profile"));
+const NutritionTab = lazy(() => import("@/pages/client/NutritionTab"));
 
 const Stack = ({ parts }: { parts: ComponentType[] }) => (
   <div className="space-y-8">{parts.map((Part, i) => <Part key={i} />)}</div>
 );
 const TrainingPlan = () => <Plans section="training" />;
-const NutritionPlan = () => <Plans section="nutrition" />;
 
 /**
- * The tab → body mapping. Later plans replace one line each (nutrition: meal plan builder, overview and feedback: new pages).
+ * The tab → body mapping. Later plans replace one line each (overview and feedback: new pages).
  */
 const TAB_BODIES: Record<ClientTab, ComponentType> = {
   overview: Dashboard,
   "check-ins": CheckIns,
   progress: () => <Stack parts={[Measurements, Media]} />,
   training: () => <Stack parts={[TrainingPlan, WorkoutLogs]} />,
-  nutrition: NutritionPlan,
+  nutrition: NutritionTab,
   feedback: WeeklyFeedback,
   profile: Profile,
 };

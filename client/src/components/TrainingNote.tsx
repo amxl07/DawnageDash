@@ -93,7 +93,7 @@ export function TrainingNote({ userId, noteType, title, isCoach }: TrainingNoteP
                         <Textarea
                             value={noteJson}
                             onChange={(e) => setNoteJson(e.target.value)}
-                            placeholder={isCoach ? `Add ${title.toLowerCase()} notes here...` : `No ${title.toLowerCase()} notes added yet.`}
+                            placeholder={isCoach ? `Add ${title.toLowerCase().replace(/ notes$/, "")} notes here...` : `No ${title.toLowerCase().replace(/ notes$/, "")} notes added yet.`}
                             className="min-h-[200px] resize-none"
                             disabled={!isCoach}
                         />
