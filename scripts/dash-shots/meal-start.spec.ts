@@ -773,3 +773,17 @@ test('I2: one cornet is not one gram, and doubtful values are said before confir
   await expect(part('Pine Nuts (5 pcs)')).toContainText(doubt);
   await expect(part('Wheat Bread (2 pcs)')).not.toContainText(doubt);
 });
+
+test('I3, M9: a written meal is checked inside its brackets, on the card and while converting', async ({ page }) => {
+  answers(ASHA_ID, { q64: 'Allergic to peanuts and prawns' });
+  patchMeal(ASHA_ID, 'Breakfast', { description: 'Oats (50 g with peanut butter), Curry (150 g chicken)' });
+  patchMeal(ASHA_ID, 'Lunch', { description: 'Hot Dog (1 pc)' });
+  for (const type of ['Mid Morning Snack', 'Evening Snack', 'Dinner']) patchMeal(ASHA_ID, type, { description: 'Banana (100 g)' });
+  await open(page, ASHA_ID, 'Written meal');
+  await expect(meal(page, 'breakfast')).toContainText('Check allergy: peanuts');
+  await expect(meal(page, 'breakfast')).toContainText('Not eggetarian');
+  await expect(page.getByText("1 food in this plan hasn't had its diet type checked.")).toBeVisible();
+  const dialog = await convertDialog(page, 'breakfast');
+  await expect(dialog.getByRole('listitem', { name: 'Oats (50 g with peanut butter)' })).toContainText('Check allergy: peanuts');
+  await expect(dialog.getByRole('listitem', { name: 'Curry (150 g chicken)' })).toContainText('Not eggetarian');
+});

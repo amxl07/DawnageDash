@@ -12,7 +12,7 @@ import { formatKcal } from "@/lib/nutrition/summary";
 import type { MealItem, MealKey } from "@/lib/nutrition/types";
 import { refusedQuantity, unitOptions } from "@/lib/nutrition/units";
 import { AddFoodField } from "./AddFoodField";
-import { FoodWarnings, VerifiedMark } from "./FoodMarks";
+import { PartWarnings, VerifiedMark } from "./FoodMarks";
 
 export interface ConvertPartRowProps {
   part: ConvertPart;
@@ -48,7 +48,10 @@ export function ConvertPartRow({ part, mealKey, onChange, onSettled }: ConvertPa
   return (
     <li ref={row} aria-labelledby={titleId} data-part-state={state} className="flex flex-col gap-2.5 rounded-md bg-secondary px-4 py-3">
       <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1">
-        <span id={titleId} className="break-words font-semibold text-foreground">{written.text}</span>
+        <span className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1">
+          <span id={titleId} className="break-words font-semibold text-foreground">{written.text}</span>
+          {state === "skipped" ? null : <PartWarnings part={written} food={food} />}
+        </span>
         {state === "skipped" ? <StatusChip tone="neutral" label="Skipped" dot={false} className="bg-card" /> : null}
         {state === "confirmed" ? <StatusChip tone="success" label="Confirmed" icon={<Check />} /> : null}
       </div>
@@ -78,7 +81,6 @@ export function ConvertPartRow({ part, mealKey, onChange, onSettled }: ConvertPa
           <span className="flex flex-wrap items-center gap-x-1.5 gap-y-1 text-foreground">
             {food.name}
             <VerifiedMark verified={food.verified} />
-            <FoodWarnings food={food} />
           </span>
           {doubtfulValues(food) ? <p className="text-xs font-medium text-warning">This food's values look wrong. Check them before you confirm.</p> : null}
           <div className="flex flex-wrap items-start justify-between gap-x-4 gap-y-2.5">

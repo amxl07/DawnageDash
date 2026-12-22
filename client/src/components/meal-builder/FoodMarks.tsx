@@ -1,5 +1,6 @@
 import { CircleCheck } from "lucide-react";
-import { allergyWarning, dietWarning, writtenWarnings } from "@/lib/nutrition/guards";
+import { allergyWarning, dietWarning, partWarnings, writtenWarnings } from "@/lib/nutrition/guards";
+import type { LegacyPart } from "@/lib/nutrition/legacy";
 import type { Food } from "@/lib/nutrition/types";
 import { useBuilderFoods } from "./food-context";
 
@@ -24,6 +25,12 @@ export function FoodWarnings({ food }: { food: Pick<Food, "name" | "aliases" | "
 export function WrittenWarnings({ description }: { description: string }) {
   const { foods, diet, allergies } = useBuilderFoods();
   return <>{writtenWarnings(description, foods, diet, allergies).map((w) => <WarningChip key={w}>{w}</WarningChip>)}</>;
+}
+
+/** And for one part of it, with the food it becomes once that is known. */
+export function PartWarnings({ part, food }: { part: LegacyPart; food: Food | null }) {
+  const { diet, allergies } = useBuilderFoods();
+  return <>{partWarnings(part, food, diet, allergies).map((w) => <WarningChip key={w}>{w}</WarningChip>)}</>;
 }
 
 /** The green tick on a checked food, or a small "unverified". */

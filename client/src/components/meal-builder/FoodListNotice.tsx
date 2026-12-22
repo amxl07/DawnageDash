@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { uncheckedDiets } from "@/lib/nutrition/guards";
 import type { Meal } from "@/lib/nutrition/types";
@@ -31,7 +31,7 @@ export function FoodListNotice() {
 /** Foods nobody has given a diet type carry no mark, which looks the same as a food that fits. So say how many there are. */
 export function UncheckedDietNotice({ meals }: { meals: Meal[] }) {
   const { byId, diet } = useBuilderFoods();
-  const count = uncheckedDiets(meals, byId, diet);
+  const count = useMemo(() => uncheckedDiets(meals, byId, diet), [meals, byId, diet]);
   if (count === 0) return null;
   return (
     <p className="px-1 text-xs text-muted-foreground">

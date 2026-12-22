@@ -76,6 +76,34 @@ test('a written meal is checked against the diet and the allergies too', () => {
   assert.deepEqual(writtenWarnings('', allFoods, 'Vegetarian', 'peanuts'), []);
 });
 
+test('I3: the words inside the brackets are checked too, for diet and allergy', () => {
+  const list = [untagged('Oats'), untagged('Curry'), untagged('Sandwich'), untagged('Smoothie'), { ...untagged('Soya chicken'), diet_tag: 'vegan' as const }];
+  const warn = (text: string) => writtenWarnings(text, list, 'Vegetarian', 'Allergic to peanuts and prawns');
+  assert.deepEqual(warn('Smoothie (1 glass with peanuts)'), ['Check allergy: peanuts']);
+  assert.deepEqual(warn('Oats (50 g with peanut butter)'), ['Check allergy: peanuts']);
+  assert.deepEqual(warn('Curry (150 g chicken)'), ['Not vegetarian']);
+  assert.deepEqual(warn('Sandwich (2 slices with egg)'), ['Not vegetarian']);
+  assert.deepEqual(warn('Curry (prawns), Salad (tomato, egg)'), ['Not vegetarian', 'Check allergy: prawns']);
+  assert.deepEqual(warn('Egg curry 2 bowls'), ['Not vegetarian']);
+  assert.deepEqual(warn('Soya chicken (100 g)'), []);                      // a reviewed food keeps its own diet type
+  assert.deepEqual(warn('Soya chicken (100 g fried egg)'), ['Not vegetarian']);
+  assert.deepEqual(writtenWarnings('Sandwich (2 slices with egg)', list, 'Eggetarian', null), []);
+  assert.deepEqual(writtenWarnings('Curry (150 g chicken)', [], 'Eggetarian', null), ['Not eggetarian']);
+});
+
+test('M9: written meals count towards the foods whose diet type nobody has checked', () => {
+  const list = [untagged('Hot Dog'), untagged('Paneer roll'), foods.rice];
+  const byId = new Map(list.map((f) => [f.id, f]));
+  const wrote = (key: Meal['key'], description: string): Meal => ({ key, title: '', items: [], legacy: written(description) });
+  assert.equal(uncheckedDiets([wrote('lunch', 'Hot Dog (1 pc)')], byId, 'Vegetarian'), 1);
+  // Counted once, wherever it is; a tagged food, and one its words settle, are not counted.
+  const at = { food_id: list[0].id, food_name: 'Hot Dog', quantity: 50, unit: 'g', unit_base_amount: 1, base: { ...list[0] } };
+  const meals = [wrote('lunch', 'Hot Dog (1 pc), Rice, raw (60 g), Mystery stew, Fish curry (1 bowl)'), wrote('dinner', 'mystery stew (2 bowls), hot dog'), { key: 'breakfast' as const, title: '', items: [at] }];
+  assert.equal(uncheckedDiets(meals.map((m) => m), new Map([...byId, ['f-r', { ...foods.rice, id: 'f-r', name: 'Rice' }]]), 'Eggetarian'), 3);   // hot dog, mystery stew, "raw"
+  assert.equal(uncheckedDiets(meals, byId, 'Non-Vegetarian'), 0);
+  assert.equal(uncheckedDiets(meals, new Map(), 'Vegetarian'), 0);         // no food list yet: the notice about that says it
+});
+
 // ---------------------------------------------------------------- converting a written meal (spec §10.10, T11-20)
 const written = (description: string, numbers: Partial<LegacyMeal> = {}): LegacyMeal => ({ description, calories: 340, protein: 36, carbs: 33, fats: 8, ...numbers });
 /** Asha's food list knows the template names as other names. */

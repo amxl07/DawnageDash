@@ -1,5 +1,5 @@
 import { guessDietTag } from './food-checks';
-import { splitLegacyDescription, suggestFood } from './legacy';
+import { searchWords, splitLegacyDescription, suggestFood, type LegacyPart } from './legacy';
 import type { ClientDiet, Food, Meal } from './types';
 
 /** The diet a food is known to be. Until someone has reviewed it, its name may still say it ("Chicken Breast"). */
@@ -29,19 +29,39 @@ export function allergyWarning(food: Pick<Food, 'name' | 'aliases'>, allergyAnsw
   return null;
 }
 
+type Named = Pick<Food, 'name' | 'aliases' | 'diet_tag'>;
+const inWords = (text: string): Named => ({ name: text, aliases: [], diet_tag: null });
+
 /**
- * How many foods of the plan nobody has given a diet type, and whose name doesn't say it. No chip there doesn't mean "fits".
- * 0 for a non-vegetarian plan, where everything fits. Foods that left the food list say so on their own row.
+ * The diet and allergy warnings for one part of a written meal: each once, the diet first. They come from the food it is, when
+ * that is known, and from every other word of the part ("50 g with peanut butter").
  */
-export function uncheckedDiets(meals: Meal[], byId: Map<string, Food>, diet: ClientDiet): number {
-  if (diet === 'Non-Vegetarian') return 0;
-  const foods = new Set(meals.flatMap((m) => m.items).map((i) => byId.get(i.food_id)));
-  return Array.from(foods).filter((f) => f && dietOf(f) === null).length;
+export function partWarnings(part: LegacyPart, food: Named | null, diet: ClientDiet, allergyAnswer: string | null): string[] {
+  const checked = food ? [food, inWords(part.text.replace(part.name, ' '))] : [inWords(part.text)];
+  const found = [...checked.map((f) => dietWarning(f, diet)), ...checked.map((f) => allergyWarning(f, allergyAnswer))];
+  return Array.from(new Set(found.filter((w): w is string => w !== null)));
 }
 
-/** The diet and allergy warnings for a written meal, read from its parts: each once, the diet first. */
+/** The same for a whole written meal. */
 export function writtenWarnings(description: string, foods: Food[], diet: ClientDiet, allergyAnswer: string | null): string[] {
-  const parts = splitLegacyDescription(description).map((p) => suggestFood(p, foods) ?? { name: p.name, aliases: [], diet_tag: null });
-  const found = [...parts.map((p) => dietWarning(p, diet)), ...parts.map((p) => allergyWarning(p, allergyAnswer))];
-  return Array.from(new Set(found.filter((w): w is string => w !== null)));
+  const all = splitLegacyDescription(description).flatMap((p) => partWarnings(p, suggestFood(p, foods), diet, allergyAnswer));
+  const isDiet = (w: string) => w.startsWith('Not ');
+  return Array.from(new Set([...all.filter(isDiet), ...all.filter((w) => !isDiet(w))]));
+}
+
+/**
+ * How many foods of the plan nobody has given a diet type, and whose words don't say it: rows and parts of written meals, each
+ * food once. No chip there doesn't mean "fits". 0 for a non-vegetarian plan, where everything fits, and without a food list
+ * (another line says that). Foods that left the list say so on their own row.
+ */
+export function uncheckedDiets(meals: Meal[], byId: Map<string, Food>, diet: ClientDiet): number {
+  if (diet === 'Non-Vegetarian' || byId.size === 0) return 0;
+  const foods = Array.from(byId.values());
+  const unknown = new Set<string>();
+  for (const food of meals.flatMap((m) => m.items).map((i) => byId.get(i.food_id))) if (food && dietOf(food) === null) unknown.add(food.id);
+  for (const part of meals.flatMap((m) => splitLegacyDescription(m.legacy?.description ?? ''))) {
+    const food = suggestFood(part, foods);
+    if (dietOf(food ?? inWords(part.text)) === null) unknown.add(food?.id ?? searchWords(part.name).toLowerCase());
+  }
+  return unknown.size;
 }
