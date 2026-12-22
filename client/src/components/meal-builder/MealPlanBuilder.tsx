@@ -1,24 +1,10 @@
-import { useEffect, useState } from "react";
-import { useQueryClient } from "@tanstack/react-query";
-import { format, isSameYear } from "date-fns";
-import { useClientActivity, useClientRow } from "@/components/client/ClientHeader";
+import { useClientRow } from "@/components/client/ClientHeader";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { useClientMealPlan } from "@/hooks/useClientMealPlan";
-import { useMealDraft } from "@/hooks/useMealDraft";
-import { firstName, weightWithChange } from "@/lib/client-facts";
-import { publishMealPlan } from "@/lib/meal-plan-save";
-import { blankDraft, clearMeals } from "@/lib/nutrition/edit";
-import { pointerTargets } from "@/lib/nutrition/start-plan";
-import { planStatus } from "@/lib/nutrition/summary";
+import { firstName } from "@/lib/client-facts";
 import type { MealPlanDraft } from "@/lib/nutrition/types";
-import { BuilderHeader } from "./BuilderHeader";
-import { ClientContextPanel } from "./ClientContextPanel";
-import { BuilderFoodsProvider } from "./food-context";
-import { NoPlanCard } from "./NoPlanCard";
-import { PlanEditor } from "./PlanEditor";
-import { UndoBar } from "./UndoBar";
-import { useDraftEdits } from "./useDraftEdits";
+import { ClientPlanEditor } from "./ClientPlanEditor";
 
 export interface MealPlanBuilderProps {
   mode: "client" | "template";
@@ -38,7 +24,6 @@ export function MealPlanBuilder({ mode, clientId, onSaveAsTemplate, onCopyToClie
 }
 
 type ClientPlanProps = { clientId: string } & Pick<MealPlanBuilderProps, "onSaveAsTemplate" | "onCopyToClients">;
-type Plan = ReturnType<typeof useClientMealPlan>;
 
 /** Waits for the client's plan, so the editor never starts from a half-loaded one. */
 function ClientPlan(props: ClientPlanProps) {
@@ -55,102 +40,7 @@ function ClientPlan(props: ClientPlanProps) {
       </section>
     );
   }
-  return <LoadedPlan {...props} plan={plan} name={name} />;
-}
-
-function publishFailure(error: unknown, storedLocally: boolean): { message: string; detail: string | null } {
-  const { code, message } = error as { code?: string; message?: string };
-  return {
-    message: storedLocally ? "Couldn't publish. Your changes are kept on this device." : "Couldn't publish. Keep this page open: your changes aren't saved on this device.",
-    // The save function's own refusals say what to fix; anything else (a dropped connection) is only noise.
-    detail: code === "42501" || code === "22023" ? message ?? null : null,
-  };
-}
-
-/** React Query tells the screen about cache changes in a timeout. Waiting one keeps "publishing" on until the saved plan is in. */
-const cacheSettled = () => new Promise((resolve) => setTimeout(resolve));
-
-const shortDate = (iso: string) => format(new Date(iso), isSameYear(new Date(iso), new Date()) ? "d MMM" : "d MMM yyyy");
-
-function LoadedPlan({ clientId, plan, name, onSaveAsTemplate, onCopyToClients }: ClientPlanProps & { plan: Plan; name: string | null }) {
-  const queryClient = useQueryClient();
-  const {
-    draft, setDraft, dirty, discard, markPublished, storedLocally, publishing, publishStarted, publishEnded,
-  } = useMealDraft(clientId, plan.draft);
-  const edits = useDraftEdits(draft, setDraft);
-  const { data: activity } = useClientActivity(clientId);
-  const { change } = weightWithChange(activity?.checkIns ?? [], format(new Date(), "yyyy-MM-dd"));
-  const [justPublished, setJustPublished] = useState(false);
-  const [failed, setFailed] = useState<unknown>(null);
-  const [startedBlank, setStartedBlank] = useState(false);
-
-  // A failure is about the changes that couldn't be sent, and the targets dialog about the blank plan just started. Once those
-  // are gone, neither must greet the next edit.
-  useEffect(() => {
-    if (dirty) return;
-    setFailed(null);
-    setStartedBlank(false);
-  }, [dirty, failed]);
-
-  const publish = async () => {
-    if (!draft || publishing) return;
-    publishStarted(draft);
-    try {
-      await publishMealPlan(clientId, draft, queryClient);
-      await cacheSettled();
-      markPublished(draft);
-      setJustPublished(true);
-      setFailed(null);
-    } catch (error) {
-      setFailed(error);
-    } finally {
-      publishEnded();
-    }
-  };
-
-  const undoBar = edits.undo?.scope === "plan"
-    ? <div className="rounded-lg bg-card p-3 shadow-raised"><UndoBar message={edits.undo.message} onUndo={edits.undoNow} /></div> : null;
-
-  if (!draft) {
-    return (
-      <div className="flex flex-col gap-4">
-        {undoBar}
-        <NoPlanCard name={name} onStartBlank={() => { setStartedBlank(true); setDraft(blankDraft(plan.pointer?.dietType ?? "Vegetarian", plan.pointer ? pointerTargets(plan.pointer) : { calories: 1800, protein: null, carbs: null, fats: null })); }} />
-      </div>
-    );
-  }
-
-  const hasFoods = draft.meals.some((m) => m.legacy || m.items.length > 0 || m.title);
-  return (
-    <BuilderFoodsProvider diet={draft.dietType} allergies={plan.profile.allergies}>
-      <div className="flex flex-col gap-4">
-        <BuilderHeader
-          name={name}
-          goal={plan.profile.goal}
-          mealCount={draft.meals.length}
-          diet={draft.dietType}
-          onDietChange={(dietType) => edits.edit((d) => ({ ...d, dietType }))}
-          status={planStatus({ dirty, storedLocally, justPublished, publishedOn: plan.publishedAt ? shortDate(plan.publishedAt) : null, name })}
-          canPublish={dirty}
-          publishing={publishing}
-          onPublish={publish}
-          failure={failed ? publishFailure(failed, storedLocally) : null}
-          onSaveAsTemplate={onSaveAsTemplate && (() => onSaveAsTemplate(draft))}
-          onCopyToClients={onCopyToClients && (() => onCopyToClients(draft))}
-          onDiscard={dirty ? () => edits.editWithUndo("plan", "Changes discarded.", discard) : undefined}
-          onClear={hasFoods ? () => edits.editWithUndo("plan", "Plan cleared.", () => edits.edit(clearMeals)) : undefined}
-        />
-        {undoBar}
-        <PlanEditor
-          draft={draft}
-          edits={edits}
-          weightKg={plan.profile.weightKg}
-          startWithTargets={startedBlank}
-          context={<ClientContextPanel name={name} profile={plan.profile} publishedDiet={plan.pointer?.dietType ?? null} weightChange={change} />}
-        />
-      </div>
-    </BuilderFoodsProvider>
-  );
+  return <ClientPlanEditor {...props} plan={plan} name={name} />;
 }
 
 function BuilderSkeleton() {

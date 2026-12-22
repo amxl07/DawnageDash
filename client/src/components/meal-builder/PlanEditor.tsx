@@ -16,8 +16,6 @@ export interface PlanEditorProps {
   edits: DraftEdits;
   /** For the protein suggestion; null when there is no client or no weight. */
   weightKg: number | null;
-  /** Opens the targets first: a blank plan needs them before anything else. */
-  startWithTargets?: boolean;
   /** Under the targets: the client context, in client mode. */
   context?: ReactNode;
   /** Shown on each written meal, under its text. */
@@ -25,9 +23,9 @@ export interface PlanEditorProps {
 }
 
 /** The two columns of the builder: five meals, and the targets that follow them. Knows nothing about clients or saving. */
-export function PlanEditor({ draft, edits, weightKg, startWithTargets = false, context, legacyAction }: PlanEditorProps) {
+export function PlanEditor({ draft, edits, weightKg, context, legacyAction }: PlanEditorProps) {
   const [scaling, setScaling] = useState(false);
-  const [editingTargets, setEditingTargets] = useState(startWithTargets);
+  const [editingTargets, setEditingTargets] = useState(false);
   const scaleButton = useRef<HTMLButtonElement>(null);
   const editButton = useRef<HTMLButtonElement>(null);
   const day = useMemo(() => dayNutrients(draft.meals), [draft.meals]);

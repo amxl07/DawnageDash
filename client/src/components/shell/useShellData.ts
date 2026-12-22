@@ -42,11 +42,11 @@ export function useViewedCoach() {
  * The clients the shell works with: the viewed or signed-in coach's clients, or every client for an admin
  * who is not viewing a coach (same source as the admin clients page).
  */
-export function useShellClients(): { clients: ShellClient[]; isLoading: boolean; isAdminAll: boolean } {
+export function useShellClients() {
   const { user, viewedCoachId } = useAuth();
   const isAdminAll = userRole(user) === "admin" && !viewedCoachId;
   const coachId = viewedCoachId || user?.id || null;
-  const { data, isLoading } = useQuery({
+  const { data, isLoading, isError, refetch } = useQuery({
     queryKey: isAdminAll ? ["admin-all-clients"] : ["shell-clients", coachId],
     queryFn: async (): Promise<ShellClient[]> => {
       if (isAdminAll) return (await fetchAllClients()) as ShellClient[];
@@ -60,5 +60,5 @@ export function useShellClients(): { clients: ShellClient[]; isLoading: boolean;
     },
     enabled: isAdminAll || !!coachId,
   });
-  return { clients: data ?? [], isLoading, isAdminAll };
+  return { clients: data ?? [], isLoading, isError, refetch, isAdminAll };
 }

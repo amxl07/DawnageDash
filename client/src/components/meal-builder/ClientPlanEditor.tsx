@@ -1,0 +1,124 @@
+import { useEffect, useRef, useState } from "react";
+import { format } from "date-fns";
+import { useClientActivity } from "@/components/client/ClientHeader";
+import type { useClientMealPlan } from "@/hooks/useClientMealPlan";
+import { useMealDraft } from "@/hooks/useMealDraft";
+import { weightWithChange } from "@/lib/client-facts";
+import { clearMeals } from "@/lib/nutrition/edit";
+import { pointerTargets } from "@/lib/nutrition/start-plan";
+import { planStatus } from "@/lib/nutrition/summary";
+import type { Targets } from "@/lib/nutrition/types";
+import { shortDate } from "@/lib/short-date";
+import { BuilderHeader } from "./BuilderHeader";
+import { ClientContextPanel } from "./ClientContextPanel";
+import { BuilderFoodsProvider } from "./food-context";
+import type { MealPlanBuilderProps } from "./MealPlanBuilder";
+import { PlanEditor } from "./PlanEditor";
+import { StartOverDialog, StartPlanCard, type StartedPlan } from "./StartPlan";
+import { UndoBar } from "./UndoBar";
+import { useDraftEdits } from "./useDraftEdits";
+import { usePublishPlan } from "./usePublishPlan";
+
+export interface ClientPlanEditorProps extends Pick<MealPlanBuilderProps, "onSaveAsTemplate" | "onCopyToClients"> {
+  clientId: string;
+  plan: ReturnType<typeof useClientMealPlan>;
+  /** First name, or null when the client has no name on file. */
+  name: string | null;
+}
+
+/** One client's plan: starting it, editing it on this device, and publishing it. */
+export function ClientPlanEditor({ clientId, plan, name, onSaveAsTemplate, onCopyToClients }: ClientPlanEditorProps) {
+  const work = useMealDraft(clientId, plan.draft);
+  const { draft, setDraft, dirty, discard, storedLocally, publishing } = work;
+  const { publish, justPublished, failure } = usePublishPlan(clientId, work);
+  const edits = useDraftEdits(draft, setDraft);
+  const { data: activity } = useClientActivity(clientId);
+  const { change } = weightWithChange(activity?.checkIns ?? [], format(new Date(), "yyyy-MM-dd"));
+  const [startingOver, setStartingOver] = useState(false);
+  const borrowed = useRef(new Set<Targets>());   // targets that came with a template or another client's plan: not this client's own
+  const menuButton = useRef<HTMLButtonElement>(null);
+  const title = useRef<HTMLHeadingElement>(null);
+  const justStarted = useRef(false);
+
+  // The choices are gone once a plan has started, so the focus goes to the plan.
+  useEffect(() => {
+    if (!draft || !justStarted.current) return;
+    justStarted.current = false;
+    title.current?.focus();
+  }, [draft]);
+
+  const remember = ({ plan: started, borrowedTargets }: StartedPlan) => { if (borrowedTargets) borrowed.current.add(started.targets); };
+  const own = draft ? draft.targets : plan.pointer && pointerTargets(plan.pointer);
+  const client = {
+    clientId, name,
+    targets: own && !borrowed.current.has(own) ? own : null,
+    diet: draft?.dietType ?? plan.pointer?.dietType ?? null,
+    weightKg: plan.profile.weightKg,
+  };
+
+  const undoBar = edits.undo?.scope === "plan" ? (
+    <div className="rounded-lg bg-card p-3 shadow-raised"><UndoBar message={edits.undo.message} onUndo={edits.undoNow} returnTo={menuButton} /></div>
+  ) : null;
+
+  if (!draft) {
+    return (
+      <div className="flex flex-col gap-4">
+        {undoBar}
+        <StartPlanCard
+          {...client}
+          pointer={plan.pointer}
+          onStart={(started) => {
+            remember(started);
+            justStarted.current = true;
+            setDraft(started.plan);
+          }}
+        />
+      </div>
+    );
+  }
+
+  const hasFoods = draft.meals.some((m) => m.legacy || m.items.length > 0 || m.title);
+  return (
+    <BuilderFoodsProvider diet={draft.dietType} allergies={plan.profile.allergies}>
+      <div className="flex flex-col gap-4">
+        <BuilderHeader
+          name={name}
+          goal={plan.profile.goal}
+          mealCount={draft.meals.length}
+          diet={draft.dietType}
+          onDietChange={(dietType) => edits.edit((d) => ({ ...d, dietType }))}
+          status={planStatus({ dirty, storedLocally, justPublished, publishedOn: plan.publishedAt ? shortDate(plan.publishedAt) : null, name })}
+          canPublish={dirty}
+          publishing={publishing}
+          onPublish={() => void publish()}
+          failure={failure}
+          onSaveAsTemplate={onSaveAsTemplate && (() => onSaveAsTemplate(draft))}
+          onCopyToClients={onCopyToClients && (() => onCopyToClients(draft))}
+          onDiscard={dirty ? () => edits.editWithUndo("plan", "Changes discarded.", discard) : undefined}
+          onStartOver={() => setStartingOver(true)}
+          onClear={hasFoods ? () => edits.editWithUndo("plan", "Plan cleared.", () => edits.edit(clearMeals)) : undefined}
+          menuRef={menuButton}
+          titleRef={title}
+        />
+        {undoBar}
+        <PlanEditor
+          draft={draft}
+          edits={edits}
+          weightKg={plan.profile.weightKg}
+          context={<ClientContextPanel name={name} profile={plan.profile} publishedDiet={plan.pointer?.dietType ?? null} weightChange={change} />}
+        />
+      </div>
+      {startingOver ? (
+        <StartOverDialog
+          {...client}
+          onClose={(started) => {
+            setStartingOver(false);
+            if (!started) { menuButton.current?.focus(); return; }
+            remember(started);
+            edits.editWithUndo("plan", `Started over ${started.how}.`, () => edits.edit(() => started.plan));
+          }}
+        />
+      ) : null}
+    </BuilderFoodsProvider>
+  );
+}

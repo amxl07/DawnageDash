@@ -43,6 +43,25 @@ function answersOf(raw: unknown): Record<string, unknown> | null {
   } catch { return null; }
 }
 
+/** A client's published plan, as the phone shows it: their own rows for their active plan pointer. draft is null when they have none. */
+export async function fetchPublishedPlan(clientId: string) {
+  const [user, plans] = await Promise.all([
+    supabase.from('users').select('id, active_meal_plan, profile_data').eq('id', clientId).maybeSingle(),
+    supabase.from('meal_plans').select('*').eq('user_id', clientId),
+  ]);
+  if (user.error) throw user.error;
+  if (plans.error) throw plans.error;
+  const row = user.data as { active_meal_plan?: unknown; profile_data?: Record<string, unknown> | null } | null;
+  const rows = (plans.data ?? []) as MealPlanRow[];
+  const pointer = parsePointer(row?.active_meal_plan);
+  return {
+    pointer,
+    draft: pointer ? fromRows(rows, pointer) : null,
+    publishedAt: rows.reduce<string | null>((latest, r) => (r.updated_at && (!latest || r.updated_at > latest) ? r.updated_at : latest), null),
+    profileData: row?.profile_data ?? {},
+  };
+}
+
 /**
  * Everything the meal plan builder needs about one client, in one query (key ['client-meal-plan', clientId]):
  * - draft: the plan the phone shows, built from the client's meal_plans rows and users.active_meal_plan (plan-io fromRows);
@@ -63,25 +82,14 @@ export function useClientMealPlan(clientId: string) {
     staleTime: 0,
     queryFn: async (): Promise<ClientMealPlan> => {
       const since = format(subDays(new Date(), 6), 'yyyy-MM-dd');
-      const [user, plans, questionnaire, scores, weight] = await Promise.all([
-        supabase.from('users').select('id, active_meal_plan, profile_data').eq('id', clientId).maybeSingle(),
-        supabase.from('meal_plans').select('*').eq('user_id', clientId),
+      const [{ draft, pointer, publishedAt, profileData: pd }, questionnaire, scores, weight] = await Promise.all([
+        fetchPublishedPlan(clientId),
         supabase.from('onboarding_questionnaire').select('answers').eq('user_id', clientId).order('created_at', { ascending: false }).limit(1),   // no unique key on user_id: take the latest row
         supabase.from('daily_check_ins').select('nutrition_score').eq('user_id', clientId).gte('date', since).not('nutrition_score', 'is', null),
         supabase.from('daily_check_ins').select('morning_weight').eq('user_id', clientId).not('morning_weight', 'is', null).order('date', { ascending: false }).limit(1),
       ]);
-      if (user.error) throw user.error;
-      if (plans.error) throw plans.error;
-      const row = user.data as { active_meal_plan?: unknown; profile_data?: Record<string, unknown> | null } | null;
-      const rows = (plans.data ?? []) as MealPlanRow[];
-
-      const pointer = parsePointer(row?.active_meal_plan);
-      const draft = pointer ? fromRows(rows, pointer) : null;
-      const publishedAt = rows.reduce<string | null>((latest, r) => (r.updated_at && (!latest || r.updated_at > latest) ? r.updated_at : latest), null);
-
       const answers = questionnaire.error ? null : answersOf((questionnaire.data?.[0] as { answers?: unknown } | undefined)?.answers);
       const a = answers ?? {};
-      const pd = row?.profile_data ?? {};
       const nums = (scores.error ? [] : (scores.data ?? [])).map((s) => Number((s as { nutrition_score: unknown }).nutrition_score)).filter(Number.isFinite);
       const w = weight.error ? null : Number((weight.data?.[0] as { morning_weight?: unknown } | undefined)?.morning_weight);
 
