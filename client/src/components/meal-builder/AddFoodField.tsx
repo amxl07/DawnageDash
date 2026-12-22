@@ -87,13 +87,15 @@ export const AddFoodField = forwardRef<HTMLInputElement, AddFoodFieldProps>(func
       pressingElsewhere.current = false;
       setTimeout(close);
     };
+    // A finger that starts to scroll cancels the press: nothing was tapped, so the list stays.
+    const cancel = () => { pressingElsewhere.current = false; };
     document.addEventListener("pointerdown", down, true);
     document.addEventListener("pointerup", up, true);
-    document.addEventListener("pointercancel", up, true);
+    document.addEventListener("pointercancel", cancel, true);
     return () => {
       document.removeEventListener("pointerdown", down, true);
       document.removeEventListener("pointerup", up, true);
-      document.removeEventListener("pointercancel", up, true);
+      document.removeEventListener("pointercancel", cancel, true);
     };
   }, [open]);
 

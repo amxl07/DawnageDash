@@ -945,3 +945,33 @@ test('R1: Discard during a first publish that fails leaves no plan, and no old f
   await expect(page.getByText("Couldn't publish.")).toHaveCount(0);
   expect(writes).toEqual([]);
 });
+
+test.describe('on a touch screen', () => {
+  test.use({ hasTouch: true });
+  test('R2: scrolling the page leaves an open food list open, a tap elsewhere closes it', async ({ page }) => {
+    await page.setViewportSize({ width: 390, height: 844 });
+    await openItemPlan(page);
+    const snack = meal(page, 'evening_snack');
+    await addField(page, 'Evening snack').tap();
+    await addField(page, 'Evening snack').fill('roti');
+    await expect(snack.getByRole('option').first()).toBeVisible();
+    // A real finger: the browser cancels the press once it becomes a scroll.
+    const heading = snack.getByRole('heading', { name: 'Evening snack' });
+    const box = (await heading.boundingBox())!;
+    const cancelled = page.evaluate(() => new Promise<boolean>((resolve) => {
+      document.addEventListener('pointercancel', () => resolve(true), { once: true });
+      setTimeout(() => resolve(false), 4000);
+    }));
+    const cdp = await page.context().newCDPSession(page);
+    const finger = (type: 'touchStart' | 'touchMove' | 'touchEnd', y: number) =>
+      cdp.send('Input.dispatchTouchEvent', { type, touchPoints: type === 'touchEnd' ? [] : [{ x: box.x + 10, y }] });
+    await finger('touchStart', box.y + 5);
+    for (let step = 1; step <= 6; step++) await finger('touchMove', box.y + 5 - step * 15);
+    await finger('touchEnd', 0);
+    expect(await cancelled, 'the finger scrolled').toBe(true);
+    await page.waitForTimeout(150);
+    await expect(snack.getByRole('option').first()).toBeVisible();
+    await heading.tap();
+    await expect(snack.getByRole('option')).toHaveCount(0);
+  });
+});
