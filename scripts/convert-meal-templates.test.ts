@@ -1,0 +1,240 @@
+// Converting the old text templates (Task 12): what is converted, what the owner is asked, and the SQL that comes out. Made-up data only.
+import assert from 'node:assert/strict';
+import { spawnSync } from 'node:child_process';
+import { createHash } from 'node:crypto';
+import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { test } from 'node:test';
+import { fromTemplateContent } from '../client/src/lib/nutrition/plan-io';
+import { toCsv } from './food-list/csv';
+import { convertTemplates, type Answers, type Conversion } from './template-conversion/convert';
+import { foodsFromCsv, templatesFromCsv } from './template-conversion/input';
+import { answerKey, readAnswers, writeReview } from './template-conversion/review';
+import { conversionSql } from './template-conversion/sql';
+
+const uuid = (n: number) => `00000000-0000-4000-8000-${String(n).padStart(12, '0')}`;
+
+/** [name, serving size, unit, kcal, P, C, F], as the export has them: no verified, diet_tag, aliases or portions yet. */
+const FOODS: [string, number, string, number, number, number, number][] = [
+  ['Almonds', 1, 'pcs', 7, 0.25, 0.26, 0.6], ['Almond Butter', 100, 'g', 614, 21, 19, 56], ['Rice', 100, 'g', 355, 9, 78, 0], ['Vegetables', 100, 'g', 30, 1.5, 5, 0.2],
+  ['Egg Whites', 1, 'pcs', 17, 3.6, 0.2, 0.1], ['Cashew Nuts', 1, 'pcs', 11, 0.36, 0.88, 0.6], ['Cashews Raw', 100, 'g', 25, 1.9, 31, 43.2], ['Full Fat Paneer', 100, 'g', 375, 14, 3, 23],
+  ['Dal, cooked', 100, 'g', 116, 7, 20, 0.4], ['Tea', 100, 'ml', 17, 0.5, 2.8, 0.5], ['Coffee Black', 100, 'ml', 1, 0.1, 0, 0],
+];
+const foodCsv = toCsv([['id', 'name', 'serving_size', 'serving_unit', 'calories', 'protein', 'carbs', 'fats', 'created_at'],
+  ...FOODS.map(([name, size, unit, ...n], i) => [uuid(100 + i), name, `${size}.00`, unit, ...n.map(String), '2026-01-12'])]);
+const foods = foodsFromCsv(foodCsv);
+
+const KEYS = ['breakfast', 'mid_morning_snack', 'lunch', 'evening_snack', 'dinner'] as const;
+type Written = [name: string, kcal: number];
+const content = (...meals: Written[]) => JSON.stringify(Object.fromEntries(KEYS.map((key, i) => {
+  const [name, calories] = meals[i] ?? ['Almonds (10 pcs)', 70];
+  return [key, { name, calories, protein: 2.5, carbs: 2.6, fats: 6 }];
+})), null, 2);   // the live templates are written over several lines
+const HEADER = ['id', 'name', 'calories_target', 'diet_type', 'content', 'created_at', 'updated_at', 'coach_id'];
+const csvOf = (...rows: [name: string, kcal: number, diet: string, content: string, coach?: string][]) =>
+  toCsv([HEADER, ...rows.map(([name, kcal, diet, text, coach], i) => [uuid(i + 1), name, String(kcal), diet, text, '2026-01-11', '2026-01-11', coach ?? ''])]);
+const convert = (csv: string, answers: Record<string, string> = {}): Conversion =>
+  convertTemplates(templatesFromCsv(csv), foods, new Map(Object.entries(answers).map(([text, answer]) => [answerKey(text), answer])) as Answers);
+const one = (meals: Written[], answers?: Record<string, string>, diet = 'Vegetarian') => convert(csvOf(['Plan 1200', 1200, diet, content(...meals)]), answers);
+
+// ---------------------------------------------------------------- what is converted
+test('converts "Almond (10 pcs)" to 10 almonds, never almond butter; leaves "Vegetables" open without an amount', () => {
+  const { templates: [t], questions } = one([['Almond (10 pcs)', 70], ['Rice (40 g), Vegetables', 142]]);
+  const [almonds] = t.meals[0].converted!.items;
+  assert.deepEqual([almonds.food_name, almonds.quantity, almonds.unit], ['Almonds', 10, 'pcs']);
+  assert.equal(t.meals[0].after.calories, 70);
+  assert.equal(t.meals[1].converted, null, 'one part without an amount keeps the whole meal as text');
+  assert.deepEqual(questions.map((q) => [q.text, q.uses, q.why]), [['Vegetables', 1, 'The text gives no amount.']]);
+  assert.equal(questions[0].food?.name, 'Vegetables');
+});
+
+test('a meal with an open part stays exactly as it was written', () => {
+  const { templates: [t] } = one([['Rice (40 g), Vegetables', 143]]);
+  const now = JSON.parse(t.content!).breakfast;
+  const { name, calories, protein, carbs, fats } = JSON.parse(content(['Rice (40 g), Vegetables', 143])).breakfast;
+  assert.deepEqual({ name: now.name, calories: now.calories, protein: now.protein, carbs: now.carbs, fats: now.fats }, { name, calories, protein, carbs, fats });
+  assert.deepEqual([now.legacy, now.items], [true, []]);
+});
+
+test('calories, diet type and targets of the template stay the same', () => {
+  const { templates: [t] } = one([['Rice (100 g)', 300]], undefined, 'Eggetarian');
+  const plan = fromTemplateContent(t.content!);
+  assert.equal(plan.targets.calories, 1200);
+  assert.equal(plan.dietType, 'Eggetarian');
+  assert.deepEqual([t.before.calories, t.after.calories, t.moved], [580, 635, true]);   // 55 kcal is more than 2%
+});
+
+test('a day is flagged only when it moves by more than 2%', () => {
+  const day = (kcal: number) => one([['Rice (100 g)', kcal]]).templates[0];
+  assert.equal(day(355).moved, false);
+  assert.equal(day(347).moved, false);   // 627 to 635: 1.3%
+  assert.equal(day(340).moved, true);    // 620 to 635: 2.4%
+});
+
+test('a written total that its own foods do not add up to is pointed out; vegetables nobody counted are not', () => {
+  const meals: Written[] = [['Rice (100 g), Vegetables', 335], ['Rice (100 g), Vegetables', 355], ['Almonds (10 pcs), Cashew (5 pcs)', 125]];
+  // Also while the vegetables are still open. With a food missing, nobody can say what the total should be.
+  for (const answers of [{}, { Vegetables: '100 g' }] as Record<string, string>[]) {
+    const { templates: [t], questions } = one(meals, answers);
+    assert.deepEqual(t.meals.map((m) => m.foodsKcal), [355, 355, null, 70, 70]);
+    assert.deepEqual(t.meals.map((m) => m.oddTotal), [true, false, false, false, false]);
+    assert.match(writeReview(one(meals, answers)), /breakfast:\*\* the text says 335 kcal, but its foods add up to 355 kcal/);
+    assert.deepEqual(questions.find((q) => q.text === 'Vegetables')!.uncounted, [1, 2]);
+  }
+  // A drink the written total never counted: the answer adds it, so the written total isn't called wrong.
+  const tea = one([['Rice (100 g), Tea/Coffee (1 cup)', 355]], { 'Tea/Coffee (1 cup)': 'Tea 150 ml' }).templates[0].meals[0];
+  assert.deepEqual([tea.after.calories, tea.oddTotal], [381, false]);
+});
+
+// ---------------------------------------------------------------- one answer for each text
+test('one answer settles every use of a text', () => {
+  const csv = csvOf(['A 1200', 1200, 'Vegetarian', content(['Rice (40 g), Vegetables', 142], ['Vegetables', 0])], ['B 1400', 1400, 'Eggetarian', content(['vegetables ', 0])]);
+  assert.deepEqual(convert(csv).questions.map((q) => [q.text, q.uses, q.templates.length]), [['Vegetables', 3, 2]]);
+  const { templates, questions } = convert(csv, { Vegetables: 'Vegetables 100 g' });
+  assert.deepEqual(templates.flatMap((t) => t.meals.map((m) => m.converted !== null)), Array(10).fill(true));
+  const item = templates[0].meals[0].converted!.items[1];
+  assert.deepEqual([item.food_name, item.quantity, item.unit], ['Vegetables', 100, 'g']);
+  assert.deepEqual([questions[0].answer, questions[0].problem], ['Vegetables 100 g', null]);
+});
+
+test('the forms an answer can take', () => {
+  const answered = (written: string, answer: string) => {
+    const { templates: [t], questions: [q] } = one([[written, 0]], { [written]: answer });
+    const item = t.meals[0].converted?.items[0];
+    return item ? `${item.food_name} ${item.quantity} ${item.unit}` : q.problem;
+  };
+  assert.equal(answered('Vegetables', '100 g'), 'Vegetables 100 g');                    // the food is known, the amount wasn't
+  assert.equal(answered('Vegetables', '100g'), 'Vegetables 100 g');
+  assert.equal(answered('Vegetables', 'Vegetables (150 g)'), 'Vegetables 150 g');
+  assert.equal(answered('Cashew (5 pcs)', 'Cashew Nuts'), 'Cashew Nuts 5 pcs');          // the text already gives the amount
+  assert.equal(answered('Cashew (5 pcs)', 'cashew nuts 6 pcs'), 'Cashew Nuts 6 pcs');
+  assert.equal(answered('Tea/Coffee (1 cup)', 'Tea, 150 ml'), 'Tea 150 ml');
+  assert.equal(answered('Dal (100 g)', 'Dal, cooked 100 g'), 'Dal, cooked 100 g');       // the only way to a name with a comma
+  assert.equal(answered('Dal (100 g)', 'Dal, cooked'), 'Dal, cooked 100 g');
+  assert.equal(answered('Full Fat Paneer (100 g)', 'yes'), 'Full Fat Paneer 100 g');
+  // Anything unclear is a problem to report, never a guess.
+  assert.match(answered('Vegetables', 'yes')!, /needs a food and an amount/);
+  assert.match(answered('Vegetables', '100')!, /unit/);
+  assert.match(answered('Vegetables', 'Vegetable 1 katori')!, /not a unit of Vegetables/);
+  assert.match(answered('Vegetables', 'Gravy 100 g')!, /No food in the list is called “Gravy”/);
+  assert.match(answered('Tea/Coffee (1 cup)', 'Tea')!, /not a unit of Tea/);
+  assert.match(answered('Vegetables', '1-2 g')!, /./);
+});
+
+test('"leave" and an empty answer keep the text, and neither is a problem', () => {
+  for (const answer of ['', '  ', 'leave', 'Leave as text', 'no']) {
+    const { templates: [t], questions: [q] } = one([['Vegetables', 0]], { Vegetables: answer });
+    assert.equal(t.meals[0].converted, null, answer);
+    assert.equal(q.problem, null, answer);
+  }
+});
+
+test('a food whose numbers look wrong is asked about, not converted', () => {
+  const { templates: [t], questions: [q] } = one([['Full Fat Paneer (100 g)', 375]]);
+  assert.equal(t.meals[0].converted, null);
+  assert.match(q.why, /375 kcal.*275 kcal/);
+});
+
+test('an answer that does not fit the diet type of a template is a problem', () => {
+  const csv = csvOf(['A', 1200, 'Vegetarian', content(['Protein', 100])], ['B', 1200, 'Eggetarian', content(['Protein', 100])]);
+  const { templates, questions: [q] } = convert(csv, { Protein: 'Egg Whites 6 pcs' });
+  assert.equal(templates[0].meals[0].converted, null);
+  assert.match(q.problem!, /Egg Whites.*vegetarian/i);
+});
+
+test('a food that a written meal cannot reach because of the comma in its name is named', () => {
+  const { questions: [cashew, dal] } = one([['Dal (100 g)', 116], ['Cashew (5 pcs)', 55]]);
+  assert.deepEqual(dal.comma, ['Dal, cooked']);
+  assert.deepEqual(cashew.comma, []);
+  assert.deepEqual(cashew.closest.map((f) => f.name).slice(0, 2).sort(), ['Cashew Nuts', 'Cashews Raw']);
+  assert.match(writeReview(one([['Dal (100 g)', 116]])), /“Dal, cooked”.*comma/);
+});
+
+// ---------------------------------------------------------------- what is left alone
+test('a coach’s own template is listed and left alone, and so is one that cannot be read', () => {
+  const result = convert(csvOf(['Shared', 1200, 'Vegetarian', content()], ['Junk', 1200, 'Vegetarian', content(['as', 0]), uuid(9)], ['Broken', 1400, 'Vegetarian', '{"breakfast":']));
+  assert.deepEqual(result.templates.map((t) => t.name), ['Shared']);
+  assert.deepEqual(result.leftAlone.map((t) => t.name), ['Junk', 'Broken']);
+  assert.ok(!result.questions.some((q) => q.text === 'as'), 'no question about a template that is left alone');
+  assert.ok(!conversionSql(result).includes(uuid(2)));
+});
+
+test('a template that already has its foods is not converted again', () => {
+  const first = one([['Rice (100 g)', 355]]).templates[0].content!;
+  const again = convert(csvOf(['Plan 1200', 1200, 'Vegetarian', first]));
+  assert.equal(again.templates.length, 0);
+  assert.match(again.leftAlone[0].why, /already/);
+});
+
+test('columns from the food review are used once they are in the export: hidden foods, other names, units', () => {
+  const reviewed = foodsFromCsv(toCsv([['id', 'name', 'serving_size', 'serving_unit', 'calories', 'protein', 'carbs', 'fats', 'verified', 'diet_tag', 'aliases', 'portions', 'coach_id', 'hidden'],
+    [uuid(1), 'Cashews, whole', '100', 'g', '565', '18', '30', '44', 'true', 'veg', '{Cashew,"kaju, plain"}', '[{"label":"piece","base_amount":1.5}]', '', 'false'],
+    [uuid(2), 'Cashew', '100', 'g', '9', '0', '0', '0', 'false', '', '{}', '[]', '', 'true'],
+    [uuid(3), 'Cashew', '100', 'g', '9', '0', '0', '0', 'false', '', '{}', '[]', uuid(7), 'false']]));
+  assert.deepEqual(reviewed.map((f) => [f.name, f.verified, f.aliases, f.hidden]), [['Cashews, whole', true, ['Cashew', 'kaju, plain'], false], ['Cashew', false, [], true]], 'a coach’s own food never goes in a shared template');
+  const { templates: [t] } = convertTemplates(templatesFromCsv(csvOf(['P', 1200, 'Vegetarian', content(['Cashew (5 pcs)', 42])])), reviewed, new Map());
+  assert.deepEqual([t.meals[0].converted?.items[0].food_name, t.meals[0].after.calories], ['Cashews, whole', 42]);
+});
+
+// ---------------------------------------------------------------- the review file
+test('answers written in the review file are read back, whatever is around them', () => {
+  const result = one([['Rice (40 g), Vegetables', 142], ['Cashew (5 pcs)', 55]]);
+  const file = writeReview(result);
+  assert.deepEqual([...readAnswers(file).entries()], [['cashew (5 pcs)', ''], ['vegetables', '']]);
+  let n = 0;
+  const filled = file.replace(/^(\*\*Your answer:.*)$/gm, (line) => (n++ === 0 ? `${line}\n\n  Cashew Nuts` : `${line} “Vegetables 100 g” `)).replace(/\n/g, '\r\n');
+  assert.deepEqual([...readAnswers(filled).entries()], [['cashew (5 pcs)', 'Cashew Nuts'], ['vegetables', 'Vegetables 100 g']]);
+  assert.throws(() => readAnswers(file.replace('**Your answer:**', '**Your answer:** Cashew Nuts\nor maybe raisins')), /more than one line/);
+  assert.throws(() => readAnswers('# Something else'), /no questions/i);
+});
+
+test('writing the review again keeps the answers and brings the totals up to date', () => {
+  const csv = csvOf(['Plan 1200', 1200, 'Vegetarian', content(['Rice (100 g), Vegetables', 355])]);
+  const first = writeReview(convert(csv));
+  assert.match(first, /635 kcal/);
+  const answers = readAnswers(first.replace('**Your answer:**', '**Your answer:** 100 g'));
+  const second = writeReview(convertTemplates(templatesFromCsv(csv), foods, answers));
+  assert.match(second, /\*\*Your answer:\*\* 100 g\n/);
+  assert.match(second, /665 kcal/);
+});
+
+// ---------------------------------------------------------------- the SQL
+test('the SQL changes only the exported text, one row by id, and never deletes', () => {
+  const written = content(['Rice (100 g)', 355], ["Baker's rice (1 g)", 4]);
+  const result = convert(csvOf(["Priya's plan", 1200, 'Vegetarian', written], ['Untouched', 1400, 'Vegetarian', JSON.stringify({ breakfast: { name: 'Vegetables', calories: 0 } })]));
+  const sql = conversionSql(result);
+  assert.ok(sql.includes(createHash('md5').update(written).digest('hex')));
+  assert.ok(sql.includes("'Priya''s plan'") && sql.includes("Baker''s rice"), 'quotes are doubled');
+  assert.ok(!sql.includes(uuid(2)), 'a template where nothing converts is not in it');
+  assert.doesNotMatch(sql.replace(/^--.*$/gm, ''), /\b(delete|insert|truncate|drop|alter)\b/i);
+  assert.equal(sql.match(/\bupdate public\./g)!.length, 1);
+  assert.throws(() => conversionSql(convert(csvOf(['Untouched', 1400, 'Vegetarian', JSON.stringify({ breakfast: { name: 'Vegetables', calories: 0 } })]))), /nothing to convert/i);
+  assert.throws(() => conversionSql(one([['Vegetables', 0]], { Vegetables: 'Gravy 5 g' })), /Gravy/);
+});
+
+test('the two runs on files: review, fill in, SQL; a bad answer writes no SQL', () => {
+  const dir = mkdtempSync(join(tmpdir(), 'convert-templates-'));
+  const at = (name: string) => join(dir, name);
+  const run = (...args: string[]) => spawnSync(process.execPath, ['--import', 'tsx', 'scripts/convert-meal-templates.ts', ...args], { encoding: 'utf8', cwd: join(import.meta.dirname, '..') });
+  const [templates, list, review, out] = ['templates.csv', 'foods.csv', 'review.md', 'convert.sql'].map(at);
+  try {
+    writeFileSync(templates, csvOf(['Plan 1200', 1200, 'Vegetarian', content(['Rice (100 g), Vegetables', 355])]));
+    writeFileSync(list, foodCsv);
+    assert.equal(run('review', templates, list, review).status, 0);
+    const fill = (answer: string) => writeFileSync(review, readFileSync(review, 'utf8').replace(/(\*\*Your answer:\*\*).*/, `$1 ${answer}`));
+    fill('Gravy 100 g');
+    const bad = run('sql', templates, list, review, out);
+    assert.equal(bad.status, 1);
+    assert.match(bad.stderr, /Vegetables.*Gravy/s);
+    assert.equal(existsSync(out), false);
+    fill('100 g');
+    assert.equal(run('review', templates, list, review).status, 0, 'a second look at the totals');
+    assert.match(readFileSync(review, 'utf8'), /\*\*Your answer:\*\* 100 g/, 'the answer is still there');
+    const good = run('sql', templates, list, review, out);
+    assert.equal(good.status, 0, good.stderr);
+    assert.match(readFileSync(out, 'utf8'), /"food_name":"Vegetables"/);
+    assert.ok(existsSync(at('convert.rollback.sql')));
+    assert.notEqual(run('sql', templates, list).status, 0, 'missing paths');
+  } finally { rmSync(dir, { recursive: true, force: true }); }
+});
