@@ -9,6 +9,7 @@ import { useMealDraft } from "@/hooks/useMealDraft";
 import { firstName, weightWithChange } from "@/lib/client-facts";
 import { publishMealPlan } from "@/lib/meal-plan-save";
 import { blankDraft, clearMeals } from "@/lib/nutrition/edit";
+import { pointerTargets } from "@/lib/nutrition/start-plan";
 import { planStatus } from "@/lib/nutrition/summary";
 import type { MealPlanDraft } from "@/lib/nutrition/types";
 import { BuilderHeader } from "./BuilderHeader";
@@ -114,7 +115,7 @@ function LoadedPlan({ clientId, plan, name, onSaveAsTemplate, onCopyToClients }:
     return (
       <div className="flex flex-col gap-4">
         {undoBar}
-        <NoPlanCard name={name} onStartBlank={() => { setStartedBlank(true); setDraft(blankDraft(plan.pointer)); }} />
+        <NoPlanCard name={name} onStartBlank={() => { setStartedBlank(true); setDraft(blankDraft(plan.pointer?.dietType ?? "Vegetarian", plan.pointer ? pointerTargets(plan.pointer) : { calories: 1800, protein: null, carbs: null, fats: null })); }} />
       </div>
     );
   }

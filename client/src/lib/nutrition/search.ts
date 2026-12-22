@@ -3,7 +3,11 @@ import { MAX_QUANTITY, readNumber } from './numbers';
 import type { ClientDiet, Food } from './types';
 import { isMassUnit, roundToStep, unitOptions, type UnitOption } from './units';
 
-export interface FoodMatch { food: Food; unit: UnitOption; quantity: number; dietWarning: string | null }
+export interface FoodMatch {
+  food: Food; unit: UnitOption; quantity: number; dietWarning: string | null;
+  /** The quantity comes from what was typed. Otherwise it is only the usual amount to start with. */
+  amountTyped: boolean;
+}
 
 const MASS_WORDS = new Set(['g', 'gm', 'gms', 'gram', 'grams', 'ml', 'mls']);
 const NUM = /^(?:\d+(?:\.\d+)?|\d+\/[1-9]\d*)$/;
@@ -116,11 +120,10 @@ export function searchFoods(
         }
       } else unit = startingAmount(food, q.quantity).unit;
     }
-    if (quantity === null) {
-      const ignoreNumber = q.unitWord && !massBase && unit === base;
-      quantity = q.quantity !== null && !ignoreNumber ? q.quantity : unit.step === 'mass' ? 100 : 1;
-    }
-    rows.push({ m: { food, unit, quantity, dietWarning: warning }, tier, ok: !warning });
+    const ignoreNumber = q.unitWord && !massBase && unit === base;
+    const amountTyped = q.quantity !== null && !ignoreNumber;
+    quantity ??= amountTyped ? q.quantity! : unit.step === 'mass' ? 100 : 1;
+    rows.push({ m: { food, unit, quantity, dietWarning: warning, amountTyped }, tier, ok: !warning });
   }
 
   const usage = opts.usage ?? {};

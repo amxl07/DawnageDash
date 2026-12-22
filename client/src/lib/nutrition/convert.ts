@@ -1,0 +1,133 @@
+// Turning a written meal ("Wheat Bread (2 pcs), Vegetables") into foods, one part at a time. Pure; relative imports only.
+// Nothing is guessed into the plan: a part counts only once the coach has confirmed its food, unit and amount.
+import { mealNutrients, roundNutrients } from './compute';
+import { splitLegacyDescription, suggestFood, type LegacyPart } from './legacy';
+import { formatAmount, formatKcal, legacyNumbers, signedAmount } from './summary';
+import type { Food, LegacyMeal, Meal, MealItem } from './types';
+import { convertQuantity, isMassUnit, itemFromFood, parseQuantity, unitOptions, type UnitOption } from './units';
+
+export interface ConvertPart {
+  written: LegacyPart;
+  food: Food | null;
+  /** The amount as typed; empty until the text or the coach gives one. */
+  amount: string;
+  unitId: string | null;
+  /** Why the amount had to be left empty, null when the text gave it. */
+  note: string | null;
+  state: 'open' | 'confirmed' | 'skipped';
+}
+
+// ---------------------------------------------------------------- the amount in the text
+
+const MASS: Record<string, string[]> = { g: ['g', 'gm', 'gram'], ml: ['ml'] };
+const PIECE = ['pc', 'piece', 'no', 'unit', 'whole'];
+/** Units that measure a food out. "2 pcs" never means two of these. */
+const MEASURES = ['katori', 'bowl', 'cup', 'glass', 'plate', 'tbsp', 'tsp', 'tablespoon', 'teaspoon', 'spoon', 'ladle', 'scoop', 'handful', 'serving', 'packet', 'bottle', 'can'];
+const norm = (w: string): string => {
+  const k = w.trim().toLowerCase().replace(/\.$/, '');
+  return k.length > 2 && k.endsWith('s') && !k.endsWith('ss') ? k.slice(0, -1) : k;
+};
+
+/** The food's unit that a written unit means, or null when the food has none that it clearly means. */
+function unitNamed(word: string, food: Food): UnitOption | null {
+  const w = norm(word);
+  const options = unitOptions(food);
+  const mass = Object.keys(MASS).find((id) => MASS[id].includes(w));
+  if (mass) return options.find((o) => o.id === mass) ?? null;
+  const named = options.find((o) => norm(o.label) === w || norm(o.plural) === w);
+  if (named || !PIECE.includes(w)) return named ?? null;
+  const whole = options.filter((o) => !isMassUnit(o.id) && !MEASURES.includes(norm(o.label)));   // "2 pcs" of bread: 2 slices
+  const pieces = whole.filter((o) => PIECE.includes(norm(o.label)));
+  return pieces[0] ?? (whole.length === 1 ? whole[0] : null);
+}
+
+/** The written amount in one of the food's own units. It stays empty, with the reason, unless both are clear. */
+function writtenAmount(part: LegacyPart, food: Food): Pick<ConvertPart, 'amount' | 'unitId' | 'note'> {
+  const none = (note: string) => ({ amount: '', unitId: null, note });
+  const quantity = part.quantity === null ? null : parseQuantity(String(part.quantity));
+  if (quantity === null) return none('The text gives no amount.');
+  const said = `“${part.text.match(/\(([^()]*)\)$/)?.[1].trim() ?? [formatAmount(quantity), part.unit].filter(Boolean).join(' ')}”`;
+  const unit = unitNamed(part.unit ?? part.name, food);   // "2 eggs": the name is the unit
+  if (!unit && !part.unit) return none(`The text says ${said} without a unit.`);
+  return unit ? { amount: formatAmount(quantity), unitId: unit.id, note: null } : none(`The text says ${said}, which is not a unit of ${food.name}.`);
+}
+
+// ---------------------------------------------------------------- the parts
+
+const withFood = (part: LegacyPart, food: Food): ConvertPart => ({ written: part, food, ...writtenAmount(part, food), state: 'open' });
+
+/** Every part of the text, each with the food of exactly that name if there is one. All are open: nothing converts by itself. */
+export function startConvert(legacy: LegacyMeal, foods: Food[]): ConvertPart[] {
+  return splitLegacyDescription(legacy.description).map((written) => {
+    const food = suggestFood(written, foods);
+    return food ? withFood(written, food) : { written, food: null, amount: '', unitId: null, note: null, state: 'open' };
+  });
+}
+
+/** Another food for this part. `typed` is an amount the coach typed in the search; without one, the written amount is used if it fits. */
+export function chooseFood(part: ConvertPart, food: Food, typed: { unit: UnitOption; quantity: number } | null): ConvertPart {
+  if (!typed) return withFood(part.written, food);
+  return { written: part.written, food, amount: formatAmount(typed.quantity), unitId: typed.unit.id, note: null, state: 'open' };
+}
+
+const unitOf = (part: ConvertPart): UnitOption | undefined => part.food ? unitOptions(part.food).find((o) => o.id === part.unitId) : undefined;
+
+/** The food row this part becomes, null until it has a food, a unit and an amount. */
+export function partItem(part: ConvertPart): MealItem | null {
+  const unit = unitOf(part);
+  const quantity = parseQuantity(part.amount);
+  return part.food && unit && quantity !== null ? itemFromFood(part.food, unit, quantity) : null;
+}
+
+export const changeAmount = (part: ConvertPart, amount: string): ConvertPart => ({ ...part, amount, state: 'open' });
+
+/** Another unit keeps the amount of food (2 slices, 60 g), like in the plan. Without an amount yet, only the unit is set. */
+export function changeUnit(part: ConvertPart, unitId: string): ConvertPart {
+  const item = partItem(part);
+  const next: ConvertPart = { ...part, unitId, state: 'open' };
+  const unit = unitOf(next);
+  return item && unit ? { ...next, amount: formatAmount(convertQuantity(item, unit).quantity) } : next;
+}
+
+/** A part that isn't complete can't be confirmed. */
+export const setPartState = (part: ConvertPart, state: ConvertPart['state']): ConvertPart =>
+  (state === 'confirmed' && !partItem(part) ? part : { ...part, state });
+
+// ---------------------------------------------------------------- the result
+
+const confirmedItems = (parts: ConvertPart[]): MealItem[] =>
+  parts.filter((p) => p.state === 'confirmed').map(partItem).filter((i): i is MealItem => i !== null);
+
+export interface ConvertSummary {
+  /** "340 kcal · P 36 · C 33 · F 8": as saved, and with the confirmed foods. */
+  before: string;
+  after: string;
+  /** "−26 kcal"; null when the written meal never listed its calories. */
+  difference: string | null;
+  /** Parts still to confirm or skip. */
+  left: number;
+  ready: boolean;
+  /** The parts that leave the plan, as written. */
+  skipped: string[];
+}
+
+export function convertSummary(legacy: LegacyMeal, parts: ConvertPart[]): ConvertSummary {
+  const saved = legacyNumbers(legacy);
+  const n = roundNutrients(mealNutrients({ key: 'breakfast', title: '', items: confirmedItems(parts) }));
+  const change = legacy.calories === null ? null : n.calories - legacy.calories;
+  const left = parts.filter((p) => p.state === 'open').length;
+  return {
+    before: `${saved.kcal === null ? 'Calories not listed' : `${saved.kcal} kcal`} · ${saved.macros}`,
+    after: `${formatKcal(n.calories)} kcal · P ${formatAmount(n.protein)} · C ${formatAmount(n.carbs)} · F ${formatAmount(n.fats)}`,
+    difference: change === null ? null : change === 0 ? 'no change' : `${signedAmount(change)} kcal`,
+    left,
+    ready: left === 0,
+    skipped: parts.filter((p) => p.state === 'skipped').map((p) => p.written.text),
+  };
+}
+
+/** The meal as foods. Its title follows the foods until the coach writes one. */
+export function convertedMeal(meal: Meal, parts: ConvertPart[]): Meal {
+  if (parts.some((p) => p.state === 'open')) throw new Error('This meal is not finished: a part is neither confirmed nor skipped.');
+  return { key: meal.key, title: '', items: confirmedItems(parts) };
+}

@@ -11,7 +11,7 @@ import {
   formatAmount, formatKcal, legacyNumbers, macroLine, missingCalories, planStatus, proteinWarning, replaceSummary, scaleBlocked, scaleMiss, scalePreview, scaleSummary, shareOfDay, signedAmount, suggestProtein, targetNote,
 } from '../client/src/lib/nutrition/summary';
 import {
-  addItem, blankDraft, changeItem, clearMeals, duplicateItem, mealTitle, removeItem, setTitle, toggleLock,
+  addItem, changeItem, clearMeals, duplicateItem, mealTitle, removeItem, setTitle, toggleLock,
 } from '../client/src/lib/nutrition/edit';
 import { readCalories, readTargets } from '../client/src/lib/nutrition/targets';
 import { readNumber } from '../client/src/lib/nutrition/numbers';
@@ -354,12 +354,6 @@ test('clearMeals empties every meal, written ones too, and keeps targets and die
   const c = clearMeals(d);
   assert.deepEqual(c.meals.map((m) => [m.key, m.title, m.items.length, m.legacy]), ashaMeals().map((m) => [m.key, '', 0, undefined]));
   assert.deepEqual([c.targets, c.dietType], [d.targets, d.dietType]);
-});
-test('blankDraft starts from the pointer when there is one', () => {
-  assert.deepEqual(blankDraft({ calories: 1600, dietType: 'Eggetarian', protein: 120, carbs: null, fats: null }).targets, { calories: 1600, protein: 120, carbs: null, fats: null });
-  const b = blankDraft(null);
-  assert.equal(b.meals.length, 5);
-  assert.ok(b.targets.calories > 0);
 });
 
 // ---- most used foods

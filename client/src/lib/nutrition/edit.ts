@@ -1,7 +1,6 @@
 // Every change the builder makes to a draft. Pure: each returns a new draft, or the same one when nothing changed.
 import { defaultMealTitle } from './describe';
-import type { MealPointer } from './plan-io';
-import { MEAL_KEYS, type Meal, type MealItem, type MealKey, type MealPlanDraft } from './types';
+import { MEAL_KEYS, type ClientDiet, type Meal, type MealItem, type MealKey, type MealPlanDraft, type Targets } from './types';
 
 function updateMeal(draft: MealPlanDraft, key: MealKey, fn: (meal: Meal) => Meal): MealPlanDraft {
   let changed = false;
@@ -65,11 +64,5 @@ const emptyMeals = (): Meal[] => MEAL_KEYS.map((key) => ({ key, title: '', items
 /** "Clear plan": five empty meals, same targets and diet. */
 export const clearMeals = (draft: MealPlanDraft): MealPlanDraft => ({ ...draft, meals: emptyMeals() });
 
-/** "Start blank": the client's current target and diet when they have one, else a placeholder the coach sets next. */
-export function blankDraft(pointer: MealPointer | null): MealPlanDraft {
-  return {
-    dietType: pointer?.dietType ?? 'Vegetarian',
-    targets: { calories: pointer?.calories ?? 1800, protein: pointer?.protein ?? null, carbs: pointer?.carbs ?? null, fats: pointer?.fats ?? null },
-    meals: emptyMeals(),
-  };
-}
+/** "Start blank": five empty meals with the diet and targets the coach has just chosen. */
+export const blankDraft = (dietType: ClientDiet, targets: Targets): MealPlanDraft => ({ dietType, targets, meals: emptyMeals() });

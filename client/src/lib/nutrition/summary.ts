@@ -97,7 +97,7 @@ export function scaleBlocked(meals: Meal[], target: number): string | null {
   if (scalePlan(meals, target).changes.length > 0) return null;
   const items = meals.filter((m) => !m.legacy).flatMap((m) => m.items);
   if (items.length === 0) {
-    return meals.some((m) => m.legacy) ? 'Written meals keep their saved numbers, so there is nothing to scale.' : 'Add some foods first, then scale them.';
+    return meals.some((m) => m.legacy) ? 'Written meals keep their saved numbers, so there is nothing to scale. Convert them to items first.' : 'Add some foods first, then scale them.';
   }
   const free = items.filter((i) => !i.locked);
   if (free.length === 0) return 'Every food is locked. Unlock one to scale it.';
