@@ -4,6 +4,7 @@ import { useLocation } from "wouter";
 import { useAuth } from "@/contexts/AuthContext";
 import { Button } from "@/components/ui/button";
 import { SidebarProvider } from "@/components/ui/sidebar";
+import { leavePage } from "@/hooks/useLeaveGuard";
 import { userRole } from "@/lib/utils";
 import { AppSidebar2, type ShellRole } from "./AppSidebar2";
 import { TopBar } from "./TopBar";
@@ -38,10 +39,10 @@ function ViewingStrip() {
         size="sm"
         variant="outline"
         data-testid="button-back-to-admin"
-        onClick={() => {
+        onClick={() => leavePage(() => {
           setViewedCoachId(null);
           setLocation("/admin/coaches");
-        }}
+        })}
       >
         <ArrowLeft className="mr-1 h-4 w-4" aria-hidden />
         Back to admin

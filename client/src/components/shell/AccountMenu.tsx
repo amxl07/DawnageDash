@@ -7,6 +7,7 @@ import {
   DropdownMenuSeparator, DropdownMenuItem, DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import { useAppearance, type Appearance } from "./ThemeProvider";
+import { leavePage } from "@/hooks/useLeaveGuard";
 import { useShellUser } from "./useShellData";
 import { initialsOf } from "./AppSidebar2";
 
@@ -53,11 +54,11 @@ export function AccountMenu({ canSignOut = true }: { canSignOut?: boolean }) {
             <DropdownMenuSeparator />
             <DropdownMenuItem
               data-testid="button-sign-out"
-              onSelect={async () => {
+              onSelect={() => leavePage(async () => {
                 await signOut();
                 queryClient.clear();
                 setLocation("/login");
-              }}
+              })}
             >
               <LogOut className="mr-2 h-4 w-4" aria-hidden />
               Sign out

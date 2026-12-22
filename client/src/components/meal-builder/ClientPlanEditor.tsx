@@ -12,6 +12,7 @@ import { shortDate } from "@/lib/short-date";
 import { BuilderHeader } from "./BuilderHeader";
 import { ClientContextPanel } from "./ClientContextPanel";
 import { BuilderFoodsProvider } from "./food-context";
+import { LeavePrompt } from "./LeavePrompt";
 import { LegacyMealConvert } from "./LegacyMealConvert";
 import type { MealPlanBuilderProps } from "./MealPlanBuilder";
 import { PlanEditor } from "./PlanEditor";
@@ -126,6 +127,7 @@ export function ClientPlanEditor({ clientId, plan, name, onSaveAsTemplate, onCop
           }}
         />
       ) : null}
+      <LeavePrompt name={name} dirty={dirty} publishing={publishing} kept={storedLocally} failure={failure} onPublish={publish} onDiscard={discard} />
     </BuilderFoodsProvider>
   );
 }

@@ -7,6 +7,7 @@ import { useLocation } from "wouter";
 import { Button } from "@/components/ui/button";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { useAuth } from "@/contexts/AuthContext";
+import { leavePage } from "@/hooks/useLeaveGuard";
 import { supabase } from "@/lib/supabase";
 import { cn } from "@/lib/utils";
 
@@ -71,7 +72,7 @@ export function NotificationBell() {
                 <button
                   type="button"
                   className={cn("w-full text-left px-4 py-3 hover:bg-secondary", !n.read_at && "bg-brand-soft")}
-                  onClick={() => { if (n.data?.url) setLocation(n.data.url); }}
+                  onClick={() => { const url = n.data?.url; if (url) leavePage(() => setLocation(url)); }}
                 >
                   <p className="text-sm">{n.title}</p>
                   {n.body ? <p className="text-xs text-muted-foreground">{n.body}</p> : null}
