@@ -11,7 +11,7 @@ import { Badge } from "@/components/ui/badge";
 import { User, Mail, Phone, MapPin, Target, Calendar, Activity, Loader2, AlertCircle, Dumbbell } from "lucide-react";
 import { useAuth } from "@/contexts/AuthContext";
 import { supabase } from "@/lib/supabase";
-import { useToast } from "@/hooks/use-toast";
+import { dismissAbout, useToast } from "@/hooks/use-toast";
 import { formatDisplayDate } from "@/lib/date-utils";
 
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
@@ -147,6 +147,7 @@ export default function Profile() {
         data: changedAnswers(extra(before),extra(snapshot)),
         answers: changedAnswers(overlap(before),overlap(snapshot)),
       }, queryClient);
+      dismissAbout(`profile:${userId}`);
       if (mounted()) { baseline.current=snapshot; setIsEditing(false); }
       if (seen()) toast({title:'Saved',description:'Profile saved to your account.'});
     } catch {
@@ -154,7 +155,7 @@ export default function Profile() {
       else {
         const whose = !signedIn() ? 'a' : viewedUserId ? `${firstName(snapshot.name) ?? 'the client'}'s` : 'your';
         const warnings = snapshot.allergies !== before.allergies ? 'Allergy warnings may still use the old answer. ' : '';
-        toast({title:`Couldn't finish saving ${whose} profile.`,description:`${warnings}Open Profile again, enter the changes and save.`,variant:'destructive',duration:Infinity});
+        toast({about:`profile:${userId}`,title:`Couldn't finish saving ${whose} profile.`,description:`${warnings}Open Profile again, enter the changes and save.`,variant:'destructive',duration:Infinity});
       }
     } finally { if (mounted()) setIsLoading(false); }
   };

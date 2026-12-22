@@ -1,6 +1,6 @@
 import type { QueryClient } from '@tanstack/react-query';
 import { fetchPublishedPlan, type ClientMealPlan } from '@/hooks/useClientMealPlan';
-import { toast } from '@/hooks/use-toast';
+import { dismissAbout, toast } from '@/hooks/use-toast';
 import { readStored, settleStored } from './meal-draft-store';
 import { publishMealPlan, refreshPlan } from './meal-plan-save';
 import { samePlan } from './nutrition/draft';
@@ -48,7 +48,9 @@ const publishInTurn = (clientId: string, plan: MealPlanDraft, queryClient: Query
     const { publishedAt } = publishedState(await publishMealPlan(clientId, plan, queryClient), plan);
     if (mine && publishedAt) publishedOver(clientId, from, publishedAt);
     await cacheSettled();
-    if (mine) settleStored(clientId, mine.coachId, plan, from, publishedAt);
+    if (!mine) return;
+    settleStored(clientId, mine.coachId, plan, from, publishedAt);
+    dismissAbout(`plan:${clientId}`);   // "Couldn't publish" was about the changes that are out now
   }));
 
 /** One of many: publishes a plan for this client and says exactly how it ended, without a message of its own (T12-11). */
@@ -78,6 +80,7 @@ export async function publishClientPlan(clientId: string, name: string | null, p
     const newer = result.error instanceof NewerPlan ? `It was published again on ${shortDate(result.error.publishedAt)}, after these changes were started.` : null;
     const kept = readStored(clientId, mine.coachId) ? `The changes are kept on this device, in ${whose} Nutrition tab.` : "The changes couldn't be kept on this device.";
     toast({
+      about: `plan:${clientId}`,
       variant: 'destructive',
       title: result.error instanceof TimedOut ? `Couldn't confirm that ${whose} plan was saved.` : `Couldn't publish ${whose} plan.`,
       description: [refusal(result.error) ?? newer, kept].filter(Boolean).join(' '),

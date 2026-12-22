@@ -16,6 +16,14 @@ test('one message at a time, but one that waits to be closed is not replaced', (
   assert.deepEqual(ids(s), ['5', '3']);
   assert.deepEqual(ids(add(s, '6', "Couldn't publish Asha's plan.", Infinity)), ['6', '5']);   // the same news again: once
 });
+test('a newer message about the same takes the place of the old one, whatever it says', () => {
+  const about = (id: string, title: string, what?: string) => ({ type: 'ADD_TOAST' as const, toast: { id, title, about: what, duration: Infinity, open: true } });
+  let s = reducer({ toasts: [] }, about('1', "Couldn't publish Asha's plan.", 'plan:asha'));
+  s = reducer(s, about('2', "Couldn't publish Priya's plan.", 'plan:priya'));
+  s = reducer(s, about('3', "Couldn't confirm that Asha's plan was saved.", 'plan:asha'));
+  assert.deepEqual(ids(s), ['3', '2']);
+  assert.deepEqual(ids(reducer(reducer(s, about('4', 'One')), about('5', 'Two'))), ['5', '4', '3', '2']);   // about nothing in particular: both stay
+});
 test('a closed message makes room', () => {
   const s = add({ toasts: [] }, '1', "Couldn't publish Asha's plan.", Infinity);
   assert.deepEqual(ids(add({ toasts: s.toasts.map((t) => ({ ...t, open: false })) }, '2', 'Copied')), ['2']);

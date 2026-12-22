@@ -1332,3 +1332,21 @@ test('N5: on a narrow phone the menu moves when a publish lands: it stays at its
   await page.getByRole('menuitem', { name: 'Clear plan' }).click();        // and after that moment it works
   await expect(page.getByText('Plan cleared.')).toBeVisible();
 });
+
+test('R1: once a plan is published, the message that it couldn’t be goes', async ({ page }) => {
+  coach.allow('rpc/save_meal_plan');
+  await dirtyPlan(page);
+  const release = await holdPublish(page, 'fails');
+  await page.getByRole('button', { name: 'Publish to Priya' }).click();
+  await tab(page, 'Training').click();
+  await prompt(page).getByRole('button', { name: 'Leave now' }).click();
+  await expect(page).toHaveURL(/\/training$/);
+  release();
+  const messages = page.getByRole('region', { name: /^Notifications/ });
+  await expect(messages).toContainText("Couldn't publish Priya's plan.");
+  await page.unroute(RPC);
+  await tab(page, 'Nutrition').click();
+  await page.getByRole('button', { name: 'Publish to Priya' }).click();
+  await expect(status(page)).toHaveText('Published just now · Priya will see it in the app');
+  await expect(messages).not.toContainText("Couldn't publish");
+});

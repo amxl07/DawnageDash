@@ -174,6 +174,13 @@ test('the second part fails after the coach has left: a message that stays, with
   expect(allergiesOf(PRIYA_ID)[1]).not.toBe('Paneer');
   await page.waitForTimeout(6000);
   await expect(notices(page)).toContainText("Couldn't finish saving Priya's profile.");
+  await page.unroute('**/rest/v1/onboarding_questionnaire?*');
+  await page.getByRole('tab', { name: 'Profile', exact: true }).click();
+  await page.getByTestId('button-edit-profile').click();
+  await page.getByTestId('input-allergies').fill('Paneer, cashews');
+  await page.getByTestId('button-edit-profile').click();
+  await expect(notices(page)).toContainText('Profile saved to your account.');
+  await expect(notices(page)).not.toContainText("Couldn't finish");         // it is saved now
 });
 
 test('it fails after signing out: the message names nobody', async ({ page }) => {
