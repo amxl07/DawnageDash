@@ -1296,3 +1296,39 @@ test('N8: a click made while the page that was left is still loading its success
   await expect(status(page)).toHaveText('Published just now · Priya will see it in the app');
   loaded();
 });
+
+// ------------------------------------------------------------------------------- what the second look at N5, N6 and N8 left
+
+test('N5: on a narrow phone the menu moves when a publish lands: it stays at its button, and a press just then clears nothing', async ({ page }) => {
+  coach.allow('rpc/save_meal_plan');
+  await page.setViewportSize({ width: 360, height: 780 });
+  await dirtyPlan(page);
+  const release = await holdPublish(page);
+  await page.getByRole('button', { name: 'Publish to Priya' }).click();
+  await page.getByRole('button', { name: 'More plan options' }).click();
+  await expect(page.getByRole('menuitem', { name: 'Clear plan' })).toBeVisible();
+  await page.getByRole('menu').evaluate((menu) => Promise.all(menu.getAnimations().map((a) => a.finished)));
+  // As soon as the status has changed: how far the menu is from its button, and a press on "Clear plan", which has come under the coach's thumb.
+  const landed = page.evaluate(() => {
+    const gap = () => Math.round(document.querySelector('[role=menu]')!.getBoundingClientRect().top - document.querySelector('[aria-label="More plan options"]')!.getBoundingClientRect().top);
+    const before = gap();
+    return new Promise<{ before: number; after: number }>((resolve) => {
+      new MutationObserver((_, o) => {
+        if (!document.body.textContent!.includes('Published just now')) return;
+        o.disconnect();
+        setTimeout(() => {
+          const after = gap();
+          Array.from(document.querySelectorAll<HTMLElement>('[role=menuitem]')).find((item) => item.textContent === 'Clear plan')!.click();
+          resolve({ before, after });
+        }, 100);
+      }).observe(document.body, { subtree: true, childList: true, characterData: true });
+    });
+  });
+  release();
+  const { before, after } = await landed;
+  expect(after).toBe(before);
+  await page.waitForTimeout(800);
+  await expect(amount(page, 'Rice, raw')).toHaveValue('80');
+  await page.getByRole('menuitem', { name: 'Clear plan' }).click();        // and after that moment it works
+  await expect(page.getByText('Plan cleared.')).toBeVisible();
+});
