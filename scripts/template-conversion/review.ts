@@ -3,7 +3,7 @@ import { DIET_LABELS, formatAmount, formatKcal, MEAL_LABELS, signedAmount } from
 import { roundNutrients } from '../../client/src/lib/nutrition/compute';
 import { doubtfulValues } from '../../client/src/lib/nutrition/convert';
 import type { Food, Nutrients } from '../../client/src/lib/nutrition/types';
-import { answerKey, perServing, type Answers, type Conversion, type Question, type TemplateResult } from './convert';
+import { answerKey, perServing, sameKcal, type Answers, type Conversion, type Question, type TemplateResult } from './convert';
 
 export { answerKey };
 
@@ -27,8 +27,7 @@ function questionText(q: Question, n: number): string {
   const lines = [`### ${n}. “${q.text}”`, '', `Used ${count(q.uses, 'time')} in ${count(q.templates.length, 'template')}. ${q.why}`];
   if (q.food && !q.yesIsEnough) {
     const { amount, kcal } = exampleOf(q.food);
-    const [without, of] = q.uncounted;
-    if (without > 0) lines.push('', `In ${without === of ? 'all' : `${without} of the`} ${count(of, 'meal')} where I could compare, the written calories match the other foods. So this food isn't counted today, and any amount makes the total go up.`);
+    if (q.today === 0) lines.push('', "The written calories match the other foods. So this food isn't counted today, and any amount makes the total go up.");
     lines.push('', `How much should it be? For example, ${amount} is ${formatKcal(kcal)} kcal. No template lists it more than ${count(q.mostADay, 'time')} a day, so that would add at most ${formatKcal(kcal * q.mostADay)} kcal to a day.`);
   } else if (q.yesIsEnough) lines.push('', 'Answer “yes” if it is right as it stands. Otherwise name another food.');
   else if (q.closest.length > 0) lines.push('', `Closest in the food list: ${q.closest.map(listed).join(', ')}.`);
@@ -59,11 +58,16 @@ const overview = (templates: TemplateResult[]) => table(
 
 const moveOf = (t: TemplateResult) => Math.abs(t.after.calories - t.before.calories) / (t.before.calories || 1);
 
-function worthALook(templates: TemplateResult[]): string[] {
+function worthALook(templates: TemplateResult[], questions: Question[]): string[] {
   const lines: string[] = [];
   const moved = templates.filter((t) => t.moved).sort((a, b) => moveOf(b) - moveOf(a));
   if (moved.length > 0) {
     lines.push(`- **${count(moved.length, 'day moves', 'days move')} by more than 2%.** ${moved.length === 1 ? 'It is' : 'They are'} marked in the table above. The biggest move is ${moved[0].name}, ${change(moved[0].before.calories, moved[0].after.calories)}.`);
+  }
+  // A food that was counted already, and that an answer turns into something else.
+  for (const { text, today, becomes, uses } of questions) if (today && becomes && !sameKcal(today, becomes.kcal)) {
+    const d = Math.round(becomes.kcal) - Math.round(today);
+    lines.push(`- **“${text}” becomes ${becomes.food}**, as you answered. The templates count ${formatKcal(today)} kcal for it today, and then ${formatKcal(becomes.kcal)} kcal. That is ${formatKcal(Math.abs(d))} kcal ${d > 0 ? 'more' : 'less'} in ${count(uses, 'meal')}.`);
   }
   for (const t of templates) for (const m of t.meals.filter((x) => x.oddTotal)) {
     lines.push(`- **${t.name}, ${MEAL_LABELS[m.meal.key].toLowerCase()}:** the text says ${formatKcal(m.before.calories)} kcal, but its foods add up to ${formatKcal(m.foodsKcal!)} kcal. The written total is probably wrong.`);
@@ -89,7 +93,7 @@ export function writeReview({ templates, questions, leftAlone }: Conversion): st
   const meals = templates.flatMap((t) => t.meals);
   const parts = meals.flatMap((m) => m.parts);
   const open = questions.filter((q) => !q.answer.trim() || q.problem);
-  const look = worthALook(templates);
+  const look = worthALook(templates, questions);
   return `${[
     '# Converting the shared meal templates: your review',
     `The ${count(templates.length, 'shared template')} the app uses were written as text, with calories and macros typed by hand. The new meal plan builder works with foods from the food list. This file shows what each template becomes, and asks what the text doesn't say.

@@ -19,6 +19,7 @@ const uuid = (n: number) => `00000000-0000-4000-8000-${String(n).padStart(12, '0
 const FOODS: [string, number, string, number, number, number, number][] = [
   ['Almonds', 1, 'pcs', 7, 0.25, 0.26, 0.6], ['Almond Butter', 100, 'g', 614, 21, 19, 56], ['Rice', 100, 'g', 355, 9, 78, 0], ['Vegetables', 100, 'g', 30, 1.5, 5, 0.2],
   ['Egg Whites', 1, 'pcs', 17, 3.6, 0.2, 0.1], ['Cashew Nuts', 1, 'pcs', 11, 0.36, 0.88, 0.6], ['Cashews Raw', 100, 'g', 25, 1.9, 31, 43.2], ['Full Fat Paneer', 100, 'g', 375, 14, 3, 23],
+  ['Low Fat Paneer', 100, 'g', 170, 21, 4.5, 8], ['Paneer', 100, 'g', 30, 0, 2, 20],   // 188 kcal by its macros
   ['Dal, cooked', 100, 'g', 116, 7, 20, 0.4], ['Tea', 100, 'ml', 17, 0.5, 2.8, 0.5], ['Coffee Black', 100, 'ml', 1, 0.1, 0, 0],
 ];
 const foodCsv = toCsv([['id', 'name', 'serving_size', 'serving_unit', 'calories', 'protein', 'carbs', 'fats', 'created_at'],
@@ -74,17 +75,42 @@ test('a day is flagged only when it moves by more than 2%', () => {
 
 test('a written total that its own foods do not add up to is pointed out; vegetables nobody counted are not', () => {
   const meals: Written[] = [['Rice (100 g), Vegetables', 335], ['Rice (100 g), Vegetables', 355], ['Almonds (10 pcs), Cashew (5 pcs)', 125]];
-  // Also while the vegetables are still open. With a food missing, nobody can say what the total should be.
+  // Also while the vegetables are still open. A food that isn't known yet counts for what the written total leaves for it.
   for (const answers of [{}, { Vegetables: '100 g' }] as Record<string, string>[]) {
     const { templates: [t], questions } = one(meals, answers);
-    assert.deepEqual(t.meals.map((m) => m.foodsKcal), [355, 355, null, 70, 70]);
+    assert.deepEqual(t.meals.map((m) => m.foodsKcal), [355, 355, 125, 70, 70]);
     assert.deepEqual(t.meals.map((m) => m.oddTotal), [true, false, false, false, false]);
     assert.match(writeReview(one(meals, answers)), /breakfast:\*\* the text says 335 kcal, but its foods add up to 355 kcal/);
-    assert.deepEqual(questions.find((q) => q.text === 'Vegetables')!.uncounted, [1, 2]);
+    assert.deepEqual(questions.map((q) => [q.text, q.today]), [['Vegetables', 0], ['Cashew (5 pcs)', 55]]);
   }
   // A drink the written total never counted: the answer adds it, so the written total isn't called wrong.
   const tea = one([['Rice (100 g), Tea/Coffee (1 cup)', 355]], { 'Tea/Coffee (1 cup)': 'Tea 150 ml' }).templates[0].meals[0];
   assert.deepEqual([tea.after.calories, tea.oddTotal], [381, false]);
+});
+
+test('an answer that names a food whose numbers look wrong is not used without a "yes"', () => {
+  const text = 'Full Fat Paneer (100 g)';
+  const answered = (answer: string) => { const { templates: [t], questions: [q] } = one([[`Rice (100 g), ${text}`, 730]], { [text]: answer }); return { meal: t.meals[0], problem: q.problem }; };
+  const paneer = answered('Paneer');
+  assert.equal(paneer.meal.converted, null);
+  assert.match(paneer.problem!, /numbers for Paneer look wrong: 30 kcal per 100 g, but its protein, carbs and fat add up to 188 kcal.*“yes, Paneer”/);
+  assert.match(answered('Full Fat Paneer 150 g').problem!, /375 kcal per 100 g.*“yes, Full Fat Paneer 150 g”/);
+  // With a yes it is the owner's own decision.
+  assert.deepEqual([answered('yes, Paneer').meal.after.calories, answered('yes, Paneer').problem], [385, null]);
+  assert.equal(answered('yes').meal.after.calories, 730);
+});
+
+test('when an answer changes a meal, the file says that, and never blames the written total', () => {
+  const text = 'Full Fat Paneer (100 g)';
+  const meals: Written[] = [[`Rice (100 g), ${text}`, 730], [`Almonds (10 pcs), ${text}`, 445]];
+  const file = (answer: string) => writeReview(one(meals, { [text]: answer }));
+  for (const answer of ['Low Fat Paneer', 'yes, Paneer']) assert.doesNotMatch(file(answer), /written total is probably wrong/, answer);
+  assert.match(file('Low Fat Paneer'), /“Full Fat Paneer \(100 g\)” becomes Low Fat Paneer — 100 g.* 375 kcal .* 170 kcal.* 205 kcal less in 2 meals/);
+  assert.doesNotMatch(file('yes'), /” becomes/);
+  // Nor when the text names no food of the list: what the written total leaves for it says what was meant.
+  const cashew = writeReview(one([['Almonds (10 pcs), Cashew (5 pcs)', 125]], { 'Cashew (5 pcs)': 'Cashew Nuts 10 pcs' }));
+  assert.match(cashew, /“Cashew \(5 pcs\)” becomes Cashew Nuts — 10 pcs.* 55 kcal more in 1 meal/);
+  assert.doesNotMatch(cashew, /written total is probably wrong/);
 });
 
 test('two foods in one part are a question, and neither gets the other’s amount', () => {
