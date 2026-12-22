@@ -7,7 +7,7 @@ import { weightWithChange } from "@/lib/client-facts";
 import { clearMeals, replaceMeal } from "@/lib/nutrition/edit";
 import { pointerTargets } from "@/lib/nutrition/start-plan";
 import { MEAL_LABELS, planStatus } from "@/lib/nutrition/summary";
-import type { Targets } from "@/lib/nutrition/types";
+import type { ClientDiet, Targets } from "@/lib/nutrition/types";
 import { shortDate } from "@/lib/short-date";
 import { BuilderHeader } from "./BuilderHeader";
 import { ClientContextPanel } from "./ClientContextPanel";
@@ -37,7 +37,9 @@ export function ClientPlanEditor({ clientId, plan, name, onSaveAsTemplate, onCop
   const { data: activity } = useClientActivity(clientId);
   const { change } = weightWithChange(activity?.checkIns ?? [], format(new Date(), "yyyy-MM-dd"));
   const [startingOver, setStartingOver] = useState(false);
-  const borrowed = useRef(new Set<Targets>());   // targets that came with a template or another client's plan: not this client's own
+  // What came with a template or another client's plan, because this client had none: not their own, so starting over replaces it.
+  const borrowedTargets = useRef(new Set<Targets>());
+  const borrowedDiets = useRef(new Set<ClientDiet>());
   const menuButton = useRef<HTMLButtonElement>(null);
   const title = useRef<HTMLHeadingElement>(null);
   const justStarted = useRef(false);
@@ -49,12 +51,17 @@ export function ClientPlanEditor({ clientId, plan, name, onSaveAsTemplate, onCop
     title.current?.focus();
   }, [draft]);
 
-  const remember = ({ plan: started, borrowedTargets }: StartedPlan) => { if (borrowedTargets) borrowed.current.add(started.targets); };
-  const own = draft ? draft.targets : plan.pointer && pointerTargets(plan.pointer);
+  const remember = ({ plan: started, borrowed }: StartedPlan) => {
+    if (borrowed.targets) borrowedTargets.current.add(started.targets);
+    if (borrowed.diet) borrowedDiets.current.add(started.dietType); else borrowedDiets.current.clear();
+  };
+  const targets = draft ? draft.targets : plan.pointer && pointerTargets(plan.pointer);
+  const diet = draft ? draft.dietType : plan.pointer?.dietType ?? null;
   const client = {
     clientId, name,
-    targets: own && !borrowed.current.has(own) ? own : null,
-    diet: draft?.dietType ?? plan.pointer?.dietType ?? null,
+    targets: targets && !borrowedTargets.current.has(targets) ? targets : null,
+    diet: diet && !borrowedDiets.current.has(diet) ? diet : null,
+    planDiet: diet,
     weightKg: plan.profile.weightKg,
   };
 
@@ -88,7 +95,10 @@ export function ClientPlanEditor({ clientId, plan, name, onSaveAsTemplate, onCop
           goal={plan.profile.goal}
           mealCount={draft.meals.length}
           diet={draft.dietType}
-          onDietChange={(dietType) => edits.edit((d) => ({ ...d, dietType }))}
+          onDietChange={(dietType) => {
+            borrowedDiets.current.clear();   // now the coach has chosen
+            edits.edit((d) => ({ ...d, dietType }));
+          }}
           status={planStatus({ dirty, storedLocally, justPublished, publishedOn: plan.publishedAt ? shortDate(plan.publishedAt) : null, name })}
           canPublish={dirty}
           publishing={publishing}

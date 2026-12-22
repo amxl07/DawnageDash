@@ -8,7 +8,7 @@ import type { Food, MealPlanDraft } from '../../client/src/lib/nutrition/types';
 import { itemFromFood, unitOptions } from '../../client/src/lib/nutrition/units';
 import { foods } from '../fixtures/meal-plan-asha';
 import { FAKE_SUPABASE } from './fake-supabase';
-import { ASHA_ID, ITEM_PLAN, PRIYA_ID, type Row } from './fixtures';
+import { ASHA_ID, ITEM_PLAN, PRIYA_ID, SANA_ID, type Row } from './fixtures';
 import { NO_PLAN_ID, RPC, addField, addFood, amount, coachPage, day, draftWrites, meal, open, planMenu, row, startBlank, status, storedDraft } from './meal-page';
 
 const coach = coachPage();
@@ -327,6 +327,7 @@ test('convert: changing a food by search never brings an amount nobody gave', as
   // Another unit keeps the amount of food.
   await almonds.getByRole('combobox', { name: 'Unit for Almonds' }).click();
   await page.getByRole('option', { name: 'almond', exact: true }).click();
+  await expect(almonds.getByRole('combobox', { name: 'Unit for Almonds' })).toBeFocused();   // the picker gives the focus back a moment later
   await expect(almonds.getByRole('textbox')).toHaveValue('13');
   await almonds.getByRole('textbox').fill('0');
   await expect(almonds.getByRole('button', { name: 'Confirm' })).toBeDisabled();
@@ -898,4 +899,51 @@ test('M7: with the plan open again, a failure shows there and not as a message t
   await expect(page.getByRole('alert')).toContainText("Couldn't publish. Your changes are kept on this device.");
   await expect(page.getByText("Couldn't publish Priya's plan.")).toHaveCount(0);
   await expect(amount(page, 'Rice, raw')).toHaveValue('80');
+});
+
+test('T11-17: the client’s own diet type stays, so their warnings stay on', async ({ page }) => {
+  // Sana's targets say Vegetarian; Priya's plan has eggs.
+  const sanaDiet = (value: string) => patchUser(SANA_ID, { active_meal_plan: JSON.stringify({ calories: 1600, dietType: value }) });
+  sanaDiet('Vegetarian');
+  await open(page, SANA_ID, 'No meal plan yet');
+  await expect(page.getByText("Only the meals are used. Sana's targets and diet type stay as they are.")).toBeVisible();
+  await page.getByRole('tab', { name: 'From another client' }).click();
+  await page.getByRole('button', { name: 'Priya Nair' }).click();
+  await page.getByRole('button', { name: "Copy Priya's plan" }).click();
+  await expect(page.getByRole('combobox', { name: 'Diet type' })).toHaveText('Vegetarian');
+  await expect(row(page, 'Whole egg')).toContainText('Not vegetarian');
+  await expect(row(page, 'Egg white')).toContainText('Not vegetarian');
+  // The same for a template of another diet, when starting over.
+  await planMenu(page, 'Start over from a template');
+  await page.getByRole('combobox', { name: 'Diet type of the templates' }).click();
+  await page.getByRole('option', { name: 'Non-vegetarian' }).click();
+  await page.getByRole('button', { name: /^Use / }).first().click();
+  await expect(page.getByTestId('written-meal')).toHaveCount(5);
+  await expect(page.getByRole('combobox', { name: 'Diet type' })).toHaveText('Vegetarian');
+  await expect(meal(page, 'lunch')).toContainText('Not vegetarian');       // chicken
+  // The picker is still the coach's.
+  await page.getByRole('combobox', { name: 'Diet type' }).click();
+  await page.getByRole('option', { name: 'Non-vegetarian' }).click();
+  await expect(meal(page, 'lunch')).not.toContainText('Not vegetarian');
+});
+
+test('T11-17: a diet type borrowed from a template does not stick, one the coach picked does', async ({ page }) => {
+  await open(page, NO_PLAN_ID, 'No meal plan yet');                        // Neha: no targets, no diet type
+  await expect(page.getByText('Only the meals are used.')).toHaveCount(0);
+  const pick = async (diet: string) => {
+    await page.getByRole('combobox', { name: 'Diet type of the templates' }).click();
+    await page.getByRole('option', { name: diet, exact: true }).click();
+    await page.getByRole('button', { name: /^Use / }).first().click();
+  };
+  const shown = page.getByRole('combobox', { name: 'Diet type', exact: true });
+  await pick('Non-vegetarian');
+  await expect(shown).toHaveText('Non-vegetarian');
+  await planMenu(page, 'Start over from a template');
+  await pick('Eggetarian');
+  await expect(shown).toHaveText('Eggetarian');                            // nobody chose Non-vegetarian for Neha
+  await shown.click();
+  await page.getByRole('option', { name: 'Vegetarian', exact: true }).click();
+  await planMenu(page, 'Start over from a template');
+  await pick('Non-vegetarian');
+  await expect(shown).toHaveText('Vegetarian');                            // this one the coach did choose
 });

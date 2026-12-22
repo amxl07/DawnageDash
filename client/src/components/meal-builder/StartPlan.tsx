@@ -12,8 +12,8 @@ export interface StartedPlan {
   plan: MealPlanDraft;
   /** "from Vegetarian Plan 1600", "from Priya's plan", "with a blank plan". */
   how: string;
-  /** The targets are the source's: the client had none, and nobody has chosen them. */
-  borrowedTargets: boolean;
+  /** What the client had none of, so the source's was taken. Nobody has chosen it for them. */
+  borrowed: { targets: boolean; diet: boolean };
 }
 
 export interface StartPlanProps {
@@ -23,26 +23,28 @@ export interface StartPlanProps {
   /** The client's own targets and diet type, null when nobody has set them. */
   targets: Targets | null;
   diet: ClientDiet | null;
+  /** The diet of the plan on screen, also when it came with a template: its templates show first. */
+  planDiet: ClientDiet | null;
   weightKg: number | null;
 }
 
 /** The chooser, and the targets and diet type when the plan can't start without them (T11-18). */
 function StartChoices({ templates, onStart, ...client }: StartPlanProps & { templates: StartTemplates; onStart: (started: StartedPlan) => void }) {
-  const { targets, weightKg } = client;
+  const { targets, diet, weightKg } = client;
   const blankButton = useRef<HTMLButtonElement>(null);
   /** What the targets are needed for: a blank plan (no source), or a source that has none. */
   const [asking, setAsking] = useState<{ source: MealPlanDraft | null; how: string; diet: ClientDiet | null } | null>(null);
 
   const pick = (source: MealPlanDraft, from: string) => {
     const how = `from ${from}`;
-    const plan = planFromSource(source, targets);
-    if (plan) onStart({ plan, how, borrowedTargets: targets === null });
-    else setAsking({ source, how, diet: source.dietType });
+    const plan = planFromSource(source, { targets, diet });
+    if (plan) onStart({ plan, how, borrowed: { targets: targets === null, diet: diet === null } });
+    else setAsking({ source, how, diet: diet ?? source.dietType });
   };
   const startWith = (chosen: Targets) => {
     if (!asking?.diet) return;
-    const plan = asking.source ? planFromSource({ ...asking.source, dietType: asking.diet }, chosen) : blankDraft(asking.diet, chosen);
-    if (plan) onStart({ plan, how: asking.how, borrowedTargets: false });
+    const plan = asking.source ? planFromSource(asking.source, { targets: chosen, diet: asking.diet }) : blankDraft(asking.diet, chosen);
+    if (plan) onStart({ plan, how: asking.how, borrowed: { targets: false, diet: false } });
   };
 
   return (
@@ -51,14 +53,14 @@ function StartChoices({ templates, onStart, ...client }: StartPlanProps & { temp
         {...client}
         templates={templates}
         onPick={pick}
-        onBlank={() => setAsking({ source: null, how: "with a blank plan", diet: client.diet })}
+        onBlank={() => setAsking({ source: null, how: "with a blank plan", diet })}
         blankRef={blankButton}
       />
       {asking ? (
         <TargetsDialog
           targets={targets}
           weightKg={weightKg}
-          diet={{ value: asking.diet, onChange: (diet) => setAsking({ ...asking, diet }) }}
+          diet={{ value: asking.diet, onChange: (value) => setAsking({ ...asking, diet: value }) }}
           onSave={startWith}
           onClose={() => { setAsking(null); blankButton.current?.focus(); }}
         />

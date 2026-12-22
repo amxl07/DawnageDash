@@ -12,7 +12,7 @@ import { dietWarning, uncheckedDiets, writtenWarnings } from '../client/src/lib/
 import { searchWords, splitLegacyDescription, suggestFood } from '../client/src/lib/nutrition/legacy';
 import { toSaveMeals } from '../client/src/lib/nutrition/plan-io';
 import { searchFoods } from '../client/src/lib/nutrition/search';
-import { phoneNote, planFromSource, templateChoices, type TemplateInput } from '../client/src/lib/nutrition/start-plan';
+import { keptNote, phoneNote, planFromSource, templateChoices, type TemplateInput } from '../client/src/lib/nutrition/start-plan';
 import type { Food, LegacyMeal, Meal, MealPlanDraft } from '../client/src/lib/nutrition/types';
 import { unitOptions } from '../client/src/lib/nutrition/units';
 import { leavingPath } from '../client/src/lib/leave-guard';
@@ -320,14 +320,16 @@ test('templateChoices: an unreadable template keeps the diet of its row', () => 
 });
 
 const own = { calories: 1500, protein: 100, carbs: null, fats: null };
-test('planFromSource brings the meals and diet, keeps the client’s own targets, and clears locks', () => {
-  const source: MealPlanDraft = { dietType: 'Eggetarian', targets: { calories: 1750, protein: 110, carbs: null, fats: null }, meals: ashaMeals() };
+const nobody = { targets: null, diet: null };
+test('planFromSource brings the meals, keeps the client’s own targets and diet type, and clears locks', () => {
+  const source: MealPlanDraft = { dietType: 'Non-Vegetarian', targets: { calories: 1750, protein: 110, carbs: null, fats: null }, meals: ashaMeals() };
   source.meals[0].items[0].locked = true;
   const before = structuredClone(source);
-  const mine = planFromSource(source, own)!;
-  assert.deepEqual([mine.targets, mine.dietType], [own, 'Eggetarian']);
+  const mine = planFromSource(source, { targets: own, diet: 'Vegetarian' })!;
+  assert.deepEqual([mine.targets, mine.dietType], [own, 'Vegetarian']);          // I4: her warnings stay on
   assert.ok(mine.meals.every((m) => m.items.every((i) => !('locked' in i))));
-  assert.ok(samePlan(planFromSource(source, null), { ...before, meals: ashaMeals() }));
+  assert.ok(samePlan(planFromSource(source, nobody), { ...before, meals: ashaMeals() }));   // no targets and no diet type yet: the source's
+  assert.deepEqual([planFromSource(source, { targets: null, diet: 'Eggetarian' })!.dietType, planFromSource(source, { targets: own, diet: null })!.dietType], ['Eggetarian', 'Non-Vegetarian']);
   assert.deepEqual(source, before);   // the source is another client's plan: never touched
 });
 
@@ -336,9 +338,16 @@ test('planFromSource keeps written meals exactly, and has no plan without a calo
     dietType: 'Vegetarian', targets: { calories: 0, protein: 0, carbs: 0, fats: 0 },
     meals: [{ key: 'lunch', title: '', items: [], legacy: written('Dal (30g)', { protein: null }) }],
   };
-  assert.equal(planFromSource(source, null), null);   // such a draft couldn't be published or restored: ask for targets first
-  assert.deepEqual(planFromSource(source, own)!.meals.find((m) => m.key === 'lunch')!.legacy, written('Dal (30g)', { protein: null }));
-  assert.deepEqual(planFromSource({ ...source, targets: { calories: 1600, protein: 0, carbs: 0, fats: 0 } }, null)!.targets, { calories: 1600, protein: null, carbs: null, fats: null });
+  assert.equal(planFromSource(source, nobody), null);   // such a draft couldn't be published or restored: ask for targets first
+  assert.deepEqual(planFromSource(source, { targets: own, diet: null })!.meals.find((m) => m.key === 'lunch')!.legacy, written('Dal (30g)', { protein: null }));
+  assert.deepEqual(planFromSource({ ...source, targets: { calories: 1600, protein: 0, carbs: 0, fats: 0 } }, nobody)!.targets, { calories: 1600, protein: null, carbs: null, fats: null });
+});
+
+test('keptNote says what stays the client’s own', () => {
+  assert.equal(keptNote({ targets: own, diet: 'Vegetarian' }, 'Sana'), "Only the meals are used. Sana's targets and diet type stay as they are.");
+  assert.equal(keptNote({ targets: null, diet: 'Vegetarian' }, 'Sana'), "Sana's diet type stays as it is.");
+  assert.equal(keptNote({ targets: own, diet: null }, null), "The client's targets stay as they are.");
+  assert.equal(keptNote(nobody, 'Sana'), null);
 });
 
 test('blankDraft takes the targets and diet the coach chose, and makes nothing up', () => {

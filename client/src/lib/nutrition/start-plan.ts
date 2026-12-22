@@ -45,18 +45,29 @@ export function templateChoices(rows: TemplateInput[], target: number | null): T
   }).sort((a, b) => rank(a) - rank(b) || distance(a) - distance(b) || a.name.localeCompare(b.name));
 }
 
+/** What this client already has; null for what nobody has chosen for them. */
+export interface OwnChoices { targets: Targets | null; diet: ClientDiet | null }
+
 /**
- * A plan for this client from someone else's meals: a template, or another client's plan. It brings the meals and the diet type.
- * The client's own targets stay when they have any. Locks don't come along: they belong to the plan they were set on.
+ * A plan for this client from someone else's meals: a template, or another client's plan. The client's own targets and diet type
+ * stay when they have any, so the numbers and the warnings are about them; otherwise the source's are taken. Locks don't come
+ * along: they belong to the plan they were set on.
  * null when neither side has a calorie target, because such a plan could be neither published nor restored.
  */
-export function planFromSource(source: MealPlanDraft, own: Targets | null): MealPlanDraft | null {
+export function planFromSource(source: MealPlanDraft, own: OwnChoices): MealPlanDraft | null {
   const t = source.targets;
   const some = (n: number | null) => (n !== null && n > 0 ? n : null);   // old templates list 0 for "not known"
-  const targets = own ?? { calories: t.calories, protein: some(t.protein), carbs: some(t.carbs), fats: some(t.fats) };
+  const targets = own.targets ?? { calories: t.calories, protein: some(t.protein), carbs: some(t.carbs), fats: some(t.fats) };
   if (!(targets.calories > 0)) return null;
   const meals = source.meals.map((m) => ({ ...m, items: m.items.map(({ locked: _locked, ...item }) => item) }));
-  return { dietType: source.dietType, targets, meals };
+  return { dietType: own.diet ?? source.dietType, targets, meals };
+}
+
+/** "Only the meals are used. Sana's targets and diet type stay as they are."; null when the source brings both. */
+export function keptNote({ targets, diet }: OwnChoices, name: string | null): string | null {
+  if (!targets && !diet) return null;
+  const kept = targets && diet ? 'targets and diet type stay as they are' : targets ? 'targets stay as they are' : 'diet type stays as it is';
+  return `${targets && diet ? 'Only the meals are used. ' : ''}${name ? `${name}'s` : "The client's"} ${kept}.`;
 }
 
 /**
