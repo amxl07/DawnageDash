@@ -1287,3 +1287,19 @@ test('N6: a publish that fails while the next page is still loading says so, and
   await expect(messages.filter({ hasText: 'Supplements copied' })).toBeVisible();
   await expect(messages.filter({ hasText: "Couldn't publish Priya's plan." })).toBeVisible();
 });
+
+test('N8: a click made while the page that was left is still loading its successor is not asked about again', async ({ page }) => {
+  coach.allow('rpc/save_meal_plan');
+  await dirtyPlan(page);
+  const release = await holdPublish(page);
+  await page.getByRole('button', { name: 'Publish to Priya' }).click();
+  const loaded = await holdPageCode(page, 'Dashboard');
+  await page.evaluate(() => history.pushState(null, '', location.pathname.replace('nutrition', 'overview')));
+  await tab(page, 'Nutrition').click();                                    // the coach is not on the plan any more: nothing to ask
+  await expect(prompt(page)).toHaveCount(0);
+  await expect(page).toHaveURL(/\/nutrition$/);
+  await expect(page.getByRole('button', { name: 'Publishing…' })).toBeVisible();
+  release();
+  await expect(status(page)).toHaveText('Published just now · Priya will see it in the app');
+  loaded();
+});

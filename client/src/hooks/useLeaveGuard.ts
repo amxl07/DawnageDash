@@ -1,5 +1,5 @@
 import { useEffect, useLayoutEffect, useRef } from "react";
-import { leavingPath } from "@/lib/leave-guard";
+import { leavingPath, onThisPage } from "@/lib/leave-guard";
 
 type Go = () => void;
 
@@ -24,10 +24,11 @@ export function useLeaveGuard(active: boolean, onLeave: (go: Go) => void) {
 
   useEffect(() => {
     if (!active) return;
-    const ask = (go: Go) => latest.current(go);
+    const stillHere = onThisPage();
+    const ask = (go: Go) => { if (stillHere()) latest.current(go); else go(); };   // already left: nothing to ask
     const onClick = (e: MouseEvent) => {
       const link = (e.target as Element | null)?.closest?.<HTMLAnchorElement>("a[href]");
-      if (following || !link || !leavingPath(e, link, window.location.href)) return;
+      if (!stillHere() || following || !link || !leavingPath(e, link, window.location.href)) return;
       // Caught on its way down, before the link's own handlers: they run when the click is repeated.
       e.preventDefault();
       e.stopPropagation();
