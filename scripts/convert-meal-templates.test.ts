@@ -151,7 +151,8 @@ test('the forms an answer can take', () => {
   assert.equal(answered('Dal (100 g)', 'Dal, cooked'), 'Dal, cooked 100 g');
   assert.equal(answered('Full Fat Paneer (100 g)', 'yes'), 'Full Fat Paneer 100 g');
   // Anything unclear is a problem to report, never a guess.
-  assert.match(answered('Vegetables', 'yes'), /needs a food and an amount/);
+  assert.match(answered('Vegetables', 'yes'), /needs an amount, for example “Vegetables 100 g”/);
+  assert.match(answered('Cashew (5 pcs)', 'yes'), /needs a food, for example “Cashew Nuts”/);
   assert.match(answered('Vegetables', '100'), /unit/);
   assert.match(answered('Vegetables', 'Vegetable 1 katori'), /no “katori” for Vegetables.*“Vegetables 100 g”/);
   assert.match(answered('Vegetables', 'Gravy 100 g'), /No food in the list is called “Gravy”/);
@@ -164,6 +165,8 @@ test('answers as people write them', () => {
     ['Tea/Coffee (1 cup)', '150 ml Tea', 'Tea 150 ml'], ['Tea/Coffee (1 cup)', 'Black coffee 150ml', 'Black Coffee 150 ml'],
     ['Full Fat Paneer (100 g)', 'yes, it is right', 'Full Fat Paneer 100 g'], ['Full Fat Paneer (100 g)', "Yes it's correct.", 'Full Fat Paneer 100 g'], ['Full Fat Paneer (100 g)', 'OK', 'Full Fat Paneer 100 g'],
     ['Full Fat Paneer (100 g)', 'No, use Low Fat Paneer', 'Low Fat Paneer 100 g'], ['Full Fat Paneer (100 g)', 'Paneer 100 g, yes', 'Paneer 100 g'],
+    ['Vegetables', 'vegetables,100 gm', 'Vegetables 100 g'], ['Vegetables', 'about 100 g', 'Vegetables 100 g'], ['Vegetables', 'It should be 100 g', 'Vegetables 100 g'],
+    ['Full Fat Paneer (100 g)', 'yes, 375 is right', 'Full Fat Paneer 100 g'], ['Full Fat Paneer (100 g)', 'yes 375', 'Full Fat Paneer 100 g'],
     ['Vegetables', 'skip', 'stays as text'], ['Vegetables', 'Skip this one', 'stays as text'], ['Vegetables', "don't know", 'stays as text'], ['Vegetables', 'not sure.', 'stays as text'], ['Vegetables', 'no change', 'stays as text'],
   ]) assert.equal(answered(written, answer), becomes, answer);
 });
@@ -178,6 +181,8 @@ test('an answer that cannot be used says what is wrong with it, and what to writ
     ['Vegetables', '100 g gravy', /No food in the list is called “gravy”/], ['Vegetables', 'skip the oil, 100 g', /No food/], ['Rice and Dal (100 g)', 'Rice', /isn't clear.*“Rice 10 g”/],
     // The owner is asked which number is right, so the number alone is about calories, not about grams.
     ['Full Fat Paneer (100 g)', '275', /calories.*food list/], ['Full Fat Paneer (100 g)', '275 is right', /calories.*food list/],
+    ['Full Fat Paneer (100 g)', 'It is 275', /calories.*food list/], ['Full Fat Paneer (100 g)', 'yes, 275', /calories.*food list/],
+    ['Cashew (5 pcs)', 'Cashews Raw', /look wrong.*no “pcs” for Cashews Raw/], ['Cashew (5 pcs)', '5', /needs a food, for example “Cashew Nuts”/], ['Vegetables', '0 g', /The amount “0 g” isn't clear/],
     // Said in passing, or against it: neither is a yes to what is odd.
     ['Full Fat Paneer (100 g)', 'ok, Paneer', /look wrong/], ['Full Fat Paneer (100 g)', 'no low fat paneer', /No food in the list is called “no low fat paneer”.*Closest: Low Fat Paneer/],
     ['Tea/Coffee (1 cup)', 'Coffee', /No food in the list is called “Coffee”.*Closest: .*Black Coffee/],
@@ -316,6 +321,7 @@ test('the file shows what each meal becomes, and how it looks in the app', () =>
   assert.match(file, /^- \*\*Mid-morning snack\*\* waits for question \d: Rice 100 g, “Vegetables”\. 355 kcal, as today\./m);
   assert.match(file, /^- \*\*Lunch:\*\* Cashew Nuts 5 pcs \(written as “Cashew \(5 pcs\)”\)\. 55 kcal, as today\./m);
   assert.match(file, /```\nAlmonds and Rice\nAlmonds — 10 pcs\nRice — 40 g\n```/, 'as the app shows it');
+  assert.match(writeReview(one([['Cashew (5 pcs), Vegetables', 55], ['Vegetables', 0]])), /^- \*\*Breakfast\*\* waits for questions 1 and 2: “Cashew \(5 pcs\)”, “Vegetables”\./m);
   assert.match(writeReview(one([['Rice (100 g), Vegetables', 355]], { Vegetables: 'skip' })), /^- \*\*Breakfast\*\* stays as text: Rice \(100 g\), Vegetables\. 355 kcal, as today\./m);
   // Protein, carbs and fat are mentioned where they change by a gram or more: written 2.5, 2.6 and 6.
   assert.match(writeReview(one([['Rice (100 g)', 355]])), /Rice 100 g\. 355 kcal, as today\. Protein 2\.5 → 9 g, carbs 2\.6 → 78 g, fat 6 → 0 g\./);

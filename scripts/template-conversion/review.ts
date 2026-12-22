@@ -22,7 +22,7 @@ const change = (before: number, after: number) => {
 const dayLine = (t: TemplateResult) => (Math.round(t.before.calories) === Math.round(t.after.calories)
   ? `${formatKcal(t.before.calories)} kcal, no change` : `${formatKcal(t.before.calories)} → ${formatKcal(t.after.calories)} kcal (${change(t.before.calories, t.after.calories)})${t.moved ? ` ${MARK}` : ''}`);
 
-/** "Vegetarian Plan 1200, 1400; Vegan Plan": what names have in common before a number is written once. */
+/** "Veg Plan 1200, 1400; Egg Plan 1200": what names have in common before a number is written once. */
 function nameList(names: string[]): string {
   const groups = new Map<string, string[]>();
   for (const name of names) {
@@ -173,8 +173,8 @@ function mealLine(m: MealResult, asked: Asked): string {
     const same = Math.round(m.before.calories) === Math.round(m.after.calories);
     return `- **${label}:** ${foods}. ${same ? today : `${formatKcal(m.before.calories)} → ${formatKcal(m.after.calories)} kcal`}.${macrosChanged(m.before, m.after)}`;
   }
-  const waits = Array.from(new Set(m.parts.filter((p) => !p.food).map((p) => asked.get(answerKey(p.text))).filter((a) => a && (!a.q.answer.trim() || a.q.problem)).map((a) => a!.n)));
-  return waits.length > 0 ? `- **${label}** waits for question ${and(waits.map(String))}: ${foods}. ${today}.` : `- **${label}** stays as text: ${m.written.description || 'nothing is written'}. ${today}.`;
+  const waits = Array.from(new Set(m.parts.filter((p) => !p.food).map((p) => asked.get(answerKey(p.text))).filter((a) => a && (!a.q.answer.trim() || a.q.problem)).map((a) => a!.n))).sort((a, b) => a - b);
+  return waits.length > 0 ? `- **${label}** waits for ${waits.length === 1 ? 'question' : 'questions'} ${and(waits.map(String))}: ${foods}. ${today}.` : `- **${label}** stays as text: ${m.written.description || 'nothing is written'}. ${today}.`;
 }
 
 const details = (t: TemplateResult, asked: Asked) => [

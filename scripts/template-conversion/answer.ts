@@ -19,6 +19,8 @@ const YES = /^(?:yes|yep|yeah|y|ok|okay|correct|right)\b[\s,.:;–—-]*|[\s,.:;
 const IT_IS_RIGHT = /^(?:please|keep)?\s*(?:(?:it|that|this)(?:['’]?s| is)?\s*)?(?:right|correct|fine|ok|okay|good|true)?(?: as (?:it (?:is|stands)|written))?$/i;
 /** "No, use Low Fat Paneer". Not "no low fat paneer", which may mean the opposite. */
 const NO_BUT = /^no(?:\s*[,.:;–—-]\s*|\s+(?=it |use |take ))(?:it (?:is|should be) |use |take )?/i;
+/** What people put in front of a number: "about 100 g", "it is 275". */
+const FILLER = /^(?:(?:it(?:['’]?s| is| should be)|should be|about|around|approx(?:\.|imately)?|ca\.?|~)\s*)+(?=\d)/i;
 
 const NUMBER = String.raw`\d+\/[1-9]\d*|\d[\d.,]*`;
 const RANGE = /\d\s*(?:g|ml|pcs)?\s*(?:[-–—]|\bto\b|\bor\b)\s*\d/i;
@@ -42,7 +44,7 @@ function readAnswer(answer: string, isFood: (name: string) => boolean): Reading 
   if (yes) said = trim(said.replace(YES, ''));
   if (yes && IT_IS_RIGHT.test(said)) return { kind: 'yes' };
   const sure = yes !== null && /\by/i.test(yes[0]);   // "ok, Paneer" is only a way to start; "yes, Paneer" is what a problem asks for
-  if (!isFood(said)) said = said.replace(NO_BUT, '');
+  if (!isFood(said)) said = said.replace(NO_BUT, '').replace(FILLER, '').replace(/([a-z)]),(?=\d)/gi, '$1, ');
 
   const unclear = (problem: string): Reading => ({ kind: 'unclear', problem });
   const food = (name: string, amount: { number: string; unit: string } | null): Reading => ({ kind: 'food', said, sure, name: name.trim().replace(/[,;:]$/, ''), amount });
@@ -88,49 +90,59 @@ const A_LOT = { kcal: 400, grams: 500 };
 const VERY_LITTLE = 5;
 
 /** More, or less, than one food in one meal usually is: likely a typing mistake, and one answer goes into many meals. */
-function oddAmount(item: MealItem, said: string): string[] {
+function oddAmount(item: MealItem, said: string): string {
   const kcal = itemNutrients(item).calories;
   const base = item.quantity * item.unit_base_amount;
   const grams = isMassUnit(item.base.serving_unit) ? base : null;
   const adds = `${formatKcal(kcal)} kcal each time`;
-  if (kcal > A_LOT.kcal || (grams !== null && grams > A_LOT.grams)) return [`“${said}” is a lot of ${item.food_name} for one meal: ${adds}.`];
-  return grams !== null && grams < VERY_LITTLE ? [`“${said}” is very little ${item.food_name}: ${adds}.`] : [];
+  if (kcal > A_LOT.kcal || (grams !== null && grams > A_LOT.grams)) return `“${said}” is a lot of ${item.food_name} for one meal: ${adds}.`;
+  return grams !== null && grams < VERY_LITTLE ? `“${said}” is very little ${item.food_name}: ${adds}.` : '';
 }
+
+/** How to write this food as the answer: its name alone when it takes the amount in the text, else with an amount. */
+const example = (part: ConvertPart, food: Food): string => (partItem(chooseFood(part, food, null)) ? food.name : `${food.name} ${exampleAmount(food)}`);
 
 /** The part with the answer's food and amount, or why it can't be used. null when the text is to stay as it is. */
 export function applyAnswer(part: ConvertPart, answer: string, foods: Food[], diet: ClientDiet): { part: ConvertPart } | { problem: string } | null {
   const read = readAnswer(answer, (name) => foodsNamed(name, foods).length > 0);
   if (read.kind === 'leave') return null;
   if (read.kind === 'unclear') return { problem: read.problem };
-  if (read.kind === 'yes') return partItem(part) ? { part } : { problem: `“${part.written.text}” needs a food and an amount, for example “${part.food?.name ?? 'Rice'} 100 g”.` };
+  const usable = (name: string) => closestFoods(name, foods).filter((f) => !doubtfulValues(f));
+  const incomplete = () => {
+    const suggested = part.food ?? usable(part.written.name)[0];
+    return { problem: `“${part.written.text}” needs ${part.food ? 'an amount' : 'a food'}${suggested ? `, for example “${example(part, suggested)}”` : ''}.` };
+  };
+  if (read.kind === 'yes') return partItem(part) ? { part } : incomplete();
 
   const { said, sure, name, amount } = read;
   const food = name ? suggestFood({ name }, foods) : part.food;
   if (!food) {
-    if (!name) return { problem: `Say which food “${part.written.text}” is.` };
-    const closest = closestFoods(name, foods).filter((f) => !doubtfulValues(f)).slice(0, 4).map((f) => f.name).join(', ');
+    if (!name) return incomplete();
+    const closest = usable(name).slice(0, 4).map((f) => f.name).join(', ');
     return { problem: foodsNamed(name, foods).length > 1
       ? `More than one food in the list is called “${name}”, with different values.`
       : `No food in the list is called “${name}”.${closest ? ` Closest: ${closest}.` : ''}` };
   }
-  if (amount && !name && doubtfulValues(food) && !UNIT.test(amount.unit)) return { problem: NOT_CALORIES };   // "275": which number is right is what the file asks
-  if (amount && !amount.unit) return { problem: `“${said}” needs a unit, for example “${food.name} ${amount.number} ${food.serving_unit}”.` };
   const quantity = amount && readNumber(amount.number);
+  // The file asks which number of this food is right, so a number alone is about its calories: "yes, 375", "275".
+  if (amount && !name && doubtfulValues(food) && !UNIT.test(amount.unit)) return sure && quantity === food.calories && partItem(part) ? { part } : { problem: NOT_CALORIES };
+  if (amount && !amount.unit) return { problem: `“${said}” needs a unit, for example “${food.name} ${amount.number} ${food.serving_unit}”.` };
   if (amount && (quantity === null || !CLEAR_COMMA.test(amount.number))) return { problem: `The amount “${amount.number}” isn't clear. Write it without a comma, for example “${exampleAmount(food)}”, with a point for a part of one: “1.5”.` };
+
+  // What the owner has to look at once more. A "yes" with the answer says that it was meant.
+  const wrong = doubtfulValues(food) && !sure ? `The food list's numbers for ${food.name} look wrong: ${wrongNumbers(food)}. Correct that food in the food list first, or name another food. ` : '';
   // The answer's own amount, or the one the text already gives.
   const next = chooseFood(amount ? { ...part, written: { text: said, name: name || food.name, quantity, unit: amount.unit } } : part, food, null);
-  if (!partItem(next)) {
-    const write = `Write the amount you mean, for example “${food.name} ${exampleAmount(food)}”.`;
+  const item = partItem(next);
+  if (!item) {
     const unit = amount?.unit ?? part.written.unit;
-    return { problem: unit && next.note?.includes('is not a unit of') ? `The food list has no “${unit}” for ${food.name}, only ${formatAmount(food.serving_size)} ${food.serving_unit}. ${write}` : `The amount isn't clear from the text. ${write}` };
+    const why = unit && next.note?.includes('is not a unit of') ? `The food list has no “${unit}” for ${food.name}, only ${formatAmount(food.serving_size)} ${food.serving_unit}.`
+      : amount ? `The amount “${amount.number} ${amount.unit}” isn't clear.` : "The amount isn't clear from the text.";
+    return { problem: `${wrong}${why} Write the amount you mean, for example “${food.name} ${exampleAmount(food)}”.` };
   }
   const offDiet = partWarnings({ text: food.name, name: food.name, quantity: null, unit: null }, food, diet, null);
   if (offDiet.length > 0) return { problem: `${food.name} can't go in a ${DIET_LABELS[diet].toLowerCase()} template (${offDiet.join(', ').toLowerCase()}).` };
-  // What the owner has to look at once more. A "yes" with the answer says that it was meant.
-  const odd = sure ? [] : [
-    ...(doubtfulValues(food) ? [`The food list's numbers for ${food.name} look wrong: ${wrongNumbers(food)}. Correct that food in the food list first, or name another food.`] : []),
-    ...(amount ? oddAmount(partItem(next)!, `${amount.number} ${amount.unit}`) : []),
-  ];
-  if (odd.length > 0) return { problem: `${odd.join(' ')} If it is right after all, answer “yes, ${said}”.` };
+  const odd = `${wrong}${amount && !sure ? oddAmount(item, `${amount.number} ${amount.unit}`) : ''}`;
+  if (odd) return { problem: `${odd.trim()} If it is right after all, answer “yes, ${said}”.` };
   return { part: { ...next, written: part.written } };
 }
