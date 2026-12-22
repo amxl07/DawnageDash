@@ -33,7 +33,7 @@ export function MealTemplatesTab({ scope, onScope, coachId }: MealTemplatesTabPr
   /** A new template is on this device until it is saved: a shared one that is still empty must not reach anyone's phone. */
   const begin = (name: string, draft: MealPlanDraft, owner: string | null): boolean => {
     const id = crypto.randomUUID();
-    if (!writeKept({ id, name, coachId: owner, draft, opened: null })) {
+    if (!user || !writeKept(user.id, { id, name, coachId: owner, draft, opened: null })) {
       toast({ variant: "destructive", title: "This browser can't keep a new template", description: "Its storage is full or turned off." });
       return false;
     }

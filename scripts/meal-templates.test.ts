@@ -339,16 +339,37 @@ test('unsaved changes are kept whole and read back; anything that is not a templ
     key: (i: number) => Array.from(data.keys())[i] ?? null, get length() { return data.size; },
   };
   const kept: KeptTemplate = { id: 'a', name: 'Mine', coachId: 'riya', draft: plan(), opened: item('a', { coachId: 'riya' }) };
-  assert.equal(writeKept(kept), true);
-  assert.equal(writeKept({ ...kept, id: 'b', coachId: null, opened: null }), true);
+  assert.equal(writeKept('riya', kept), true);
+  assert.equal(writeKept('riya', { ...kept, id: 'b', coachId: null, opened: null }), true);
   data.set('dawnage-meal-draft:priya', JSON.stringify(plan()));            // a client's draft is something else
-  data.set('dawnage-template-draft:c', 'not json');
-  data.set('dawnage-template-draft:d', JSON.stringify({ ...kept, id: 'other' }));
-  data.set('dawnage-template-draft:e', JSON.stringify({ ...kept, id: 'e', draft: { ...plan(), targets: { calories: 0 } } }));
-  assert.deepEqual(readKept('a'), JSON.parse(JSON.stringify(kept)));
-  assert.deepEqual(keptTemplates().map((k) => [k.id, k.opened === null]), [['a', false], ['b', true]]);
-  clearKept('a');
-  assert.deepEqual(keptTemplates().map((k) => k.id), ['b']);
+  data.set('dawnage-template-draft:riya:c', 'not json');
+  data.set('dawnage-template-draft:riya:d', JSON.stringify({ ...kept, id: 'other' }));
+  data.set('dawnage-template-draft:riya:e', JSON.stringify({ ...kept, id: 'e', draft: { ...plan(), targets: { calories: 0 } } }));
+  assert.deepEqual(readKept('riya', 'a'), JSON.parse(JSON.stringify(kept)));
+  assert.deepEqual(keptTemplates('riya').map((k) => [k.id, k.opened === null]), [['a', false], ['b', true]]);
+  // Minor 3: another coach on the same computer sees none of them, and their own changes to the same template take nothing away.
+  assert.deepEqual([keptTemplates('dev'), readKept('dev', 'b')], [[], null]);
+  assert.equal(writeKept('dev', { ...kept, id: 'b', name: 'By Dev', coachId: null, opened: null }), true);
+  clearKept('dev', 'a');
+  assert.deepEqual([readKept('riya', 'b')!.name, readKept('dev', 'b')!.name, readKept('riya', 'a')!.name], ['Mine', 'By Dev', 'Mine']);
+  clearKept('riya', 'a');
+  assert.deepEqual(keptTemplates('riya').map((k) => k.id), ['b']);
   (globalThis as { localStorage?: unknown }).localStorage = { getItem: () => null, setItem: () => { throw new Error('full'); } };
-  assert.equal(writeKept(kept), false);
+  assert.equal(writeKept('riya', kept), false);
+});
+test('changes kept before 22 December 2026 have no owner: a coach’s own are theirs, shared ones show until someone goes on with them', () => {
+  const data = new Map<string, string>();
+  (globalThis as { localStorage?: unknown }).localStorage = {
+    getItem: (k: string) => data.get(k) ?? null, setItem: (k: string, v: string) => { data.set(k, v); }, removeItem: (k: string) => { data.delete(k); },
+    key: (i: number) => Array.from(data.keys())[i] ?? null, get length() { return data.size; },
+  };
+  const old = (id: string, coachId: string | null): KeptTemplate => ({ id, name: `Old ${id}`, coachId, draft: plan(), opened: null });
+  for (const k of [old('own', 'riya'), old('all', null)]) data.set(`dawnage-template-draft:${k.id}`, JSON.stringify(k));
+  assert.deepEqual([keptTemplates('riya').map((k) => k.id), keptTemplates('dev').map((k) => k.id), readKept('dev', 'own')], [['own', 'all'], ['all'], null]);
+  assert.equal(writeKept('dev', { ...old('all', null), name: 'Dev’s now' }), true);
+  assert.deepEqual([keptTemplates('riya').map((k) => k.id), keptTemplates('dev').map((k) => k.name)], [['own'], ['Dev’s now']]);
+  clearKept('dev', 'own');                                                  // not theirs to clear
+  assert.equal(readKept('riya', 'own')!.name, 'Old own');
+  clearKept('riya', 'own');
+  assert.deepEqual(keptTemplates('riya'), []);
 });

@@ -586,6 +586,20 @@ const unsavedShared = async (page: Page) => {
   await expect(status(page)).toHaveText(`Not saved yet · ${KEPT}`);
 };
 
+test('minor 3: what another coach has not saved on this computer isn’t in the library, and stays theirs', async ({ page }) => {
+  await unsavedShared(page);
+  const theirs = 'dawnage-template-draft:someone-else';
+  await page.evaluate(([mine, other]) => {                                 // as if another coach had made it here
+    const key = Object.keys(localStorage).find((k) => k.startsWith(mine))!;
+    localStorage.setItem(`${other}:${key.slice(mine.length)}`, localStorage.getItem(key)!);
+  }, [`dawnage-template-draft:${COACH_ID}:`, theirs]);
+  await back(page).click();
+  await page.getByRole('dialog').getByRole('button', { name: 'Discard' }).click();
+  await expect(library(page)).toHaveCount(18);
+  await expect(card(page, /Mine 1450/)).toHaveCount(0);
+  expect(await page.evaluate((k) => Object.keys(localStorage).filter((x) => x.startsWith(k)).length, theirs)).toBe(1);
+});
+
 test('I9: when the permission can’t be read, an unsaved shared template isn’t called deleted, and Retry opens it', async ({ page }) => {
   await unsavedShared(page);
   const permission = await permissionFails(page);

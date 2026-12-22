@@ -36,6 +36,8 @@ const leaveWords = (name: string, isNew: boolean): LeaveWords => ({
 });
 
 export interface TemplateEditorProps {
+  /** The coach who is signed in: the changes kept on this device are theirs. */
+  userId: string;
   start: KeptTemplate;
   /** The row as it is now, when it isn't the one the kept changes started from any more. null: it was deleted. undefined: nothing is different. */
   newer?: MealTemplateItem | null;
@@ -47,14 +49,14 @@ export interface TemplateEditorProps {
 }
 
 /** One template on the builder: its own targets and diet type, and nothing about any client. */
-export function TemplateEditor({ start, newer, canShare, onClose, onOpen, onCopy }: TemplateEditorProps) {
+export function TemplateEditor({ userId, start, newer, canShare, onClose, onOpen, onCopy }: TemplateEditorProps) {
   const { id, coachId } = start;
   const { toast } = useToast();
-  const work = useTemplateDraft(start);
+  const work = useTemplateDraft(userId, start);
   const { draft, opened, dirty, storedLocally } = work;
   const edits = useDraftEdits(draft, work.setDraft);
   const shared = useMealTemplateList("global").data ?? [];
-  const saving = useTemplateSaving({ id, coachId, work, shared, onOpen });
+  const saving = useTemplateSaving({ userId, id, coachId, work, shared, onOpen });
   const { name, twin, question, setQuestion, setFailure } = saving;
   const remove = useDeleteMealTemplate();
   const [assigning, setAssigning] = useState(false);
@@ -82,7 +84,7 @@ export function TemplateEditor({ start, newer, canShare, onClose, onOpen, onCopy
       }
     }
     work.discard();
-    clearKept(id);
+    clearKept(userId, id);
     toast({ title: opened ? "Template deleted" : "Template discarded" });
     onClose();
   };

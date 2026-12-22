@@ -9,12 +9,12 @@ type Next<T> = T | ((current: T) => T);
 
 /**
  * The coach's working copy of a template: its name and its plan. Changes are kept in this browser until they are saved or discarded,
- * so closing the tab or pressing Back loses nothing.
+ * so closing the tab or pressing Back loses nothing. `userId`: the coach who is signed in, whose changes they are.
  * - opened: the saved row the changes are compared with, and what a save expects to find. null for a template that was never saved.
  * - dirty: it differs from `opened`, or was never saved.
  * - storedLocally: false when the browser couldn't keep the changes.
  */
-export function useTemplateDraft(start: KeptTemplate) {
+export function useTemplateDraft(userId: string, start: KeptTemplate) {
   const [name, setName] = useState(start.name);
   const [draft, setDraftState] = useState<MealPlanDraft>(start.draft);
   const [opened, setOpened] = useState<MealTemplateItem | null>(start.opened);
@@ -26,9 +26,9 @@ export function useTemplateDraft(start: KeptTemplate) {
   const dirty = !thrownAway && (opened === null || name.trim() !== opened.name || !samePlan(draft, saved));
 
   useEffect(() => {
-    if (!dirty) { clearKept(id); setStoredLocally(true); return; }
-    setStoredLocally(writeKept({ id, name, coachId, draft, opened }));
-  }, [id, coachId, name, draft, opened, dirty]);
+    if (!dirty) { clearKept(userId, id); setStoredLocally(true); return; }
+    setStoredLocally(writeKept(userId, { id, name, coachId, draft, opened }));
+  }, [userId, id, coachId, name, draft, opened, dirty]);
 
   // The builder's edits can hand over null where a client may have no plan; a template always has one.
   const setDraft = useCallback((next: Next<MealPlanDraft | null>) => {
@@ -45,9 +45,9 @@ export function useTemplateDraft(start: KeptTemplate) {
     }, []),
     /** Back to the saved template. One that was never saved is gone. */
     discard: useCallback(() => {
-      clearKept(id);
+      clearKept(userId, id);
       if (opened && saved) { setName(opened.name); setDraftState(saved); } else setThrownAway(true);
-    }, [id, opened, saved]),
+    }, [userId, id, opened, saved]),
   };
 }
 export type TemplateWork = ReturnType<typeof useTemplateDraft>;

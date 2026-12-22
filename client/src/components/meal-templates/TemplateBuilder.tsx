@@ -28,7 +28,8 @@ export function TemplateBuilder({ templateId, onClose, onOpen, onCopy }: Templat
   const { user } = useAuth();
   const { canEditGlobal, isLoading: checking, isUnknown, refetch: checkAgain } = useTemplatePermissions();
   // A template that was never saved is only on this device: there is nothing to wait for.
-  const kept = useMemo(() => readKept(templateId), [templateId]);
+  const userId = user!.id;   // the page needs a sign-in; who that is owns the changes kept on this device
+  const kept = useMemo(() => readKept(userId, templateId), [userId, templateId]);
   const isNew = kept !== null && kept.opened === null;
   const { data: now, isError, isFetching, refetch } = useMealTemplate(templateId);
   const [loaded, setLoaded] = useState<{ row: MealTemplateItem | null } | null>(null);   // the first answer; a later read must not swap the editor's start
@@ -50,16 +51,16 @@ export function TemplateBuilder({ templateId, onClose, onOpen, onCopy }: Templat
   const row = loaded?.row ?? null;
   const coachId = row ? row.coachId : kept?.coachId ?? null;
   if (coachId === null && checking) return <TemplateSkeleton />;
-  const canEdit = coachId === null ? canEditGlobal : coachId === user?.id;
+  const canEdit = coachId === null ? canEditGlobal : coachId === userId;
   const plan = row && templatePlan(row);
 
   if (kept && canEdit) {
     const newer = isNew ? undefined : row === null ? null : same(row, kept.opened!) ? undefined : row;
-    return <TemplateEditor start={kept} newer={newer} canShare={canEditGlobal} onClose={onClose} onOpen={onOpen} onCopy={onCopy} />;
+    return <TemplateEditor userId={userId} start={kept} newer={newer} canShare={canEditGlobal} onClose={onClose} onOpen={onOpen} onCopy={onCopy} />;
   }
   // The changes this coach made are still there, whatever became of the template or of the permission (I9).
   const unknown = coachId === null && isUnknown;
-  const copyKept = () => { if (kept && onCopy({ name: kept.name, draft: kept.draft })) clearKept(templateId); };
+  const copyKept = () => { if (kept && onCopy({ name: kept.name, draft: kept.draft })) clearKept(userId, templateId); };
   const notice = !canEdit && (unknown || kept) ? <PermissionNotice answer={unknown ? "unknown" : "no"} kept={kept !== null} onRetry={() => void checkAgain()} onCopy={copyKept} /> : null;
   if (!row && kept) {
     return <Problem title={isNew ? `“${kept.name}” isn't saved yet` : `“${kept.name}” was deleted`} text={isNew ? "It is only on this device." : "Someone deleted it after you started your changes."} notice={notice} onClose={onClose} />;
@@ -67,7 +68,7 @@ export function TemplateBuilder({ templateId, onClose, onOpen, onCopy }: Templat
   if (!row) return <Problem title="This template doesn't exist any more" text="Someone deleted it." onClose={onClose} />;
   if (!plan) return <Unreadable row={row} canDelete={canEdit} onClose={onClose} />;
   return canEdit
-    ? <TemplateEditor start={{ id: row.id, name: row.name, coachId: row.coachId, draft: plan, opened: row }} canShare={canEditGlobal} onClose={onClose} onOpen={onOpen} onCopy={onCopy} />
+    ? <TemplateEditor userId={userId} start={{ id: row.id, name: row.name, coachId: row.coachId, draft: plan, opened: row }} canShare={canEditGlobal} onClose={onClose} onOpen={onOpen} onCopy={onCopy} />
     : <TemplateView template={row} plan={plan} notice={notice} onClose={onClose} onCopy={onCopy} />;
 }
 

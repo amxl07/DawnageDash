@@ -23,6 +23,8 @@ export type Question =
   | { kind: "delete" };
 
 export interface TemplateSavingProps {
+  /** The coach who is signed in. */
+  userId: string;
   id: string;
   /** null: shared. */
   coachId: string | null;
@@ -34,7 +36,7 @@ export interface TemplateSavingProps {
 }
 
 /** Saving a template, sharing a copy of it, and every way in which that can need an answer first. */
-export function useTemplateSaving({ id, coachId, work, shared, onOpen }: TemplateSavingProps) {
+export function useTemplateSaving({ userId, id, coachId, work, shared, onOpen }: TemplateSavingProps) {
   const { toast } = useToast();
   const mutation = useSaveMealTemplate();
   const [question, setQuestion] = useState<Question | null>(null);
@@ -70,7 +72,7 @@ export function useTemplateSaving({ id, coachId, work, shared, onOpen }: Templat
       return result;
     } catch (error) {
       tried.current.set(template.id, [...before, templateValues(template)]);
-      const kept = readKept(id) ? "Your changes are kept on this device." : "Keep this page open: your changes aren't kept on this device.";
+      const kept = readKept(userId, id) ? "Your changes are kept on this device." : "Keep this page open: your changes aren't kept on this device.";
       const landed = error instanceof TwoShared || error instanceof NotChecked;   // saved, and still not right: the message says how
       const message = landed ? (error as Error).message : `${error instanceof TimedOut ? "Couldn't confirm that the template was saved." : "Couldn't save the template."} ${kept}`;
       if (inView()) setFailure({ message, detail: null, retry }); else toast({ variant: "destructive", title: landed ? `“${template.name}” needs another look.` : `Couldn't save “${template.name}”.`, description: message, duration: Infinity });
@@ -101,9 +103,9 @@ export function useTemplateSaving({ id, coachId, work, shared, onOpen }: Templat
     if (!result) return false;
     if (!result.ok) { ask(result, null); return false; }
     // Also when this page has gone: what is kept on the device must know about the save.
-    const kept = readKept(id);
-    if (kept && kept.name.trim() === work.name.trim() && samePlan(kept.draft, draft)) clearKept(id);
-    else if (kept) writeKept({ ...kept, opened: result.saved });
+    const kept = readKept(userId, id);
+    if (kept && kept.name.trim() === work.name.trim() && samePlan(kept.draft, draft)) clearKept(userId, id);
+    else if (kept) writeKept(userId, { ...kept, opened: result.saved });
     if (!work.name.trim()) work.setName(name);
     last.current = result.saved;
     work.follow(result.saved, "keep edits");
