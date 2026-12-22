@@ -606,6 +606,7 @@ test('C1: every other way a row changes leaves each amount its own', async ({ pa
   // Duplicate, into a meal and next to its own rows.
   await page.getByRole('button', { name: 'More options for Rice, raw' }).click();
   await page.getByRole('menuitem', { name: 'Breakfast' }).click();
+  await expect(lunch.getByRole('button', { name: 'More options for Rice, raw' })).toBeFocused();   // the menu gives the focus back a moment after it closes
   await keepsItsOwnAmount(amount(breakfast, 'Rice, raw'), '60');
   await keepsItsOwnAmount(milk, '200');
   // Replace: focus goes to the new food's amount.
