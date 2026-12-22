@@ -1,5 +1,5 @@
 import { userRole as roleOf } from "@/lib/utils";
-import { lazy, Suspense } from "react";
+import { lazy, Suspense, useEffect, type ReactNode } from "react";
 import { Switch, Route, Redirect } from "wouter";
 import { queryClient } from "./lib/queryClient";
 import { QueryClientProvider } from "@tanstack/react-query";
@@ -7,14 +7,14 @@ import { Toaster } from "@/components/ui/toaster";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import { SidebarProvider, SidebarTrigger } from "@/components/ui/sidebar";
 import { AppSidebar } from "@/components/AppSidebar";
-import { CoachSidebar } from "@/components/CoachSidebar";
-import { AdminSidebar } from "@/components/AdminSidebar";
-import { NotificationBell } from "@/components/NotificationBell";
 import { AuthProvider, useAuth } from "@/contexts/AuthContext";
 import { ProtectedRoute } from "@/components/ProtectedRoute";
 import { ClientAppMoved, clientAppUrl } from "@/components/ClientAppMoved";
 import { showsClientAppMoved } from "@/lib/client-app";
 import { useLocation } from "wouter";
+import { ThemeProvider } from "@/components/shell/ThemeProvider";
+import { AppShell } from "@/components/shell/AppShell";
+import { clientPath, legacyRouteToTab } from "@/lib/client-routes";
 
 // Lazy-loaded pages — each loads only when navigated to
 const Dashboard = lazy(() => import("@/pages/Dashboard"));
@@ -33,6 +33,7 @@ const WeeklyFeedback = lazy(() => import("@/pages/WeeklyFeedback"));
 const Media = lazy(() => import("@/pages/Media"));
 const Profile = lazy(() => import("@/pages/Profile"));
 const WorkoutLogs = lazy(() => import("@/pages/WorkoutLogs"));
+const ClientWorkspace = lazy(() => import("@/pages/client/ClientWorkspace"));
 const Login = lazy(() => import("@/pages/Login"));
 const ResetPassword = lazy(() => import("@/pages/ResetPassword"));
 const Privacy = lazy(() => import("@/pages/Privacy"));
@@ -47,8 +48,19 @@ function PageLoader() {
 }
 
 function Router() {
-  const { user, viewedUserId, viewedCoachId } = useAuth();
+  const { user, viewedUserId, setViewedUserId, viewedCoachId } = useAuth();
   const role = roleOf(user);
+  const [location] = useLocation();
+  // The roster means no client is being viewed (also when reached with the browser's back/forward buttons).
+  useEffect(() => {
+    if (viewedUserId && (location === '/coach/clients' || location === '/admin/clients')) setViewedUserId(null);
+  }, [location, viewedUserId, setViewedUserId]);
+  // A coach or admin who is viewing a client belongs on that client's page, not on the old stand-alone routes.
+  const legacy = (path: string, page: ReactNode) => {
+    const tab = legacyRouteToTab(path);
+    if ((role === 'coach' || role === 'admin') && viewedUserId && tab) return <Redirect replace to={clientPath(viewedUserId, tab)} />;
+    return page;
+  };
 
   return (
     <Suspense fallback={<PageLoader />}>
@@ -59,15 +71,22 @@ function Router() {
         <Route path="/">
           <ProtectedRoute>
             {role === 'admin' && !viewedCoachId ? (
-              <Redirect to="/admin/dashboard" />
+              <Redirect replace to="/admin/dashboard" />
             ) : role === 'admin' && viewedCoachId && !viewedUserId ? (
-              <Redirect to="/coach/clients" />
+              <Redirect replace to="/coach/clients" />
             ) : role === 'coach' && !viewedUserId ? (
-              <Redirect to="/coach/clients" />
+              <Redirect replace to="/coach/clients" />
             ) : (
-              <Dashboard />
+              legacy('/', <Dashboard />)
             )}
           </ProtectedRoute>
+        </Route>
+        <Route path="/clients/:id/:tab?">
+          {(params) => (
+            <ProtectedRoute>
+              {role === 'coach' || role === 'admin' ? <ClientWorkspace id={params.id} tab={params.tab} /> : <Redirect replace to="/" />}
+            </ProtectedRoute>
+          )}
         </Route>
         {/* Admin Routes */}
         <Route path="/admin/dashboard">
@@ -118,37 +137,37 @@ function Router() {
         </Route>
         <Route path="/check-ins">
           <ProtectedRoute>
-            <CheckIns />
+            {legacy('/check-ins', <CheckIns />)}
           </ProtectedRoute>
         </Route>
         <Route path="/measurements">
           <ProtectedRoute>
-            <Measurements />
+            {legacy('/measurements', <Measurements />)}
           </ProtectedRoute>
         </Route>
         <Route path="/plans">
           <ProtectedRoute>
-            <Plans />
+            {legacy('/plans', <Plans />)}
           </ProtectedRoute>
         </Route>
         <Route path="/weekly-feedback">
           <ProtectedRoute>
-            <WeeklyFeedback />
+            {legacy('/weekly-feedback', <WeeklyFeedback />)}
           </ProtectedRoute>
         </Route>
         <Route path="/media">
           <ProtectedRoute>
-            <Media />
+            {legacy('/media', <Media />)}
           </ProtectedRoute>
         </Route>
         <Route path="/workout-logs">
           <ProtectedRoute>
-            <WorkoutLogs />
+            {legacy('/workout-logs', <WorkoutLogs />)}
           </ProtectedRoute>
         </Route>
         <Route path="/profile">
           <ProtectedRoute>
-            <Profile />
+            {legacy('/profile', <Profile />)}
           </ProtectedRoute>
         </Route>
         <Route component={NotFound} />
@@ -159,7 +178,7 @@ function Router() {
 
 function AppContent() {
   // IMPORTANT: All hooks must be called unconditionally at the top
-  const { user, loading, viewedUserId, viewedCoachId, passwordRecoveryPending } = useAuth();
+  const { user, loading, passwordRecoveryPending } = useAuth();
   const [location] = useLocation();
 
   // Show full-screen loader while auth is initializing
@@ -188,54 +207,19 @@ function AppContent() {
     "--sidebar-width-icon": "3rem",
   };
 
-  // Now we can use viewedUserId safely since it was extracted above
   const userRole = roleOf(user);
 
   // Clients use the new web app; the privacy page stays readable here. Coaches and admins are unchanged.
   if (clientAppUrl && showsClientAppMoved({ appUrl: clientAppUrl, role: userRole, location })) {
     return <ClientAppMoved appUrl={clientAppUrl} />;
   }
-  const isAdminViewingCoach = userRole === 'admin' && !!viewedCoachId;
-  const isAdminDashboard = userRole === 'admin' && !viewedCoachId;
-  const isCoachDashboard = (userRole === 'coach' && !viewedUserId) || (isAdminViewingCoach && !viewedUserId);
 
-  // Admin Dashboard with AdminSidebar
-  if (isAdminDashboard) {
+  // Coaches and admins always get the capsule shell, whether or not a client is being viewed.
+  if (userRole === 'admin' || userRole === 'coach') {
     return (
-      <SidebarProvider style={sidebarStyle as React.CSSProperties}>
-        <div className="flex h-screen w-full">
-          <AdminSidebar />
-          <div className="flex flex-col flex-1">
-            <header className="flex items-center justify-between p-4 border-b sticky top-0 z-50 bg-background">
-              <SidebarTrigger data-testid="button-sidebar-toggle" />
-              <NotificationBell />
-            </header>
-            <main className="flex-1 overflow-auto p-4 md:p-8">
-              <Router />
-            </main>
-          </div>
-        </div>
-      </SidebarProvider>
-    );
-  }
-
-  // Coach Dashboard with CoachSidebar
-  if (isCoachDashboard) {
-    return (
-      <SidebarProvider style={sidebarStyle as React.CSSProperties}>
-        <div className="flex h-screen w-full">
-          <CoachSidebar />
-          <div className="flex flex-col flex-1">
-            <header className="flex items-center justify-between p-4 border-b sticky top-0 z-50 bg-background">
-              <SidebarTrigger data-testid="button-sidebar-toggle" />
-              <NotificationBell />
-            </header>
-            <main className="flex-1 overflow-auto p-4 md:p-8">
-              <Router />
-            </main>
-          </div>
-        </div>
-      </SidebarProvider>
+      <AppShell role={userRole}>
+        <Router />
+      </AppShell>
     );
   }
 
@@ -262,8 +246,10 @@ export default function App() {
     <QueryClientProvider client={queryClient}>
       <AuthProvider>
         <TooltipProvider>
-          <AppContent />
-          <Toaster />
+          <ThemeProvider>
+            <AppContent />
+            <Toaster />
+          </ThemeProvider>
         </TooltipProvider>
       </AuthProvider>
     </QueryClientProvider>

@@ -1,0 +1,352 @@
+/**
+ * Sample data for the screenshot harness: a fictional coach (Riya Menon) with eight clients, shaped like the
+ * real tables (see sqlmigrationfiles/ and client/src). "Today" is fixed so every run draws the same pages.
+ */
+export type Row = Record<string, unknown>;
+
+export const TODAY = '2026-12-19';
+/** Saturday 19 December 2026, 10:15 in Asia/Kolkata. */
+export const NOW = new Date('2026-12-19T04:45:00Z');
+export const TIMEZONE = 'Asia/Kolkata';
+
+const uuid = (group: number, n: number) => `00000000-0000-4000-${String(group).padStart(4, '0')}-${String(n).padStart(12, '0')}`;
+export const COACH_ID = uuid(1, 1);
+export const ADMIN_ID = uuid(1, 2);
+export const clientId = (i: number) => uuid(2, i);
+const OTHER_COACH_IDS = [uuid(1, 3), uuid(1, 4)];
+
+export const daysAgo = (n: number): string => {
+  const [y, m, d] = TODAY.split('-').map(Number);
+  return new Date(Date.UTC(y, m - 1, d - n)).toISOString().slice(0, 10);
+};
+const stamp = (n: number, time = '07:30:00') => `${daysAgo(n)}T${time}+05:30`;
+/** Deterministic pseudo-random in [0, 1) so the data never changes between runs. */
+const noise = (a: number, b: number) => ((Math.sin(a * 12.9898 + b * 78.233) * 43758.5453) % 1 + 1) % 1;
+
+// ---------------------------------------------------------------------------------------------------------
+// People
+// ---------------------------------------------------------------------------------------------------------
+
+type ClientSpec = {
+  name: string; pkg: 'elite' | 'standard' | 'beginner'; months: number; startedDaysAgo: number;
+  lastCheckInGap: number; adherence: number; weeklyGap: number | null; measurementGap: number | null; photoGap: number | null;
+  weight: number; weeklyChange: number; note?: string; coachId?: string;
+  goal: string; injuries?: string; allergies?: string;
+  weekly?: Partial<Record<'joint_pain' | 'missed_sessions' | 'recovery_issues' | 'feedback', string>>;
+};
+
+const RIYA_CLIENTS: ClientSpec[] = [
+  { name: 'Vikram Shah', pkg: 'standard', months: 3, startedDaysAgo: 60, lastCheckInGap: 9, adherence: 0.45, weeklyGap: 14, measurementGap: 20, photoGap: 40, weight: 88.4, weeklyChange: -0.2, goal: 'Lose fat', note: 'Travelling for work most weeks. Plan sent as a PDF as well.', weekly: { feedback: 'Hard to eat on plan while travelling.' } },
+  { name: 'Karan Malhotra', pkg: 'elite', months: 6, startedDaysAgo: 120, lastCheckInGap: 6, adherence: 0.7, weeklyGap: 8, measurementGap: 9, photoGap: 12, weight: 79.2, weeklyChange: -0.3, goal: 'Build muscle', injuries: 'Left knee', weekly: { joint_pain: 'Left knee hurts on deep squats', feedback: 'Strength is up, knee still sore.' } },
+  { name: 'Rahul Iyer', pkg: 'beginner', months: 3, startedDaysAgo: 25, lastCheckInGap: 0, adherence: 0.95, weeklyGap: 4, measurementGap: 5, photoGap: 5, weight: 94.6, weeklyChange: -0.7, goal: 'Lose fat', note: 'Very keen. Keep the plan simple for the first month.' },
+  { name: 'Sana Qureshi', pkg: 'standard', months: 3, startedDaysAgo: 45, lastCheckInGap: 1, adherence: 0.8, weeklyGap: 3, measurementGap: 3, photoGap: 10, weight: 63.1, weeklyChange: -0.4, goal: 'Tone up', weekly: { missed_sessions: '2', feedback: 'Missed two sessions after exams.' } },
+  { name: 'Asha Rao', pkg: 'elite', months: 6, startedDaysAgo: 60, lastCheckInGap: 0, adherence: 0.92, weeklyGap: 2, measurementGap: 2, photoGap: 2, weight: 68.3, weeklyChange: -0.5, goal: 'Lose fat', allergies: 'Allergic to peanuts and prawns', note: 'Eggetarian. Allergic to peanuts and prawns. Prefers a light dinner.', weekly: { feedback: 'Feeling stronger. Dinner portions are filling.' } },
+  { name: 'Neha Kapoor', pkg: 'standard', months: 6, startedDaysAgo: 150, lastCheckInGap: 3, adherence: 0.75, weeklyGap: 6, measurementGap: 14, photoGap: 21, weight: 71.8, weeklyChange: -0.2, goal: 'Tone up' },
+  { name: 'Priya Nair', pkg: 'beginner', months: 1, startedDaysAgo: 28, lastCheckInGap: 0, adherence: 0.88, weeklyGap: 5, measurementGap: 7, photoGap: 7, weight: 59.4, weeklyChange: -0.3, goal: 'Lose fat', note: 'Package ends in two days. Ask about renewing.' },
+  { name: 'Arjun Mehta', pkg: 'elite', months: 3, startedDaysAgo: 80, lastCheckInGap: 12, adherence: 0.3, weeklyGap: 25, measurementGap: 35, photoGap: 50, weight: 101.5, weeklyChange: 0.1, goal: 'Lose fat', injuries: 'Lower back', weekly: { recovery_issues: 'Poor sleep, back stiff', feedback: 'Busy quarter-end at work.' } },
+];
+
+const OTHER_CLIENTS: ClientSpec[] = [
+  { name: 'Ishaan Verma', pkg: 'standard', months: 3, startedDaysAgo: 50, lastCheckInGap: 1, adherence: 0.8, weeklyGap: 3, measurementGap: 6, photoGap: 9, weight: 82.0, weeklyChange: -0.3, goal: 'Build muscle', coachId: OTHER_COACH_IDS[0] },
+  { name: 'Tara Bose', pkg: 'elite', months: 6, startedDaysAgo: 90, lastCheckInGap: 2, adherence: 0.85, weeklyGap: 4, measurementGap: 8, photoGap: 15, weight: 66.7, weeklyChange: -0.2, goal: 'Tone up', coachId: OTHER_COACH_IDS[0] },
+  { name: 'Dev Kulkarni', pkg: 'beginner', months: 3, startedDaysAgo: 33, lastCheckInGap: 7, adherence: 0.5, weeklyGap: 12, measurementGap: 21, photoGap: 33, weight: 90.2, weeklyChange: -0.1, goal: 'Lose fat', coachId: OTHER_COACH_IDS[0] },
+  { name: 'Meghna Sethi', pkg: 'standard', months: 3, startedDaysAgo: 70, lastCheckInGap: 0, adherence: 0.9, weeklyGap: 1, measurementGap: 4, photoGap: 4, weight: 61.0, weeklyChange: -0.4, goal: 'Lose fat', coachId: OTHER_COACH_IDS[1] },
+  { name: 'Yash Rathore', pkg: 'elite', months: 6, startedDaysAgo: 140, lastCheckInGap: 4, adherence: 0.7, weeklyGap: 9, measurementGap: 12, photoGap: 18, weight: 85.5, weeklyChange: -0.2, goal: 'Build muscle', coachId: OTHER_COACH_IDS[1] },
+  { name: 'Zoya Ansari', pkg: 'beginner', months: 3, startedDaysAgo: 20, lastCheckInGap: 0, adherence: 0.9, weeklyGap: 6, measurementGap: 6, photoGap: 6, weight: 57.8, weeklyChange: -0.5, goal: 'Tone up', coachId: OTHER_COACH_IDS[1] },
+];
+
+const ALL_CLIENTS = [...RIYA_CLIENTS, ...OTHER_CLIENTS];
+const specOf = (i: number) => ALL_CLIENTS[i - 1];
+const emailOf = (name: string) => `${name.toLowerCase().replace(/[^a-z]+/g, '.')}@example.invalid`;
+const isoDate = (n: number) => daysAgo(n);
+const addMonths = (date: string, months: number) => {
+  const d = new Date(`${date}T00:00:00Z`);
+  d.setUTCMonth(d.getUTCMonth() + months);
+  return d.toISOString().slice(0, 10);
+};
+
+const ASHA = RIYA_CLIENTS.findIndex((c) => c.name === 'Asha Rao') + 1;
+export const ASHA_ID = clientId(ASHA);
+
+const coachRow = (id: string, name: string, extra: Row = {}): Row => ({
+  id, email: emailOf(name), full_name: name, role: 'coach', coach_id: null, phone_number: '+919800000000', avatar_url: null,
+  created_at: stamp(400), package_type: null, package_duration: null, package_start_date: null, profile_data: {},
+  active_meal_plan: null, active_workout_plan: null, onboarding_step: 3, can_edit_global_templates: false, ...extra,
+});
+
+const MEAL_PLAN_ASHA = JSON.stringify({ calories: 1600, dietType: 'Eggetarian' });
+const WORKOUT_PLAN_ASHA = JSON.stringify({ level: 'Beginner', workoutType: 'GYM_WORKOUT', subCategory: '0_EXPERIENCE', daysPerWeek: 3 });
+
+const clientRows: Row[] = ALL_CLIENTS.map((spec, index) => {
+  const id = clientId(index + 1);
+  const startDate = isoDate(spec.startedDaysAgo);
+  return {
+    id, email: emailOf(spec.name), full_name: spec.name, role: 'client', coach_id: spec.coachId ?? COACH_ID,
+    phone_number: `+9198${String(10000000 + index * 137).slice(0, 8)}`, avatar_url: null, created_at: stamp(spec.startedDaysAgo + 3),
+    package_type: spec.pkg, package_duration: spec.months, package_start_date: startDate,
+    profile_data: { goal: spec.goal, injuries: spec.injuries ?? null, medicalCondition: null, allergies: spec.allergies ?? null },
+    active_meal_plan: id === ASHA_ID ? MEAL_PLAN_ASHA : null, active_workout_plan: id === ASHA_ID ? WORKOUT_PLAN_ASHA : null,
+    training_note: id === ASHA_ID ? 'Start with machines for the first two weeks. Add 2.5 kg only when every set is clean.' : null,
+    nutrition_note: id === ASHA_ID ? 'Two litres of water before 4 pm. Keep dinner light and finish by 8:30 pm.' : null,
+    supplements_data: id === ASHA_ID ? JSON.stringify([{ id: 's1', name: 'Whey protein', serving: '1 scoop', timing: 'After training' }, { id: 's2', name: 'Vitamin D3', serving: '1 tablet', timing: 'With breakfast' }]) : null,
+    onboarding_step: 3, can_edit_global_templates: false,
+  };
+});
+
+export const USERS: Row[] = [
+  coachRow(COACH_ID, 'Riya Menon', { can_edit_global_templates: true }),
+  coachRow(ADMIN_ID, 'Dawnage Admin', { role: 'admin', can_edit_global_templates: true }),
+  coachRow(OTHER_COACH_IDS[0], 'Dev Patel'),
+  coachRow(OTHER_COACH_IDS[1], 'Meera Joshi'),
+  ...clientRows,
+];
+
+// ---------------------------------------------------------------------------------------------------------
+// Per-client history
+// ---------------------------------------------------------------------------------------------------------
+
+const WORKOUT_CYCLE = ['done', 'done', 'rest_day', 'done', 'cardio_day', 'done', 'rest_day'];
+const DIGESTION = ['none', 'none', 'none', 'bloated', 'none'];
+
+const dailyCheckIns: Row[] = [];
+const weeklyCheckIns: Row[] = [];
+const bodyMeasurements: Row[] = [];
+const progressPhotos: Row[] = [];
+const coachNotes: Row[] = [];
+const coachClientHistory: Row[] = [];
+const clientPayments: Row[] = [];
+const paymentTransactions: Row[] = [];
+
+ALL_CLIENTS.forEach((spec, index) => {
+  const i = index + 1;
+  const id = clientId(i);
+
+  for (let d = spec.lastCheckInGap; d < Math.min(spec.startedDaysAgo, 75); d++) {
+    if (d !== spec.lastCheckInGap && noise(i, d) > spec.adherence) continue;
+    const date = isoDate(d);
+    const status = WORKOUT_CYCLE[(d + i) % 7];
+    dailyCheckIns.push({
+      id: uuid(3, i * 1000 + d), user_id: id, date, morning_weight: Number((spec.weight + spec.weeklyChange * (d / 7) * -1 + (noise(d, i) - 0.5) * 0.4).toFixed(1)),
+      sleep_hours: Number((6 + noise(i, d + 1) * 2.2).toFixed(1)), workout_status: status, workout_performance: status === 'done' ? 6 + Math.round(noise(d, i + 2) * 3) : null,
+      nutrition_score: 5 + Math.round(noise(i + 3, d) * 4), calorie_intake: 1450 + Math.round(noise(d, i + 4) * 350), water_liters: Number((2 + noise(d, i + 5) * 1.6).toFixed(1)),
+      daily_steps: 5500 + Math.round(noise(d, i + 6) * 6000), protein: 95 + Math.round(noise(d, i + 7) * 45), carbs: 140 + Math.round(noise(d, i + 8) * 70), fats: 40 + Math.round(noise(d, i + 9) * 25),
+      energy_level: 5 + Math.round(noise(i + 5, d) * 4), hunger_level: 3 + Math.round(noise(i + 6, d) * 4), stress_level: 2 + Math.round(noise(i + 7, d) * 5),
+      digestion: DIGESTION[(d + i) % DIGESTION.length], notes: null, created_at: stamp(d, '21:10:00'), updated_at: stamp(d, '21:10:00'),
+    });
+  }
+
+  if (spec.weeklyGap !== null) {
+    for (let w = 0; w < 5; w++) {
+      const gap = spec.weeklyGap + w * 7;
+      if (gap >= spec.startedDaysAgo) break;
+      const latest = w === 0;
+      weeklyCheckIns.push({
+        id: uuid(4, i * 100 + w), user_id: id, created_at: stamp(gap, '19:40:00'), week_start_date: isoDate(gap + 4),
+        overall_feeling: latest ? 'Good, steady week' : 'Good', weekly_wins: latest ? 'Hit every session and the water target' : 'Stayed consistent',
+        nutrition_adherence: latest && spec.adherence < 0.6 ? 'No' : 'Yes', digestion: 'Good', enjoying_meals: 'Yes', hunger_levels: 'Manageable', nutrition_questions: null,
+        training_progress: latest && spec.adherence < 0.6 ? 'No' : 'Yes', enjoying_training: 'Yes',
+        missed_sessions: latest ? spec.weekly?.missed_sessions ?? 'No' : 'No', joint_pain: latest ? spec.weekly?.joint_pain ?? 'No' : 'No',
+        step_count: String(6500 + w * 300), training_questions: null, recovery_issues: latest ? spec.weekly?.recovery_issues ?? 'No' : 'No',
+        water_intake: '3', stress_level: String(3 + (w % 3)), overall_experience: 'Very good', feedback: latest ? spec.weekly?.feedback ?? null : null,
+      });
+    }
+  }
+
+  if (spec.measurementGap !== null) {
+    for (let m = 0; m < 4; m++) {
+      const gap = spec.measurementGap + m * 14;
+      if (gap >= spec.startedDaysAgo) break;
+      bodyMeasurements.push({
+        id: uuid(5, i * 100 + m), user_id: id, date: isoDate(gap), weight: Number((spec.weight + m * 0.9).toFixed(1)), body_fat_percentage: Number((27 + m * 0.6 - (i % 3) * 2).toFixed(1)),
+        muscle_mass: Number((28 - m * 0.2).toFixed(1)), chest: 92 - m * 0.4, waist: Number((80 + m * 1.1).toFixed(1)), hips: 99 - m * 0.3, thighs: 56, arms: 30, neck: 34, calves: 36, notes: null, created_at: stamp(gap),
+      });
+    }
+  }
+
+  if (spec.photoGap !== null) {
+    for (let p = 0; p < 3; p++) {
+      const gap = spec.photoGap + p * 14;
+      if (gap >= spec.startedDaysAgo) break;
+      progressPhotos.push({ id: uuid(6, i * 100 + p), user_id: id, date: isoDate(gap), front_url: null, back_url: null, side_left_url: null, side_right_url: null, created_at: stamp(gap) });
+    }
+  }
+
+  if (spec.note) coachNotes.push({ client_id: id, note: spec.note, updated_at: stamp(5) });
+
+  coachClientHistory.push({ id: uuid(7, i), coach_id: spec.coachId ?? COACH_ID, client_id: id, event_type: 'assigned', package_type: spec.pkg, package_duration: spec.months, reason: null, created_at: stamp(spec.startedDaysAgo) });
+
+  const total = ({ elite: 36000, standard: 24000, beginner: 12000 } as const)[spec.pkg] * (spec.months >= 6 ? 1.7 : 1);
+  const paid = i % 4 === 0 ? total / 2 : i % 5 === 0 ? 0 : total;
+  clientPayments.push({ id: uuid(8, i), client_id: id, total_amount: total, payment_status: paid === total ? 'paid' : paid === 0 ? 'pending' : 'partial', notes: null, created_at: stamp(spec.startedDaysAgo), updated_at: stamp(spec.startedDaysAgo) });
+  if (paid > 0) paymentTransactions.push({ id: uuid(9, i), client_payment_id: uuid(8, i), amount: paid, payment_date: isoDate(spec.startedDaysAgo), payment_method: i % 2 ? 'upi' : 'bank_transfer', notes: null, created_at: stamp(spec.startedDaysAgo) });
+});
+
+// ---------------------------------------------------------------------------------------------------------
+// Asha's plans and training
+// ---------------------------------------------------------------------------------------------------------
+
+/** Text-only meal plan, as the app saves it today: five meals, 1,564 kcal in total. */
+const MEAL_ROWS = [
+  ['Breakfast', 'Wheat Bread (2 pcs), Egg Whites (6 pcs), Whole Eggs (1 pcs), Vegetables (100g)', 340, 36, 33, 8],
+  ['Mid Morning Snack', 'Apple (1 pcs), Whey Protein (1 scoop)', 180, 23.4, 24.1, 2.1],
+  ['Lunch', 'Rice (60g), Dal (30g), Low Fat Paneer (100g), Vegetables (100g)', 420, 38, 46, 9.4],
+  ['Evening Snack', 'Low Fat Curd (200g), Almond (10 pcs)', 210, 10, 12.4, 13.2],
+  ['Dinner', 'Wheat Flour (50g), Egg Whites (6 pcs), Whole Eggs (1 pcs), Vegetables (150g)', 414, 33.5, 41.2, 12.6],
+] as const;
+const mealPlans: Row[] = MEAL_ROWS.map(([meal, description, calories, protein, carbs, fats], n) => ({
+  id: uuid(10, n + 1), user_id: ASHA_ID, day_of_week: 'Daily', meal_type: meal, description, calories, protein, carbs, fats,
+  diet_type: 'Eggetarian', calories_target: 1600, created_at: stamp(30), updated_at: stamp(9),
+}));
+
+const exercise = (name: string, sets: string, reps: string, notes = '') => ({ name, sets, reps, videoLink: '', notes });
+const workoutPlanDays = [
+  ['Full body A', [exercise('Leg press', '3', '10-12'), exercise('Chest press machine', '3', '10-12'), exercise('Seated cable row', '3', '10-12'), exercise('Plank', '3', '30 sec')]],
+  ['Full body B', [exercise('Goblet squat', '3', '10-12'), exercise('Lat pulldown', '3', '10-12'), exercise('Dumbbell shoulder press', '3', '10'), exercise('Glute bridge', '3', '12-15')]],
+  ['Full body C', [exercise('Romanian deadlift', '3', '8-10'), exercise('Incline dumbbell press', '3', '10'), exercise('Chest supported row', '3', '10-12'), exercise('Cable crunch', '3', '12-15')]],
+] as const;
+const workoutPlans: Row[] = workoutPlanDays.map(([focus, exercises], n) => ({
+  id: uuid(11, n + 1), user_id: ASHA_ID, level: 'Beginner', workout_type: 'GYM_WORKOUT', sub_category: '0_EXPERIENCE', days_per_week: 3,
+  day_number: n + 1, focus, exercises: JSON.stringify(exercises.map((e, k) => ({ id: `ex-${n + 1}-${k + 1}`, ...e }))), created_at: stamp(30),
+}));
+
+const workoutLogs: Row[] = [1, 3, 5, 8, 10, 12, 15, 17, 19, 22].map((gap, n) => {
+  const day = workoutPlanDays[n % 3];
+  return {
+    id: uuid(12, n + 1), user_id: ASHA_ID, date: isoDate(gap), title: `${day[0]}`, created_at: stamp(gap, '19:00:00'),
+    content: JSON.stringify({
+      version: 2, planDayNumber: (n % 3) + 1,
+      exercises: day[1].map((e) => ({
+        name: e.name, tracking: e.name === 'Plank' ? 'duration' : 'weight-reps',
+        sets: [1, 2, 3].map((setNumber) => ({ setNumber, reps: e.name === 'Plank' ? '' : String(10 + (setNumber % 2)), weight: e.name === 'Plank' ? '' : String(20 + n + setNumber * 2.5), rpe: '7', duration: e.name === 'Plank' ? '30' : '', kind: 'work', completed: true })),
+      })),
+    }),
+  };
+});
+
+const onboardingQuestionnaire: Row[] = clientRows.map((row, n) => ({
+  id: uuid(13, n + 1), user_id: row.id, answers: JSON.stringify({}), completed_sections: JSON.stringify([]), status: 'completed', created_at: row.created_at,
+}));
+// Asha's assessment answers: the client page header reads age, height, allergies and activity from these.
+Object.assign(onboardingQuestionnaire[ASHA - 1], {
+  answers: JSON.stringify({ q2: '29', q3: '162', q64: 'Allergic to peanuts and prawns', q69: 'Light Activity- Exercise moderately 1–3 times a week' }),
+});
+
+// ---------------------------------------------------------------------------------------------------------
+// Food list and meal templates
+// ---------------------------------------------------------------------------------------------------------
+
+/** [name, serving_size, serving_unit, protein, carbs, fats]; calories are always 4P + 4C + 9F. */
+const FOODS: [string, number, string, number, number, number][] = [
+  // The 26 foods the meal templates are written from.
+  ['Chicken Breast (Raw)', 100, 'g', 31, 0, 1], ['Rice (Raw)', 100, 'g', 9, 78, 0], ['Low Fat Paneer', 100, 'g', 21, 4.5, 8], ['Full Fat Paneer', 100, 'g', 14, 3, 23],
+  ['Soy Chunks', 100, 'g', 52, 33, 0.5], ['Egg Whites', 1, 'pcs', 3.6, 0.2, 0.1], ['Whole Eggs', 1, 'pcs', 6.3, 0.4, 4.8], ['Whey Protein', 1, 'scoop', 23, 2.6, 1.8],
+  ['Oats', 100, 'g', 12.6, 67.6, 7.6], ['Banana', 100, 'g', 1.1, 22.8, 0.3], ['Almond', 1, 'pcs', 0.25, 0.26, 0.6], ['Cashew Nuts', 1, 'pcs', 0.36, 0.6, 0.9],
+  ['Peanut Butter', 100, 'g', 26, 19, 51], ['Wheat Bread', 1, 'pcs', 2.25, 11.75, 0.55], ['Wheat Flour', 100, 'g', 9, 77, 0.8], ['Low Fat Milk', 100, 'ml', 3.3, 4.8, 3.1],
+  ['Curd', 100, 'g', 3.8, 4.3, 3], ['Cheese', 1, 'slice', 4, 0.3, 5], ['Apple', 1, 'pcs', 0.4, 21.5, 0.3], ['Vegetables (Mixed)', 100, 'g', 1.5, 5, 0.2],
+  ['Large Whole Egg', 1, 'pcs', 6, 0, 5], ['Prawns', 100, 'g', 17.6, 0, 0.7], ['White Fish', 110, 'g', 18.4, 0, 7.2], ['Soya Paneer (Tofu)', 100, 'g', 16.6, 7.2, 6.4],
+  ['Dal', 100, 'g', 24, 56, 2], ['Brown Rice', 100, 'g', 6, 70, 2],
+  // Twenty common Indian foods.
+  ['Roti (Phulka)', 1, 'pcs', 3, 18, 1], ['Idli', 1, 'pcs', 2, 8, 0.4], ['Plain Dosa', 1, 'pcs', 3, 22, 4], ['Poha (Cooked)', 100, 'g', 2.6, 25, 3.8],
+  ['Upma (Cooked)', 100, 'g', 3, 20, 4], ['Moong Dal (Cooked)', 100, 'g', 7, 20, 0.4], ['Toor Dal (Cooked)', 100, 'g', 6.8, 18, 0.7], ['Chana (Boiled)', 100, 'g', 9, 27, 3],
+  ['Rajma (Cooked)', 100, 'g', 8.7, 22.8, 0.5], ['Paneer Bhurji', 100, 'g', 14, 4, 17], ['Egg Bhurji', 100, 'g', 11, 2, 12], ['Chicken Curry (Home Style)', 100, 'g', 14, 4, 8],
+  ['Fish Curry', 100, 'g', 13, 3, 7], ['Sambar', 100, 'ml', 2.5, 7, 1.8], ['Khichdi', 100, 'g', 4, 18, 2.5], ['Sprouts (Moong)', 100, 'g', 7, 17, 0.7],
+  ['Makhana (Roasted)', 100, 'g', 9.7, 77, 0.1], ['Buttermilk', 100, 'ml', 0.9, 1.5, 0.9], ['Coconut Water', 100, 'ml', 0.7, 3.7, 0.2], ['Papaya', 100, 'g', 0.5, 11, 0.3],
+];
+
+export const FOOD_ITEMS: Row[] = FOODS.map(([name, size, unit, protein, carbs, fats], n) => ({
+  id: uuid(14, n + 1), name, serving_size: size, serving_unit: unit, calories: Math.round(4 * protein + 4 * carbs + 9 * fats), protein, carbs, fats, created_at: stamp(300),
+}));
+
+const CALORIE_LEVELS = [1200, 1400, 1600, 1800, 2000, 2200];
+const DIET_TYPES = ['Vegetarian', 'Eggetarian', 'Non-Vegetarian'] as const;
+const PROTEIN_SOURCE = { Vegetarian: 'Low Fat Paneer (100g)', Eggetarian: 'Egg Whites (6 pcs)', 'Non-Vegetarian': 'Chicken Breast (100g)' } as const;
+const MEAL_SHARE = { breakfast: 0.24, mid_morning_snack: 0.12, lunch: 0.3, evening_snack: 0.12, dinner: 0.22 } as const;
+const MEAL_TEXT = {
+  breakfast: (diet: keyof typeof PROTEIN_SOURCE) => `Wheat Bread (2 pcs), ${PROTEIN_SOURCE[diet]}, Vegetables`,
+  mid_morning_snack: () => 'Apple (1 pcs), Almond (10 pcs)',
+  lunch: (diet: keyof typeof PROTEIN_SOURCE) => `Rice (60g), ${PROTEIN_SOURCE[diet]}, Vegetables`,
+  evening_snack: () => 'Whey Protein (1 scoop), Banana (100g)',
+  dinner: (diet: keyof typeof PROTEIN_SOURCE) => `Wheat Flour (50g), ${PROTEIN_SOURCE[diet]}, Vegetables`,
+} as const;
+
+export const MEAL_TEMPLATES: Row[] = CALORIE_LEVELS.flatMap((target, level) => DIET_TYPES.map((diet, d) => {
+  const content = Object.fromEntries((Object.keys(MEAL_SHARE) as (keyof typeof MEAL_SHARE)[]).map((meal) => {
+    const calories = Math.round(target * MEAL_SHARE[meal]);
+    return [meal, { name: MEAL_TEXT[meal](diet), calories, protein: Number((calories * 0.3 / 4).toFixed(1)), carbs: Number((calories * 0.4 / 4).toFixed(1)), fats: Number((calories * 0.3 / 9).toFixed(1)) }];
+  }));
+  return { id: uuid(15, level * 10 + d + 1), name: `Option ${level + 1}: ~${target} Kcals`, calories_target: target, diet_type: diet, content: JSON.stringify(content), coach_id: null, created_at: stamp(300), updated_at: stamp(300) };
+}));
+
+/** Riya's own templates, so the coach "My templates" list is not empty. */
+const COACH_MEAL_TEMPLATES: Row[] = ([['Riya lean 1400', 1400, 'Vegetarian'], ['Riya lean 1600', 1600, 'Eggetarian'], ['Riya high protein 1800', 1800, 'Non-Vegetarian']] as const).map(([name, target, diet], n) => ({
+  ...(MEAL_TEMPLATES.find((t) => t.calories_target === target && t.diet_type === diet) as Row), id: uuid(15, 900 + n), name, coach_id: COACH_ID,
+}));
+MEAL_TEMPLATES.push(...COACH_MEAL_TEMPLATES);
+
+const COACH_WORKOUT_TEMPLATES: Row[] = [['Riya full body', 'Beginner', 'GYM_WORKOUT', '0_EXPERIENCE', 3], ['Riya upper lower', 'Intermediate', 'GYM_WORKOUT', null, 4]].flatMap(([name, level, type, sub, days], t) =>
+  Array.from({ length: days as number }, (_, d) => ({
+    id: uuid(19, t * 10 + d + 1), coach_id: COACH_ID, template_name: name, level, workout_type: type, sub_category: sub, days_per_week: days, day_number: d + 1,
+    focus: workoutPlanDays[d % 3][0], exercises: JSON.stringify(workoutPlanDays[d % 3][1].map((e, k) => ({ id: `t-${t}-${d}-${k}`, ...e }))), created_at: stamp(60),
+  })));
+
+// ---------------------------------------------------------------------------------------------------------
+// Admin: money, alerts
+// ---------------------------------------------------------------------------------------------------------
+
+const coachCommissions: Row[] = [COACH_ID, ...OTHER_COACH_IDS].map((id, n) => ({ id: uuid(16, n + 1), coach_id: id, commission_percentage: [30, 25, 25][n], created_at: stamp(300), updated_at: stamp(300) }));
+const coachPayouts: Row[] = [COACH_ID, ...OTHER_COACH_IDS].flatMap((id, n) => [[11, 2026, 'pending'], [10, 2026, 'paid']].map(([month, year, status], k) => ({
+  id: uuid(17, n * 10 + k + 1), coach_id: id, payout_month: month, payout_year: year, gross_amount: 62000 - n * 9000, commission_percentage: [30, 25, 25][n],
+  commission_amount: Math.round((62000 - n * 9000) * [30, 25, 25][n] / 100), status, payment_method: status === 'paid' ? 'bank_transfer' : null,
+  payment_date: status === 'paid' ? isoDate(50) : null, notes: null, created_at: stamp(20), updated_at: stamp(20),
+})));
+
+const notifications: Row[] = [
+  { id: uuid(18, 1), user_id: COACH_ID, title: 'Vikram Shah has not checked in for 9 days', body: '', data: { url: '/coach/clients' }, created_at: stamp(0, '06:00:00'), read_at: null },
+  { id: uuid(18, 2), user_id: COACH_ID, title: 'Priya Nair’s package ends in 2 days', body: '', data: { url: '/coach/clients' }, created_at: stamp(0, '06:00:00'), read_at: null },
+];
+
+export const TABLES: Record<string, Row[]> = {
+  users: USERS,
+  daily_check_ins: dailyCheckIns,
+  weekly_check_ins: weeklyCheckIns,
+  body_measurements: bodyMeasurements,
+  weekly_progress_photos: progressPhotos,
+  coach_notes: coachNotes,
+  coach_client_history: coachClientHistory,
+  meal_plans: mealPlans,
+  meal_templates: MEAL_TEMPLATES,
+  food_items: FOOD_ITEMS,
+  workout_plans: workoutPlans,
+  workout_logs: workoutLogs,
+  workout_templates: COACH_WORKOUT_TEMPLATES,
+  onboarding_questionnaire: onboardingQuestionnaire,
+  client_payments: clientPayments,
+  payment_transactions: paymentTransactions,
+  coach_commissions: coachCommissions,
+  coach_payouts: coachPayouts,
+  notifications,
+};
+
+// ---------------------------------------------------------------------------------------------------------
+// Auth
+// ---------------------------------------------------------------------------------------------------------
+
+const part = (value: unknown) => Buffer.from(JSON.stringify(value)).toString('base64url');
+
+export function authUser(role: 'coach' | 'admin' | 'client') {
+  const id = role === 'coach' ? COACH_ID : role === 'client' ? ASHA_ID : ADMIN_ID;
+  const name = role === 'coach' ? 'Riya Menon' : role === 'client' ? 'Asha Rao' : 'Dawnage Admin';
+  return {
+    id, aud: 'authenticated', role: 'authenticated', email: emailOf(name), email_confirmed_at: '2026-01-01T00:00:00Z',
+    app_metadata: { provider: 'email', providers: ['email'], role }, user_metadata: { role, full_name: name },
+    created_at: '2026-01-01T00:00:00Z', identities: [],
+  };
+}
+
+export function authSession(role: 'coach' | 'admin' | 'client') {
+  const user = authUser(role);
+  return {
+    access_token: `${part({ alg: 'HS256', typ: 'JWT' })}.${part({ sub: user.id, exp: 2208988800, role: 'authenticated' })}.fictional`,
+    token_type: 'bearer', expires_in: 3600, expires_at: 2208988800, refresh_token: 'fictional-refresh-token', user,
+  };
+}

@@ -251,7 +251,7 @@ export default function Login() {
 
       <Card className="w-full max-w-md p-6 sm:p-8 space-y-6 sm:space-y-8 relative z-10 shadow-2xl border-primary/10 rounded-3xl bg-background/80 backdrop-blur-xl overflow-hidden">
         <div className="text-center space-y-4">
-          <img src={logoUrl} alt="Dawnage AI" className="w-32 mx-auto drop-shadow-md" />
+          <img src={logoUrl} alt="Dawnage AI" className="w-32 mx-auto drop-shadow-md invert dark:invert-0" />
 
           <motion.div
             key={isForgotPassword ? "forgot-headers" : isSignUp ? "signup-headers" : "login-headers"}

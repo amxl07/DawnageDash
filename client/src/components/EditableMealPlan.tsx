@@ -611,7 +611,7 @@ export function EditableMealPlan({ initialPlan, day = "Monday", caloriesTarget, 
         </div>
       ) : (
         <div className="flex flex-wrap items-center gap-x-4 gap-y-2 text-xs sm:text-sm mt-2 sm:mt-0">
-          <Badge variant="outline" className="rounded-full font-poppins text-xs">{meal.calories} cal</Badge>
+          <Badge variant="outline" className="rounded-full font-display text-xs">{meal.calories} cal</Badge>
           <span className="text-muted-foreground">P: {meal.protein}g</span>
           <span className="text-muted-foreground">C: {meal.carbs}g</span>
           <span className="text-muted-foreground">F: {meal.fats}g</span>
@@ -674,20 +674,20 @@ export function EditableMealPlan({ initialPlan, day = "Monday", caloriesTarget, 
       <div className="mb-6 p-4 rounded-xl bg-primary/5 border border-primary/20">
         <div className="flex items-center justify-between mb-2">
           <h4 className="font-semibold">Daily Totals</h4>
-          <Badge className="rounded-full font-poppins">{totalMacros.calories} cal</Badge>
+          <Badge className="rounded-full font-display">{totalMacros.calories} cal</Badge>
         </div>
         <div className="flex items-center gap-6 text-sm">
           <div className="flex items-center gap-2">
             <span className="text-muted-foreground">Protein:</span>
-            <span className="font-semibold font-poppins">{Number(totalMacros.protein.toFixed(1))}g</span>
+            <span className="font-semibold font-display">{Number(totalMacros.protein.toFixed(1))}g</span>
           </div>
           <div className="flex items-center gap-2">
             <span className="text-muted-foreground">Carbs:</span>
-            <span className="font-semibold font-poppins">{Number(totalMacros.carbs.toFixed(1))}g</span>
+            <span className="font-semibold font-display">{Number(totalMacros.carbs.toFixed(1))}g</span>
           </div>
           <div className="flex items-center gap-2">
             <span className="text-muted-foreground">Fats:</span>
-            <span className="font-semibold font-poppins">{Number(totalMacros.fats.toFixed(1))}g</span>
+            <span className="font-semibold font-display">{Number(totalMacros.fats.toFixed(1))}g</span>
           </div>
         </div>
       </div>

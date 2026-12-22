@@ -11,3 +11,5 @@ vite.config.ts.*
 .vercel
 # Supabase CLI scratch
 supabase/.temp
+dist-dash-shots/
+test-results/dash-shots/

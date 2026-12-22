@@ -1,3 +1,4 @@
+import { clientPath } from "@/lib/client-routes";
 import { useQuery } from "@tanstack/react-query";
 import { useMemo, useState, useCallback } from "react";
 import { useLocation } from "wouter";
@@ -47,16 +48,15 @@ export default function AdminClientsPage() {
   const [filterPackage, setFilterPackage] = useState<string>("all");
   const [sortField, setSortField] = useState<SortField>("name");
   const [sortDirection, setSortDirection] = useState<SortDirection>("asc");
-  const { setViewedUserId, setViewedCoachId } = useAuth();
+  const { setViewedCoachId } = useAuth();
   const [, setLocation] = useLocation();
 
   const handleViewClient = useCallback((clientId: string, coachId: string | null) => {
     if (coachId) {
       setViewedCoachId(coachId);
     }
-    setViewedUserId(clientId);
-    setLocation("/");
-  }, [setViewedUserId, setViewedCoachId, setLocation]);
+    setLocation(clientPath(clientId));
+  }, [setViewedCoachId, setLocation]);
 
   const { data: coaches } = useQuery({
     queryKey: ["admin-coaches"],

@@ -1,0 +1,121 @@
+import { mkdirSync } from 'node:fs';
+import { join } from 'node:path';
+import { expect, test, type Page } from '@playwright/test';
+import { fakeSupabase } from './fake-supabase';
+import { ASHA_ID, COACH_ID, NOW, authSession } from './fixtures';
+
+/** Themes to shoot. The app picks one from localStorage `dawnage-dash-theme` (next-themes). */
+export const THEMES: readonly ('light' | 'dark')[] = ['light', 'dark'];
+
+export const VIEWPORTS = [
+  { name: '1440', width: 1440, height: 900 },
+  { name: '1280', width: 1280, height: 800 },
+  { name: '1024', width: 1024, height: 768 },
+  { name: '390', width: 390, height: 844 },
+] as const;
+
+type Route = {
+  /** File-name prefix, numbered so later tasks can see the order. */
+  name: string;
+  path: string;
+  /** null: signed out (no session in storage). */
+  role: 'coach' | 'admin' | 'client' | null;
+  /** Set for pages a coach sees while viewing a client (sessionStorage dawnage_viewed_user_id). */
+  viewedUserId?: string;
+  /** Set for an admin viewing a coach (sessionStorage dawnage_viewed_coach_id). */
+  viewedCoachId?: string;
+  /** Text that must be in the page before the shot, proving it loaded fixture data (hidden text on a phone still counts). */
+  waitFor: string | RegExp;
+  /** Runs once the page is ready, e.g. to open a tab. */
+  before?: (page: Page) => Promise<void>;
+  /** Extra time for charts that animate in. */
+  settleMs?: number;
+};
+
+/** Later tasks add routes here. */
+export const ROUTES: Route[] = [
+  { name: '00-login', path: '/login', role: null, waitFor: /sign in/i },
+  // The client app has moved: a client who signs in here sees this page (the shots build sets VITE_CLIENT_APP_URL).
+  { name: '20-client-app-moved', path: '/', role: 'client', waitFor: /Dawnage/ },
+  { name: '01-coach-clients', path: '/coach/clients', role: 'coach', waitFor: 'Vikram Shah' },
+  { name: '02-coach-templates', path: '/coach/templates', role: 'coach', waitFor: /templates/i },
+  { name: '03-dashboard', path: '/', role: 'coach', viewedUserId: ASHA_ID, waitFor: 'Weight Trend', settleMs: 1800 },
+  { name: '04-check-ins', path: '/check-ins', role: 'coach', viewedUserId: ASHA_ID, waitFor: /check-in/i },
+  { name: '05-measurements', path: '/measurements', role: 'coach', viewedUserId: ASHA_ID, waitFor: /measurement/i, settleMs: 1800 },
+  { name: '06-media', path: '/media', role: 'coach', viewedUserId: ASHA_ID, waitFor: /photo/i },
+  {
+    name: '07-plans-meal', path: '/plans', role: 'coach', viewedUserId: ASHA_ID, waitFor: 'Week 9 of 26',
+    before: async (page) => {
+      // /plans now redirects to the client's Training tab; the Nutrition link is the way to the meal plan.
+      await page.getByRole('tab', { name: 'Nutrition' }).click();
+      await expect(page.getByText(/Egg Whites \(6 pcs\)/).first()).toBeVisible(); },
+  },
+  { name: '08-weekly-feedback', path: '/weekly-feedback', role: 'coach', viewedUserId: ASHA_ID, waitFor: /Weekly|feedback/i },
+  { name: '09-workout-logs', path: '/workout-logs', role: 'coach', viewedUserId: ASHA_ID, waitFor: /Full body/ },
+  { name: '10-profile', path: '/profile', role: 'coach', viewedUserId: ASHA_ID, waitFor: /Asha Rao/ },
+  { name: '11-admin-dashboard', path: '/admin/dashboard', role: 'admin', waitFor: 'Riya Menon', settleMs: 1800 },
+  { name: '12-admin-coaches', path: '/admin/coaches', role: 'admin', waitFor: 'Riya Menon' },
+  { name: '13-admin-clients', path: '/admin/clients', role: 'admin', waitFor: 'Vikram Shah' },
+  { name: '14-admin-business', path: '/admin/business', role: 'admin', waitFor: /Business|Revenue/i },
+  { name: '15-admin-payouts', path: '/admin/payouts', role: 'admin', waitFor: /Payout/i },
+  { name: '17-client-overview', path: `/clients/${ASHA_ID}/overview`, role: 'coach', waitFor: 'Week 9 of 26', settleMs: 1800 },
+  { name: '18-client-nutrition', path: `/clients/${ASHA_ID}/nutrition`, role: 'coach', waitFor: 'Week 9 of 26' },
+  { name: '19-client-check-ins', path: `/clients/${ASHA_ID}/check-ins`, role: 'coach', waitFor: 'Week 9 of 26' },
+  { name: '16-admin-viewing-coach', path: '/coach/clients', role: 'admin', viewedCoachId: COACH_ID, waitFor: 'Viewing as Riya Menon' },
+];
+
+const OUT = 'test-results/dash-shots';
+
+/** Grow the viewport to the page's longest scroll area so a "full page" shot includes inner scroll panes. */
+async function fitToContent(page: Page, width: number, minHeight: number) {
+  const extra = await page.evaluate(() => {
+    let most = Math.max(0, document.documentElement.scrollHeight - window.innerHeight);
+    for (const el of Array.from(document.querySelectorAll<HTMLElement>('*'))) {
+      const overflow = getComputedStyle(el).overflowY;
+      if ((overflow === 'auto' || overflow === 'scroll') && el.scrollHeight > el.clientHeight) most = Math.max(most, el.scrollHeight - el.clientHeight);
+    }
+    return most;
+  });
+  if (extra > 0) {
+    await page.setViewportSize({ width, height: Math.min(minHeight + extra, 6000) });
+    await page.waitForTimeout(250);
+  }
+}
+
+mkdirSync(OUT, { recursive: true });
+
+for (const theme of THEMES) {
+  for (const viewport of VIEWPORTS) {
+    for (const route of ROUTES) {
+      test(`${route.name} ${viewport.name} ${theme}`, async ({ page }) => {
+        const errors: string[] = [];
+        page.on('pageerror', (error) => errors.push(error.message));
+
+        await page.clock.setFixedTime(NOW);
+        await page.setViewportSize({ width: viewport.width, height: viewport.height });
+        const fake = await fakeSupabase(page, route.role ?? 'coach');
+
+        const session = route.role ? authSession(route.role) : null;
+        await page.addInitScript(({ session, viewedUserId, viewedCoachId, theme }) => {
+          if (session) localStorage.setItem('sb-preview-auth-token', JSON.stringify(session));
+          localStorage.setItem('dawnage-dash-theme', theme);
+          if (viewedUserId) sessionStorage.setItem('dawnage_viewed_user_id', viewedUserId);
+          if (viewedCoachId) sessionStorage.setItem('dawnage_viewed_coach_id', viewedCoachId);
+        }, { session, viewedUserId: route.viewedUserId, viewedCoachId: route.viewedCoachId, theme });
+
+        await page.goto(route.path);
+        await expect(page.locator('body')).toContainText(route.waitFor);
+        await expect(page.locator('.animate-spin')).toHaveCount(0);
+        if (route.before) await route.before(page);
+        await page.addStyleTag({ content: '*,*::before,*::after{animation:none!important;transition:none!important;caret-color:transparent!important}' });
+        await page.waitForTimeout(route.settleMs ?? 500);
+        await fitToContent(page, viewport.width, viewport.height);
+
+        await page.screenshot({ path: join(OUT, `${route.name}-${viewport.name}-${theme}.png`), fullPage: true });
+
+        expect(errors, 'page errors').toEqual([]);
+        expect(fake.writes, 'the harness never writes').toEqual([]);
+      });
+    }
+  }
+}

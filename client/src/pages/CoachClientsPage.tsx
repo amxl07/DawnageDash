@@ -10,6 +10,7 @@ import { PackageSelectDialog, PackageType } from "@/components/PackageSelectDial
 import { CoachClientTable } from "@/components/CoachClientTable";
 import { ClientDetailsSheet } from "@/components/ClientDetailsSheet";
 import { mapLegacyPackage } from "@/lib/coach-utils";
+import { clientPath } from "@/lib/client-routes";
 import {
   AlertDialog,
   AlertDialogAction,
@@ -22,7 +23,7 @@ import {
 } from "@/components/ui/alert-dialog";
 
 export default function CoachClientsPage() {
-  const { user, setViewedUserId, viewedCoachId } = useAuth();
+  const { user, viewedCoachId } = useAuth();
   const effectiveCoachId = viewedCoachId || user?.id || null;
   const { toast } = useToast();
   const queryClient = useQueryClient();
@@ -201,6 +202,7 @@ export default function CoachClientsPage() {
       if (error) throw error;
       toast({ title: "Note saved" });
       queryClient.invalidateQueries({ queryKey: ["coach-clients"] });
+      queryClient.invalidateQueries({ queryKey: ["client-header-note", clientId] });
     } catch {
       toast({ title: "Error", description: "Failed to save note", variant: "destructive" });
     } finally {
@@ -252,8 +254,7 @@ export default function CoachClientsPage() {
   };
 
   const handleViewDashboard = (clientId: string) => {
-    setViewedUserId(clientId);
-    setLocation("/");
+    setLocation(clientPath(clientId));
   };
 
   const handleEditPackage = (client: any) => {
@@ -295,6 +296,8 @@ export default function CoachClientsPage() {
       });
       setIsEditDialogOpen(false);
       queryClient.invalidateQueries({ queryKey: ["coach-clients"] });
+      queryClient.invalidateQueries({ queryKey: ["client-header"] });
+      queryClient.invalidateQueries({ queryKey: ["shell-clients"] });
     } catch (error: any) {
       toast({
         title: "Error",
@@ -349,6 +352,7 @@ export default function CoachClientsPage() {
       setClientToUnassign(null);
       queryClient.invalidateQueries({ queryKey: ["coach-clients"] });
       queryClient.invalidateQueries({ queryKey: ["unassigned-clients"] });
+      queryClient.invalidateQueries({ queryKey: ["shell-clients"] });
     } catch (error: any) {
       toast({
         title: "Error",

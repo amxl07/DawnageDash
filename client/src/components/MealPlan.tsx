@@ -42,7 +42,7 @@ export function MealPlan({ dailyPlan, totalMacros }: MealPlanProps) {
         </div>
       </div>
       <div className="flex items-center gap-4 text-sm">
-        <Badge variant="outline" className="rounded-full font-poppins">{meal.calories} cal</Badge>
+        <Badge variant="outline" className="rounded-full font-display">{meal.calories} cal</Badge>
         <span className="text-muted-foreground">P: {meal.protein}g</span>
         <span className="text-muted-foreground">C: {meal.carbs}g</span>
         <span className="text-muted-foreground">F: {meal.fats}g</span>
@@ -60,20 +60,20 @@ export function MealPlan({ dailyPlan, totalMacros }: MealPlanProps) {
       <div className="mb-6 p-4 rounded-xl bg-primary/5 border border-primary/20">
         <div className="flex items-center justify-between mb-2">
           <h4 className="font-semibold">Daily Totals</h4>
-          <Badge className="rounded-full font-poppins">{totalMacros.calories} cal</Badge>
+          <Badge className="rounded-full font-display">{totalMacros.calories} cal</Badge>
         </div>
         <div className="flex items-center gap-6 text-sm">
           <div className="flex items-center gap-2">
             <span className="text-muted-foreground">Protein:</span>
-            <span className="font-semibold font-poppins">{totalMacros.protein}g</span>
+            <span className="font-semibold font-display">{totalMacros.protein}g</span>
           </div>
           <div className="flex items-center gap-2">
             <span className="text-muted-foreground">Carbs:</span>
-            <span className="font-semibold font-poppins">{totalMacros.carbs}g</span>
+            <span className="font-semibold font-display">{totalMacros.carbs}g</span>
           </div>
           <div className="flex items-center gap-2">
             <span className="text-muted-foreground">Fats:</span>
-            <span className="font-semibold font-poppins">{totalMacros.fats}g</span>
+            <span className="font-semibold font-display">{totalMacros.fats}g</span>
           </div>
         </div>
       </div>

@@ -36,7 +36,7 @@ function deduplicateByDayNumber(rows: any[]): any[] {
   return Array.from(seen.values()).sort((a, b) => a.day_number - b.day_number);
 }
 
-export default function Plans() {
+export default function Plans({ section }: { section?: 'training' | 'nutrition' } = {}) {
   const { user, viewedUserId, viewedCoachId } = useAuth();
   const isCoach = userRole(user) === 'coach';
   const isAdmin = userRole(user) === 'admin';
@@ -578,6 +578,7 @@ export default function Plans() {
 
       queryClient.invalidateQueries({ queryKey: ['mealPlans'] });
       queryClient.invalidateQueries({ queryKey: ['userProfile'] });
+      queryClient.invalidateQueries({ queryKey: ['client-header'] }); // the client header shows the diet type
 
       toast({
         title: "Meal Plan Confirmed",
@@ -725,6 +726,7 @@ export default function Plans() {
       });
 
       queryClient.invalidateQueries({ queryKey: ['mealPlans'] });
+      queryClient.invalidateQueries({ queryKey: ['client-header'] });
     } catch (error: any) {
       toast({
         title: "Error",
@@ -850,14 +852,21 @@ export default function Plans() {
 
   return (
     <div className="space-y-8 max-w-7xl mx-auto">
-      <div>
-        <h1 className="text-3xl font-bold mb-2" data-testid="text-plans-title">
-          Training & Nutrition Plans
-        </h1>
-        <p className="text-muted-foreground">Personalized workout and meal plans for your fitness journey</p>
-      </div>
+      {!section && (
+        <div>
+          <h1 className="text-3xl font-bold mb-2" data-testid="text-plans-title">
+            Training & Nutrition Plans
+          </h1>
+          <p className="text-muted-foreground">Personalized workout and meal plans for your fitness journey</p>
+        </div>
+      )}
 
-      <Tabs defaultValue="workout" className="w-full">
+      {/* With `section` the client page's tab picks the section, so the outer tabs are not shown. */}
+      <Tabs
+        {...(section ? { value: section === 'training' ? 'workout' : 'meal' } : { defaultValue: 'workout' })}
+        className="w-full"
+      >
+        {!section && (
         <TabsList className="grid w-full max-w-md grid-cols-2 h-12">
           <TabsTrigger value="workout" data-testid="tab-workout" className="text-base">
             <Dumbbell className="w-4 h-4 mr-2" />
@@ -868,6 +877,7 @@ export default function Plans() {
             Nutrition Plan
           </TabsTrigger>
         </TabsList>
+        )}
 
         <TabsContent value="workout" className="space-y-6 mt-6">
           <Tabs defaultValue="training-workout" className="w-full">
@@ -1141,7 +1151,7 @@ export default function Plans() {
                   </div>
                 ) : (
                   <EditableMealPlan
-                    key="daily-meal-plan"
+                    key={`daily-meal-plan-${caloriesTarget}-${dietType}`}
                     initialPlan={currentMealPlan}
                     day="Daily"
                     caloriesTarget={caloriesTarget}

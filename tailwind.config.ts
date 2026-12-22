@@ -6,9 +6,11 @@ export default {
   theme: {
     extend: {
       borderRadius: {
-        lg: ".5625rem",
-        md: ".375rem",
-        sm: ".1875rem",
+        sm: "14px",
+        md: "16px",
+        lg: "24px",
+        xl: "28px",
+        full: "9999px",
       },
       colors: {
         background: "hsl(var(--background) / <alpha-value>)",
@@ -74,14 +76,45 @@ export default {
           foreground: "hsl(var(--sidebar-accent-foreground) / <alpha-value>)",
           border: "var(--sidebar-accent-border)"
         },
-        success: "hsl(var(--success) / <alpha-value>)",
+        sunken: "hsl(var(--sunken) / <alpha-value>)",
+        raised: "hsl(var(--raised) / <alpha-value>)",
+        brand: {
+          DEFAULT: "hsl(var(--brand) / <alpha-value>)",
+          ink: "hsl(var(--brand-ink) / <alpha-value>)",
+          soft: "hsl(var(--brand-soft) / <alpha-value>)",
+        },
+        success: {
+          DEFAULT: "hsl(var(--success) / <alpha-value>)",
+          soft: "hsl(var(--success-soft) / <alpha-value>)",
+        },
+        warning: {
+          DEFAULT: "hsl(var(--warning) / <alpha-value>)",
+          soft: "hsl(var(--warning-soft) / <alpha-value>)",
+        },
+        scrim: "hsl(var(--scrim) / <alpha-value>)",
+        danger: {
+          DEFAULT: "hsl(var(--danger) / <alpha-value>)",
+          soft: "hsl(var(--danger-soft) / <alpha-value>)",
+        },
+        capsule: {
+          DEFAULT: "hsl(var(--capsule) / <alpha-value>)",
+          hover: "hsl(var(--capsule-hover) / <alpha-value>)",
+          active: "hsl(var(--capsule-active) / <alpha-value>)",
+          ink: "hsl(var(--capsule-ink) / <alpha-value>)",
+        },
         gold: "hsl(var(--gold) / <alpha-value>)",
       },
+      boxShadow: {
+        raised: "var(--shadow-raised)",
+        sunken: "var(--shadow-sunken)",
+        float: "var(--shadow-float)",
+        brand: "var(--shadow-brand)",
+      },
       fontFamily: {
-        sans: ["Inter", "var(--font-sans)"],
+        sans: ["Inter", "system-ui", "sans-serif"],
+        display: ["Sora", "Inter", "sans-serif"],
         serif: ["var(--font-serif)"],
         mono: ["var(--font-mono)"],
-        poppins: ["Poppins", "sans-serif"],
       },
       keyframes: {
         "accordion-down": {
