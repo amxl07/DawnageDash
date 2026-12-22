@@ -732,3 +732,27 @@ test('clients that do not load are not called "none"', async ({ page }) => {
   await page.getByRole('button', { name: 'Retry' }).click();
   await expect(page.getByRole('list', { name: 'Clients' }).getByRole('listitem')).toHaveCount(7);
 });
+
+// ------------------------------------------------------------------------------------------- fix round 1 (task 11b review)
+
+const convertDialog = async (page: Page, meal: string) => {
+  await page.getByRole('button', { name: `Convert ${meal} to items` }).click();
+  return page.getByRole('dialog', { name: `Convert ${meal} to foods` });
+};
+
+test('I1: a number in the written name never becomes an amount', async ({ page }) => {
+  patchMeal(ASHA_ID, 'Breakfast', { description: 'Banana 1-2 pcs, Low Fat Milk 2%, 2% Curd, 1/2 cup Oats' });
+  await open(page, ASHA_ID, 'Written meal');
+  const dialog = await convertDialog(page, 'breakfast');
+  const part = (text: string) => dialog.getByRole('listitem', { name: text });
+  await expect(part('Banana 1-2 pcs')).toContainText("The amount isn't clear from the text.");
+  await expect(part('Banana 1-2 pcs').getByRole('textbox')).toHaveValue('');
+  for (const [text, food] of [['Low Fat Milk 2%', 'Low fat milk'], ['2% Curd', 'Curd (dahi)']]) {
+    await part(text).getByRole('combobox', { name: `Find a food for ${text}` }).focus();
+    await expect(part(text).getByRole('option').first()).toContainText(food);
+    await page.keyboard.press('Enter');
+    await expect(part(text).getByRole('textbox', { name: `Amount of ${food}` })).toHaveValue('');
+    await expect(part(text).getByRole('button', { name: /^Confirm/ })).toBeDisabled();
+  }
+  await expect(part('1/2 cup Oats')).toContainText('The text says “1/2 cup”, which is not a unit of Oats.');
+});

@@ -1,28 +1,54 @@
+import { readNumber } from './numbers';
 import type { Food } from './types';
 
 export interface LegacyPart { text: string; name: string; quantity: number | null; unit: string | null }
 
-const NUMBER = String.raw`\d+(?:\.\d+)?|\d+\/[1-9]\d*`;
+const NUMBER = String.raw`\d+\/[1-9]\d*|\d{1,3}(?:,\d{3})+(?:\.\d+)?|\d+(?:[.,]\d+)?`;
+/** "1-2", "2 to 3": it says that the amount is open, so it is never read as one. */
+const RANGE = `(?:${NUMBER})\\s*(?:[-–—]|to|or)\\s*(?:${NUMBER})`;
+const AMOUNT = `${RANGE}|${NUMBER}`;
 /** Outside brackets only these count as units, so the rest of the words stay in the food's name. */
 const UNITS = 'g|gms?|grams?|mls?|pcs?|pieces?|slices?|scoops?|cups?|glass(?:es)?|bowls?|katoris?|tbsp|tsp';
-/** "Rice (60 g)" (the templates), "60g Rice" and "2 eggs" (what the old editor suggested), "Rice 60g". */
-const FORMS: { form: RegExp; name: number; quantity: number; unit: number }[] = [
-  { form: new RegExp(String.raw`^(.*?)\s*\(\s*(${NUMBER})\s*([a-zA-Z][^)]*?)?\s*\)$`), name: 1, quantity: 2, unit: 3 },
-  { form: new RegExp(String.raw`^(${NUMBER})\s*(?:(${UNITS})\s)?\s*(\D.*)$`, 'i'), name: 3, quantity: 1, unit: 2 },
-  { form: new RegExp(String.raw`^(.*?)[\s—–:-]+(${NUMBER})\s*(${UNITS})$`, 'i'), name: 1, quantity: 2, unit: 3 },
-];
 
-/** The parts of a written meal. An amount is read only where the text has one; it is never filled in. */
+interface Form { form: RegExp; name: number; quantity: number; unit: number; /** A number like this in the name makes the amount unclear. */ unclear: RegExp }
+const PERCENT_ONLY = /\d(?![\d.,]*%)/;
+/** "Rice (60 g)" (the templates), "60g Rice" and "2 eggs" (what the old editor suggested), "Rice 60g", "Rice 1-2". */
+const FORMS: Form[] = [
+  // "5 star (2 pcs)" is clear, "Milk 2 glasses (200 ml)" isn't: 200 ml each, or in all?
+  { form: new RegExp(`^(.*\\S)\\s*\\(\\s*(${AMOUNT})\\s*([a-z][^)]*?)?\\s*\\)$`, 'i'), name: 1, quantity: 2, unit: 3, unclear: /\S[\s:–—-]+\d+(?![\d.,]*%)/ },
+  { form: new RegExp(`^(${AMOUNT})\\s*(?:(${UNITS})\\b\\.?\\s*(?:of\\s+)?)?([a-z].*)$`, 'i'), name: 3, quantity: 1, unit: 2, unclear: PERCENT_ONLY },
+  { form: new RegExp(`^(.*?[^\\d\\s:–—-])[\\s:–—-]+(?:(${AMOUNT})\\s*(${UNITS})\\.?|${RANGE})$`, 'i'), name: 1, quantity: 2, unit: 3, unclear: PERCENT_ONLY },
+];
+const IS_NUMBER = new RegExp(`^(?:${NUMBER})$`);
+
+function readPart(text: string): LegacyPart {
+  for (const { form, name, quantity, unit, unclear } of FORMS) {
+    const m = text.match(form);
+    if (!m || unclear.test(m[name])) continue;
+    const said = m[quantity] ?? '';
+    return { text, name: m[name].trim(), quantity: IS_NUMBER.test(said) ? readNumber(said) : null, unit: m[unit] || null };
+  }
+  return { text, name: text, quantity: null, unit: null };
+}
+
+/** Foods are listed with commas, "+" or "with". Inside brackets those belong to the food: "Salad (cucumber, tomato)". */
+const SEPARATOR = /(?:,|\+|\swith\s)(?![^()]*\))/i;
+/** Keeps the comma of "1,000 g" from separating anything. */
+const THOUSANDS = /\d{1,3}(?:,\d{3})+(?!\d)/g;
+
+/** The parts of a written meal. An amount is read only where the text clearly has one; it is never filled in. */
 export function splitLegacyDescription(text: string): LegacyPart[] {
-  return text.split(/[,\n]/).map((s) => s.trim()).filter(Boolean).map((part) => {
-    for (const { form, name, quantity, unit } of FORMS) {
-      const m = part.match(form);
-      if (!m || !m[name]) continue;
-      const [a, b] = m[quantity].split('/');
-      return { text: part, name: m[name].trim(), quantity: b ? Number(a) / Number(b) : Number(a), unit: m[unit] || null };
-    }
-    return { text: part, name: part, quantity: null, unit: null };
-  });
+  return text.split('\n')
+    .flatMap((line) => line.replace(THOUSANDS, (n) => n.replace(/,/g, '\u0000')).split(SEPARATOR))
+    .map((part) => part.replace(/\u0000/g, ',').trim())
+    .filter(Boolean)
+    .map(readPart);
+}
+
+const AMOUNTS = new RegExp(`(?:${AMOUNT})\\s*(?:(?:${UNITS})(?![a-z])|%)?`, 'gi');
+/** What to look a written food up by: its words, without brackets, amounts or any other number. */
+export function searchWords(name: string): string {
+  return name.replace(/\([^()]*\)/g, ' ').replace(AMOUNTS, ' ').replace(/[^a-z\s'&-]/gi, ' ').replace(/\s+/g, ' ').trim();
 }
 
 const key = (s: string) => {

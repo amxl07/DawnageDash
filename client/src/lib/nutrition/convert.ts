@@ -45,8 +45,8 @@ function unitNamed(word: string, food: Food): UnitOption | null {
 function writtenAmount(part: LegacyPart, food: Food): Pick<ConvertPart, 'amount' | 'unitId' | 'note'> {
   const none = (note: string) => ({ amount: '', unitId: null, note });
   const quantity = part.quantity === null ? null : parseQuantity(String(part.quantity));
-  if (quantity === null) return none('The text gives no amount.');
-  const said = `“${part.text.match(/\(([^()]*)\)$/)?.[1].trim() ?? [formatAmount(quantity), part.unit].filter(Boolean).join(' ')}”`;
+  if (quantity === null) return none(/\d/.test(part.text) ? "The amount isn't clear from the text." : 'The text gives no amount.');
+  const said = `“${part.text.replace(part.name, '').replace(/^[\s:–—(-]+|[\s)]+$/g, '')}”`;   // as written: "1/2 cup"
   const unit = unitNamed(part.unit ?? part.name, food);   // "2 eggs": the name is the unit
   if (!unit && !part.unit) return none(`The text says ${said} without a unit.`);
   return unit ? { amount: formatAmount(quantity), unitId: unit.id, note: null } : none(`The text says ${said}, which is not a unit of ${food.name}.`);
@@ -58,7 +58,10 @@ const withFood = (part: LegacyPart, food: Food): ConvertPart => ({ written: part
 
 /** Every part of the text, each with the food of exactly that name if there is one. All are open: nothing converts by itself. */
 export function startConvert(legacy: LegacyMeal, foods: Food[]): ConvertPart[] {
-  return splitLegacyDescription(legacy.description).map((written) => {
+  return splitLegacyDescription(legacy.description).map((read) => {
+    // "5 star" is a food, not five of something.
+    const whole = /\d/.test(read.text) && suggestFood({ name: read.text }, foods);
+    const written: LegacyPart = whole ? { text: read.text, name: read.text, quantity: null, unit: null } : read;
     const food = suggestFood(written, foods);
     return food ? withFood(written, food) : { written, food: null, amount: '', unitId: null, note: null, state: 'open' };
   });

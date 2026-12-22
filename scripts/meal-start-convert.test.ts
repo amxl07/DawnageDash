@@ -9,7 +9,7 @@ import { samePlan } from '../client/src/lib/nutrition/draft';
 import { blankDraft } from '../client/src/lib/nutrition/edit';
 import { guessDietTag } from '../client/src/lib/nutrition/food-checks';
 import { dietWarning, uncheckedDiets, writtenWarnings } from '../client/src/lib/nutrition/guards';
-import { splitLegacyDescription, suggestFood } from '../client/src/lib/nutrition/legacy';
+import { searchWords, splitLegacyDescription, suggestFood } from '../client/src/lib/nutrition/legacy';
 import { toSaveMeals } from '../client/src/lib/nutrition/plan-io';
 import { searchFoods } from '../client/src/lib/nutrition/search';
 import { phoneNote, planFromSource, templateChoices, type TemplateInput } from '../client/src/lib/nutrition/start-plan';
@@ -102,8 +102,8 @@ test('an amount in a unit the food does not have stays empty: never "2 roti" as 
   assert.deepEqual(note('Curd (dahi) (2 pcs)'), ['Curd (dahi)', '', null, 'The text says “2 pcs”, which is not a unit of Curd (dahi).']);   // a katori is not a piece
   assert.deepEqual(note('Low fat milk (200 g)'), ['Low fat milk', '', null, 'The text says “200 g”, which is not a unit of Low fat milk.']);
   assert.deepEqual(note('Whole Eggs (2)'), ['Whole egg', '', null, 'The text says “2” without a unit.']);
-  assert.deepEqual(note('Rice (0 g)'), ['Rice, raw', '', null, 'The text gives no amount.']);
-  assert.deepEqual(note('Rice (20000 g)'), ['Rice, raw', '', null, 'The text gives no amount.']);
+  assert.deepEqual(note('Rice (0 g)'), ['Rice, raw', '', null, "The amount isn't clear from the text."]);
+  assert.deepEqual(note('Rice (20000 g)'), ['Rice, raw', '', null, "The amount isn't clear from the text."]);
   const sizes = untagged('Mango', { portions: [{ label: 'small', base_amount: 100 }, { label: 'large', base_amount: 250 }] });
   assert.deepEqual(note('Mango (1 pcs)', [sizes]), ['Mango', '', null, 'The text says “1 pcs”, which is not a unit of Mango.']);   // which size?
   const pieces = untagged('Almond biscuit', { serving_size: 1, serving_unit: 'piece' });
@@ -119,6 +119,58 @@ test('the old editor also wrote "100g Rice", "2 eggs" and "Rice 100g": read when
   assert.deepEqual(read('Vegetables, Milk 2%, Tea/Coffee, Vitamin B12'), [['Vegetables', null, null], ['Milk 2%', null, null], ['Tea/Coffee', null, null], ['Vitamin B12', null, null]]);
   const amounts = (text: string) => startConvert(written(text), list).map(show);
   assert.deepEqual(amounts('100g Rice, 2 almonds, 2 Rice'), [['Rice, raw', '100', 'g'], ['Almonds', '2', 'almond'], ['Rice, raw', '', null]]);   // 2 of what? the coach says
+});
+
+test('I1: a number in a food’s name is never an amount, and neither is a range', () => {
+  const read = (text: string) => splitLegacyDescription(text).map((p) => [p.name, p.quantity, p.unit]);
+  assert.deepEqual(read('Banana 1-2 pcs, Paneer 2–3 pieces, Idli (2-3 pcs), 1 to 2 roti, 2 - 3 eggs, Almonds 7 or 8, Dosa 1/2-1 pcs'), [
+    ['Banana', null, 'pcs'], ['Paneer', null, 'pieces'], ['Idli', null, 'pcs'], ['roti', null, null], ['eggs', null, null], ['Almonds', null, null], ['Dosa', null, 'pcs'],
+  ]);
+  assert.deepEqual(read('Low Fat Milk 2%, 2% milk, 50 50 biscuit, Low Fat Milk 2% 200 ml'), [
+    ['Low Fat Milk 2%', null, null], ['2% milk', null, null], ['50 50 biscuit', null, null], ['Low Fat Milk 2%', 200, 'ml'],
+  ]);
+  assert.deepEqual(read('5 star (2 pcs)'), [['5 star', 2, 'pcs']]);
+  // What the search starts with: words only, so nothing in it can be read as an amount.
+  const words = ['Low Fat Milk 2%', '5 star', 'Banana 1-2', 'Vegetables (any)', 'Rice (60g', '7 up 200ml', 'Vitamin B12', "Hershey's Gold Bar", '100', ''];
+  assert.deepEqual(words.map(searchWords), ['Low Fat Milk', 'star', 'Banana', 'Vegetables', 'Rice', 'up', 'Vitamin B', "Hershey's Gold Bar", '', '']);
+  const live = [untagged('Banana'), untagged('Paneer'), untagged('Low Fat Milk', { serving_unit: 'ml' }), untagged('5 star', { id: 'a', calories: 449 }), untagged('5 star', { id: 'b', calories: 90 }), untagged('Rice')];
+  for (const text of ['Banana 1-2 pcs', 'Paneer 2-3 pieces', 'Low Fat Milk 2%', '5 star (2 pcs)', 'Rice (1,5-2 g)']) {
+    const [part] = startConvert(written(text), live);
+    assert.equal(part.amount, '', text);
+    const found = searchFoods(live, searchWords(part.written.name), 'Vegetarian');
+    assert.ok(found.length > 0, text);
+    assert.deepEqual(found.map((f) => f.amountTyped), found.map(() => false), text);
+    const chosen = chooseFood(part, found[0].food, null);
+    assert.equal(chosen.amount, '', text);
+    assert.match(chosen.note!, text === '5 star (2 pcs)' ? /not a unit of 5 star/ : /isn't clear/, text);
+  }
+});
+
+test('I1: two amounts in one part are not clear either', () => {
+  const read = (text: string) => splitLegacyDescription(text).map((p) => [p.quantity, p.unit, searchWords(p.name)]);
+  assert.deepEqual(read('Milk 2 glasses (200 ml), Tea 2 x 100 ml, 2 eggs 50g cheese, Whole egg — 2 eggs (100 g)'), [
+    [null, null, 'Milk'], [null, null, 'Tea x'], [null, null, 'eggs cheese'], [null, null, 'Whole egg eggs'],
+  ]);
+});
+
+test('M1: fractions and thousands are read whole', () => {
+  const read = (text: string) => splitLegacyDescription(text).map((p) => [p.name, p.quantity, p.unit]);
+  assert.deepEqual(read('1/2 cup rice, 1/4 katori dal, Rice 1/2 cup, Milk (3/4 glass)'), [['rice', 0.5, 'cup'], ['dal', 0.25, 'katori'], ['Rice', 0.5, 'cup'], ['Milk', 0.75, 'glass']]);
+  assert.deepEqual(read('Rice (1,000 g), 1,200 ml milk, Curd (1,5 katori)'), [['Rice', 1000, 'g'], ['milk', 1200, 'ml'], ['Curd', 1.5, 'katori']]);
+});
+
+test('M2: a list in brackets stays with its food, and "+" and "with" separate foods', () => {
+  const texts = (text: string) => splitLegacyDescription(text).map((p) => p.text);
+  assert.deepEqual(texts('Salad (cucumber, tomato + onion), Dal (30g)'), ['Salad (cucumber, tomato + onion)', 'Dal (30g)']);
+  assert.deepEqual(texts('2 eggs + 2 slices bread with butter\nTea'), ['2 eggs', '2 slices bread', 'butter', 'Tea']);
+  assert.deepEqual(texts('Rice (60g, Dal (30g)\nCurd'), ['Rice (60g', 'Dal (30g)', 'Curd']);           // a bracket never closed must not swallow the rest
+  assert.deepEqual(texts('Peanut Chunky Without Salt (10 g)'), ['Peanut Chunky Without Salt (10 g)']);
+  assert.deepEqual(splitLegacyDescription('2 eggs + 2 slices bread').map((p) => [p.name, p.quantity, p.unit]), [['eggs', 2, null], ['bread', 2, 'slices']]);
+});
+
+test('a food whose name starts with a number is found by its whole name', () => {
+  const [part] = startConvert(written('5 star'), [untagged('5 star')]);
+  assert.deepEqual([part.food?.name, part.amount, part.note], ['5 star', '', "The amount isn't clear from the text."]);
 });
 
 test('suggestFood: two different foods with the same name are the coach’s to choose, a checked one wins', () => {

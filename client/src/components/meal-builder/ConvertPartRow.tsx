@@ -7,6 +7,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { itemNutrients } from "@/lib/nutrition/compute";
 import { changeAmount, changeUnit, chooseFood, partItem, setPartState, type ConvertPart } from "@/lib/nutrition/convert";
 import { amountLabel, weightLabel } from "@/lib/nutrition/describe";
+import { searchWords } from "@/lib/nutrition/legacy";
 import { formatKcal } from "@/lib/nutrition/summary";
 import type { MealItem, MealKey } from "@/lib/nutrition/types";
 import { refusedQuantity, unitOptions } from "@/lib/nutrition/units";
@@ -61,7 +62,7 @@ export function ConvertPartRow({ part, mealKey, onChange, onSettled }: ConvertPa
             placeholder="Search for a food"
             icon="search"
             enterHint="Enter to choose"
-            initialText={searching ? "" : written.name}
+            initialText={searching ? "" : searchWords(written.name)}
             autoFocus={searching}
             onPick={({ food: picked, unit, quantity, amountTyped }) => reopen(chooseFood(part, picked, amountTyped ? { unit, quantity } : null))}
           />
