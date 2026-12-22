@@ -4,7 +4,7 @@ import { DIET_LABELS, formatAmount, formatKcal, MEAL_LABELS, signedAmount } from
 import { roundNutrients } from '../../client/src/lib/nutrition/compute';
 import type { Nutrients } from '../../client/src/lib/nutrition/types';
 import { wrongNumbers } from './answer';
-import { answerKey, sameKcal, type Answers, type Conversion, type Question, type TemplateResult } from './convert';
+import { answerKey, moves, sameKcal, type Answers, type Conversion, type Question, type TemplateResult } from './convert';
 
 export { answerKey };
 
@@ -31,6 +31,18 @@ const againstToday = (kcal: number, today: number | null) => {
   return d === 0 ? ', as today' : Math.abs(d) <= 2 ? ', about the same as today' : `, ${formatKcal(Math.abs(d))} ${d > 0 ? 'more' : 'less'} than today`;
 };
 
+/** What counting a food for the first time does to the days it is in. */
+function firstCounted(q: Question): string | null {
+  const [how, kcal, will] = q.becomes ? ['With your answer', q.becomes.kcal, 'are'] : ((o) => [`With \`${o?.answer}\``, o?.kcal ?? 0, 'will be'] as const)(q.options.find((o) => o.kcal > 2));
+  if (q.today !== 0 || kcal <= 2) return null;
+  const adds = q.days.map((d) => Math.round(kcal * d.uses));
+  const [least, most] = [Math.min(...adds), Math.max(...adds)];
+  const marked = q.days.filter((d) => moves(d.kcal, d.kcal + kcal * d.uses)).length;
+  const where = marked < q.days.length ? `${marked} of the ${count(q.days.length, 'template')}` : marked === 1 ? 'that template' : `all ${marked} templates`;
+  const days = marked === 1 ? `that day ${will === 'are' ? 'is' : will}` : `those days ${will}`;
+  return `${how} a day goes up by ${least === most ? least : `${least} to ${most}`} kcal. ${marked === 0 ? 'That is not more than 2% in any template.' : `That is more than 2% in ${where}, so ${days} marked below.`} That is fine: the food is in the plan today already, only nobody counted it. What the client eats stays the same.`;
+}
+
 function questionText(q: Question, n: number): string {
   const lines = [`### ${n}. “${q.text}”`, '', `Used ${q.uses === 1 ? 'once,' : count(q.uses, 'time')} in ${count(q.templates.length, 'template')}. ${q.why}`];
   if (q.today === 0) lines.push('', "Today the templates count nothing for it: the written calories are those of the other foods. So any amount makes the total go up.");
@@ -42,6 +54,8 @@ function questionText(q: Question, n: number): string {
   const examples = q.options.filter((o) => o.example).map((o) => o.food.split(' — ')[0]);
   if (q.unit && examples.length > 0) lines.push('', `The food list has no “${q.unit}” for ${and(examples)}, so ${examples.length === 1 ? 'that amount is only an example' : 'those amounts are only examples'}. Write the one you mean.`);
   if (q.wrong.length > 0) lines.push('', `Not yet: ${q.wrong.map((f) => `“${f.name}” (${wrongNumbers(f)})`).join('; ')}. ${q.wrong.length === 1 ? 'Its' : 'Their'} numbers look wrong, and have to be corrected in the food list first.`);
+  const day = firstCounted(q);
+  if (day) lines.push('', day);
   for (const name of q.comma) {
     lines.push('', `The food list has “${name}”, which a written meal can't name: the comma separates two foods. If that is the food, answer with its full name. If the meal itself says “${name}”, leave this empty and convert that meal in the dashboard.`);
   }

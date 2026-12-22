@@ -59,8 +59,8 @@ export interface Question {
   why: string;
   uses: number;
   templates: string[];
-  /** The most often one template lists it in a day. */
-  mostADay: number;
+  /** Each day it is in: how many times, and the calories of that day as written. */
+  days: { uses: number; kcal: number }[];
   /** The calories the templates count for it today, in most of its meals; null when that can't be told. */
   today: number | null;
   /** Answers that can be given as they stand, with what they make of the text. */
@@ -86,7 +86,8 @@ export interface Conversion {
   leftAlone: { name: string; why: string }[];
 }
 
-const MOVES = 0.02;
+/** A day that differs by more than 2% is marked, so the owner looks at it. */
+export const moves = (before: number, after: number) => Math.abs(after - before) > 0.02 * before;
 const ODD_KCAL = 10;
 /** Two sums that differ by rounding only. */
 export const sameKcal = (a: number, b: number) => Math.abs(a - b) <= ODD_KCAL;
@@ -146,7 +147,7 @@ export function convertTemplates(rows: TemplateRow[], foods: Food[], answers: An
     const result = applyAnswer(part, answer, foods, diet);
     const problem = result && 'problem' in result ? result.problem : null;
     const q = questions.get(key) ?? {
-      text: part.written.text.trim(), why: whyOpen(part, diet), uses: 0, templates: [], mostADay: 0, today: null,
+      text: part.written.text.trim(), why: whyOpen(part, diet), uses: 0, templates: [], days: [], today: null,
       options: [], wrong: [], comma: behindAComma(part.written.name, foods),
       looksWrong: part.food !== null && doubtfulValues(part.food), unit: part.written.unit, answer, becomes: null, problem: null,
     };
@@ -196,7 +197,7 @@ export function convertTemplates(rows: TemplateRow[], foods: Food[], answers: An
       id: row.id, name: row.name, calories: row.calories, diet, old: row.content,
       // Calories and diet type are the row's own: they decide which clients see the template.
       content: meals.some((m) => m.converted) ? toTemplateContent({ dietType: diet, targets: { ...plan.targets, calories: row.calories }, meals: next }) : null,
-      meals, before, after, moved: Math.abs(after.calories - before.calories) > MOVES * before.calories,
+      meals, before, after, moved: moves(before.calories, after.calories),
     });
   }
 
@@ -211,7 +212,7 @@ export function convertTemplates(rows: TemplateRow[], foods: Food[], answers: An
       ...q,
       becomes: q.problem ? null : q.becomes,
       ...suggest(part, Array.from(diets), foods),
-      mostADay: Math.max(...templates.map((t) => uses(t.meals).length)),
+      days: templates.map((t) => ({ uses: uses(t.meals).length, kcal: t.before.calories })).filter((d) => d.uses > 0),
       today: counts.length === 0 ? null : counts.reduce((best, n) => (like(n) > like(best) ? n : best)),
     });
   }

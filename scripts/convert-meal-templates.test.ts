@@ -217,6 +217,22 @@ test('every answer the file suggests can be used as it stands; a food with wrong
   assert.match(file, /the food first, then the amount/);
 });
 
+test('a question says what an answer does to a day, and why it is fine to count a food that was not counted', () => {
+  // 900 kcal a day with three times vegetables: 100 g each time is 90 kcal, 10%. The second one has them once: 30 of 2,000 kcal, 1.5%.
+  const csv = csvOf(['A', 900, 'Vegetarian', content(['Rice (100 g), Vegetables', 355], ['Vegetables', 0], ['Rice (100 g), Vegetables', 355], ['Almonds (15 pcs)', 105], ['Almonds (12 pcs)', 84])],
+    ['B', 2000, 'Vegetarian', content(['Rice (400 g), Vegetables', 1420], ['Almonds (30 pcs)', 210])]);
+  const file = writeReview(convert(csv));
+  assert.match(file, /With `100 g` a day goes up by 30 to 90 kcal\. That is more than 2% in 1 of the 2 templates, so that day will be marked below\./);
+  assert.match(file, /That is fine: the food is in the plan today already, only nobody counted it\. What the client eats stays the same\./);
+  // Nothing to explain where the food is counted already.
+  assert.doesNotMatch(writeReview(one([['Cashew (5 pcs)', 55]])), /That is fine|goes up by/);
+  // The same for one template, or one amount.
+  assert.match(writeReview(one([['Rice (100 g), Vegetables', 355]])), /With `100 g` a day goes up by 30 kcal\. That is more than 2% in that template, so that day will be marked below\./);
+  // Once it is answered, with the answer itself.
+  assert.match(writeReview(convert(csv, { Vegetables: '200 g' })), /With your answer a day goes up by 60 to 180 kcal\. That is more than 2% in all 2 templates, so those days are marked below\./);
+  assert.match(writeReview(convert(csv, { Vegetables: '10 g' })), /With your answer a day goes up by 3 to 9 kcal\. That is not more than 2% in any template\./);
+});
+
 test('an answered question says how the answer was read, and what it does', () => {
   const file = writeReview(one([['Cashew (5 pcs)', 55], ['Rice (100 g), Tea/Coffee (1 cup)', 355]], { 'Cashew (5 pcs)': '5 pcs cashew nuts', 'Tea/Coffee (1 cup)': '150 ml tea' }));
   assert.match(file, /I read this as: \*\*Cashew Nuts — 5 pcs\*\*, 55 kcal, as today\./);
