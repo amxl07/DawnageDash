@@ -59,20 +59,25 @@ const key = (s: string) => {
 const VALUES = ['serving_size', 'serving_unit', 'calories', 'protein', 'carbs', 'fats'] as const;
 
 /**
- * Exact name or alias only (case-insensitive, trailing "s" tolerated). Never a partial match. The same spelling comes before a
- * plural, a food's own name before another food's alias, and a verified food before an unverified one. null when that still
- * leaves foods with different values: picking one of them would be a guess.
+ * The foods a written name means: exact name or alias only (case-insensitive, trailing "s" tolerated), never a partial match.
+ * The same spelling comes before a plural, a food's own name before another food's alias, and a verified food before an
+ * unverified one.
  */
-export function suggestFood(part: Pick<LegacyPart, 'name'>, foods: Food[]): Food | null {
-  const k = key(part.name);
-  if (!k) return null;
+export function foodsNamed(name: string, foods: Food[]): Food[] {
+  const k = key(name);
+  if (!k) return [];
   const offered = foods.filter((f) => !f.hidden);
-  const spelled = part.name.trim().toLowerCase();
+  const spelled = name.trim().toLowerCase();
   const known = [
     offered.filter((f) => f.name.trim().toLowerCase() === spelled),
     offered.filter((f) => key(f.name) === k),
     offered.filter((f) => f.aliases.some((a) => key(a) === k)),
   ].find((found) => found.length > 0) ?? [];
-  const best = known.some((f) => f.verified) ? known.filter((f) => f.verified) : known;
-  return best.length > 0 && best.every((f) => VALUES.every((v) => f[v] === best[0][v])) ? best[0] : null;
+  return known.some((f) => f.verified) ? known.filter((f) => f.verified) : known;
+}
+
+/** The food a written name means, or null when there is none, or several with different values: picking one would be a guess. */
+export function suggestFood(part: Pick<LegacyPart, 'name'>, foods: Food[]): Food | null {
+  const named = foodsNamed(part.name, foods);
+  return named.length > 0 && named.every((f) => VALUES.every((v) => f[v] === named[0][v])) ? named[0] : null;
 }

@@ -58,7 +58,7 @@ export function ConvertPartRow({ part, mealKey, onChange, onSettled }: ConvertPa
 
       {state === "open" && (searching || !food) ? (
         <>
-          {food ? null : <p className="text-xs text-muted-foreground">No food has exactly this name. Find it, or skip this part.</p>}
+          {food ? null : <p className="text-xs text-muted-foreground">{part.note}</p>}
           <AddFoodField
             mealKey={mealKey}
             label={`Find a food for ${written.text}`}
@@ -71,7 +71,7 @@ export function ConvertPartRow({ part, mealKey, onChange, onSettled }: ConvertPa
           />
           <Actions>
             {searching && food ? <Button size="sm" variant="secondary" className="bg-card" onClick={() => reopen(part)}>Keep {food.name}</Button> : null}
-            <Button size="sm" variant="secondary" className="bg-card" onClick={() => settle("skipped")}>Skip</Button>
+            <Button size="sm" variant="secondary" className="bg-card" aria-label={`Skip ${written.text}`} onClick={() => settle("skipped")}>Skip</Button>
           </Actions>
         </>
       ) : null}
@@ -86,9 +86,11 @@ export function ConvertPartRow({ part, mealKey, onChange, onSettled }: ConvertPa
           <div className="flex flex-wrap items-start justify-between gap-x-4 gap-y-2.5">
             <Amount part={part} item={item} onChange={onChange} onEnter={() => { if (item) settle("confirmed"); }} />
             <Actions>
-              <Button size="sm" data-part="confirm" disabled={!item} onClick={() => settle("confirmed")}>Confirm</Button>
-              <Button size="sm" variant="secondary" className="bg-card" onClick={() => setSearching(true)}>Change food</Button>
-              <Button size="sm" variant="secondary" className="bg-card" onClick={() => settle("skipped")}>Skip</Button>
+              <Button size="sm" data-part="confirm" aria-label={`Confirm ${written.text}`} disabled={!item} onClick={() => settle("confirmed")}>Confirm</Button>
+              <Button size="sm" variant="secondary" className="bg-card" aria-label={`Change food for ${written.text}`} onClick={() => { setSearching(true); onChange(setPartState(part, "open")); }}>
+                Change food
+              </Button>
+              <Button size="sm" variant="secondary" className="bg-card" aria-label={`Skip ${written.text}`} onClick={() => settle("skipped")}>Skip</Button>
             </Actions>
           </div>
         </>
@@ -99,7 +101,7 @@ export function ConvertPartRow({ part, mealKey, onChange, onSettled }: ConvertPa
           <span className="text-muted-foreground">
             {state === "confirmed" && food && item ? <>{food.name}, <Values item={item} withAmount /></> : "It leaves the plan."}
           </span>
-          <Button size="sm" variant="secondary" className="bg-card" aria-label={`Change ${written.text}`} onClick={() => reopen({ ...part, state: "open" })}>Change</Button>
+          <Button size="sm" variant="secondary" className="bg-card" aria-label={`Change ${written.text}`} onClick={() => reopen(setPartState(part, "open"))}>Change</Button>
         </div>
       ) : null}
     </li>

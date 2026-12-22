@@ -947,3 +947,94 @@ test('T11-17: a diet type borrowed from a template does not stick, one the coach
   await pick('Non-vegetarian');
   await expect(shown).toHaveText('Vegetarian');                            // this one the coach did choose
 });
+
+test('T11-22: "Confirm N matches" confirms what came whole from the text, after the last part', async ({ page }) => {
+  answers(ASHA_ID, { q64: 'milk' });
+  patchMeal(ASHA_ID, 'Breakfast', {
+    description: 'Wheat Bread (2 pcs), Whole Eggs, Almond (10 pcs), Low Fat Milk (200ml), Vegetables (100g), Apple (1 pcs)', calories: 340,
+  });
+  await page.setViewportSize({ width: 1280, height: 720 });
+  await open(page, ASHA_ID, 'Written meal');
+  const dialog = await convertDialog(page, 'breakfast');
+  const part = (text: string) => dialog.getByRole('listitem', { name: text });
+  const all = dialog.getByRole('button', { name: /^Confirm \d+ match/ });
+  await expect(all).toHaveText('Confirm 3 matches');                    // not the eggs, the vegetables, nor the milk Asha is allergic to
+  await expect(all).not.toBeInViewport();                               // the coach passes every part to reach it
+  await part('Apple (1 pcs)').getByRole('textbox').fill('2');           // touched: the coach's own now
+  await expect(all).toHaveText('Confirm 2 matches');
+  await part('Almond (10 pcs)').getByRole('button', { name: /^Change food/ }).click();
+  await expect(all).toHaveText('Confirm 1 match');
+  await part('Almond (10 pcs)').getByRole('button', { name: 'Keep Almonds' }).click();
+  await expect(all).toHaveText('Confirm 1 match');                      // looked at, so confirmed by hand
+  await all.click();
+  await expect(part('Wheat Bread (2 pcs)')).toContainText('Wheat bread, 2 slices = 60 g · 140 kcal');
+  await expect(part('Wheat Bread (2 pcs)').getByRole('button', { name: 'Change Wheat Bread (2 pcs)' })).toBeVisible();
+  await expect(dialog.getByText('Confirmed', { exact: true })).toHaveCount(1);
+  await expect(all).toHaveCount(0);
+  await expect(part('Whole Eggs').getByRole('textbox')).toBeFocused();  // the first part that is left
+  await expect(dialog.getByRole('button', { name: 'Convert breakfast' })).toBeDisabled();
+  expect(await draftWrites(page)).toEqual([]);
+});
+
+test('T11-22: when every part matches, the focus goes to Convert, which is still a step of its own', async ({ page }) => {
+  patchMeal(ASHA_ID, 'Breakfast', { description: 'Wheat Bread (2 pcs), Almond (10 pcs)', calories: 210 });
+  await open(page, ASHA_ID, 'Written meal');
+  const dialog = await convertDialog(page, 'breakfast');
+  await dialog.getByRole('button', { name: 'Confirm 2 matches' }).click();
+  await expect(dialog.getByRole('button', { name: 'Convert breakfast' })).toBeFocused();
+  await expect(page.getByTestId('written-meal')).toHaveCount(5);
+  await page.keyboard.press('Enter');
+  await expect(page.getByTestId('written-meal')).toHaveCount(4);
+  await expect(meal(page, 'breakfast').getByTestId('meal-kcal')).toHaveText('210 kcal');
+});
+
+test('T11-22: without a readable allergy answer there is nothing to confirm in one go', async ({ page }) => {
+  coach.tables.onboarding_questionnaire = coach.tables.onboarding_questionnaire.map((r) => (r.user_id === ASHA_ID ? { ...r, answers: 'not json' } : r));
+  patchMeal(ASHA_ID, 'Breakfast', { description: 'Wheat Bread (2 pcs), Almond (10 pcs)' });
+  await open(page, ASHA_ID, 'Written meal');
+  const dialog = await convertDialog(page, 'breakfast');
+  await expect(dialog.getByRole('button', { name: 'Confirm Wheat Bread (2 pcs)' })).toBeEnabled();
+  await expect(dialog.getByRole('button', { name: /^Confirm \d+ match/ })).toHaveCount(0);
+});
+
+test('M3, M8: two foods with one name, and buttons that say what they are for', async ({ page }) => {
+  coach.tables.food_items = [...coach.tables.food_items, ...[43, 11].map((calories, n) => ({ ...foods.rice, id: `x-p${n}`, name: 'Star fruit', calories, protein: 0.5, carbs: calories / 4, fats: 0, verified: false, hidden: false }) as unknown as Row)];
+  patchMeal(ASHA_ID, 'Breakfast', { description: 'Star fruit (100 g), Wheat Bread (2 pcs), Whole Eggs (1 pcs)' });
+  await open(page, ASHA_ID, 'Written meal');
+  const dialog = await convertDialog(page, 'breakfast');
+  await expect(dialog.getByRole('listitem', { name: 'Star fruit (100 g)' })).toContainText('More than one food has this name. Choose one.');
+  const names = await dialog.getByRole('button').evaluateAll((all) => all.map((b) => b.getAttribute('aria-label') ?? b.textContent));
+  expect(names.slice(0, 7)).toEqual([
+    'Skip Star fruit (100 g)',
+    'Confirm Wheat Bread (2 pcs)', 'Change food for Wheat Bread (2 pcs)', 'Skip Wheat Bread (2 pcs)',
+    'Confirm Whole Eggs (1 pcs)', 'Change food for Whole Eggs (1 pcs)', 'Skip Whole Eggs (1 pcs)',
+  ]);
+  expect(new Set(names).size).toBe(names.length);
+});
+
+test('M4: closing the convert dialog keeps what was already checked', async ({ page }) => {
+  await open(page, ASHA_ID, 'Written meal');
+  const dialog = await convertDialog(page, 'breakfast');
+  const part = (text: string) => dialog.getByRole('listitem', { name: text });
+  await part('Wheat Bread (2 pcs)').getByRole('button', { name: /^Confirm/ }).click();
+  await part('Whole Eggs (1 pcs)').getByRole('button', { name: /^Skip/ }).click();
+  await part('Egg Whites (6 pcs)').getByRole('textbox').fill('4');
+  for (const close of ['Escape', 'Cancel', 'Close']) {
+    if (close === 'Escape') { await part('Egg Whites (6 pcs)').getByRole('textbox').focus(); await page.keyboard.press('Escape'); } else await dialog.getByRole('button', { name: close, exact: true }).click();
+    await expect(dialog).toHaveCount(0);
+    await convertDialog(page, 'breakfast');
+    await expect(dialog.getByText('Confirmed', { exact: true }), close).toHaveCount(1);
+    await expect(dialog.getByText('Skipped', { exact: true })).toHaveCount(1);
+    await expect(part('Egg Whites (6 pcs)').getByRole('textbox')).toHaveValue('4');
+  }
+  expect(await draftWrites(page)).toEqual([]);
+});
+
+test('M5: totals that do not fit stand out before converting', async ({ page }) => {
+  patchMeal(ASHA_ID, 'Breakfast', { description: 'Almond (100 pcs)', calories: 340 });
+  await open(page, ASHA_ID, 'Written meal');
+  const dialog = await convertDialog(page, 'breakfast');
+  await dialog.getByRole('button', { name: /^Confirm Almond/ }).click();
+  await expect(dialog.getByText('360 kcal more than written. Check the foods and amounts before you convert.')).toBeVisible();
+  await expect(dialog.getByRole('button', { name: 'Convert breakfast' })).toBeEnabled();   // a warning, not a wall
+});

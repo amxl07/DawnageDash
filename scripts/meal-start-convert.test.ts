@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { allFoods, ashaMeals, foods } from './fixtures/meal-plan-asha';
 import {
-  changeAmount, changeUnit, chooseFood, convertedMeal, convertSummary, doubtfulValues, partItem, setPartState, startConvert, type ConvertPart,
+  changeAmount, changeUnit, chooseFood, convertedMeal, convertSummary, doubtfulValues, matchingParts, partItem, setPartState, startConvert, type ConvertPart,
 } from '../client/src/lib/nutrition/convert';
 import { samePlan } from '../client/src/lib/nutrition/draft';
 import { blankDraft } from '../client/src/lib/nutrition/edit';
@@ -291,6 +291,59 @@ test('convertedMeal holds the confirmed foods in order, and publishes as foods',
   const plan: MealPlanDraft = { dietType: 'Eggetarian', targets: { calories: 1600, protein: null, carbs: null, fats: null }, meals: [next] };
   assert.equal(toSaveMeals(plan)[0].description, 'Wheat bread and Whole egg\nWheat bread — 2 slices (60 g)\nWhole egg — 1 egg (50 g)');
   assert.throws(() => convertedMeal(meal, startConvert(meal.legacy!, list)), /not finished/);   // an open part can't be dropped by accident
+});
+
+// ---------------------------------------------------------------- "Confirm N matches" (T11-22)
+const veg = { diet: 'Vegetarian' as const, allergies: null, allergiesUnknown: false };
+const names = (parts: ConvertPart[], check = veg) => matchingParts(parts, check).map((i) => parts[i].written.text);
+
+test('matchingParts: only parts read whole from the text, and still untouched', () => {
+  const text = 'Wheat Bread (2 pcs), Whole Eggs, Vegetables (100g), Rice (60 g), Almond (10 pcs), Curd (dahi) (1 katori)';
+  const parts = startConvert(written(text), list);
+  assert.deepEqual(names(parts), ['Wheat Bread (2 pcs)', 'Rice (60 g)', 'Almond (10 pcs)', 'Curd (dahi) (1 katori)']);
+  const at = (i: number, next: ConvertPart) => parts.map((p, n) => (n === i ? next : p));
+  const without = (i: number) => names(parts).filter((t) => t !== parts[i].written.text);
+  assert.deepEqual(names(at(0, chooseFood(parts[0], foods.bread, null))), without(0));                    // found by search, the same food even
+  assert.deepEqual(names(at(2, chooseFood(parts[2], foods.vegetables, null))), names(parts));              // search never adds one
+  assert.deepEqual(names(at(3, changeAmount(parts[3], '60'))), without(3));                               // typed, even the same amount
+  assert.deepEqual(names(at(3, changeUnit(parts[3], 'g'))), without(3));
+  assert.deepEqual(names(at(0, setPartState(parts[0], 'confirmed'))), without(0));
+  assert.deepEqual(names(at(0, setPartState(parts[0], 'skipped'))), without(0));
+  assert.deepEqual(names(at(0, setPartState(setPartState(parts[0], 'confirmed'), 'open'))), without(0));   // opened again: the coach has a doubt
+});
+
+test('matchingParts: no doubtful values, no diet or allergy mark, nothing when the allergies are unknown', () => {
+  const text = 'Wheat Bread (2 pcs), Egg Whites (6 pcs), Almond (10 pcs), Rice (60 g with peanuts)';
+  const parts = startConvert(written(text), list);
+  assert.deepEqual(names(parts), ['Wheat Bread (2 pcs)', 'Almond (10 pcs)']);                              // eggs in a vegetarian plan
+  assert.deepEqual(names(parts, { ...veg, allergies: 'badam' }), ['Wheat Bread (2 pcs)']);
+  assert.deepEqual(names(parts, { ...veg, allergiesUnknown: true }), []);
+  const paneer = untagged('Full Fat Paneer', { calories: 375, protein: 14, carbs: 3, fats: 23, verified: false });
+  assert.deepEqual(names(startConvert(written('Full Fat Paneer (100 g)'), [paneer])), []);
+  assert.deepEqual(names(startConvert(written('Full Fat Paneer (100 g)'), [{ ...paneer, verified: true }])), ['Full Fat Paneer (100 g)']);
+});
+
+test('M3: two foods with one name are said to be two', () => {
+  const [a, b] = [untagged('Papaya', { id: 'a', calories: 43, verified: false }), untagged('Papaya', { id: 'b', calories: 11, verified: false })];
+  assert.equal(startConvert(written('Papaya (100 g)'), [a, b])[0].note, 'More than one food has this name. Choose one.');
+  assert.equal(startConvert(written('Papaya (100 g)'), [])[0].note, 'No food has exactly this name. Find it, or skip this part.');
+});
+
+test('M5: totals more than 10% apart are said clearly', () => {
+  const warn = (calories: number | null, description: string, state: ConvertPart['state'] = 'confirmed') => {
+    const legacy = written(description, { calories });
+    return convertSummary(legacy, startConvert(legacy, list).map((p) => setPartState(p, state))).warning;
+  };
+  assert.equal(warn(140, 'Wheat Bread (2 pcs)'), null);
+  assert.equal(warn(150, 'Wheat Bread (2 pcs)'), null);                                                    // 7% less
+  assert.equal(warn(160, 'Wheat Bread (2 pcs)'), '20 kcal less than written. Check the foods and amounts before you convert.');
+  assert.equal(warn(40, 'Wheat Bread (2 pcs)'), '100 kcal more than written. Check the foods and amounts before you convert.');
+  assert.equal(warn(0, 'Wheat Bread (2 pcs)'), '140 kcal more than written. Check the foods and amounts before you convert.');
+  assert.equal(warn(null, 'Wheat Bread (2 pcs)'), null);                                                   // nothing to compare with
+  assert.equal(warn(340, 'Wheat Bread (2 pcs)', 'open'), null);                                            // not finished: of course it is less
+  const legacy = written('Wheat Bread (2 pcs), Whole Eggs', { calories: 40 });
+  const half = startConvert(legacy, list).map((p, i) => (i === 0 ? setPartState(p, 'confirmed') : p));
+  assert.match(convertSummary(legacy, half).warning!, /^100 kcal more/);                                   // already too much, and it only grows
 });
 
 // ---------------------------------------------------------------- starting a plan (spec §10.8, T11-10, T11-17, T11-18)

@@ -88,7 +88,7 @@ export function ClientPlanEditor({ clientId, plan, name, onSaveAsTemplate, onCop
 
   const hasFoods = draft.meals.some((m) => m.legacy || m.items.length > 0 || m.title);
   return (
-    <BuilderFoodsProvider diet={draft.dietType} allergies={plan.profile.allergies}>
+    <BuilderFoodsProvider diet={draft.dietType} allergies={plan.profile.allergies} allergiesUnknown={plan.profile.allergiesUnknown}>
       <div className="flex flex-col gap-4">
         <BuilderHeader
           name={name}

@@ -1,7 +1,7 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, type MutableRefObject } from "react";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
-import { convertedMeal, convertSummary, startConvert, type ConvertPart } from "@/lib/nutrition/convert";
+import { convertedMeal, convertSummary, matchingParts, setPartState, startConvert, type ConvertPart } from "@/lib/nutrition/convert";
 import { MEAL_LABELS } from "@/lib/nutrition/summary";
 import type { Food, LegacyMeal, Meal } from "@/lib/nutrition/types";
 import { ConvertPartRow, focusPart } from "./ConvertPartRow";
@@ -18,6 +18,7 @@ export function LegacyMealConvert({ meal, onConvert }: LegacyMealConvertProps) {
   const [open, setOpen] = useState(false);
   const button = useRef<HTMLButtonElement>(null);
   const converted = useRef<Meal | null>(null);
+  const checked = useRef<CheckedParts | null>(null);   // closing the dialog keeps what was checked, for the next time
   const { foods, isLoading, failed, refetch } = useBuilderFoods();
   const label = MEAL_LABELS[meal.key];
   if (!meal.legacy) return null;
@@ -55,6 +56,7 @@ export function LegacyMealConvert({ meal, onConvert }: LegacyMealConvertProps) {
               legacy={meal.legacy}
               foods={foods}
               label={label}
+              checked={checked}
               onCancel={() => setOpen(false)}
               onApply={(parts) => { converted.current = convertedMeal(meal, parts); setOpen(false); }}
             />
@@ -65,16 +67,26 @@ export function LegacyMealConvert({ meal, onConvert }: LegacyMealConvertProps) {
   );
 }
 
-interface ConvertFormProps { meal: Meal; legacy: LegacyMeal; foods: Food[]; label: string; onApply: (parts: ConvertPart[]) => void; onCancel: () => void }
+/** The parts as the coach left them, and the text they came from. */
+interface CheckedParts { text: string; parts: ConvertPart[] }
+interface ConvertFormProps { meal: Meal; legacy: LegacyMeal; foods: Food[]; label: string; checked: MutableRefObject<CheckedParts | null>; onApply: (parts: ConvertPart[]) => void; onCancel: () => void }
 
-function ConvertForm({ meal, legacy, foods, label, onApply, onCancel }: ConvertFormProps) {
-  const [parts, setParts] = useState(() => startConvert(legacy, foods));
+function ConvertForm({ meal, legacy, foods, label, checked, onApply, onCancel }: ConvertFormProps) {
+  const { diet, allergies, allergiesUnknown } = useBuilderFoods();
+  const [parts, setParts] = useState(() => (checked.current?.text === legacy.description ? checked.current.parts : startConvert(legacy, foods)));
+  useEffect(() => { checked.current = { text: legacy.description, parts }; }, [checked, legacy.description, parts]);
+  const matches = matchingParts(parts, { diet, allergies, allergiesUnknown });
   const sum = convertSummary(legacy, parts);
   const list = useRef<HTMLUListElement>(null);
   const apply = useRef<HTMLButtonElement>(null);
   const goOn = useRef<number | null>(null);
 
   const change = (index: number, next: ConvertPart) => setParts((all) => all.map((p, i) => (i === index ? next : p)));
+
+  const confirmMatches = () => {
+    goOn.current = -1;   // then to the first part that is left
+    setParts((all) => all.map((p, i) => (matches.includes(i) ? setPartState(p, "confirmed") : p)));
+  };
 
   // After a part is settled, its buttons are gone: go to the next open part, or to the end.
   useEffect(() => {
@@ -91,22 +103,32 @@ function ConvertForm({ meal, legacy, foods, label, onApply, onCancel }: ConvertF
     // Confirming moves the focus on, so an Enter held a moment too long must not confirm the next part as well.
     <div className="flex min-h-0 flex-col gap-4 text-sm" onKeyDownCapture={(e) => { if (e.key === "Enter" && e.repeat) { e.preventDefault(); e.stopPropagation(); } }}>
       {parts.length === 0 ? <p className="rounded-md bg-secondary px-4 py-3 text-muted-foreground">Nothing is written here. {label} becomes an empty meal that you can add foods to.</p> : (
-        <ul ref={list} aria-label={`Parts of ${label.toLowerCase()}`} className="-mx-2 flex min-h-0 flex-col gap-2 overflow-y-auto px-2">
-          {parts.map((part, index) => (
-            <ConvertPartRow
-              key={index}
-              part={part}
-              mealKey={meal.key}
-              onChange={(next) => change(index, next)}
-              onSettled={(next) => { goOn.current = index; change(index, next); }}
-            />
-          ))}
-        </ul>
+        <div className="-mx-2 flex min-h-0 flex-col gap-3 overflow-y-auto px-2 pb-1">
+          <ul ref={list} aria-label={`Parts of ${label.toLowerCase()}`} className="flex flex-col gap-2">
+            {parts.map((part, index) => (
+              <ConvertPartRow
+                key={index}
+                part={part}
+                mealKey={meal.key}
+                onChange={(next) => change(index, next)}
+                onSettled={(next) => { goOn.current = index; change(index, next); }}
+              />
+            ))}
+          </ul>
+          {/* After the last part, so the coach has passed every one of them. */}
+          {matches.length > 0 ? (
+            <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5">
+              <Button size="sm" variant="outline" onClick={confirmMatches}>Confirm {matches.length} {matches.length === 1 ? "match" : "matches"}</Button>
+              <span className="text-xs text-muted-foreground">Same name as in the food list, and the amount is from the text.</span>
+            </div>
+          ) : null}
+        </div>
       )}
 
       <div role="status" className="flex flex-col gap-1 rounded-md bg-background px-4 py-3 tabular-nums shadow-sunken">
         <Line label="As written" value={sum.before} />
         <Line label={sum.ready ? "As foods" : "As foods, so far"} value={sum.after} extra={sum.ready ? sum.difference : null} />
+        {sum.warning ? <p className="mt-1 font-semibold text-warning">{sum.warning}</p> : null}
         {sum.skipped.length > 0 ? <p className="mt-1 font-medium text-warning">Leaves the plan: {sum.skipped.join(", ")}.</p> : null}
         {sum.left > 0 ? <p className="mt-1 text-xs text-muted-foreground">{sum.left === 1 ? "1 part is" : `${sum.left} parts are`} still to confirm or skip.</p> : null}
       </div>

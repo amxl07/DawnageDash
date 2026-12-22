@@ -19,6 +19,8 @@ export interface BuilderFoods {
   diet: ClientDiet;
   /** The client's allergy answer as written, null when there is none. */
   allergies: string | null;
+  /** The answer couldn't be read, so a food without an allergy mark may still be one. */
+  allergiesUnknown: boolean;
   /** Saved plans of the coach's clients, for "often used" and for ranking search. Empty until read, and if the read fails. */
   usage: UsageRow[];
 }
@@ -42,11 +44,11 @@ function useFoodUsage(): UsageRow[] {
 }
 
 /** The food list and what the plan says about it (diet, allergies), for every part of the builder that searches or marks foods. */
-export function BuilderFoodsProvider({ diet, allergies, children }: { diet: ClientDiet; allergies: string | null; children: ReactNode }) {
+export function BuilderFoodsProvider({ diet, allergies, allergiesUnknown = false, children }: Pick<BuilderFoods, "diet" | "allergies"> & { allergiesUnknown?: boolean; children: ReactNode }) {
   const { foods, isLoading, error, refetch, addCustomFood } = useFoods();
   const usage = useFoodUsage();
   const byId = useMemo(() => new Map(foods.map((f) => [f.id, f])), [foods]);
-  const value = { foods, byId, isLoading, failed: !!error && foods.length === 0, refetch, addCustomFood, diet, allergies, usage };
+  const value = { foods, byId, isLoading, failed: !!error && foods.length === 0, refetch, addCustomFood, diet, allergies, allergiesUnknown, usage };
   return <FoodContext.Provider value={value}>{children}</FoodContext.Provider>;
 }
 

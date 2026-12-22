@@ -2,9 +2,10 @@
 // Nothing is guessed into the plan: a part counts only once the coach has confirmed its food, unit and amount.
 import { mealNutrients, roundNutrients } from './compute';
 import { checkFood } from './food-checks';
-import { splitLegacyDescription, suggestFood, type LegacyPart } from './legacy';
+import { partWarnings } from './guards';
+import { foodsNamed, splitLegacyDescription, suggestFood, type LegacyPart } from './legacy';
 import { formatAmount, formatKcal, legacyNumbers, signedAmount } from './summary';
-import type { Food, LegacyMeal, Meal, MealItem } from './types';
+import type { ClientDiet, Food, LegacyMeal, Meal, MealItem } from './types';
 import { convertQuantity, isMassUnit, itemFromFood, parseQuantity, unitOptions, type UnitOption } from './units';
 
 export interface ConvertPart {
@@ -13,9 +14,11 @@ export interface ConvertPart {
   /** The amount as typed; empty until the text or the coach gives one. */
   amount: string;
   unitId: string | null;
-  /** Why the amount had to be left empty, null when the text gave it. */
+  /** Why there is no food, or why the amount had to be left empty. null when the text gave both. */
   note: string | null;
   state: 'open' | 'confirmed' | 'skipped';
+  /** Food, amount and unit are as read from the text, and the coach hasn't changed or reopened the part. */
+  untouched: boolean;
 }
 
 // ---------------------------------------------------------------- the amount in the text
@@ -59,7 +62,8 @@ function writtenAmount(part: LegacyPart, food: Food): Pick<ConvertPart, 'amount'
 
 // ---------------------------------------------------------------- the parts
 
-const withFood = (part: LegacyPart, food: Food): ConvertPart => ({ written: part, food, ...writtenAmount(part, food), state: 'open' });
+const withFood = (part: LegacyPart, food: Food, untouched: boolean): ConvertPart =>
+  ({ written: part, food, ...writtenAmount(part, food), state: 'open', untouched });
 
 /** Every part of the text, each with the food of exactly that name if there is one. All are open: nothing converts by itself. */
 export function startConvert(legacy: LegacyMeal, foods: Food[]): ConvertPart[] {
@@ -68,14 +72,16 @@ export function startConvert(legacy: LegacyMeal, foods: Food[]): ConvertPart[] {
     const whole = /\d/.test(read.text) && suggestFood({ name: read.text }, foods);
     const written: LegacyPart = whole ? { text: read.text, name: read.text, quantity: null, unit: null } : read;
     const food = suggestFood(written, foods);
-    return food ? withFood(written, food) : { written, food: null, amount: '', unitId: null, note: null, state: 'open' };
+    if (food) return withFood(written, food, true);
+    const note = foodsNamed(written.name, foods).length > 1 ? 'More than one food has this name. Choose one.' : 'No food has exactly this name. Find it, or skip this part.';
+    return { written, food: null, amount: '', unitId: null, note, state: 'open', untouched: true };
   });
 }
 
 /** Another food for this part. `typed` is an amount the coach typed in the search; without one, the written amount is used if it fits. */
 export function chooseFood(part: ConvertPart, food: Food, typed: { unit: UnitOption; quantity: number } | null): ConvertPart {
-  if (!typed) return withFood(part.written, food);
-  return { written: part.written, food, amount: formatAmount(typed.quantity), unitId: typed.unit.id, note: null, state: 'open' };
+  if (!typed) return withFood(part.written, food, false);
+  return { written: part.written, food, amount: formatAmount(typed.quantity), unitId: typed.unit.id, note: null, state: 'open', untouched: false };
 }
 
 /**
@@ -93,19 +99,31 @@ export function partItem(part: ConvertPart): MealItem | null {
   return part.food && unit && quantity !== null ? itemFromFood(part.food, unit, quantity) : null;
 }
 
-export const changeAmount = (part: ConvertPart, amount: string): ConvertPart => ({ ...part, amount, state: 'open' });
+export const changeAmount = (part: ConvertPart, amount: string): ConvertPart => ({ ...part, amount, state: 'open', untouched: false });
 
 /** Another unit keeps the amount of food (2 slices, 60 g), like in the plan. Without an amount yet, only the unit is set. */
 export function changeUnit(part: ConvertPart, unitId: string): ConvertPart {
   const item = partItem(part);
-  const next: ConvertPart = { ...part, unitId, state: 'open' };
+  const next: ConvertPart = { ...part, unitId, state: 'open', untouched: false };
   const unit = unitOf(next);
   return item && unit ? { ...next, amount: formatAmount(convertQuantity(item, unit).quantity) } : next;
 }
 
-/** A part that isn't complete can't be confirmed. */
+/** A part that isn't complete can't be confirmed. One that is opened again is the coach's to confirm by hand. */
 export const setPartState = (part: ConvertPart, state: ConvertPart['state']): ConvertPart =>
-  (state === 'confirmed' && !partItem(part) ? part : { ...part, state });
+  (state === 'confirmed' && !partItem(part) ? part : { ...part, state, untouched: part.untouched && state !== 'open' });
+
+/**
+ * The parts "Confirm N matches" confirms (T11-22), by their place: still open, with food, amount and unit read whole from the
+ * text and untouched. Not among them, so confirmed one by one: a food found by search, a food with doubtful values, and a part
+ * with a diet or allergy mark. None at all when the allergies couldn't be read, because then a missing mark means nothing.
+ */
+export function matchingParts(parts: ConvertPart[], check: { diet: ClientDiet; allergies: string | null; allergiesUnknown: boolean }): number[] {
+  if (check.allergiesUnknown) return [];
+  const matches = (p: ConvertPart) => p.state === 'open' && p.untouched && p.food !== null && partItem(p) !== null
+    && !doubtfulValues(p.food) && partWarnings(p.written, p.food, check.diet, check.allergies).length === 0;
+  return parts.map((p, i) => (matches(p) ? i : -1)).filter((i) => i >= 0);
+}
 
 // ---------------------------------------------------------------- the result
 
@@ -118,6 +136,8 @@ export interface ConvertSummary {
   after: string;
   /** "−26 kcal"; null when the written meal never listed its calories. */
   difference: string | null;
+  /** Set when the totals are more than 10% apart: "3,330 kcal more than written…". While parts are left, only when it is already too much. */
+  warning: string | null;
   /** Parts still to confirm or skip. */
   left: number;
   ready: boolean;
@@ -130,10 +150,12 @@ export function convertSummary(legacy: LegacyMeal, parts: ConvertPart[]): Conver
   const n = roundNutrients(mealNutrients({ key: 'breakfast', title: '', items: confirmedItems(parts) }));
   const change = legacy.calories === null ? null : n.calories - legacy.calories;
   const left = parts.filter((p) => p.state === 'open').length;
+  const apart = change !== null && (left > 0 ? change : Math.abs(change)) > 0.1 * legacy.calories!;
   return {
     before: `${saved.kcal === null ? 'Calories not listed' : `${saved.kcal} kcal`} · ${saved.macros}`,
     after: `${formatKcal(n.calories)} kcal · P ${formatAmount(n.protein)} · C ${formatAmount(n.carbs)} · F ${formatAmount(n.fats)}`,
     difference: change === null ? null : change === 0 ? 'no change' : `${signedAmount(change)} kcal`,
+    warning: apart ? `${formatKcal(Math.abs(change!))} kcal ${change! > 0 ? 'more' : 'less'} than written. Check the foods and amounts before you convert.` : null,
     left,
     ready: left === 0,
     skipped: parts.filter((p) => p.state === 'skipped').map((p) => p.written.text),
