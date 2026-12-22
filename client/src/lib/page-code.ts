@@ -9,9 +9,14 @@ const RELOADED_AT = "dawnage-reloaded-at";
 /** After one reload, the next may come this much later. A file that stays away never makes a loop. */
 const QUIET_MS = 5 * 60_000;
 
-/** The code of a page couldn't be loaded, and reloading by itself wasn't right. `offline`: the server doesn't answer at all. */
+/** How the site is doing: no answer at all, an answer that isn't the app, or fine. */
+type Site = "offline" | "trouble" | "fine";
+const askSite = (): Promise<Site> =>
+  withinTime(5000, (signal) => fetch("/", { method: "HEAD", cache: "no-store", signal })).then((r) => (r.ok ? "fine" : "trouble"), () => "offline");
+
+/** The code of a page couldn't be loaded, and reloading by itself wasn't right. When the site is fine, there is a new version of it. */
 export class PageCodeMissing extends Error {
-  constructor(readonly offline: boolean) { super("Couldn't load the code of this page"); this.name = "PageCodeMissing"; }
+  constructor(readonly site: Site) { super("Couldn't load the code of this page"); this.name = "PageCodeMissing"; }
 }
 
 /** What a reload would take away: work on its way, a message that waits to be read, or changes that only this tab holds. */
@@ -42,11 +47,24 @@ export function lazyPage<P>(load: () => Promise<{ default: ComponentType<P> }>) 
     const stillHere = onThisPage();
     try { return await load(); } catch (error) {
       console.error(error);
-      const answers = await withinTime(5000, (signal) => fetch("/", { method: "HEAD", cache: "no-store", signal })).then((r) => r.ok, () => false);
-      if (!answers) throw new PageCodeMissing(true);
-      if (!stillHere() || somethingToLose() || !firstReload()) throw new PageCodeMissing(false);
+      const site = await askSite();
+      if (site !== "fine" || !stillHere() || somethingToLose() || !firstReload()) throw new PageCodeMissing(site);
       window.location.reload();
       return new Promise<never>(() => {});   // the loading sign stays until the page goes
     }
   });
+}
+
+/**
+ * For a page that couldn't open without a connection: calls back once there is one again, unless the app could reload by itself,
+ * which opens the page. That needs a connection that comes back each time, so it can't go round in circles.
+ */
+export function whenBackOnline(onBack: () => void): () => void {
+  let waiting = true;
+  const online = async () => {
+    if ((await askSite()) !== "fine" || !waiting) return;
+    if (somethingToLose()) onBack(); else window.location.reload();
+  };
+  window.addEventListener("online", online);
+  return () => { waiting = false; window.removeEventListener("online", online); };
 }

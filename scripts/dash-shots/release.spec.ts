@@ -175,6 +175,55 @@ test('without a connection there is a message, not the browser’s own error pag
   await expect(roster(page)).toBeVisible();
 });
 
+test('once the connection is back, the page that couldn’t open does', async ({ page, context }) => {
+  await open(page, PRIYA_ID, 'Rice, raw');
+  const back = await pageCodeGone(page, 'CoachClientsPage', 'no answer');
+  let answers = false;
+  await page.route('**/*', (route) => (!answers && new URL(route.request().url()).pathname === '/' ? route.abort('failed') : route.fallback()));
+  await context.setOffline(true);
+  const loads = countLoads(page);
+  await clientsLink(page).click();
+  await expect(notice(page)).toContainText('Check your connection, then reload.');
+  await context.setOffline(false);                                         // connected, but nothing answers yet
+  await page.waitForTimeout(300);
+  await expect(notice(page)).toContainText('Check your connection, then reload.');
+  expect(loads).toEqual([]);
+  answers = true;
+  await back();
+  await context.setOffline(true);
+  await context.setOffline(false);
+  await expect(roster(page)).toBeVisible();
+  expect(loads).toEqual(['/coach/clients']);
+});
+
+test('the connection is back, but there is something a reload would take away: the message says so, and waits', async ({ page, context }) => {
+  await open(page, PRIYA_ID, 'Rice, raw');
+  await page.getByRole('region', { name: /summary$/ }).getByRole('button', { name: 'Edit', exact: true }).click();
+  await page.getByRole('textbox', { name: 'Private note' }).fill('Call on Friday');
+  await pageCodeGone(page, 'CheckIns', 'no answer');
+  let answers = false;
+  await page.route('**/*', (route) => (!answers && new URL(route.request().url()).pathname === '/' ? route.abort('failed') : route.fallback()));
+  await context.setOffline(true);
+  const loads = countLoads(page);
+  await tab(page, 'Check-ins').click();
+  await expect(notice(page)).toContainText('Check your connection, then reload.');
+  answers = true;
+  await context.setOffline(false);
+  await expect(notice(page)).toContainText('The connection is back. Reload to open this page.');
+  await expect(page.getByRole('textbox', { name: 'Private note' })).toHaveValue('Call on Friday');
+  expect(loads).toEqual([]);
+});
+
+test('when the server answers with an error, the message doesn’t blame the connection', async ({ page }) => {
+  await open(page, PRIYA_ID, 'Rice, raw');
+  await page.route((url) => url.hostname === '127.0.0.1', (route) => route.fulfill({ status: 500, body: 'Internal Server Error' }));
+  const loads = countLoads(page);
+  await clientsLink(page).click();
+  await expect(notice(page)).toContainText('The site has a problem at the moment. Try again in a few minutes.');
+  await expect(notice(page)).not.toContainText('connection');
+  expect(loads).toEqual([]);
+});
+
 test('a page that fails to draw says so, and the menu stays', async ({ page }) => {
   coach.expectNotDrawn();
   coach.tables.users = coach.tables.users.map((u) => (u.id === PRIYA_ID ? { ...u, phone_number: 9198000 } : u));
