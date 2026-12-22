@@ -1086,3 +1086,66 @@ test('M6: with many clients the first few show, and the search finds the rest', 
   await page.getByRole('button', { name: 'Show all 157 clients' }).click();
   await expect(list).toHaveCount(157);
 });
+
+// ------------------------------------------------------------------------------------------- re-review of 11b
+
+/** Lets the page's timers run ahead, once it has loaded. */
+const skip = (page: Page, seconds: number) => page.clock.runFor(seconds * 1000);
+
+test('N2: a save that never gets an answer ends after 20 seconds, says it is not sure, and lets the next one go', async ({ page }) => {
+  coach.allow('rpc/save_meal_plan');
+  await page.clock.install({ time: new Date('2026-12-19T04:45:00Z') });
+  await dirtyPlan(page);
+  await page.route(RPC, () => {}, { times: 1 });                       // no answer, ever
+  const sent = page.waitForRequest(RPC);
+  await page.getByRole('button', { name: 'Publish to Priya' }).click();
+  await sent;
+  await skip(page, 19);
+  await expect(page.getByRole('button', { name: 'Publishing…' })).toBeVisible();
+  await skip(page, 2);
+  await expect(page.getByRole('alert')).toContainText("Couldn't confirm that the plan was saved. Your changes are kept on this device.");
+  await expect(status(page)).toHaveText(UNPUBLISHED);                  // read again: the client still has the old plan
+  expect((await storedDraft(page, PRIYA_ID))?.meals[2].items[0].quantity).toBe(80);
+  await page.getByRole('alert').getByRole('button', { name: 'Retry' }).click();
+  await expect(status(page)).toHaveText('Published just now · Priya will see it in the app');
+  expect(coach.writes).toEqual([payload(PRIYA_ID, rice80())]);
+});
+
+test('N2: when the save did land but its answer was lost, the page finds out', async ({ page }) => {
+  coach.allow('rpc/save_meal_plan');
+  await page.clock.install({ time: new Date('2026-12-19T04:45:00Z') });
+  await dirtyPlan(page);
+  await page.route(RPC, (route) => {                                    // the database saves; nobody tells the page
+    const sent = route.request().postDataJSON() as { p_pointer: Row; p_meals: Row[] };
+    coach.tables.meal_plans = [...coach.tables.meal_plans.filter((r) => r.user_id !== PRIYA_ID), ...sent.p_meals.map((m, n) => ({
+      ...m, id: `late-${n}`, user_id: PRIYA_ID, day_of_week: 'Daily', calories_target: sent.p_pointer.calories, diet_type: sent.p_pointer.dietType, updated_at: '2026-12-19T04:45:00Z',
+    }))];
+  }, { times: 1 });
+  const sent = page.waitForRequest(RPC);
+  await page.getByRole('button', { name: 'Publish to Priya' }).click();
+  await sent;
+  await skip(page, 21);
+  await expect(status(page)).toHaveText('Published 19 Dec');
+  await expect(page.getByRole('alert')).toHaveCount(0);
+  await expect(amount(page, 'Rice, raw')).toHaveValue('80');
+  expect(await storedDraft(page, PRIYA_ID)).toBeNull();
+});
+
+test('N2: a publish is done once it is saved, also while the page is still refreshing', async ({ page }) => {
+  coach.allow('rpc/save_meal_plan');
+  await dirtyPlan(page);
+  let reads = 0;
+  await page.route((url) => url.pathname.endsWith('/rest/v1/meal_plans') && url.searchParams.get('user_id') === `eq.${PRIYA_ID}`, () => { reads += 1; });   // the refresh hangs
+  await page.getByRole('button', { name: 'Publish to Priya' }).click();
+  await expect(status(page)).toHaveText('Published just now · Priya will see it in the app');
+  await expect(page.getByRole('button', { name: 'Publish to Priya' })).toBeVisible();
+  expect(reads).toBeGreaterThan(0);
+  await amount(page, 'Rice, raw').fill('90');
+  await page.getByRole('button', { name: 'Publish to Priya' }).click();
+  await expect.poll(() => coach.writes.length).toBe(2);
+  const plan = rice80();
+  plan.meals[2].items[0].quantity = 90;
+  expect(coach.writes).toEqual([payload(PRIYA_ID, rice80()), payload(PRIYA_ID, plan)]);
+  await expect(status(page)).toHaveText('Published just now · Priya will see it in the app');
+  expect(await storedDraft(page, PRIYA_ID)).toBeNull();
+});

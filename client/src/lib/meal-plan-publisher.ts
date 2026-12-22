@@ -4,6 +4,7 @@ import { clearStoredIfSame, readStored } from './meal-draft-store';
 import { publishMealPlan } from './meal-plan-save';
 import type { MealPlanDraft } from './nutrition/types';
 import { createPublishRuns, type PublishResult } from './publish-runs';
+import { TimedOut } from './time-limit';
 
 /** The publishes on their way, for the whole app. */
 export const publishRuns = createPublishRuns();
@@ -28,12 +29,14 @@ export async function publishClientPlan(clientId: string, name: string | null, p
     await cacheSettled();
     clearStoredIfSame(clientId, plan);
   });
+  // Unless the database refused it, the plan may be saved after all, with only the answer lost. Read again, so the page shows what is stored.
+  if (!result.ok && !refusal(result.error)) void queryClient.invalidateQueries({ queryKey: ['client-meal-plan', clientId] });
   if (!result.ok && !publishRuns.watched(clientId)) {
     const whose = name ? `${name}'s` : "the client's";
     const kept = readStored(clientId) ? `The changes are kept on this device, in ${whose} Nutrition tab.` : "The changes couldn't be kept on this device.";
     toast({
       variant: 'destructive',
-      title: `Couldn't publish ${whose} plan.`,
+      title: result.error instanceof TimedOut ? `Couldn't confirm that ${whose} plan was saved.` : `Couldn't publish ${whose} plan.`,
       description: [refusal(result.error), kept].filter(Boolean).join(' '),
       duration: Infinity,   // the client doesn't have this plan, so it stays until the coach has seen it
     });
