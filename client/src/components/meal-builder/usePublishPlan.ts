@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import type { useMealDraft } from "@/hooks/useMealDraft";
+import { onThisPage } from "@/lib/leave-guard";
 import { publishClientPlan, publishRuns, refusal } from "@/lib/meal-plan-publisher";
 import { samePlan } from "@/lib/nutrition/draft";
 import { TimedOut } from "@/lib/time-limit";
@@ -24,7 +25,7 @@ export function usePublishPlan(clientId: string, name: string | null, work: Retu
     if (!ended) return;
     if (ended.ok) setJustPublished(true);
     setFailed(ended.ok ? null : ended.error);
-  }), [clientId]);
+  }, onThisPage()), [clientId]);
 
   // A failure is about the changes that couldn't be sent. Once those are gone, it must not greet the next edit.
   useEffect(() => { if (!dirty) setFailed(null); }, [dirty, failed]);

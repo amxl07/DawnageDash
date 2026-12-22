@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import { onThisPage } from '@/lib/leave-guard';
 import { publishRuns } from '@/lib/meal-plan-publisher';
 import type { PublishRun } from '@/lib/publish-runs';
 
@@ -8,7 +9,7 @@ export function usePublishRun(clientId: string): PublishRun | null {
   useEffect(() => {
     const read = () => setState({ clientId, run: publishRuns.current(clientId) });
     read();   // it may have ended between the first render and now
-    return publishRuns.watch(clientId, read);
+    return publishRuns.watch(clientId, read, onThisPage());
   }, [clientId]);
   return state.clientId === clientId ? state.run : publishRuns.current(clientId);
 }

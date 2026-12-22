@@ -1,5 +1,14 @@
 /** Which clicks leave the page. Pure, so it can be unit-tested without the app. */
 
+/**
+ * Says later whether the app is still on the page it is on now. While the next page's code is loading, React keeps the page that was
+ * left alive but out of sight, so a component can't tell by itself that the coach has gone.
+ */
+export function onThisPage(): () => boolean {
+  const here = window.location.pathname;
+  return () => window.location.pathname === here;
+}
+
 type Click = Pick<MouseEvent, 'button' | 'metaKey' | 'ctrlKey' | 'shiftKey' | 'altKey'>;
 type LinkTo = Pick<HTMLAnchorElement, 'href' | 'target' | 'download'>;
 

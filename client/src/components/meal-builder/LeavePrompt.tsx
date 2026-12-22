@@ -31,6 +31,7 @@ export function LeavePrompt({ name, dirty, publishing, sending, kept, failure, o
   const [open, setOpen] = useState(false);
   const [waiting, setWaiting] = useState(false);
   const go = useRef<(() => void) | null>(null);   // where the coach was going; null once they stay or have gone
+  const next = useRef<(() => void) | null>(null);  // the same, once they have chosen to go
   const from = useRef<Element | null>(null);       // what they clicked, which takes the focus back when they stay
   const body = useRef<HTMLDivElement>(null);
   const who = name ?? "your client";
@@ -46,18 +47,15 @@ export function LeavePrompt({ name, dirty, publishing, sending, kept, failure, o
     return () => clearTimeout(timer);
   }, [open, onItsWay, failure?.message]);
 
-  useLeaveGuard(dirty, (next) => {
-    go.current = next;
+  useLeaveGuard(dirty, (where) => {
+    go.current = where;
     from.current = document.activeElement;
     setOpen(true);
   });
 
   const stay = () => { go.current = null; setOpen(false); };
-  const leave = () => {
-    const next = go.current;
-    stay();
-    next?.();
-  };
+  /** Closes the question, and goes once it is off the screen: while the next page loads, React no longer updates this one. */
+  const leave = () => { next.current = go.current; stay(); };
 
   // Leaves by itself once nothing is unpublished: after "Publish now", or when a publish that was already on its way is done.
   // An edit made in the meantime is still unpublished, so then the question stays.
@@ -79,14 +77,19 @@ export function LeavePrompt({ name, dirty, publishing, sending, kept, failure, o
   };
 
   return (
-    <Dialog open={open} onOpenChange={(next) => { if (!next) stay(); }}>
+    <Dialog open={open} onOpenChange={(now) => { if (!now) stay(); }}>
       {/* The focus starts on the dialog, not on a button: a held Enter on the link must not publish or discard anything. */}
       <DialogContent
         ref={body}
         tabIndex={-1}
         className="outline-none"
         onOpenAutoFocus={(e) => { e.preventDefault(); body.current?.focus(); }}
-        onCloseAutoFocus={(e) => { e.preventDefault(); if (from.current?.isConnected) (from.current as HTMLElement).focus(); }}
+        onCloseAutoFocus={(e) => {
+          e.preventDefault();
+          const going = next.current;
+          next.current = null;
+          if (going) going(); else if (from.current?.isConnected) (from.current as HTMLElement).focus();
+        }}
       >
         <DialogHeader>
           <DialogTitle>{onItsWay ? "Still publishing" : "Unpublished changes"}</DialogTitle>

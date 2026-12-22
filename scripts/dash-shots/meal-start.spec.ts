@@ -1090,6 +1090,14 @@ test('M6: with many clients the first few show, and the search finds the rest', 
 
 // ------------------------------------------------------------------------------------------- re-review of 11b
 
+/** Holds a page's own code back, as a slow connection does: until it is there, React keeps the page that was left alive, out of sight. */
+async function holdPageCode(page: Page, name: string) {
+  let release = () => {};
+  const held = new Promise<void>((resolve) => { release = resolve; });
+  await page.route(`**/assets/${name}-*.js`, async (route) => { await held; await route.continue(); });
+  return () => release();
+}
+
 /** Lets the page's timers run ahead, once it has loaded. */
 const skip = (page: Page, seconds: number) => page.clock.runFor(seconds * 1000);
 
@@ -1253,4 +1261,29 @@ test('N4: once a plan is published, its diet type and targets are the client’s
   await expect(day(page)).toContainText('/ 1,200');
   await expect(page.getByRole('combobox', { name: 'Diet type', exact: true })).toHaveText('Vegetarian');
   await expect(row(page, 'Whole egg')).toContainText('Not vegetarian');
+});
+
+test('N6: a publish that fails while the next page is still loading says so, and other messages don’t replace it', async ({ page }) => {
+  coach.allow('rpc/save_meal_plan', 'users');
+  await dirtyPlan(page);
+  const release = await holdPublish(page, 'fails');
+  const loaded = await holdPageCode(page, 'CheckIns');
+  await page.getByRole('button', { name: 'Publish to Priya' }).click();
+  await tab(page, 'Check-ins').click();
+  await prompt(page).getByRole('button', { name: 'Leave now' }).click();
+  await expect(page).toHaveURL(/\/check-ins$/);
+  release();
+  const messages = page.getByRole('region', { name: /^Notifications/ }).getByRole('status');
+  await expect(messages.filter({ hasText: "Couldn't publish Priya's plan." })).toBeVisible();
+  loaded();
+  // Something else to say, on another client's page.
+  await page.keyboard.press('ControlOrMeta+k');
+  await page.getByPlaceholder('Search clients by name or email').fill('asha');
+  await page.keyboard.press('Enter');
+  await tab(page, 'Nutrition').click();
+  await page.getByRole('button', { name: 'Copy supplements to another client' }).click();
+  await page.getByRole('dialog').getByRole('checkbox').first().click();
+  await page.getByRole('dialog').getByRole('button', { name: 'Copy to 1 Client' }).click();
+  await expect(messages.filter({ hasText: 'Supplements copied' })).toBeVisible();
+  await expect(messages.filter({ hasText: "Couldn't publish Priya's plan." })).toBeVisible();
 });

@@ -10,6 +10,8 @@ export interface PublishRun {
 }
 /** Called without a result when a publish starts, and with it when that publish has ended. */
 type Watcher = (ended?: PublishResult) => void;
+/** Says whether the coach can see what this watcher shows. */
+type InView = () => boolean;
 
 /**
  * Remembers the publish on its way for each client, outside any component: leaving the page doesn't stop it, and an editor that
@@ -18,8 +20,8 @@ type Watcher = (ended?: PublishResult) => void;
 export function createPublishRuns() {
   const running = new Map<string, PublishRun>();
   const queue = new Map<string, Promise<PublishResult>>();   // the last publish asked for
-  const watchers = new Map<string, Set<Watcher>>();
-  const tell = (clientId: string, ended?: PublishResult) => Array.from(watchers.get(clientId) ?? []).forEach((w) => w(ended));
+  const watchers = new Map<string, Map<Watcher, InView>>();
+  const tell = (clientId: string, ended?: PublishResult) => Array.from(watchers.get(clientId)?.keys() ?? []).forEach((w) => w(ended));
 
   async function run(clientId: string, plan: MealPlanDraft, send: () => Promise<void>): Promise<PublishResult> {
     let finish: (result: PublishResult) => void = () => {};
@@ -42,12 +44,12 @@ export function createPublishRuns() {
       void mine.then(() => { if (queue.get(clientId) === mine) queue.delete(clientId); });
       return mine;
     },
-    watch(clientId: string, watcher: Watcher): () => void {
-      const all = watchers.get(clientId) ?? new Set<Watcher>();
-      watchers.set(clientId, all.add(watcher));
+    watch(clientId: string, watcher: Watcher, inView: InView = () => true): () => void {
+      const all = watchers.get(clientId) ?? new Map<Watcher, InView>();
+      watchers.set(clientId, all.set(watcher, inView));
       return () => { all.delete(watcher); };
     },
-    /** True while an editor for this client is open, so it can show how a publish ended. */
-    watched: (clientId: string): boolean => (watchers.get(clientId)?.size ?? 0) > 0,
+    /** True while an editor for this client is on screen, so it can show how a publish ended. */
+    watched: (clientId: string): boolean => Array.from(watchers.get(clientId)?.values() ?? []).some((inView) => inView()),
   };
 }
