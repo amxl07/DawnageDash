@@ -301,6 +301,34 @@ test('convertedMeal holds the confirmed foods in order, and publishes as foods',
   assert.throws(() => convertedMeal(meal, startConvert(meal.legacy!, list)), /not finished/);   // an open part can't be dropped by accident
 });
 
+test('N1: a part that names two foods never gives the first one the other’s amount', () => {
+  const pick = (text: string, food = foods.rice) => { const parts = startConvert(written(text), list); return parts.map((p) => [p.written.text, chooseFood(p, food, null).amount]); };
+  assert.deepEqual(pick('Rice (60 g) and Curd (100 g)'), [['Rice (60 g) and Curd (100 g)', '']]);
+  assert.deepEqual(pick('Rice (60 g) or Oats (40 g)'), [['Rice (60 g) or Oats (40 g)', '']]);
+  assert.deepEqual(pick('Rice (60 g) & Curd (100 g)'), [['Rice (60 g) & Curd (100 g)', '']]);
+  assert.deepEqual(pick('Rice (60 g)/Curd (100 g)'), [['Rice (60 g)/Curd (100 g)', '']]);
+  const [both] = startConvert(written('Rice (60 g) and Curd (100 g)'), list);
+  assert.match(chooseFood(both, foods.rice, null).note!, /amount isn't clear/);
+  // One amount for two foods: whose is it? The same when nothing but the coach's search says which food it is.
+  assert.deepEqual(pick('Rice and Curd (100 g)'), [['Rice and Curd (100 g)', '']]);
+  assert.match(chooseFood(startConvert(written('Rice & Curd (100 g)'), list)[0], foods.rice, null).note!, /more than one food/);
+  // "or" and "/" leave a choice, and the amount is for either. A food that is really called that keeps its amount.
+  assert.deepEqual(pick('Rice/Poha (60 g)'), [['Rice/Poha (60 g)', '60']]);
+  const mac = untagged('Mac and Cheese');
+  assert.deepEqual(startConvert(written('Mac and Cheese (150 g)'), [mac]).map((p) => [p.food?.name, p.amount]), [['Mac and Cheese', '150']]);
+  // A semicolon lists foods, like a comma.
+  assert.deepEqual(splitLegacyDescription('Rice (60 g); Curd (100 g)').map((p) => [p.name, p.quantity]), [['Rice', 60], ['Curd', 100]]);
+});
+
+test('N7: a comma inside a number is part of it', () => {
+  const read = (text: string) => splitLegacyDescription(text).map((p) => [p.name, p.quantity, p.unit]);
+  assert.deepEqual(read('1,5 scoop whey protein, Banana (100 g)'), [['whey protein', 1.5, 'scoop'], ['Banana', 100, 'g']]);
+  assert.deepEqual(read('Oats (0,5 cup),Rice (1,000 g)'), [['Oats', 0.5, 'cup'], ['Rice', 1000, 'g']]);
+  assert.deepEqual(read('Wheat Bread 2,Rice 60 g').map(([, q]) => q), [null, 60]);       // a comma after a number, and then a food
+  // Two amounts or one? Nothing is taken from it.
+  for (const part of read('Bread 2,3 eggs')) assert.equal(part[1], null);
+});
+
 // ---------------------------------------------------------------- "Confirm N matches" (T11-22)
 const veg = { diet: 'Vegetarian' as const, allergies: null, allergiesUnknown: false };
 const names = (parts: ConvertPart[], check = veg) => matchingParts(parts, check).map((i) => parts[i].written.text);

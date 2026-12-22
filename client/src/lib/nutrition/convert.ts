@@ -49,11 +49,15 @@ function unitNamed(word: string, food: Food): UnitOption | null {
   return pieces[0] ?? (whole.length === 1 ? whole[0] : null);
 }
 
+/** "Rice and Curd": two foods, unless the list has one that is called that. ("Tea/Coffee" is a choice, so its amount is for either.) */
+const TWO_FOODS = /\sand\s|&/i;
+
 /** The written amount in one of the food's own units. It stays empty, with the reason, unless both are clear. */
 function writtenAmount(part: LegacyPart, food: Food): Pick<ConvertPart, 'amount' | 'unitId' | 'note'> {
   const none = (note: string) => ({ amount: '', unitId: null, note });
   const quantity = part.quantity === null ? null : parseQuantity(String(part.quantity));
   if (quantity === null) return none(/\d/.test(part.text) ? "The amount isn't clear from the text." : 'The text gives no amount.');
+  if (TWO_FOODS.test(part.name) && foodsNamed(part.name, [food]).length === 0) return none('The text names more than one food, so whose amount it is isn\'t clear.');
   const said = `“${part.text.replace(part.name, '').replace(/^[\s:–—(-]+|[\s)]+$/g, '')}”`;   // as written: "1/2 cup"
   const unit = unitNamed(part.unit ?? part.name, food);   // "2 eggs": the name is the unit
   if (!unit && !part.unit) return none(`The text says ${said} without a unit.`);

@@ -14,8 +14,8 @@ interface Form { form: RegExp; name: number; quantity: number; unit: number; /**
 const PERCENT_ONLY = /\d(?![\d.,]*%)/;
 /** "Rice (60 g)" (the templates), "60g Rice" and "2 eggs" (what the old editor suggested), "Rice 60g", "Rice 1-2". */
 const FORMS: Form[] = [
-  // "5 star (2 pcs)" is clear, "Milk 2 glasses (200 ml)" isn't: 200 ml each, or in all?
-  { form: new RegExp(`^(.*\\S)\\s*\\(\\s*(${AMOUNT})\\s*([a-z][^)]*?)?\\s*\\)$`, 'i'), name: 1, quantity: 2, unit: 3, unclear: /\S[\s:–—-]+\d+(?![\d.,]*%)/ },
+  // "5 star (2 pcs)" is clear. "Milk 2 glasses (200 ml)" isn't: 200 ml each, or in all? Nor is "Rice (60 g) and Curd (100 g)".
+  { form: new RegExp(`^(.*\\S)\\s*\\(\\s*(${AMOUNT})\\s*([a-z][^)]*?)?\\s*\\)$`, 'i'), name: 1, quantity: 2, unit: 3, unclear: /\S[\s:–—-]+\d+(?![\d.,]*%)|\([^)]*\d/ },
   { form: new RegExp(`^(${AMOUNT})\\s*(?:(${UNITS})\\b\\.?\\s*(?:of\\s+)?)?([a-z].*)$`, 'i'), name: 3, quantity: 1, unit: 2, unclear: PERCENT_ONLY },
   { form: new RegExp(`^(.*?[^\\d\\s:–—-])[\\s:–—-]+(?:(${AMOUNT})\\s*(${UNITS})\\.?|${RANGE})$`, 'i'), name: 1, quantity: 2, unit: 3, unclear: PERCENT_ONLY },
 ];
@@ -31,15 +31,15 @@ function readPart(text: string): LegacyPart {
   return { text, name: text, quantity: null, unit: null };
 }
 
-/** Foods are listed with commas, "+" or "with". Inside brackets those belong to the food: "Salad (cucumber, tomato)". */
-const SEPARATOR = /(?:,|\+|\swith\s)(?![^()]*\))/i;
-/** Keeps the comma of "1,000 g" from separating anything. */
-const THOUSANDS = /\d{1,3}(?:,\d{3})+(?!\d)/g;
+/** Foods are listed with commas, semicolons, "+" or "with". Inside brackets those belong to the food: "Salad (cucumber, tomato)". */
+const SEPARATOR = /(?:[,;+]|\swith\s)(?![^()]*\))/i;
+/** The comma of "1,000 g" and "1,5 scoop" is part of the number, so it separates nothing. */
+const IN_NUMBER = /(\d),(?=\d)/g;
 
 /** The parts of a written meal. An amount is read only where the text clearly has one; it is never filled in. */
 export function splitLegacyDescription(text: string): LegacyPart[] {
   return text.split('\n')
-    .flatMap((line) => line.replace(THOUSANDS, (n) => n.replace(/,/g, '\u0000')).split(SEPARATOR))
+    .flatMap((line) => line.replace(IN_NUMBER, '$1\u0000').split(SEPARATOR))
     .map((part) => part.replace(/\u0000/g, ',').trim())
     .filter(Boolean)
     .map(readPart);

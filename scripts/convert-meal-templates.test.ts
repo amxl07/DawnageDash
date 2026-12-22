@@ -87,6 +87,14 @@ test('a written total that its own foods do not add up to is pointed out; vegeta
   assert.deepEqual([tea.after.calories, tea.oddTotal], [381, false]);
 });
 
+test('two foods in one part are a question, and neither gets the other’s amount', () => {
+  const text = 'Rice (60 g) and Almonds (10 pcs)';
+  const { templates: [t], questions: [q] } = one([[text, 283]], { [text]: 'Rice' });
+  assert.equal(t.meals[0].converted, null);
+  assert.equal(q.text, text);
+  assert.match(q.problem!, /isn't clear/);
+});
+
 // ---------------------------------------------------------------- one answer for each text
 test('one answer settles every use of a text', () => {
   const csv = csvOf(['A 1200', 1200, 'Vegetarian', content(['Rice (40 g), Vegetables', 142], ['Vegetables', 0])], ['B 1400', 1400, 'Eggetarian', content(['vegetables ', 0])]);
