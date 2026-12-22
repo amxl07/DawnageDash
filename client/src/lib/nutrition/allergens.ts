@@ -170,21 +170,30 @@ const CLAIM = new Set(['have', 'has', 'had', 'got', 'am', 'is', 'are', 'found'])
 /** A "no" that can stand after what it is about: "Allergies: none", "koi allergy nahi hai". */
 const AFTER = new Set(['no', 'none', 'nil', 'nill', 'null', 'na', 'nka', 'nothing', 'nope', 'nah', 'nahi', 'nahin', 'nhi', 'nai']);
 
+/** What joins two things under one "no". Side by side only "allergy issues" and "diet restrictions" are one thing. */
+const JOIN = new Set(['or', 'and', 'nor']);
+const ISSUE = /^(?:problem|issue|restriction)/;
+
 /** Every allergy, intolerance or problem has a "no" of its own. "No allergies, have intolerance" and "No, I have allergies" don't. */
 function allDenied(parts: string[][]): boolean {
   return parts.every((part, p) => {
     let denied = false;
     let claimed = false;
     let spoken = false;   // this part has already said what it is about
+    let joined = true;    // the next thing it is about belongs to the same "no"
     return part.every((w, i) => {
-      if (NO.has(w)) denied = true;
+      if (NO.has(w)) denied = joined = true;
+      else if (JOIN.has(w)) joined = true;
       else if (SPEAKER.has(w)) denied = false;
       else if (CLAIM.has(w)) {
-        if (spoken || AFTER.has(part[i - 1])) denied = false;   // "no allergies have intolerance", "no have intolerance"
+        const before = part.slice(0, i).reverse().find((x) => !JOIN.has(x));
+        if (spoken || (before && AFTER.has(before))) denied = false;   // "no allergies have intolerance", "no and have intolerance"
         claimed = claimed || !denied;
       }
       if (!TOPIC.test(w)) return true;
+      if (spoken && !joined && !(ISSUE.test(w) && TOPIC.test(part[i - 1]))) denied = false;   // "no restrictions intolerant"
       spoken = true;
+      joined = false;
       if (denied) return true;
       const rest = i + 1 < part.length ? part.slice(i + 1) : parts[p + 1] ?? [];
       return !claimed && AFTER.has(rest[0]) && !rest.some((r) => TOPIC.test(r));
@@ -200,8 +209,8 @@ const NON_VEG = /\bnon?[\s\-–—]*veg/;
 
 /** The client says they have no allergies, and says nothing else. Anything unclear is not a plain no, so that the coach reads it. */
 export function isPlainNo(answer: string): boolean {
-  const text = answer.toLowerCase().replace(FRIENDLY, ' ').replace(/[’']/g, '').replace(/\bnoo+\b/g, 'no').replace(/\bn\s*[./]?\s*a\b/g, 'na').replace(/\bdo not\b/g, 'dont').replace(/\b(?:till|until|to) date\b/g, 'till now').trim();
-  if (/^[\s\-–—_./0]+$/.test(text)) return true;
+  const text = answer.toLowerCase().replace(FRIENDLY, ' , ').replace(/[&+]/g, ' and ').replace(/[’']/g, '').replace(/\bnoo+\b/g, 'no').replace(/\bn\s*[./]?\s*a\b/g, 'na').replace(/\bdo not\b/g, 'dont').replace(/\b(?:till|until|to) date\b/g, 'till now').trim();
+  if (/^[\s\-–—_./0,]+$/.test(text) && /[^\s,]/.test(text)) return true;
   const wordsIn = (t: string): string[] => t.match(/[^\s!->@[-`{-~–—…“”‘]+/g) ?? [];   // in any script, and "?" is one too
   if (NON_VEG.test(text)) return false;
   const said = text.replace(DIET, '$1');
