@@ -8,6 +8,9 @@ import { answerKey, sameKcal, type Answers, type Conversion, type Question, type
 
 export { answerKey };
 
+const QUESTIONS = 'Questions for you';
+const NEXT_CHAPTER = 'What changes per day';
+
 const count = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
 const and = (names: string[]) => (names.length < 2 ? names.join('') : `${names.slice(0, -1).join(', ')} and ${names.at(-1)}`);
 const cell = (s: string) => s.replace(/\|/g, '\\|').replace(/\s*\n\s*/g, '; ');
@@ -127,10 +130,10 @@ export function writeReview(result: Conversion): string {
 **Nothing has been changed yet.** Only the file you approve is turned into a database script. You run that yourself, after migration 18 and once the new dashboard is live. The script only touches templates that are still exactly as they were exported. A meal that isn't fully clear stays as it is written today.`,
     `**Where it stands:** ${parts.filter((p) => p.food).length} of ${parts.length} foods in the text are matched, and ${meals.filter((m) => m.converted).length} of ${meals.length} meals are ready.`,
     nextStep(questions),
-    '## Questions for you',
+    `## ${QUESTIONS}`,
     questions.length === 0 ? 'None.' : HOW_TO_ANSWER,
     ...questions.map((q, i) => questionText(q, i + 1)),
-    '## What changes per day',
+    `## ${NEXT_CHAPTER}`,
     `Calories, diet type and name of every template stay the same, so each client keeps seeing the same template. In the app, a converted meal shows a title and then one line for each food, instead of one long line. The totals below can move a little, because they then come from the food list.`,
     overview(templates),
     '## Worth a look',
@@ -147,18 +150,56 @@ export function writeReview(result: Conversion): string {
 // ---------------------------------------------------------------- reading it back
 
 const bare = (s: string) => s.replace(/^[\s*_“”"'`]+|[\s*_“”"'`]+$/g, '');
+/** A line without its markdown: "**Your answer:** `Tea 150 ml`" is "Your answer: Tea 150 ml". */
+const plain = (line: string) => line.replace(/\\([^\w\s])/g, '$1').replace(/[*`]/g, '').replace(/^[\s>]+|\s+$/g, '');
 
-/** The answers in a filled-in review file, by the text they are about. Empty where the owner wrote nothing. */
+const QUESTION = /^#+\s*(\d+)[.)]\s*(.+)$/;
+const ANSWER = /^#*\s*[“"]?your answer\W*?:(.*)$/i;
+
+/** The lines with the questions: up to the next chapter, or all when its heading is gone. */
+function questionLines(markdown: string): string[] {
+  const lines = markdown.replace(/\r\n?/g, '\n').split('\n').map(plain);
+  const heading = (text: string) => lines.findIndex((l) => l.replace(/^#+\s*/, '').toLowerCase() === text);
+  const end = heading(NEXT_CHAPTER.toLowerCase());
+  return lines.slice(Math.max(0, heading(QUESTIONS.toLowerCase())), end < 0 ? undefined : end);
+}
+
+/** The answers in a filled-in review file, by the text they are about. Empty where the owner wrote nothing. Throws where one could get lost. */
 export function readAnswers(markdown: string): Answers {
-  const answers: Answers = new Map();
-  for (const section of markdown.replace(/\r\n?/g, '\n').split(/^(?=#{2,3} )/m)) {
-    const asked = section.match(/^###\s*\d+\.\s*[“"](.+)[”"]\s*$/m);
-    const at = section.search(/your answer/i);
-    if (!asked || at < 0) continue;
-    const lines = section.slice(at).replace(/^your answer\W*?:/i, '').split('\n').map(bare).filter(Boolean);
-    if (lines.length > 1) throw new Error(`The answer to “${asked[1]}” has more than one line: ${lines.join(' / ')}. Write one answer on one line.`);
-    answers.set(answerKey(asked[1]), lines[0] ?? '');
+  const found: { n: string; text: string; answer: string[] | null }[] = [];
+  let open: (typeof found)[number] | null = null;
+  for (const line of questionLines(markdown)) {
+    const [asked, answer] = [line.match(QUESTION), line.match(ANSWER)];
+    if (asked) found.push(open = { n: asked[1], text: bare(asked[2]), answer: null });
+    else if (answer) {
+      if (!open) throw new Error(`The answer “${bare(answer[1])}” is without a question above it. Put the heading of its question back, for example: ### 1. “Vegetables”`);
+      if (open.answer) throw new Error(`Question ${open.n} (“${open.text}”) has two answers. The heading of the question below it may be gone. Put it back, for example: ### 1. “Vegetables”`);
+      open.answer = [bare(answer[1])];
+    } else if (line.startsWith('#')) open = null;
+    else open?.answer?.push(bare(line));
   }
-  if (answers.size === 0 && !/^## Questions for you\s+None\./m.test(markdown)) throw new Error('This file has no questions with “Your answer:” in it. Is it the review file?');
+  const answers: Answers = new Map();
+  for (const { n, text, answer } of found) {
+    if (!answer) throw new Error(`Question ${n} (“${text}”) has no line that starts with “Your answer:”. Put it back, with the answer after it.`);
+    const lines = answer.filter(Boolean);
+    if (lines.length > 1) throw new Error(`The answer to “${text}” has more than one line: ${lines.join(' / ')}. Write one answer on one line.`);
+    answers.set(answerKey(text), lines[0] ?? '');
+  }
+  if (found.length === 0 && !questionLines(markdown).includes('None.')) throw new Error('This file has no questions with “Your answer:” in it. Is it the review file?');
   return answers;
+}
+
+/**
+ * Every answer has to be about a text that is asked about. Throws when one may be lost: its heading was edited. Otherwise gives a line
+ * for each answer that isn't needed any more, for example because a food was corrected. `all`: every question has to be in the file.
+ */
+export function checkAnswers({ questions }: Conversion, answers: Answers, all = false): string[] {
+  const asked = new Set(questions.map((q) => answerKey(q.text)));
+  const missing = questions.filter((q) => !answers.has(answerKey(q.text))).map((q) => `“${q.text}”`).join(', ');
+  const extra = Array.from(answers.entries()).filter(([text, answer]) => answer && !asked.has(text));
+  if (missing && extra.length > 0) {
+    throw new Error(`${extra.map(([text, answer]) => `“${text}”, answered “${answer}”, is not asked about.`).join('\n')}\nThe file doesn't ask about ${missing}. If a heading was edited, put it back. If that question is no longer needed, take it out of the file.`);
+  }
+  if (missing && all) throw new Error(`The file doesn't ask about ${missing}. Run “review” on it first.`);
+  return extra.map(([text, answer]) => `“${text}” isn't asked any more. Its answer was “${answer}”.`);
 }

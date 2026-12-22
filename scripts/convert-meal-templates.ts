@@ -13,7 +13,7 @@
 import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { convertTemplates, type Answers, type Conversion } from './template-conversion/convert';
 import { foodsFromCsv, templatesFromCsv } from './template-conversion/input';
-import { checkCode, codeIn, readAnswers, writeReview } from './template-conversion/review';
+import { checkAnswers, checkCode, codeIn, readAnswers, writeReview } from './template-conversion/review';
 import { conversionSql, rollbackSql } from './template-conversion/sql';
 
 const USAGE = `usage:
@@ -38,13 +38,17 @@ function main([step, templatesPath, foodsPath, reviewPath, sqlPath]: string[]): 
   const convert = (answers: Answers) => convertTemplates(templatesFromCsv(read(templatesPath)), foodsFromCsv(read(foodsPath)), answers);
 
   if (step === 'review') {
-    const result = convert(existsSync(reviewPath) ? readAnswers(read(reviewPath)) : new Map());
+    const answers: Answers = existsSync(reviewPath) ? readAnswers(read(reviewPath)) : new Map();
+    const result = convert(answers);
+    const notes = checkAnswers(result, answers);   // before the file is written over
     writeFileSync(reviewPath, writeReview(result));
-    console.log(`${summary(result)}\nwrote ${reviewPath}`);
+    console.log(`${[summary(result), ...notes].join('\n')}\nwrote ${reviewPath}`);
     return 0;
   }
   const review = read(reviewPath);
-  const result = convert(readAnswers(review));
+  const answers = readAnswers(review);
+  const result = convert(answers);
+  checkAnswers(result, answers, true);
   const [sql, rollback] = [conversionSql(result), rollbackSql(result)];
   if (codeIn(review) !== checkCode(result)) {
     throw new Error(`The totals in ${reviewPath} are not the ones this SQL would give: an answer or an export has changed since. No SQL was written.\nRun “review” on this file first, show the owner the new totals, and make the SQL once those are approved.`);

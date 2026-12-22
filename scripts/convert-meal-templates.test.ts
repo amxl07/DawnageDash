@@ -10,7 +10,7 @@ import { fromTemplateContent } from '../client/src/lib/nutrition/plan-io';
 import { toCsv } from './food-list/csv';
 import { convertTemplates, type Answers, type Conversion } from './template-conversion/convert';
 import { foodsFromCsv, templatesFromCsv } from './template-conversion/input';
-import { answerKey, readAnswers, writeReview } from './template-conversion/review';
+import { answerKey, checkAnswers, readAnswers, writeReview } from './template-conversion/review';
 import { conversionSql } from './template-conversion/sql';
 
 const uuid = (n: number) => `00000000-0000-4000-8000-${String(n).padStart(12, '0')}`;
@@ -291,6 +291,37 @@ test('answers written in the review file are read back, whatever is around them'
   assert.throws(() => readAnswers('# Something else'), /no questions/i);
 });
 
+test('a question whose heading or answer line was changed is reported, so no answer is lost', () => {
+  const file = writeReview(one([['Rice (40 g), Vegetables', 142], ['Cashew (5 pcs)', 55]])).replace(/\*\*Your answer:\*\*/, '**Your answer:** Cashew Nuts');
+  // “Cashew” comes first: both are used once.
+  assert.deepEqual([...readAnswers(file).entries()], [['cashew (5 pcs)', 'Cashew Nuts'], ['vegetables', '']]);
+  for (const [changed, why] of [
+    [file.replace('**Your answer:** Cashew Nuts', 'Cashew Nuts'), /question 1 \(“Cashew \(5 pcs\)”\) has no line that starts with “Your answer:”.*Put it back/is],
+    [file.replace('**Your answer:** Cashew Nuts', '**My answer:** Cashew Nuts'), /question 1.*has no line/is],
+    [file.replace('### 1. “Cashew (5 pcs)”\n', ''), /answer “Cashew Nuts”.*without a question above it/is],
+    [file.replace('### 1. “Cashew (5 pcs)”\n', '### My cashews\n'), /answer “Cashew Nuts”.*without a question above it/is],
+    [file.replace('### 2. “Vegetables”\n', ''), /more than one line|two answers/i],
+  ] as [string, RegExp][]) assert.throws(() => readAnswers(changed), why);
+  // Small changes around the text don't matter.
+  for (const same of [file.replace('**Your answer:** Cashew', '**Your answer** : Cashew'), file.replace('**Your answer:** Cashew', 'your answer: Cashew'), file.replace('### 1. “Cashew (5 pcs)”', '### 1. Cashew (5 pcs)'), file.replace('### 1. “', '## 1) "')]) {
+    assert.equal(readAnswers(same).get('cashew (5 pcs)'), 'Cashew Nuts');
+  }
+});
+
+test('an answer about a text that is not asked about is reported, unless every question is there', () => {
+  const asks = (...texts: string[]) => one(texts.map((text) => [text, 0]));
+  const answers = (entries: Record<string, string>) => new Map(Object.entries(entries)) as Answers;
+  const lost = (result: Conversion, a: Answers) => { try { return checkAnswers(result, a); } catch (error) { return (error as Error).message; } };
+  // The heading was edited: the answer has no question, and a question has no answer.
+  assert.match(lost(asks('Vegetables'), answers({ vegetable: '100 g' })) as string, /“vegetable”, answered “100 g”.*not asked.*“Vegetables”/is);
+  // The question is gone, because the food was corrected. The answer isn't needed any more, and that is said.
+  assert.deepEqual(lost(asks('Vegetables'), answers({ vegetables: '', 'full fat paneer (100 g)': 'yes' })), ['“full fat paneer (100 g)” isn\'t asked any more. Its answer was “yes”.']);
+  assert.deepEqual(lost(asks('Vegetables'), answers({ vegetables: '100 g' })), []);
+  // Nothing was typed there, so nothing is lost.
+  assert.deepEqual(lost(asks('Vegetables'), answers({ vegetable: '' })), []);
+  assert.deepEqual(lost(asks('Vegetables'), new Map()), []);
+});
+
 test('writing the review again keeps the answers and brings the totals up to date', () => {
   const csv = csvOf(['Plan 1200', 1200, 'Vegetarian', content(['Rice (100 g), Vegetables', 355])]);
   const first = writeReview(convert(csv));
@@ -371,6 +402,21 @@ test('no SQL from a file whose totals are not those of its answers', () => onFil
   writeFileSync(paths[1], foodCsv);
   writeFileSync(review, approved.replace(/\n/g, '\r\n').replace(/\*\*/g, ''));
   assert.equal(run('sql', ...paths, out).status, 0, 'the approved file, also when it was saved another way');
+}));
+
+test('running it again never writes over an answer that cannot be placed', () => onFiles(({ run, fill, review, out, paths }) => {
+  run('review', ...paths);
+  fill('100 g');
+  const filled = readFileSync(review, 'utf8');
+  for (const changed of [filled.replace('“Vegetables”', '“Greens”'), filled.replace('**Your answer:** 100 g', '100 g')]) {
+    writeFileSync(review, changed);
+    for (const done of [run('review', ...paths), run('sql', ...paths, out)]) assert.equal(done.status, 1);
+    assert.equal(readFileSync(review, 'utf8'), changed);
+  }
+  // A question that isn't in the file at all: fine for a first look at it, not for the SQL.
+  writeFileSync(review, filled.replace(/### 1\.[\s\S]*?(?=\n## )/, 'None.\n'));
+  assert.match(run('sql', ...paths, out).stderr, /doesn't ask about “Vegetables”/);
+  assert.equal(existsSync(out), false);
 }));
 
 test('the file says which version is the one to approve', () => {
