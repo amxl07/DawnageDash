@@ -4,7 +4,7 @@
   "buildCommand": "DAWNAGE_WEB=1 EXPO_PUBLIC_DESIGN=v2 npx expo export -p web --clear --output-dir dist && node scripts/web-postbuild.mjs dist",
   "outputDirectory": "dist",
   "framework": null,
-  "ignoreCommand": "[ -n \"$VERCEL_GIT_PREVIOUS_SHA\" ] && git diff --quiet \"$VERCEL_GIT_PREVIOUS_SHA\" HEAD -- . ../shared",
+  "ignoreCommand": "[ -n \"$VERCEL_GIT_PREVIOUS_SHA\" ] && git cat-file -e \"$VERCEL_GIT_PREVIOUS_SHA^{commit}\" 2>/dev/null && git diff --quiet \"$VERCEL_GIT_PREVIOUS_SHA\" HEAD -- . ../shared || exit 1",
   "rewrites": [
     {
       "source": "/((?!_expo/|assets/|icons/|sw\\.js|manifest\\.webmanifest|favicon\\.png).*)",
