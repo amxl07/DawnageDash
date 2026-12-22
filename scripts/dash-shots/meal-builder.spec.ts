@@ -7,58 +7,20 @@ import { toPointer, toSaveMeals } from '../../client/src/lib/nutrition/plan-io';
 import type { MealPlanDraft } from '../../client/src/lib/nutrition/types';
 import { itemFromFood, unitOptions } from '../../client/src/lib/nutrition/units';
 import { foods } from '../fixtures/meal-plan-asha';
-import { FAKE_SUPABASE, fakeSupabase, type FakeWrite } from './fake-supabase';
-import { ASHA_ID, ITEM_PLAN, NOW, PRIYA_ID, authSession, clientId, type Row } from './fixtures';
+import { FAKE_SUPABASE, type FakeWrite } from './fake-supabase';
+import { ASHA_ID, ITEM_PLAN, PRIYA_ID, authSession, type Row } from './fixtures';
+import { NO_PLAN_ID, RPC, addField, addFood, amount, coachPage, day, draftWrites, meal, open, row, startBlank, status, storedDraft } from './meal-page';
 
 const DRAFT_KEY = `dawnage-meal-draft:${PRIYA_ID}`;
-const NO_PLAN_ID = clientId(6);   // Neha Kapoor: no meal plan
-const RPC = '**/rest/v1/rpc/save_meal_plan';
-
-let errors: string[];
+const coach = coachPage();
+const { allow } = coach;
 let writes: FakeWrite[];
 let tables: Record<string, Row[]>;
-let allowed: string[];
-const allow = (...names: string[]) => { allowed.push(...names); };
+test.beforeEach(() => { ({ writes, tables } = coach); });
 
-test.beforeEach(async ({ page }) => {
-  errors = [];
-  page.on('pageerror', (error) => errors.push(error.message));
-  await page.clock.setFixedTime(NOW);
-  await page.setViewportSize({ width: 1440, height: 900 });
-  allowed = [];
-  ({ writes, tables } = await fakeSupabase(page, 'coach'));
-  await page.addInitScript((session) => {
-    localStorage.setItem('sb-preview-auth-token', JSON.stringify(session));
-    // Records every change to a stored draft, so a test can say that nothing was written.
-    const log: string[] = [];
-    (window as unknown as { draftWrites: string[] }).draftWrites = log;
-    const set = Storage.prototype.setItem;
-    Storage.prototype.setItem = function (key: string, value: string) {
-      if (key.startsWith('dawnage-meal-draft')) log.push(key);
-      return set.call(this, key, value);
-    };
-  }, authSession('coach'));
-});
-test.afterEach(() => {
-  expect(errors, 'page errors').toEqual([]);
-  expect(writes.map((w) => w.table).filter((t) => !allowed.includes(t)), 'writes the test did not name').toEqual([]);
-});
-
-const open = async (page: Page, id: string, ready: string | RegExp) => {
-  await page.goto(`/clients/${id}/nutrition`);
-  await expect(page.getByText(ready).first()).toBeVisible();
-};
 const openItemPlan = (page: Page) => open(page, PRIYA_ID, '124 kcal under');
-
-const meal = (page: Page, key: string) => page.getByTestId(`meal-${key}`);
-const row = (scope: Page | Locator, food: string) => scope.getByRole('group', { name: food, exact: true });
-const amount = (scope: Page | Locator, food: string) => scope.getByRole('spinbutton', { name: `Amount of ${food}` });
-const addField = (page: Page, label: string) => page.getByRole('combobox', { name: `Add food to ${label}` });
-const day = (page: Page) => page.getByTestId('target-calories');
-const status = (page: Page) => page.getByRole('region', { name: 'Meal plan', exact: true }).getByRole('status');
 const publishButton = (page: Page) => page.getByRole('button', { name: 'Publish to Priya' });
-const stored = (page: Page): Promise<MealPlanDraft | null> => page.evaluate((key) => JSON.parse(localStorage.getItem(key) ?? 'null'), DRAFT_KEY);
-const draftWrites = (page: Page): Promise<string[]> => page.evaluate(() => (window as unknown as { draftWrites: string[] }).draftWrites);
+const stored = (page: Page) => storedDraft(page, PRIYA_ID);
 const kcalOf = async (scope: Locator) => Number((await scope.innerText()).replace(/[^\d]/g, ''));
 
 /** Presses Tab through the whole page once, focusing and blurring everything on the way. */
@@ -490,16 +452,24 @@ test('a written plan shows its saved text and numbers, and opening it writes not
   expect(writes).toEqual([]);
 });
 
-test('a client without a plan starts blank, with the targets first', async ({ page }) => {
+test('a client without a plan starts blank, with the targets and the diet type first', async ({ page }) => {
   await open(page, NO_PLAN_ID, 'No meal plan yet');
-  expect(await draftWrites(page)).toEqual([]);
   await page.getByRole('button', { name: 'Start blank' }).click();
   const dialog = page.getByRole('dialog', { name: 'Daily targets' });
-  await dialog.getByLabel('Calories').fill('1500');
+  await expect(dialog.getByLabel('Calories')).toHaveValue('');       // nobody has chosen any, so none are filled in
   await dialog.getByRole('button', { name: 'Save targets' }).click();
+  await expect(dialog.getByText('Choose a diet type, so the diet warnings work.')).toBeVisible();
+  await expect(dialog.getByText('Enter the calories for the day, for example 1750.')).toBeVisible();
+  await expect(dialog.getByLabel('Diet type')).toBeFocused();
+  await dialog.getByRole('button', { name: 'Cancel' }).click();
+  await expect(page.getByText('No meal plan yet')).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Start blank' })).toBeFocused();
+  expect(await draftWrites(page)).toEqual([]);
+  await startBlank(page, '1500', 'Vegetarian');
   await expect(day(page)).toContainText('0 / 1,500');
   await expect(page.getByText('No foods yet')).toHaveCount(5);
-  // A blank plan is vegetarian until the coach says otherwise, so eggs are hidden first.
+  await expect(page.getByRole('heading', { name: 'Meal plan', exact: true })).toBeFocused();
+  // The plan is vegetarian, so eggs are hidden until the coach changes that.
   await addField(page, 'Breakfast').fill('2 eggs');
   await expect(page.getByText('No foods match “2 eggs”.')).toBeVisible();
   await page.getByRole('combobox', { name: 'Diet type' }).click();
@@ -903,11 +873,8 @@ test('a click elsewhere works the first time while a food list is open', async (
 async function firstPublish(page: Page, answer: 'saves' | 'fails', during: () => Promise<void>) {
   allow('rpc/save_meal_plan');
   await open(page, NO_PLAN_ID, 'No meal plan yet');
-  await page.getByRole('button', { name: 'Start blank' }).click();
-  await page.getByRole('dialog', { name: 'Daily targets' }).getByLabel('Calories').fill('1500');
-  await page.getByRole('button', { name: 'Save targets' }).click();
-  await addField(page, 'Breakfast').fill('2 roti');
-  await addField(page, 'Breakfast').press('Enter');
+  await startBlank(page, '1500', 'Vegetarian');
+  await addFood(page, 'Breakfast', '2 roti');
   await expect(amount(page, 'Roti (wheat flour)')).toHaveValue('2');
   let release = () => {};
   const held = new Promise<void>((resolve) => { release = resolve; });
@@ -939,9 +906,7 @@ test('R1: Discard during a first publish shows the plan that was saved', async (
 test('R1: Discard during a first publish that fails leaves no plan, and no old failure for the next one', async ({ page }) => {
   await firstPublish(page, 'fails', () => discardChanges(page));
   await expect(page.getByText('No meal plan yet')).toBeVisible();
-  await page.getByRole('button', { name: 'Start blank' }).click();
-  await page.getByRole('dialog', { name: 'Daily targets' }).getByLabel('Calories').fill('1500');
-  await page.getByRole('button', { name: 'Save targets' }).click();
+  await startBlank(page, '1500', 'Vegetarian');
   await expect(status(page)).toHaveText('Unpublished changes · kept on this device');
   await expect(page.getByText("Couldn't publish.")).toHaveCount(0);
   expect(writes).toEqual([]);

@@ -76,6 +76,9 @@ export const ASHA_ID = clientId(ASHA);
 export const PRIYA_ID = clientId(RIYA_CLIENTS.findIndex((c) => c.name === 'Priya Nair') + 1);
 export const ITEM_PLAN: MealPlanDraft = { dietType: 'Eggetarian', targets: { calories: 1750, protein: 110, carbs: null, fats: null }, meals: ashaMeals() };
 
+/** Sana has targets but no plan of her own, so the phone shows her the shared template with those calories and that diet. */
+export const SANA_ID = clientId(RIYA_CLIENTS.findIndex((c) => c.name === 'Sana Qureshi') + 1);
+
 const coachRow = (id: string, name: string, extra: Row = {}): Row => ({
   id, email: emailOf(name), full_name: name, role: 'coach', coach_id: null, phone_number: '+919800000000', avatar_url: null,
   created_at: stamp(400), package_type: null, package_duration: null, package_start_date: null, profile_data: {},
@@ -83,6 +86,9 @@ const coachRow = (id: string, name: string, extra: Row = {}): Row => ({
 });
 
 const MEAL_PLAN_ASHA = JSON.stringify({ calories: 1600, dietType: 'Eggetarian' });
+const ACTIVE_MEAL_PLANS: Record<string, string> = {
+  [ASHA_ID]: MEAL_PLAN_ASHA, [PRIYA_ID]: toPointer(ITEM_PLAN), [SANA_ID]: JSON.stringify({ calories: 1600, dietType: 'Vegetarian' }),
+};
 const WORKOUT_PLAN_ASHA = JSON.stringify({ level: 'Beginner', workoutType: 'GYM_WORKOUT', subCategory: '0_EXPERIENCE', daysPerWeek: 3 });
 
 const clientRows: Row[] = ALL_CLIENTS.map((spec, index) => {
@@ -93,7 +99,7 @@ const clientRows: Row[] = ALL_CLIENTS.map((spec, index) => {
     phone_number: `+9198${String(10000000 + index * 137).slice(0, 8)}`, avatar_url: null, created_at: stamp(spec.startedDaysAgo + 3),
     package_type: spec.pkg, package_duration: spec.months, package_start_date: startDate,
     profile_data: { goal: spec.goal, injuries: spec.injuries ?? null, medicalCondition: null, allergies: spec.allergies ?? null },
-    active_meal_plan: id === ASHA_ID ? MEAL_PLAN_ASHA : id === PRIYA_ID ? toPointer(ITEM_PLAN) : null, active_workout_plan: id === ASHA_ID ? WORKOUT_PLAN_ASHA : null,
+    active_meal_plan: ACTIVE_MEAL_PLANS[id] ?? null, active_workout_plan: id === ASHA_ID ? WORKOUT_PLAN_ASHA : null,
     training_note: id === ASHA_ID ? 'Start with machines for the first two weeks. Add 2.5 kg only when every set is clean.' : null,
     nutrition_note: id === ASHA_ID ? 'Two litres of water before 4 pm. Keep dinner light and finish by 8:30 pm.' : null,
     supplements_data: id === ASHA_ID ? JSON.stringify([{ id: 's1', name: 'Whey protein', serving: '1 scoop', timing: 'After training' }, { id: 's2', name: 'Vitamin D3', serving: '1 tablet', timing: 'With breakfast' }]) : null,

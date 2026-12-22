@@ -2,7 +2,7 @@ import { mkdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { expect, test, type Page } from '@playwright/test';
 import { fakeSupabase } from './fake-supabase';
-import { ASHA_ID, COACH_ID, NOW, PRIYA_ID, authSession } from './fixtures';
+import { ASHA_ID, COACH_ID, NOW, PRIYA_ID, SANA_ID, authSession } from './fixtures';
 
 /** Themes to shoot. The app picks one from localStorage `dawnage-dash-theme` (next-themes). */
 export const THEMES: readonly ('light' | 'dark')[] = ['light', 'dark'];
@@ -63,6 +63,20 @@ export const ROUTES: Route[] = [
   { name: '18-client-nutrition', path: `/clients/${ASHA_ID}/nutrition`, role: 'coach', waitFor: '1,564' },
   // The plan on the design canvas, saved as items.
   { name: '21-client-nutrition-items', path: `/clients/${PRIYA_ID}/nutrition`, role: 'coach', waitFor: '124 kcal under' },
+  // No plan yet: what the client sees in the app now, and the ways to start one.
+  { name: '22-client-nutrition-start', path: `/clients/${SANA_ID}/nutrition`, role: 'coach', waitFor: 'Sana currently sees the shared 1,600 kcal Vegetarian template in the app.' },
+  {
+    name: '23-client-nutrition-convert', path: `/clients/${ASHA_ID}/nutrition`, role: 'coach', waitFor: '1,564',
+    before: async (page) => {
+      // One part confirmed, one skipped, one to confirm, and one with no food of that name.
+      await page.getByRole('button', { name: 'Convert breakfast to items' }).click();
+      const part = (text: string) => page.getByRole('dialog').getByRole('listitem', { name: text });
+      await part('Wheat Bread (2 pcs)').getByRole('button', { name: 'Confirm' }).click();
+      await part('Whole Eggs (1 pcs)').getByRole('button', { name: 'Skip' }).click();
+      await expect(page.getByText('2 parts are still to confirm or skip.')).toBeVisible();
+      await part('Egg Whites (6 pcs)').getByRole('button', { name: 'Confirm' }).focus();
+    },
+  },
   { name: '19-client-check-ins', path: `/clients/${ASHA_ID}/check-ins`, role: 'coach', waitFor: 'Week 9 of 26' },
   { name: '16-admin-viewing-coach', path: '/coach/clients', role: 'admin', viewedCoachId: COACH_ID, waitFor: 'Viewing as Riya Menon' },
 ];
