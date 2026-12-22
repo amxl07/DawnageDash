@@ -16,7 +16,7 @@ create or replace function auth.uid() returns uuid language sql stable
 as $$ select nullif(current_setting('request.jwt.claims', true)::json->>'sub', '')::uuid $$;
 grant execute on function auth.uid() to anon, authenticated;
 
-create table public.users (id uuid primary key, role text not null default 'client', coach_id uuid);
+create table public.users (id uuid primary key, role text default 'client', coach_id uuid); -- role is nullable, as live
 alter table public.users enable row level security;
 -- The users policies are copied from live at the end of this file (they need is_coach, defined there).
 

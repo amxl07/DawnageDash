@@ -16,21 +16,10 @@
 --      at it, all or nothing. It runs as the caller, so today's row security still decides who may do it.
 --   6. Data fix: meal_type 'Mid-Morning Snack' becomes 'Mid Morning Snack'.
 --
--- HOW TO APPLY (the owner, after taking a backup):
---   * Run it at a quiet time: it briefly locks meal_plans, food_items, users and weekly_check_ins, and app and dashboard
---     reads and saves of those tables may wait until it finishes (seconds).
---   * Run in the Supabase SQL editor (one run = one transaction) or with `psql -1 -f`. In the editor, paste the whole
---     file and run it once, with the default postgres role (not impersonating a user). If anything fails, nothing is
---     changed. The editor may ask you to confirm a destructive operation because of the "drop policy" lines: that is
---     expected (each dropped policy is replaced in the same run).
---   * The file has no begin/commit on purpose, so the repo's dry run (node scripts/db-tests/permissions.mjs --migration
---     <file>) can still roll it back.
---   * It waits at most 5 s for each table lock; if it stops with "canceling statement due to lock timeout", nothing
---     changed: run it again a little later. Running it a second time is harmless.
---   * Pre-check (read only): select count(*) from public.users where coach_id is not null and role is distinct from 'client';
---     Anyone counted there has a coach but is not role 'client'. Their coach gets error 42501 from save_meal_plan (the
---     users policy only lets a coach update users whose role is 'client'); an admin can still save their plan.
---   * Then run the checks at the end of this file.
+-- HOW TO APPLY: follow docs/review/2026-12-21-migration-18-runbook.md (backup, pre-checks, apply, checks, rollback).
+-- One run = one transaction, in the Supabase SQL editor or with `psql -1 -f`; running it a second time is harmless. The
+-- file has no begin/commit on purpose, so the repo's dry run (scripts/db-tests/permissions.mjs --migration) can roll it
+-- back. It briefly locks meal_plans, food_items, users and weekly_check_ins, and gives up after waiting 5 s for a lock.
 -- Tested on a throwaway local Postgres only: scripts/db-tests/meal-items.mjs.
 -- Rollback: sqlmigrationfiles/rollback/2026-12-21_18_meal_items_and_reviews.rollback.sql (it keeps the data fix, and
 -- keeps a copy of what was written since in a private rollback_18 schema).
@@ -121,7 +110,8 @@ as $function$
 declare
   marked integer;
 begin
-  if p_client is null or not (public.is_coach_of(p_client) or public.is_admin()) then
+  -- coalesce: is_admin() is null for a caller with no role or no users row, and null must mean "refused".
+  if p_client is null or not coalesce(public.is_coach_of(p_client) or public.is_admin(), false) then
     raise exception 'Only this client''s coach or an admin can mark their check-ins reviewed' using errcode = '42501';
   end if;
   if p_up_to is null then
@@ -161,7 +151,8 @@ declare
   kind text;
   n numeric;
 begin
-  if p_client is null or not (public.is_coach_of(p_client) or public.is_admin()) then
+  -- coalesce: is_admin() is null for a caller with no role or no users row, and null must mean "refused".
+  if p_client is null or not coalesce(public.is_coach_of(p_client) or public.is_admin(), false) then
     raise exception 'Only this client''s coach or an admin can save their meal plan' using errcode = '42501';
   end if;
 
@@ -275,20 +266,4 @@ grant execute on function public.mark_weekly_reviewed(uuid, timestamptz) to auth
 --    trigger sends nothing (it only notifies for changes made by a signed-in coach).
 update public.meal_plans set meal_type = 'Mid Morning Snack' where meal_type = 'Mid-Morning Snack';
 
-
--- 9. Checks after applying (read only; run as a separate query):
---
---   select table_name, column_name, data_type, is_nullable, column_default from information_schema.columns
---    where table_schema = 'public' and table_name in ('meal_plans', 'food_items', 'weekly_check_in_reviews')
---    order by table_name, ordinal_position;
---   select tablename, policyname, cmd from pg_policies
---    where schemaname = 'public' and tablename in ('food_items', 'weekly_check_in_reviews') order by 1, 2;
---   select p.oid::regprocedure, p.prosecdef as security_definer, p.proacl from pg_proc p
---    where p.pronamespace = 'public'::regnamespace and p.proname in ('save_meal_plan', 'mark_weekly_reviewed');
---   select count(*) as hyphenated_left from public.meal_plans where meal_type = 'Mid-Morning Snack';
---
--- Expected: meal_plans.items jsonb; the eight food_items columns; weekly_check_in_reviews with four columns; food_items
--- policies "read: shared, own, admin", "insert: own unverified (coach), admin", "update: own unverified (coach), admin",
--- "delete: own (coach), admin"; weekly_check_in_reviews policies "read: coach, admin", "insert: coach, admin, as
--- themselves", "delete: coach, admin"; both functions with security_definer false and
--- execute for authenticated (plus postgres and service_role) only, not anon; hyphenated_left 0.
+-- Checks after applying: docs/review/2026-12-21-migration-18-runbook.md, step 5.

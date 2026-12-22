@@ -14,6 +14,7 @@ const root = path.resolve(import.meta.dirname, '../..');
 const read = (file) => fs.readFileSync(path.join(root, file), 'utf8');
 const MIGRATION = 'sqlmigrationfiles/2026-12-21_18_meal_items_and_reviews.sql';
 const ROLLBACK = 'sqlmigrationfiles/rollback/2026-12-21_18_meal_items_and_reviews.rollback.sql';
+const RUNBOOK = 'docs/review/2026-12-21-migration-18-runbook.md';
 const url = process.env.LOCAL_DATABASE_URL;
 if (!url || !/@(localhost|127\.0\.0\.1)[:/]/.test(url)) {
   console.error('LOCAL_DATABASE_URL must point at a throwaway local database (use with-local-pg.sh).');
@@ -132,6 +133,49 @@ async function step(name, work) {
 
 const hyphenCount = async () => Number((await q(`select count(*) as n from public.meal_plans where meal_type = 'Mid-Morning Snack'`)).rows[0].n);
 
+// The owner's runbook: every ```sql block has a "run" name, and a ```text block after it is its expected result
+// (header line, then one line per row). The tests run the blocks as written, so the runbook can't drift.
+const runbookBlocks = () => {
+  const text = read(RUNBOOK);
+  const blocks = new Map([...text.matchAll(/<!-- run: ([\w-]+) -->\n```sql\n([\s\S]*?)```(?:(?:(?!```|<!-- run:)[\s\S])*```text\n([\s\S]*?)```)?/g)]
+    .map(([, name, sql, expected]) => [name, { sql, expected: expected?.trimEnd().split('\n') }]));
+  assert.equal(blocks.size, text.match(/```sql/g).length, 'every SQL block in the runbook is named and run here');
+  return blocks;
+};
+const runBlock = async (name) => {
+  const block = runbookBlocks().get(name);
+  assert.ok(block, `the runbook has ${name}`);
+  const result = await q(block.sql);
+  const lines = [result.fields.map((field) => field.name).join(' | '),
+    ...result.rows.map((row) => result.fields.map((field) => String(row[field.name])).join(' | '))];
+  return { lines, expected: block.expected, rows: result.rows };
+};
+const matchesRunbook = async (...names) => {
+  for (const name of names) {
+    const { lines, expected } = await runBlock(name);
+    assert.ok(expected, `${name} states its expected result`);
+    assert.deepEqual(lines, expected, name);
+  }
+};
+// For long results the runbook lists only the rows to look for.
+const containsRunbook = async (name) => {
+  const { lines, expected } = await runBlock(name);
+  assert.deepEqual(expected.filter((line) => !lines.includes(line)), [], name);
+  return lines;
+};
+
+await step('runbook: the pre-checks run before the migration and find what they should', async () => {
+  await matchesRunbook('is-applied-before', 'pre-negative-macros', 'pre-both-spellings');
+  assert.deepEqual((await runBlock('pre-coach-not-client')).rows, [{ not_client: '1' }], 'K');
+  assert.deepEqual((await runBlock('pre-hyphenated')).rows, [{ hyphenated: '2' }]);
+  await q('begin');
+  try {
+    await q(`insert into public.meal_plans (user_id, day_of_week, meal_type, calories_target, diet_type, protein) values ($1, 'Daily', 'Mid Morning Snack', 2000, 'Eggetarian', -1)`, [id.B]);
+    assert.equal((await runBlock('pre-both-spellings')).rows.length, 1);
+    assert.deepEqual((await runBlock('pre-negative-macros')).rows, [{ negative_macros: '1' }]);
+  } finally { await q('rollback'); }
+});
+
 // The repo's dry run (node scripts/db-tests/permissions.mjs --migration <file>) runs a file inside its own transaction
 // with fixture rows, then rolls back. The file must not commit that transaction.
 await step('a dry run (begin; fixture rows; migration; rollback) leaves no trace', async () => {
@@ -149,6 +193,20 @@ await step('a dry run (begin; fixture rows; migration; rollback) leaves no trace
 await step('the migration applies, and applies again without error', async () => {
   await q(read(MIGRATION));
   await q(read(MIGRATION));
+});
+
+await step('runbook: the checks after applying give exactly the results it lists', async () => {
+  await matchesRunbook('is-applied', 'check-new-policies', 'check-row-security', 'check-functions', 'check-hyphenated');
+  await containsRunbook('check-columns');
+  const policies = (await runBlock('check-policies')).rows;
+  assert.equal(policies.length, 21, 'as the runbook says');
+  assert.equal(policies.some((row) => row.policyname === 'Signed-in users can read food items'), false);
+  await q('begin');
+  try {
+    await q(`insert into public.meal_plans (user_id, day_of_week, meal_type) values ($1, 'Daily', 'Mid-Morning Snack')`, [id.A2]);
+    await q(runbookBlocks().get('rename-again').sql);
+    assert.equal(await hyphenCount(), 0, 'the repeated rename works');
+  } finally { await q('rollback'); }
 });
 
 await step('a dry run of the rollback file (begin; rollback file; rollback) leaves the migration in place', async () => {
@@ -192,6 +250,22 @@ await test("a coach saving for a user whose role is not 'client' is refused 4250
   assert.deepEqual((await q(`select description from public.meal_plans where user_id = $1`, [id.K])).rows, [{ description: 'K breakfast' }]);
   assert.equal(await pointerOf(id.K), null);
   assert.equal((await as(id.ADM, () => save(id.K))).rows.length, 5, 'an admin can');
+});
+
+await test('a caller with no role, or no users row, is refused by the permission check itself', async () => {
+  const noRole = randomUUID();
+  await q(`insert into public.users (id, role) values ($1, null)`, [noRole]);
+  const refusal = async (user, sql, params) => {
+    await q('savepoint refusal');
+    try { await as(user, () => q(sql, params)); } catch (error) { await q('rollback to savepoint refusal'); await q('reset role'); return `${error.code} ${error.message}`; }
+    return 'allowed';
+  };
+  for (const user of [noRole, randomUUID()]) {
+    assert.equal(await refusal(user, `select * from public.save_meal_plan($1, $2::jsonb, $3::jsonb)`, [id.A, JSON.stringify(POINTER), JSON.stringify(meals())]),
+      "42501 Only this client's coach or an admin can save their meal plan");
+    assert.equal(await refusal(user, `select public.mark_weekly_reviewed($1, now())`, [id.A]),
+      "42501 Only this client's coach or an admin can mark their check-ins reviewed");
+  }
 });
 
 await test('a client cannot save a meal plan, even their own, and signed-out callers cannot call it', async () => {
@@ -440,6 +514,7 @@ await step('two saves for one client at the same moment leave exactly one plan',
 const ORDER = `array_position(array['Breakfast', 'Mid Morning Snack', 'Lunch', 'Evening Snack', 'Dinner']::text[], meal_type::text)`;
 const stashOf = async () => ({
   foods: (await q(`select name, coach_id from rollback_18.custom_foods order by name`)).rows,
+  foodReviews: (await q(`select * from rollback_18.food_reviews order by id`)).rows,
   items: (await q(`select user_id, count(*)::int as n from rollback_18.meal_items group by user_id order by user_id`)).rows,
   reviews: (await q(`select client_id, reviewed_by, count(*)::int as n from rollback_18.weekly_reviews group by 1, 2`)).rows,
 });
@@ -452,6 +527,8 @@ const restoreSql = () => {
   return lines.slice(start + 1, end).map((line) => line.replace(/^--/, '')).join('\n');
 };
 let stashed;
+const allFoods = async () => (await q(`select * from public.food_items order by id`)).rows;
+let foodsWritten;
 
 await step('rollback file restores the previous state, and keeps what was written since in rollback_18', async () => {
   // Data written after the migration: a saved plan, a coach's custom food and reviews (committed). A2 also has the
@@ -462,18 +539,28 @@ await step('rollback file restores the previous state, and keeps what was writte
     await q(`insert into public.food_items (name, calories, protein, carbs, fats, coach_id) values ('Laddoo', 100, 5, 10, 4, $1)`, [id.C1]);
     await q(`select public.mark_weekly_reviewed($1, now())`, [id.A]);
   });
+  // The shared food list gets reviewed: every field on one food, one field on another, nothing on a third.
+  await q(`update public.food_items set verified = true, diet_tag = 'veg', aliases = array['cottage cheese', 'a, "b"'], category = 'Dairy',
+    portions = '[{"label": "cube", "base_amount": 25}]', source = 'IFCT 2017' where id = $1`, [food.paneer]);
+  await q(`update public.food_items set hidden = true where id = $1`, [food.rice]);
+  await q(`insert into public.food_items (name, calories, protein, carbs, fats) values ('Oats', 389, 16.9, 66.3, 6.9)`);
   await q('commit');
+  foodsWritten = await allFoods();
   await q(read(ROLLBACK));
   assert.deepEqual(await schemaState(), before);
+  await matchesRunbook('rolled-back');
+  assert.equal((await runBlock('rolled-back-copy')).rows.length, 4);
   const rows = (await q(`select meal_type, day_of_week, description, calories, calories_target, diet_type from public.meal_plans
     where user_id = $1 order by ${ORDER}`, [id.A])).rows;
   assert.deepEqual(rows.map((row) => [row.meal_type, row.day_of_week, row.description, row.calories, row.calories_target, row.diet_type]),
     meals().map((meal) => [meal.meal_type, 'Daily', meal.description, meal.calories, 1750, 'Vegetarian']), 'saved plans keep their text and totals');
   assert.deepEqual(JSON.parse(await pointerOf(id.A)), POINTER);
-  assert.deepEqual((await q(`select name from public.food_items order by name`)).rows.map((row) => row.name), ['Paneer', 'Rice, cooked'],
+  assert.deepEqual((await q(`select name from public.food_items order by name`)).rows.map((row) => row.name), ['Oats', 'Paneer', 'Rice, cooked'],
     "coaches' custom foods leave the food list; shared foods stay");
   stashed = await stashOf();
-  assert.deepEqual(stashed, {
+  const { foodReviews, ...rest } = stashed;
+  assert.deepEqual(foodReviews.map((row) => row.id), [food.paneer, food.rice].sort(), 'only shared foods with review work');
+  assert.deepEqual(rest, {
     foods: [{ name: 'Laddoo', coach_id: id.C1 }],
     items: [{ user_id: id.A, n: 5 }, { user_id: id.A2, n: 5 }].sort((a, b) => (a.user_id < b.user_id ? -1 : 1)),
     reviews: [{ client_id: id.A, reviewed_by: id.C1, n: 3 }],
@@ -496,7 +583,15 @@ await step('the rollback runs again without error, the migration applies again, 
   assert.deepEqual(await schemaState(), before);
   assert.deepEqual(await stashOf(), stashed, 'a second run leaves the stash as it was');
   await q(read(MIGRATION));
+  await q('begin');
+  try {
+    await q(`update public.food_items set diet_tag = 'vegan' where id = $1`, [food.paneer]);
+    await q(restoreSql());
+    assert.deepEqual((await q(`select diet_tag, verified from public.food_items where id = $1`, [food.paneer])).rows, [{ diet_tag: 'vegan', verified: false }],
+      'a food reviewed again before the restore keeps the newer review');
+  } finally { await q('rollback'); }
   await q(restoreSql());
+  assert.deepEqual(await allFoods(), foodsWritten, 'every food, shared or custom, is back exactly as it was');
   assert.deepEqual((await q(`select name, coach_id, verified from public.food_items where coach_id is not null`)).rows,
     [{ name: 'Laddoo', coach_id: id.C1, verified: false }]);
   assert.deepEqual((await rowsOf(id.A)).map((row) => row.items), meals().map((meal) => meal.items));
@@ -507,8 +602,11 @@ await step('the rollback runs again without error, the migration applies again, 
   try {
     assert.equal((await as(id.C1, () => save(id.A))).rows.length, 5, 'save_meal_plan works again');
   } finally { await q('rollback'); }
-  // Another rollback after the restore: the stash keeps one copy of each row (the latest), not two.
+  // Another rollback after the restore: the stash keeps one copy of each row (the latest), not two. It also still works
+  // when a later migration has added a food_items column.
+  await q('alter table public.food_items add column from_a_later_migration text');
   await q(read(ROLLBACK));
+  await q('alter table public.food_items drop column from_a_later_migration');
   assert.deepEqual(await stashOf(), stashed);
   assert.deepEqual(await schemaState(), before);
 });
