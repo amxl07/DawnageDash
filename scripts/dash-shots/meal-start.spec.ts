@@ -878,7 +878,8 @@ test('M7: while the plan is being published, the question says so and offers to 
   // It fails after the coach has gone: they hear about it where they are.
   await page.getByRole('navigation', { name: 'Main' }).getByRole('link', { name: 'Templates' }).click();
   release();
-  const message = page.getByRole('status').filter({ hasText: "Couldn't publish Priya's plan." });
+  // The message on screen: a copy of its text for screen readers is on the page for its first second.
+  const message = page.getByRole('region', { name: /^Notifications/ }).getByRole('status').filter({ hasText: "Couldn't publish Priya's plan." });
   await expect(message).toContainText("The changes are kept on this device, in Priya's Nutrition tab.");
   await page.waitForTimeout(6000);
   await expect(message).toBeVisible();                                 // not gone before it is read
@@ -1148,4 +1149,88 @@ test('N2: a publish is done once it is saved, also while the page is still refre
   expect(coach.writes).toEqual([payload(PRIYA_ID, rice80()), payload(PRIYA_ID, plan)]);
   await expect(status(page)).toHaveText('Published just now · Priya will see it in the app');
   expect(await storedDraft(page, PRIYA_ID)).toBeNull();
+});
+
+/** The plan with 80 g is on its way, the coach has changed it to 90 g since, and asks to leave. */
+async function leaveWithNewerEdits(page: Page, answer: 'saves' | 'fails') {
+  await dirtyPlan(page);
+  const release = await holdPublish(page, answer);
+  await page.getByRole('button', { name: 'Publish to Priya' }).click();
+  await amount(page, 'Rice, raw').fill('90');
+  await tab(page, 'Training').click();
+  await expect(prompt(page).getByRole('button', { name: 'Publish now' })).toBeEnabled();
+  return release;
+}
+const boxes = async (page: Page, role: 'button' | 'menuitem', names: string[]) =>
+  Promise.all(names.map(async (name) => ({ name, ...(await page.getByRole(role, { name, exact: true }).boundingBox())! })));
+
+for (const width of [390, 1440]) {
+  test(`N3: a failure that appears in the leave question moves no button (${width})`, async ({ page }) => {
+    coach.allow('rpc/save_meal_plan');
+    await page.setViewportSize({ width, height: 844 });
+    const release = await leaveWithNewerEdits(page, 'fails');
+    const before = await boxes(page, 'button', ['Discard', 'Keep for later', 'Publish now']);
+    release();
+    await expect(prompt(page).getByRole('alert')).toContainText("Couldn't publish.");
+    await expect(prompt(page).getByRole('alert')).toBeInViewport({ ratio: 1 });
+    expect(await boxes(page, 'button', ['Discard', 'Keep for later', 'Publish now'])).toEqual(before);
+  });
+}
+
+test('N3: for a moment after the question changes, nothing in it publishes or throws away', async ({ page }) => {
+  coach.allow('rpc/save_meal_plan');
+  const release = await leaveWithNewerEdits(page, 'fails');
+  // Whether the two buttons can be pressed at the moment the message appears.
+  const early = page.evaluate(() => new Promise<Record<string, boolean>>((resolve) => {
+    new MutationObserver((_, o) => {
+      if (!document.querySelector('[role=dialog] [role=alert]')) return;
+      o.disconnect();
+      resolve(Object.fromEntries(Array.from(document.querySelectorAll<HTMLButtonElement>('[role=dialog] button')).map((b) => [b.textContent!, b.disabled])));
+    }).observe(document.body, { subtree: true, childList: true });
+  }));
+  release();
+  expect(await early).toMatchObject({ Discard: true, 'Keep for later': false, 'Publish now': true });
+  await prompt(page).getByRole('button', { name: 'Publish now' }).click();      // and after that moment it works
+  await expect(page).toHaveURL(/\/training$/);
+  expect(coach.writes).toHaveLength(1);
+});
+
+for (const width of [390, 1440]) {
+  test(`N5: the ⋯ menu keeps its items in place when a publish lands (${width})`, async ({ page }) => {
+    coach.allow('rpc/save_meal_plan');
+    await page.setViewportSize({ width, height: 844 });
+    await dirtyPlan(page);
+    const release = await holdPublish(page);
+    await page.getByRole('button', { name: 'Publish to Priya' }).click();
+    await page.getByRole('button', { name: 'More plan options' }).click();
+    const items = ['Discard unpublished changes', 'Start over from a template', 'Clear plan'];
+    await expect(page.getByRole('menuitem', { name: items[0] })).toBeEnabled();
+    const before = await boxes(page, 'menuitem', items);
+    release();
+    await expect(page.getByText('Published just now · Priya will see it in the app')).toBeVisible();
+    await expect(page.getByRole('menuitem', { name: items[0] })).toBeDisabled();
+    expect(await boxes(page, 'menuitem', items)).toEqual(before);
+  });
+}
+
+test('N5: the targets of a blank start stay open when a discarded first plan lands', async ({ page }) => {
+  coach.allow('rpc/save_meal_plan');
+  await open(page, NO_PLAN_ID, 'No meal plan yet');
+  await startBlank(page, '1500', 'Vegetarian');
+  await addFood(page, 'Breakfast', '2 roti');
+  const release = await holdPublish(page);
+  await page.getByRole('button', { name: 'Publish to Neha' }).click();
+  await planMenu(page, 'Discard unpublished changes');
+  await page.getByRole('button', { name: 'Start blank' }).click();
+  const dialog = page.getByRole('dialog', { name: 'Daily targets' });
+  await dialog.getByLabel('Calories').fill('1700');
+  const landed = page.waitForEvent('requestfinished', (r) => r.url().includes('save_meal_plan') && r.method() === 'POST');
+  release();
+  await landed;
+  await page.waitForTimeout(300);
+  await expect(dialog.getByLabel('Calories')).toHaveValue('1700');
+  await dialog.getByRole('button', { name: 'Cancel' }).click();
+  await expect(amount(page, 'Roti (wheat flour)')).toHaveValue('2');   // then the plan that Neha has now
+  await expect(status(page)).toHaveText(/^Published/);
+  await expect(page.getByRole('heading', { name: 'Meal plan', exact: true })).toBeFocused();
 });

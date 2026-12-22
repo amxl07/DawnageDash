@@ -37,6 +37,7 @@ export function ClientPlanEditor({ clientId, plan, name, onSaveAsTemplate, onCop
   const { data: activity } = useClientActivity(clientId);
   const { change } = weightWithChange(activity?.checkIns ?? [], format(new Date(), "yyyy-MM-dd"));
   const [startingOver, setStartingOver] = useState(false);
+  const [asking, setAsking] = useState(false);   // the targets of a new plan are being asked for
   // What came with a template or another client's plan, because this client had none: not their own, so starting over replaces it.
   const borrowedTargets = useRef(new Set<Targets>());
   const borrowedDiets = useRef(new Set<ClientDiet>());
@@ -46,10 +47,10 @@ export function ClientPlanEditor({ clientId, plan, name, onSaveAsTemplate, onCop
 
   // The choices are gone once a plan has started, so the focus goes to the plan.
   useEffect(() => {
-    if (!draft || !justStarted.current) return;
+    if (!draft || asking || !justStarted.current) return;
     justStarted.current = false;
     title.current?.focus();
-  }, [draft]);
+  }, [draft, asking]);
 
   const remember = ({ plan: started, borrowed }: StartedPlan) => {
     if (borrowed.targets) borrowedTargets.current.add(started.targets);
@@ -69,16 +70,22 @@ export function ClientPlanEditor({ clientId, plan, name, onSaveAsTemplate, onCop
     <div className="rounded-lg bg-card p-3 shadow-raised"><UndoBar message={edits.undo.message} onUndo={edits.undoNow} returnTo={menuButton} /></div>
   ) : null;
 
-  if (!draft) {
+  // A plan can land while the coach is choosing targets (they discarded a first plan that was still being sent). The question stays.
+  if (!draft || asking) {
     return (
       <div className="flex flex-col gap-4">
         {undoBar}
         <StartPlanCard
           {...client}
           pointer={plan.pointer}
+          onAsking={(now) => {
+            if (asking && !now && draft) justStarted.current = true;
+            setAsking(now);
+          }}
           onStart={(started) => {
             remember(started);
             justStarted.current = true;
+            setAsking(false);
             setDraft(started.plan);
           }}
         />

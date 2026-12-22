@@ -6,6 +6,7 @@ import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigge
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { DIET_LABELS, type planStatus } from "@/lib/nutrition/summary";
 import type { ClientDiet } from "@/lib/nutrition/types";
+import { cn } from "@/lib/utils";
 import { useAfterMenu } from "./useAfterMenu";
 import type { PublishFailure } from "./usePublishPlan";
 
@@ -24,12 +25,13 @@ export interface BuilderHeaderProps {
   onPublish: () => void;
   /** Set when the last publish failed: what to tell the coach. */
   failure: PublishFailure | null;
-  /** Each of these shows only when its handler is given (Task 12 passes the first two). */
+  /** Each of these shows only when its handler is given. */
   onSaveAsTemplate?: () => void;
   onCopyToClients?: () => void;
+  /** The ⋯ menu always holds these three, off when they have nothing to do: an open menu must not move under the coach's finger. */
   onDiscard?: () => void;
   /** Opens the ways to start a plan again. */
-  onStartOver?: () => void;
+  onStartOver: () => void;
   onClear?: () => void;
   /** The ⋯ button, which takes the focus back from what its menu opened. */
   menuRef?: RefObject<HTMLButtonElement>;
@@ -72,20 +74,22 @@ export function BuilderHeader({
           onClick={() => { if (!publishOff) onPublish(); }}
           className={publishOff ? "cursor-default opacity-50 shadow-none" : undefined}
         >
-          {publishing ? "Publishing…" : `Publish to ${name ?? "client"}`}
+          {/* As wide as the longer of the two, so nothing beside it moves when a publish ends. */}
+          <span className="grid [&>span]:col-start-1 [&>span]:row-start-1">
+            <span className={cn(publishing && "invisible")}>{`Publish to ${name ?? "client"}`}</span>
+            <span className={cn(!publishing && "invisible")}>Publishing…</span>
+          </span>
         </Button>
-        {onDiscard || onStartOver || onClear ? (
-          <DropdownMenu modal={false}>
-            <DropdownMenuTrigger asChild>
-              <Button ref={menuRef} variant="secondary" size="icon" aria-label="More plan options"><MoreHorizontal aria-hidden /></Button>
-            </DropdownMenuTrigger>
-            <DropdownMenuContent align="end" onCloseAutoFocus={menu.onCloseAutoFocus}>
-              {onDiscard ? <DropdownMenuItem onSelect={onDiscard}>Discard unpublished changes</DropdownMenuItem> : null}
-              {onStartOver ? <DropdownMenuItem onSelect={() => menu.later(onStartOver)}>Start over from a template</DropdownMenuItem> : null}
-              {onClear ? <DropdownMenuItem onSelect={onClear}>Clear plan</DropdownMenuItem> : null}
-            </DropdownMenuContent>
-          </DropdownMenu>
-        ) : null}
+        <DropdownMenu modal={false}>
+          <DropdownMenuTrigger asChild>
+            <Button ref={menuRef} variant="secondary" size="icon" aria-label="More plan options"><MoreHorizontal aria-hidden /></Button>
+          </DropdownMenuTrigger>
+          <DropdownMenuContent align="end" onCloseAutoFocus={menu.onCloseAutoFocus}>
+            <DropdownMenuItem disabled={!onDiscard} onSelect={onDiscard}>Discard unpublished changes</DropdownMenuItem>
+            <DropdownMenuItem onSelect={() => menu.later(onStartOver)}>Start over from a template</DropdownMenuItem>
+            <DropdownMenuItem disabled={!onClear} onSelect={onClear}>Clear plan</DropdownMenuItem>
+          </DropdownMenuContent>
+        </DropdownMenu>
       </div>
       {failure ? (
         <div role="alert" className="flex basis-full flex-wrap items-center justify-between gap-2 rounded-md bg-danger-soft py-2 pl-4 pr-2 text-danger">

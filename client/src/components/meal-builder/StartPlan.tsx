@@ -1,4 +1,4 @@
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { blankDraft } from "@/lib/nutrition/edit";
 import type { MealPointer } from "@/lib/nutrition/plan-io";
@@ -29,11 +29,13 @@ export interface StartPlanProps {
 }
 
 /** The chooser, and the targets and diet type when the plan can't start without them (T11-18). */
-function StartChoices({ templates, onStart, ...client }: StartPlanProps & { templates: StartTemplates; onStart: (started: StartedPlan) => void }) {
+function StartChoices({ templates, onStart, onAsking, ...client }: StartPlanProps & { templates: StartTemplates; onStart: (started: StartedPlan) => void; onAsking?: (asking: boolean) => void }) {
   const { targets, diet, weightKg } = client;
   const blankButton = useRef<HTMLButtonElement>(null);
   /** What the targets are needed for: a blank plan (no source), or a source that has none. */
   const [asking, setAsking] = useState<{ source: MealPlanDraft | null; how: string; diet: ClientDiet | null } | null>(null);
+
+  useEffect(() => { onAsking?.(asking !== null); }, [asking !== null]);
 
   const pick = (source: MealPlanDraft, from: string) => {
     const how = `from ${from}`;
@@ -70,7 +72,12 @@ function StartChoices({ templates, onStart, ...client }: StartPlanProps & { temp
 }
 
 /** Shown while a client has no meal plan: what they see in the app now, and the three ways to start one. */
-export function StartPlanCard({ pointer, onStart, ...client }: StartPlanProps & { pointer: MealPointer | null; onStart: (started: StartedPlan) => void }) {
+export function StartPlanCard({ pointer, onStart, onAsking, ...client }: StartPlanProps & {
+  pointer: MealPointer | null;
+  onStart: (started: StartedPlan) => void;
+  /** The targets are being asked for, so the card must stay until they are saved or cancelled. */
+  onAsking: (asking: boolean) => void;
+}) {
   const templates = useStartTemplates();
   const note = phoneNote(pointer, templates.templates, client.name);
   return (
@@ -82,7 +89,7 @@ export function StartPlanCard({ pointer, onStart, ...client }: StartPlanProps & 
           Start from a template, from another client's plan, or blank. {client.name ?? "Your client"} sees it in the app once you publish it.
         </p>
       </div>
-      <StartChoices {...client} templates={templates} onStart={onStart} />
+      <StartChoices {...client} templates={templates} onStart={onStart} onAsking={onAsking} />
     </section>
   );
 }

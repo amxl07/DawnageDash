@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { useToast } from "@/hooks/use-toast";
@@ -22,7 +22,7 @@ export interface LeavePromptProps {
   onDiscard: () => void;
 }
 
-/** How long Discard stays off after the question appears or changes, so a click meant for what was there before can't hit it. */
+/** How long publishing and discarding stay off after the question appears or changes, so a press meant for what was there before can't hit them. */
 const SETTLE_MS = 700;
 
 /** "Publish now, keep for later, or discard?" (spec §10.9). Closing it stays on the page, and so does a publish that fails. */
@@ -38,12 +38,13 @@ export function LeavePrompt({ name, dirty, publishing, sending, kept, failure, o
   const onItsWay = sending || waiting;   // nothing is left to decide but whether to wait for it
 
   const [settled, setSettled] = useState(false);
-  useEffect(() => {
+  // Before the change is drawn, so there is no moment in which the new buttons can already be pressed.
+  useLayoutEffect(() => {
     setSettled(false);
     if (!open || onItsWay) return;
     const timer = setTimeout(() => setSettled(true), SETTLE_MS);
     return () => clearTimeout(timer);
-  }, [open, onItsWay]);
+  }, [open, onItsWay, failure?.message]);
 
   useLeaveGuard(dirty, (next) => {
     go.current = next;
@@ -103,12 +104,6 @@ export function LeavePrompt({ name, dirty, publishing, sending, kept, failure, o
             )}
           </DialogDescription>
         </DialogHeader>
-        {failure && !onItsWay ? (
-          <div role="alert" className="rounded-md bg-danger-soft px-4 py-2.5 text-sm text-danger">
-            <span className="font-semibold">{failure.message}</span>
-            {failure.detail ? <span className="block text-xs">{failure.detail}</span> : null}
-          </div>
-        ) : null}
         <DialogFooter className="gap-2 sm:space-x-0">
           {onItsWay ? (
             <>
@@ -121,10 +116,17 @@ export function LeavePrompt({ name, dirty, publishing, sending, kept, failure, o
                   turning one button into another while it is being pressed. */}
               <Button key="discard" variant="ghost" className="text-danger" disabled={publishing || !settled} onClick={() => { onDiscard(); leave(); }}>Discard</Button>
               {kept ? <Button key="keep" variant="secondary" onClick={leave}>Keep for later</Button> : null}
-              <Button key="publish" onClick={() => void publish()}>Publish now</Button>
+              <Button key="publish" disabled={!settled} onClick={() => void publish()}>Publish now</Button>
             </>
           )}
         </DialogFooter>
+        {/* Below the dialog and outside its layout: it can appear while the coach is about to press something. */}
+        {failure && !onItsWay ? (
+          <div role="alert" className="absolute inset-x-0 top-full mx-auto mt-3 w-[calc(100%-2rem)] rounded-md bg-danger-soft px-4 py-2.5 text-sm text-danger shadow-float sm:w-full">
+            <span className="font-semibold">{failure.message}</span>
+            {failure.detail ? <span className="block text-xs">{failure.detail}</span> : null}
+          </div>
+        ) : null}
       </DialogContent>
     </Dialog>
   );
