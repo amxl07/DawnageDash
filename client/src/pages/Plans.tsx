@@ -2,6 +2,7 @@ import { userRole } from "@/lib/utils";
 import { useState, useMemo, useEffect } from "react";
 import { EditableWorkoutPlan } from "@/components/EditableWorkoutPlan";
 import { MealPlan } from "@/components/MealPlan";
+import { clientMeals } from "@/lib/client-meals";
 import { SupplementsPlan } from "@/components/SupplementsPlan";
 import { CopyPlanToClientDialog } from "@/components/CopyPlanToClientDialog";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
@@ -326,36 +327,7 @@ export default function Plans({ section }: { section?: 'training' } = {}) {
   });
 
   const currentMealPlan = useMemo(() => {
-    // Logic extracted to useMemo for stability
-    if (mealPlans?.source === 'custom' && mealPlans.plans) {
-      // Filter for relevant days
-      const relevantDetails = mealPlans.plans.filter((m: any) => m.day_of_week === 'Daily' || m.day_of_week === 'Monday');
-
-      const getMeal = (type: string) => {
-        // Priority: Daily > Monday
-        let meal = relevantDetails.find((m: any) => m.meal_type === type && m.day_of_week === 'Daily');
-        if (!meal) {
-          meal = relevantDetails.find((m: any) => m.meal_type === type && m.day_of_week === 'Monday');
-        }
-
-        return {
-          id: meal?.id || `new-${type}`,
-          name: meal?.description || '',
-          calories: meal?.calories || 0,
-          protein: parseFloat(meal?.protein || '0'),
-          carbs: parseFloat(meal?.carbs || '0'),
-          fats: parseFloat(meal?.fats || '0'),
-        };
-      };
-
-      return {
-        breakfast: getMeal('Breakfast'),
-        mid_morning_snack: getMeal('Mid Morning Snack'),
-        lunch: getMeal('Lunch'),
-        evening_snack: getMeal('Evening Snack'),
-        dinner: getMeal('Dinner'),
-      };
-    }
+    if (mealPlans?.source === 'custom' && mealPlans.plans) return clientMeals(mealPlans.plans);
 
     // Template fallback
     if (mealPlans?.source === 'template' && mealPlans.template) {
