@@ -5,7 +5,6 @@ import type {
   ToastProps,
 } from "@/components/ui/toast"
 
-const TOAST_LIMIT = 1
 const TOAST_REMOVE_DELAY = 1000000
 
 type ToasterToast = ToastProps & {
@@ -74,9 +73,10 @@ const addToRemoveQueue = (toastId: string) => {
 export const reducer = (state: State, action: Action): State => {
   switch (action.type) {
     case "ADD_TOAST":
+      // One at a time. Only a message that waits to be closed stays under the new one, unless that says the same again.
       return {
         ...state,
-        toasts: [action.toast, ...state.toasts].slice(0, TOAST_LIMIT),
+        toasts: [action.toast, ...state.toasts.filter((t) => t.open && t.duration === Infinity && t.title !== action.toast.title)],
       }
 
     case "UPDATE_TOAST":

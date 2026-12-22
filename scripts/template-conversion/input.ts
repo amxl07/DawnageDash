@@ -1,0 +1,35 @@
+// Reads the two exports (meal_templates and food_items) the conversion works from.
+import { foodFromRow } from '../../client/src/lib/nutrition/food-row';
+import type { Food } from '../../client/src/lib/nutrition/types';
+import { parseCsvObjects } from '../food-list/csv';
+
+/** One row of public.meal_templates, as exported. */
+export interface TemplateRow { id: string; name: string; calories: number; diet: string; content: string; coachId: string | null }
+
+const needs = (rows: Record<string, string>[], what: string, columns: string[]) => {
+  if (rows.length === 0) throw new Error(`The ${what} export is empty.`);
+  const missing = columns.filter((c) => !(c in rows[0]));
+  if (missing.length > 0) throw new Error(`The ${what} export has no column ${missing.join(', ')}.`);
+};
+
+export function templatesFromCsv(csv: string): TemplateRow[] {
+  const rows = parseCsvObjects(csv);
+  needs(rows, 'meal templates', ['id', 'name', 'calories_target', 'diet_type', 'content', 'coach_id']);
+  return rows.map((r) => ({ id: r.id, name: r.name, calories: Number(r.calories_target), diet: r.diet_type, content: r.content, coachId: r.coach_id || null }));
+}
+
+const isTrue = (v: string | undefined) => v === 'true' || v === 't';
+
+/** `{badam,"kaju, plain"}`, as Postgres writes a list of texts, or the same as JSON. */
+function textList(v: string | undefined): string[] {
+  const s = (v ?? '').trim();
+  if (s.startsWith('[')) return JSON.parse(s) as string[];
+  return Array.from(s.replace(/^\{|\}$/g, '').matchAll(/"((?:[^"\\]|\\.)*)"|([^,]+)/g), (m) => (m[1] !== undefined ? m[1].replace(/\\(.)/g, '$1') : m[2].trim())).filter(Boolean);
+}
+
+/** The shared foods. A coach's own food is left out: other coaches can't see it, so it has no place in a shared template. */
+export function foodsFromCsv(csv: string): Food[] {
+  const rows = parseCsvObjects(csv);
+  needs(rows, 'food list', ['id', 'name', 'serving_size', 'serving_unit', 'calories', 'protein', 'carbs', 'fats']);
+  return rows.filter((r) => !r.coach_id).map((r) => foodFromRow({ ...r, coach_id: null, verified: isTrue(r.verified), hidden: isTrue(r.hidden), aliases: textList(r.aliases) }));
+}

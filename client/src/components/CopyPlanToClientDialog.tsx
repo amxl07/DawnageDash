@@ -19,13 +19,12 @@ interface CopyPlanToClientDialogProps {
     open: boolean;
     onOpenChange: (open: boolean) => void;
     onConfirm: (clientIds: string[]) => Promise<void>;
-    planType: 'workout' | 'meal' | 'training_notes' | 'nutrition_notes' | 'supplements';
+    planType: 'workout' | 'training_notes' | 'nutrition_notes' | 'supplements';
     excludeClientId?: string;
 }
 
 const PLAN_TYPE_LABELS: Record<CopyPlanToClientDialogProps['planType'], string> = {
     workout: 'Workout Plan',
-    meal: 'Meal Plan',
     training_notes: 'Training Notes',
     nutrition_notes: 'Nutrition Notes',
     supplements: 'Supplements Plan',

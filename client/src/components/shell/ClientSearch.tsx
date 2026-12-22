@@ -4,6 +4,7 @@ import { Link, useLocation } from "wouter";
 import { useAuth } from "@/contexts/AuthContext";
 import { CommandDialog, CommandEmpty, CommandGroup, CommandInput, CommandItem, CommandList } from "@/components/ui/command";
 import { DialogDescription, DialogTitle } from "@/components/ui/dialog";
+import { leavePage } from "@/hooks/useLeaveGuard";
 import { useShellClients } from "./useShellData";
 
 const isMac = typeof navigator !== "undefined" && /Mac|iPhone|iPad/.test(navigator.platform);
@@ -62,9 +63,11 @@ export function ClientSearch() {
                 value={`${c.full_name ?? ""} ${c.email ?? ""} ${c.id}`}
                 onSelect={() => {
                   setOpen(false);
-                  // Same as the admin Clients page: open the client in their coach's context.
-                  if (isAdminAll && c.coach_id) setViewedCoachId(c.coach_id);
-                  setLocation(`/clients/${c.id}/overview`);
+                  leavePage(() => {
+                    // Same as the admin Clients page: open the client in their coach's context.
+                    if (isAdminAll && c.coach_id) setViewedCoachId(c.coach_id);
+                    setLocation(`/clients/${c.id}/overview`);
+                  });
                 }}
               >
                 <span className="flex min-w-0 flex-col">

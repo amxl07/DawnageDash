@@ -23,7 +23,8 @@ export function Toaster() {
               )}
             </div>
             {action}
-            <ToastClose />
+            {/* One that stays until it is closed needs its button in view: a phone has nothing to hover with. */}
+            <ToastClose className={props.duration === Infinity ? "opacity-100" : undefined} />
           </Toast>
         )
       })}

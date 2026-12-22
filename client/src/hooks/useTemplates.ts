@@ -3,6 +3,10 @@ import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { supabase } from "@/lib/supabase";
 import { useAuth } from "@/contexts/AuthContext";
 import type { Level } from "@/lib/workout-constants";
+import { saveTemplate, type MealTemplateItem, type TemplateToSave } from "@/lib/meal-template-save";
+import { templateFromRow, templateStore } from "@/lib/meal-template-store";
+
+export type { MealTemplateItem };
 
 // ============================================================================
 // Types
@@ -25,15 +29,6 @@ export interface WorkoutTemplateGroup {
   templateName: string;
   coachId: string | null;
   dayCount: number;
-}
-
-export interface MealTemplateItem {
-  id: string;
-  name: string;
-  caloriesTarget: number;
-  dietType: string;
-  coachId: string | null;
-  content: string;
 }
 
 export interface Exercise {
@@ -60,7 +55,7 @@ export function useTemplatePermissions() {
   const { user } = useAuth();
   const role = userRole(user);
 
-  const { data: userProfile } = useQuery({
+  const { data: userProfile, isLoading } = useQuery({
     queryKey: ['templatePermissions', user?.id],
     queryFn: async () => {
       const { data } = await supabase
@@ -78,6 +73,8 @@ export function useTemplatePermissions() {
     isCoach: role === 'coach',
     canEditGlobal: role === 'admin' || userProfile?.can_edit_global_templates === true,
     canCreateOwn: role === 'coach' || role === 'admin',
+    /** Until this is false, `canEditGlobal` may still turn true. */
+    isLoading,
   };
 }
 
@@ -332,47 +329,33 @@ export function useMealTemplateList(scope: 'global' | 'mine', coachId?: string) 
       const { data, error } = await query.order('calories_target').order('diet_type');
       if (error) throw error;
 
-      return (data || []).map(row => ({
-        id: row.id,
-        name: row.name,
-        caloriesTarget: row.calories_target,
-        dietType: row.diet_type,
-        coachId: row.coach_id,
-        content: row.content,
-      }));
+      return (data || []).map(templateFromRow);
     },
     enabled: scope === 'global' || !!effectiveCoachId,
+    staleTime: 0,   // other coaches change the shared ones; the last list shows while it is read again
   });
 }
 
+/** One template as it is now, read when it is opened: what is saved is compared with this. null when it doesn't exist (any more). */
+export function useMealTemplate(id: string) {
+  return useQuery({
+    queryKey: ['mealTemplate', id],
+    queryFn: () => templateStore.read(id),
+    staleTime: 0,
+    gcTime: 0,
+  });
+}
+
+/**
+ * Saves a template in the item format (version 2), over the row it was opened from or as a new one. A refusal (the calories and diet
+ * type are taken, someone else changed it) is an answer, not an error: see saveTemplate.
+ */
 export function useSaveMealTemplate() {
   const queryClient = useQueryClient();
 
   return useMutation({
-    mutationFn: async ({ id, name, caloriesTarget, dietType, coachId, content }: {
-      id?: string;
-      name: string;
-      caloriesTarget: number;
-      dietType: string;
-      coachId: string | null;
-      content: string;
-    }) => {
-      if (id) {
-        const { error } = await supabase
-          .from('meal_templates')
-          .update({ name, calories_target: caloriesTarget, diet_type: dietType, content })
-          .eq('id', id);
-        if (error) throw error;
-      } else {
-        const { error } = await supabase
-          .from('meal_templates')
-          .insert({ name, calories_target: caloriesTarget, diet_type: dietType, coach_id: coachId, content });
-        if (error) throw error;
-      }
-    },
-    onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ['mealTemplateList'] });
-    },
+    mutationFn: ({ template, opened }: { template: TemplateToSave; opened: MealTemplateItem | null }) => saveTemplate(templateStore, template, opened),
+    onSettled: () => { void queryClient.invalidateQueries({ queryKey: ['mealTemplateList'] }); },
   });
 }
 
@@ -381,12 +364,11 @@ export function useDeleteMealTemplate() {
 
   return useMutation({
     mutationFn: async (id: string) => {
-      const { error } = await supabase.from('meal_templates').delete().eq('id', id);
-      if (error) throw error;
+      if (await templateStore.remove(id)) return;
+      // Nothing was removed: someone else was first, or it isn't this coach's to remove.
+      if (await templateStore.read(id)) throw new Error("You don't have permission to delete this template.");
     },
-    onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ['mealTemplateList'] });
-    },
+    onSettled: () => { void queryClient.invalidateQueries({ queryKey: ['mealTemplateList'] }); },
   });
 }
 
@@ -443,33 +425,6 @@ export function usePushWorkoutToGlobal() {
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['workoutTemplateList'] });
       queryClient.invalidateQueries({ queryKey: ['workoutTemplateDetail'] });
-    },
-  });
-}
-
-export function usePushMealToGlobal() {
-  const queryClient = useQueryClient();
-
-  return useMutation({
-    mutationFn: async (templateId: string) => {
-      const { data, error: fetchError } = await supabase
-        .from('meal_templates')
-        .select('*')
-        .eq('id', templateId)
-        .single();
-
-      if (fetchError) throw fetchError;
-      if (!data) throw new Error('Template not found');
-      if (!data.coach_id) throw new Error('This is already a global template');
-
-      const { id, coach_id, created_at, updated_at, ...rest } = data;
-      const { error: insError } = await supabase
-        .from('meal_templates')
-        .insert({ ...rest, coach_id: null });
-      if (insError) throw insError;
-    },
-    onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ['mealTemplateList'] });
     },
   });
 }
@@ -535,47 +490,6 @@ export function useCloneWorkoutToMine() {
   });
 }
 
-export function useCloneMealToMine() {
-  const queryClient = useQueryClient();
-
-  return useMutation({
-    mutationFn: async ({ sourceId, newName, targetCoachId }: {
-      sourceId: string;
-      newName: string;
-      targetCoachId: string;
-    }) => {
-      const { data, error: fetchError } = await supabase
-        .from('meal_templates')
-        .select('*')
-        .eq('id', sourceId)
-        .single();
-
-      if (fetchError) throw fetchError;
-      if (!data) throw new Error('Template not found');
-
-      const { id, coach_id, created_at, updated_at, ...rest } = data;
-      const { data: inserted, error: insError } = await supabase
-        .from('meal_templates')
-        .insert({ ...rest, coach_id: targetCoachId, name: newName })
-        .select()
-        .single();
-      if (insError) throw insError;
-
-      return {
-        id: inserted.id,
-        name: inserted.name,
-        caloriesTarget: inserted.calories_target,
-        dietType: inserted.diet_type,
-        coachId: inserted.coach_id,
-        content: inserted.content,
-      } as MealTemplateItem;
-    },
-    onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ['mealTemplateList'] });
-    },
-  });
-}
-
 // ============================================================================
 // Distinct Values for Dynamic Dropdowns
 // ============================================================================
@@ -634,53 +548,6 @@ export function useDistinctSubCategories(level: string, workoutType: string, sco
 }
 
 // ============================================================================
-// Meal Content Parser (handles legacy snacks[] format)
-// ============================================================================
-
-interface MealData {
-  name: string;
-  calories: number;
-  protein: number;
-  carbs: number;
-  fats: number;
-}
-
-const emptyMeal: MealData = { name: '', calories: 0, protein: 0, carbs: 0, fats: 0 };
-
-function parseMealContent(content: string): Record<string, MealData> {
-  try {
-    const parsed = JSON.parse(content);
-
-    // Handle the `snacks` array format (legacy)
-    if (parsed.snacks && Array.isArray(parsed.snacks)) {
-      return {
-        breakfast: parsed.breakfast || { ...emptyMeal },
-        mid_morning_snack: parsed.snacks[0] || parsed.mid_morning_snack || { ...emptyMeal },
-        lunch: parsed.lunch || { ...emptyMeal },
-        evening_snack: parsed.snacks[1] || parsed.evening_snack || { ...emptyMeal },
-        dinner: parsed.dinner || { ...emptyMeal },
-      };
-    }
-
-    return {
-      breakfast: parsed.breakfast || { ...emptyMeal },
-      mid_morning_snack: parsed.mid_morning_snack || { ...emptyMeal },
-      lunch: parsed.lunch || { ...emptyMeal },
-      evening_snack: parsed.evening_snack || { ...emptyMeal },
-      dinner: parsed.dinner || { ...emptyMeal },
-    };
-  } catch {
-    return {
-      breakfast: { ...emptyMeal },
-      mid_morning_snack: { ...emptyMeal },
-      lunch: { ...emptyMeal },
-      evening_snack: { ...emptyMeal },
-      dinner: { ...emptyMeal },
-    };
-  }
-}
-
-// ============================================================================
 // Assign Template to Clients
 // ============================================================================
 
@@ -734,65 +601,6 @@ export function useAssignWorkoutToClients() {
     onSuccess: () => {
       // Invalidate all queries that Plans.tsx and client pages use
       queryClient.invalidateQueries({ queryKey: ['workoutPlans'] });
-      queryClient.invalidateQueries({ queryKey: ['userProfile'] });
-      queryClient.invalidateQueries({ queryKey: ['coachClients'] });
-    },
-  });
-}
-
-export function useAssignMealToClients() {
-  const queryClient = useQueryClient();
-
-  return useMutation({
-    mutationFn: async ({ template, clientIds }: {
-      template: MealTemplateItem;
-      clientIds: string[];
-    }) => {
-      const content = parseMealContent(template.content);
-      const mealTypes = ['Breakfast', 'Mid Morning Snack', 'Lunch', 'Evening Snack', 'Dinner'] as const;
-      const mealKeys = ['breakfast', 'mid_morning_snack', 'lunch', 'evening_snack', 'dinner'] as const;
-
-      for (const clientId of clientIds) {
-        // Delete ALL existing meal_plans for this client (replace entire meal plan)
-        const { error: delError } = await supabase
-          .from('meal_plans')
-          .delete()
-          .eq('user_id', clientId);
-        if (delError) throw delError;
-
-        // Insert meal rows from template content
-        const rows = mealKeys.map((key, i) => ({
-          user_id: clientId,
-          diet_type: template.dietType,
-          calories_target: template.caloriesTarget,
-          day_of_week: 'Daily',
-          meal_type: mealTypes[i],
-          description: content[key]?.name || '',
-          calories: content[key]?.calories || 0,
-          protein: content[key]?.protein || 0,
-          carbs: content[key]?.carbs || 0,
-          fats: content[key]?.fats || 0,
-        }));
-
-        const { error: insError } = await supabase.from('meal_plans').insert(rows);
-        if (insError) throw insError;
-
-        // Update user's active_meal_plan metadata
-        const { error: updError } = await supabase
-          .from('users')
-          .update({
-            active_meal_plan: JSON.stringify({
-              calories: template.caloriesTarget,
-              dietType: template.dietType,
-            }),
-          })
-          .eq('id', clientId);
-        if (updError) throw updError;
-      }
-    },
-    onSuccess: () => {
-      // Invalidate all queries that Plans.tsx and client pages use
-      queryClient.invalidateQueries({ queryKey: ['mealPlans'] });
       queryClient.invalidateQueries({ queryKey: ['userProfile'] });
       queryClient.invalidateQueries({ queryKey: ['coachClients'] });
     },
