@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
 import { dietWarning } from "@/lib/nutrition/guards";
-import { searchFoods, type FoodMatch } from "@/lib/nutrition/search";
+import { parseFoodQuery, searchFoods, type FoodMatch } from "@/lib/nutrition/search";
 import { usageCounts } from "@/lib/nutrition/usage";
 import type { MealKey } from "@/lib/nutrition/types";
 import { useBuilderFoods } from "./food-context";
@@ -34,8 +34,8 @@ export function useFoodSearch(mealKey: MealKey) {
 
   return {
     text,
-    /** The text the results belong to. */
-    settled,
+    /** The text the results belong to; empty while only an amount has been typed ("2"), so there is nothing to look for yet. */
+    settled: parseFoodQuery(settled).words.length > 0 ? settled : "",
     results,
     hiddenByDiet,
     showAll: () => setShowAll(true),

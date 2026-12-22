@@ -56,7 +56,10 @@ export function FoodResults({ id, options, active, onActive, onPick, enterHint }
             role="option"
             aria-selected={isActive}
             onMouseDown={(e) => e.preventDefault()}   // keep the focus in the search field
-            onMouseMove={() => { if (!isActive && !chips) onActive(index); }}
+            onMouseMove={(e) => {
+              // Browsers also send a "move" when the list appears under a still mouse. That must not change what Enter adds.
+              if ((e.movementX !== 0 || e.movementY !== 0) && !isActive && !chips) onActive(index);
+            }}
             onClick={() => onPick(option)}
             className={cn(
               "cursor-pointer text-foreground",

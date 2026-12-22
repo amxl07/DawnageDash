@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { MoreHorizontal } from "lucide-react";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
+import { toast } from "@/hooks/use-toast";
 import { mealNutrients } from "@/lib/nutrition/compute";
 import { addItem, changeItem, duplicateItem, removeItem, replaceMeal, setTitle } from "@/lib/nutrition/edit";
 import { customFromQuery, type FoodMatch } from "@/lib/nutrition/search";
@@ -125,7 +126,10 @@ export function MealCard({ meal, meals, dayKcal, edits, legacyAction }: MealCard
               otherMeals={otherMeals}
               onChange={(fn) => edits.edit((d) => changeItem(d, meal.key, index, fn))}
               onRemove={(by) => remove(index, by)}
-              onDuplicate={(to) => edits.edit((d) => duplicateItem(d, meal.key, index, to))}
+              onDuplicate={(to) => {
+                edits.edit((d) => duplicateItem(d, meal.key, index, to));
+                toast({ title: `${item.food_name} copied to ${MEAL_LABELS[to].toLowerCase()}` });   // the other meal may be off screen
+              }}
               onEnter={() => goToNext(index)}
             />
           ))}

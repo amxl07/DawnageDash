@@ -77,7 +77,11 @@ test('typing "2 roti" and Enter adds the food with its amount selected', async (
   await openItemPlan(page);
   const snack = meal(page, 'evening_snack');
   await addField(page, 'Evening snack').click();
-  await page.keyboard.type('2 roti');
+  await page.keyboard.type('2');
+  await page.waitForTimeout(300);
+  await expect(snack.getByRole('option')).toHaveCount(0);           // an amount alone finds nothing, and says nothing
+  await expect(snack.getByText(/No foods match/)).toHaveCount(0);
+  await page.keyboard.type(' roti');
   await expect(row(snack, 'Roti (wheat flour)')).toHaveCount(0);   // nothing is added until Enter
   await expect(snack.getByRole('option').first()).toContainText('2 roti · 210 kcal · P 5.4 g');
   await expect(snack.getByRole('option').first()).toContainText('Enter to add');
@@ -277,6 +281,7 @@ test('replace, duplicate and the default title', async ({ page }) => {
   await page.getByRole('button', { name: 'More options for Banana' }).click();
   await page.getByRole('menuitem', { name: 'Dinner' }).click();
   await expect(row(meal(page, 'dinner'), 'Banana')).toHaveCount(1);
+  await expect(page.getByText('Banana copied to dinner', { exact: true })).toBeVisible();
 
   const title = page.getByRole('textbox', { name: 'Breakfast title' });
   await expect(title).toHaveValue('Eggs on toast with milk');
