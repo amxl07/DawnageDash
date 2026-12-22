@@ -2,13 +2,14 @@
 import { createHash } from 'node:crypto';
 import { DIET_LABELS, formatAmount, formatKcal, MEAL_LABELS, signedAmount } from '../../client/src/lib/nutrition/summary';
 import { roundNutrients } from '../../client/src/lib/nutrition/compute';
-import { doubtfulValues } from '../../client/src/lib/nutrition/convert';
-import type { Food, Nutrients } from '../../client/src/lib/nutrition/types';
-import { answerKey, perServing, sameKcal, type Answers, type Conversion, type Question, type TemplateResult } from './convert';
+import type { Nutrients } from '../../client/src/lib/nutrition/types';
+import { wrongNumbers } from './answer';
+import { answerKey, sameKcal, type Answers, type Conversion, type Question, type TemplateResult } from './convert';
 
 export { answerKey };
 
 const count = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
+const and = (names: string[]) => (names.length < 2 ? names.join('') : `${names.slice(0, -1).join(', ')} and ${names.at(-1)}`);
 const cell = (s: string) => s.replace(/\|/g, '\\|').replace(/\s*\n\s*/g, '; ');
 const table = (head: string[], rows: string[][]) =>
   [head, head.map(() => '---'), ...rows].map((r) => `| ${r.map(cell).join(' | ')} |`).join('\n');
@@ -17,36 +18,42 @@ const change = (before: number, after: number) => {
   const d = Math.round(after) - Math.round(before);
   return d === 0 ? 'no change' : `${signedAmount(d)} kcal${before > 0 ? ` (${signedAmount(Math.round((d / before) * 1000) / 10)}%)` : ''}`;
 };
-const listed = (f: Food) => `${f.name} (${perServing(f)}${doubtfulValues(f) ? '; these numbers look wrong' : ''})`;
 
 // ---------------------------------------------------------------- questions
 
-/** An amount of the food that is easy to picture, to show what an answer does. */
-const exampleOf = (food: Food) => (food.serving_unit === 'g' || food.serving_unit === 'ml' ? { amount: `100 ${food.serving_unit}`, kcal: (food.calories * 100) / food.serving_size } : { amount: `1 ${food.serving_unit}`, kcal: food.calories / food.serving_size });
+/** ", as today", ", 205 less than today"; nothing when it can't be told what counts today. */
+const againstToday = (kcal: number, today: number | null) => {
+  if (today === null) return '';
+  const d = Math.round(kcal) - Math.round(today);
+  return d === 0 ? ', as today' : Math.abs(d) <= 2 ? ', about the same as today' : `, ${formatKcal(Math.abs(d))} ${d > 0 ? 'more' : 'less'} than today`;
+};
 
 function questionText(q: Question, n: number): string {
-  const lines = [`### ${n}. “${q.text}”`, '', `Used ${count(q.uses, 'time')} in ${count(q.templates.length, 'template')}. ${q.why}`];
-  if (q.food && !q.yesIsEnough) {
-    const { amount, kcal } = exampleOf(q.food);
-    if (q.today === 0) lines.push('', "The written calories match the other foods. So this food isn't counted today, and any amount makes the total go up.");
-    lines.push('', `How much should it be? For example, ${amount} is ${formatKcal(kcal)} kcal. No template lists it more than ${count(q.mostADay, 'time')} a day, so that would add at most ${formatKcal(kcal * q.mostADay)} kcal to a day.`);
-  } else if (q.yesIsEnough) lines.push('', 'Answer “yes” if it is right as it stands. Otherwise name another food.');
-  else if (q.closest.length > 0) lines.push('', `Closest in the food list: ${q.closest.map(listed).join(', ')}.`);
+  const lines = [`### ${n}. “${q.text}”`, '', `Used ${q.uses === 1 ? 'once,' : count(q.uses, 'time')} in ${count(q.templates.length, 'template')}. ${q.why}`];
+  if (q.today === 0) lines.push('', "Today the templates count nothing for it: the written calories are those of the other foods. So any amount makes the total go up.");
+  else if (q.today !== null) lines.push('', `Today the templates count ${formatKcal(q.today)} kcal for it.`);
+  if (q.looksWrong) lines.push('', "**It's best to correct this food first.** That can't be corrected here, only in the food list: say which number is right. Then this question goes away.");
+
+  const effect = (o: { food: string; kcal: number }) => `${formatKcal(o.kcal)} kcal${againstToday(o.kcal, q.today)}`;
+  if (q.options.length > 0) lines.push('', `You can answer${q.looksWrong ? ' now' : ''}, for example:`, '', ...q.options.map((o) => `- \`${o.answer}\`: ${o.answer === 'yes' ? `it stays ${o.food}, ` : ''}${effect(o)}`));
+  const examples = q.options.filter((o) => o.example).map((o) => o.food.split(' — ')[0]);
+  if (q.unit && examples.length > 0) lines.push('', `The food list has no “${q.unit}” for ${and(examples)}, so ${examples.length === 1 ? 'that amount is only an example' : 'those amounts are only examples'}. Write the one you mean.`);
+  if (q.wrong.length > 0) lines.push('', `Not yet: ${q.wrong.map((f) => `“${f.name}” (${wrongNumbers(f)})`).join('; ')}. ${q.wrong.length === 1 ? 'Its' : 'Their'} numbers look wrong, and have to be corrected in the food list first.`);
   for (const name of q.comma) {
     lines.push('', `The food list has “${name}”, which a written meal can't name: the comma separates two foods. If that is the food, answer with its full name. If the meal itself says “${name}”, leave this empty and convert that meal in the dashboard.`);
   }
   if (q.problem) lines.push('', `**This answer can't be used yet.** ${q.problem}`);
+  else if (q.becomes) lines.push('', `I read this as: **${q.becomes.food}**, ${effect(q.becomes)}.`);
+  else if (q.answer.trim()) lines.push('', 'I read this as: the text stays as it is written, and so do the meals with it.');
   return [...lines, '', `**Your answer:** ${q.answer}`.trimEnd()].join('\n');
 }
 
-const HOW_TO_ANSWER = `Write each answer after “Your answer:”. One answer counts for every place where that text is used. You can answer with:
+const HOW_TO_ANSWER = `Write each answer after “Your answer:”, on one line: the food first, then the amount. For example \`Vegetables 100 g\`. One answer counts for every place where that text is used.
 
-- a food and an amount: \`Vegetables 100 g\`
-- only the amount, when the food is already known: \`100 g\`
-- only the food, when the text already gives the amount: \`Cashew Nuts\`
-- \`yes\`, where I ask whether something is right
-
-Leave it empty to change nothing: every meal with that text then stays as it is written today.`;
+- When the question already says which food it is, the amount is enough: \`100 g\`
+- When the text already gives the amount, the food is enough: \`Cashew Nuts\`. If the food list measures that food another way, the question says so. Then add the amount.
+- Where I ask whether something is right, \`yes\` is enough.
+- Leave it empty, or write \`skip\`, to change nothing. Every meal with that text then stays as it is written today.`;
 
 // ---------------------------------------------------------------- what changes
 

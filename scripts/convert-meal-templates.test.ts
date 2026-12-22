@@ -20,7 +20,7 @@ const FOODS: [string, number, string, number, number, number, number][] = [
   ['Almonds', 1, 'pcs', 7, 0.25, 0.26, 0.6], ['Almond Butter', 100, 'g', 614, 21, 19, 56], ['Rice', 100, 'g', 355, 9, 78, 0], ['Vegetables', 100, 'g', 30, 1.5, 5, 0.2],
   ['Egg Whites', 1, 'pcs', 17, 3.6, 0.2, 0.1], ['Cashew Nuts', 1, 'pcs', 11, 0.36, 0.88, 0.6], ['Cashews Raw', 100, 'g', 25, 1.9, 31, 43.2], ['Full Fat Paneer', 100, 'g', 375, 14, 3, 23],
   ['Low Fat Paneer', 100, 'g', 170, 21, 4.5, 8], ['Paneer', 100, 'g', 30, 0, 2, 20],   // 188 kcal by its macros
-  ['Dal, cooked', 100, 'g', 116, 7, 20, 0.4], ['Tea', 100, 'ml', 17, 0.5, 2.8, 0.5], ['Coffee Black', 100, 'ml', 1, 0.1, 0, 0],
+  ['Dal, cooked', 100, 'g', 116, 7, 20, 0.4], ['Tea', 100, 'ml', 17, 0.5, 2.8, 0.5], ['Coffee Black', 100, 'g', 400, 0.1, 0, 0], ['Coffee Creamer', 100, 'g', 390, 2, 55, 18], ['Black Coffee', 100, 'ml', 0, 0, 0, 0],
 ];
 const foodCsv = toCsv([['id', 'name', 'serving_size', 'serving_unit', 'calories', 'protein', 'carbs', 'fats', 'created_at'],
   ...FOODS.map(([name, size, unit, ...n], i) => [uuid(100 + i), name, `${size}.00`, unit, ...n.map(String), '2026-01-12'])]);
@@ -47,7 +47,7 @@ test('converts "Almond (10 pcs)" to 10 almonds, never almond butter; leaves "Veg
   assert.equal(t.meals[0].after.calories, 70);
   assert.equal(t.meals[1].converted, null, 'one part without an amount keeps the whole meal as text');
   assert.deepEqual(questions.map((q) => [q.text, q.uses, q.why]), [['Vegetables', 1, 'The text gives no amount.']]);
-  assert.equal(questions[0].food?.name, 'Vegetables');
+  assert.deepEqual(questions[0].options, [{ answer: '100 g', food: 'Vegetables — 100 g', kcal: 30, example: true }]);
 });
 
 test('a meal with an open part stays exactly as it was written', () => {
@@ -132,12 +132,14 @@ test('one answer settles every use of a text', () => {
   assert.deepEqual([questions[0].answer, questions[0].problem], ['Vegetables 100 g', null]);
 });
 
+/** What an answer makes of a text: "Cashew Nuts 5 pcs", or why it can't be used. */
+const answered = (written: string, answer: string): string => {
+  const { templates: [t], questions: [q] } = one([[written, 0]], { [written]: answer });
+  const item = t.meals[0].converted?.items[0];
+  return item ? `${item.food_name} ${item.quantity} ${item.unit}` : q.problem ?? 'stays as text';
+};
+
 test('the forms an answer can take', () => {
-  const answered = (written: string, answer: string) => {
-    const { templates: [t], questions: [q] } = one([[written, 0]], { [written]: answer });
-    const item = t.meals[0].converted?.items[0];
-    return item ? `${item.food_name} ${item.quantity} ${item.unit}` : q.problem;
-  };
   assert.equal(answered('Vegetables', '100 g'), 'Vegetables 100 g');                    // the food is known, the amount wasn't
   assert.equal(answered('Vegetables', '100g'), 'Vegetables 100 g');
   assert.equal(answered('Vegetables', 'Vegetables (150 g)'), 'Vegetables 150 g');
@@ -148,12 +150,61 @@ test('the forms an answer can take', () => {
   assert.equal(answered('Dal (100 g)', 'Dal, cooked'), 'Dal, cooked 100 g');
   assert.equal(answered('Full Fat Paneer (100 g)', 'yes'), 'Full Fat Paneer 100 g');
   // Anything unclear is a problem to report, never a guess.
-  assert.match(answered('Vegetables', 'yes')!, /needs a food and an amount/);
-  assert.match(answered('Vegetables', '100')!, /unit/);
-  assert.match(answered('Vegetables', 'Vegetable 1 katori')!, /not a unit of Vegetables/);
-  assert.match(answered('Vegetables', 'Gravy 100 g')!, /No food in the list is called “Gravy”/);
-  assert.match(answered('Tea/Coffee (1 cup)', 'Tea')!, /not a unit of Tea/);
-  assert.match(answered('Vegetables', '1-2 g')!, /./);
+  assert.match(answered('Vegetables', 'yes'), /needs a food and an amount/);
+  assert.match(answered('Vegetables', '100'), /unit/);
+  assert.match(answered('Vegetables', 'Vegetable 1 katori'), /no “katori” for Vegetables.*“Vegetables 100 g”/);
+  assert.match(answered('Vegetables', 'Gravy 100 g'), /No food in the list is called “Gravy”/);
+});
+
+test('answers as people write them', () => {
+  for (const [written, answer, becomes] of [
+    ['Vegetables', '100 g Vegetables', 'Vegetables 100 g'], ['Vegetables', '100g of vegetables.', 'Vegetables 100 g'], ['Vegetables', '“100 grams”', 'Vegetables 100 g'],
+    ['Cashew (5 pcs)', '5 pcs cashew nuts', 'Cashew Nuts 5 pcs'], ['Cashew (5 pcs)', 'Cashew Nuts.', 'Cashew Nuts 5 pcs'], ['Cashew (5 pcs)', 'Cashew nuts 5 pcs!', 'Cashew Nuts 5 pcs'],
+    ['Tea/Coffee (1 cup)', '150 ml Tea', 'Tea 150 ml'], ['Tea/Coffee (1 cup)', 'Black coffee 150ml', 'Black Coffee 150 ml'],
+    ['Full Fat Paneer (100 g)', 'yes, it is right', 'Full Fat Paneer 100 g'], ['Full Fat Paneer (100 g)', "Yes it's correct.", 'Full Fat Paneer 100 g'], ['Full Fat Paneer (100 g)', 'OK', 'Full Fat Paneer 100 g'],
+    ['Full Fat Paneer (100 g)', 'No, use Low Fat Paneer', 'Low Fat Paneer 100 g'], ['Full Fat Paneer (100 g)', 'Paneer 100 g, yes', 'Paneer 100 g'],
+    ['Vegetables', 'skip', 'stays as text'], ['Vegetables', 'Skip this one', 'stays as text'], ['Vegetables', "don't know", 'stays as text'], ['Vegetables', 'not sure.', 'stays as text'], ['Vegetables', 'no change', 'stays as text'],
+  ]) assert.equal(answered(written, answer), becomes, answer);
+});
+
+test('an answer that cannot be used says what is wrong with it, and what to write', () => {
+  for (const [written, answer, why] of [
+    ['Vegetables', '100-150 g', /range.*one amount/], ['Vegetables', 'Vegetables 100 to 150 g', /range.*one amount/], ['Vegetables', '1-2 g', /range/],
+    ['Tea/Coffee (1 cup)', 'Tea 1 cup (150 ml)', /two amounts/], ['Rice (60 g) and Almonds (10 pcs)', 'Rice 60 g and Almonds 10 pcs', /two amounts/],
+    ['Tea/Coffee (1 cup)', 'Tea', /no “cup” for Tea, only 100 ml.*“Tea 150 ml”/],
+    ['Cashew (5 pcs)', '5 cashew nuts', /needs a unit.*“Cashew Nuts 5 pcs”/],
+    ['Full Fat Paneer (100 g)', '275 kcal', /calories.*food list/], ['Full Fat Paneer (100 g)', 'No, 275 calories', /calories.*food list/],
+    ['Vegetables', '100 g gravy', /No food in the list is called “gravy”/], ['Vegetables', 'skip the oil, 100 g', /No food/], ['Rice and Dal (100 g)', 'Rice', /isn't clear.*“Rice 10 g”/],
+    ['Tea/Coffee (1 cup)', 'Coffee', /No food in the list is called “Coffee”.*Closest: .*Black Coffee/],
+  ] as [string, string, RegExp][]) assert.match(answered(written, answer), why, answer);
+});
+
+test('every answer the file suggests can be used as it stands; a food with wrong-looking numbers is not suggested', () => {
+  const meals: Written[] = [['Rice (100 g), Vegetables', 355], ['Cashew (5 pcs)', 55], ['Full Fat Paneer (100 g)', 375], ['Rice (100 g), Tea/Coffee (1 cup)', 355]];
+  const { questions } = one(meals);
+  assert.deepEqual(Object.fromEntries(questions.map((q) => [q.text, q.options.map((o) => o.answer)])), {
+    Vegetables: ['100 g'], 'Cashew (5 pcs)': ['Cashew Nuts'], 'Full Fat Paneer (100 g)': ['yes', 'Low Fat Paneer'],
+    'Tea/Coffee (1 cup)': ['Tea 150 ml', 'Black Coffee 150 ml', 'Coffee Creamer 10 g'],
+  });
+  for (const q of questions) for (const o of q.options) {
+    const [used] = one([[q.text, 0]], { [q.text]: o.answer }).questions;
+    assert.deepEqual([used.problem, used.becomes?.kcal], [null, o.kcal], `${q.text}: ${o.answer}`);
+  }
+  const file = writeReview(one(meals));
+  // Question 3: what counts today, what "yes" does, which other number the food points to, and where it is put right.
+  const paneer = file.slice(file.indexOf('“Full Fat Paneer (100 g)”'), file.indexOf('“Tea/Coffee'));
+  for (const part of [/Today the templates count 375 kcal for it/, /375 kcal per 100 g, but its protein, carbs and fat add up to 275 kcal/, /`yes`: .*375 kcal, as today/, /`Low Fat Paneer`: .*170 kcal, 205 less than today/, /can't be corrected here.*food list/s, /Not yet: “Paneer” \(30 kcal per 100 g/]) assert.match(paneer, part);
+  // Question 4: it needs an amount in ml.
+  assert.match(file, /`Tea 150 ml`: 26 kcal, 26 more than today/);
+  assert.match(file, /The food list has no “cup” for Tea, Black Coffee and Coffee Creamer, so those amounts are only examples/);
+  assert.match(file, /the food first, then the amount/);
+});
+
+test('an answered question says how the answer was read, and what it does', () => {
+  const file = writeReview(one([['Cashew (5 pcs)', 55], ['Rice (100 g), Tea/Coffee (1 cup)', 355]], { 'Cashew (5 pcs)': '5 pcs cashew nuts', 'Tea/Coffee (1 cup)': '150 ml tea' }));
+  assert.match(file, /I read this as: \*\*Cashew Nuts — 5 pcs\*\*, 55 kcal, as today\./);
+  assert.match(file, /I read this as: \*\*Tea — 150 ml\*\*, 26 kcal, 26 more than today\./);
+  assert.deepEqual([...readAnswers(file).values()].sort(), ['150 ml tea', '5 pcs cashew nuts']);
 });
 
 test('"leave" and an empty answer keep the text, and neither is a problem', () => {
@@ -181,7 +232,7 @@ test('a food that a written meal cannot reach because of the comma in its name i
   const { questions: [cashew, dal] } = one([['Dal (100 g)', 116], ['Cashew (5 pcs)', 55]]);
   assert.deepEqual(dal.comma, ['Dal, cooked']);
   assert.deepEqual(cashew.comma, []);
-  assert.deepEqual(cashew.closest.map((f) => f.name).slice(0, 2).sort(), ['Cashew Nuts', 'Cashews Raw']);
+  assert.deepEqual([cashew.options.map((o) => o.answer), cashew.wrong.map((f) => f.name)], [['Cashew Nuts'], ['Cashews Raw']]);
   assert.match(writeReview(one([['Dal (100 g)', 116]])), /“Dal, cooked”.*comma/);
 });
 

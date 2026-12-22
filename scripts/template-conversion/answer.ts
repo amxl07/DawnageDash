@@ -1,0 +1,109 @@
+// What the owner's answer to a question makes of the text it is about. Read generously, because it is typed on a phone, but never guessed:
+// an answer is a food and an amount that are both clear, or it says what is wrong with it.
+import { chooseFood, doubtfulValues, partItem, type ConvertPart } from '../../client/src/lib/nutrition/convert';
+import { partWarnings } from '../../client/src/lib/nutrition/guards';
+import { foodsNamed, searchWords, suggestFood } from '../../client/src/lib/nutrition/legacy';
+import { readNumber } from '../../client/src/lib/nutrition/numbers';
+import { searchFoods } from '../../client/src/lib/nutrition/search';
+import { DIET_LABELS, formatAmount } from '../../client/src/lib/nutrition/summary';
+import type { ClientDiet, Food } from '../../client/src/lib/nutrition/types';
+
+// ---------------------------------------------------------------- reading it
+
+const LEAVE = /^(?:leave|skip)(?: (?:it|this|that|one|question|meal|as|text|written|empty|blank|for|now))*$|^(?:no|none|nothing|no (?:idea|change|answer)|not sure|unsure|(?:i )?(?:don['’]?t|do not) know|later|n\/a|as (?:text|written)|keep (?:it )?as (?:text|written)|[-–—?]+)$/i;
+/** "yes", also at the end ("Paneer 100 g, yes"): the owner has seen what is odd about the answer. */
+const YES = /^(?:yes|yep|yeah|y|ok|okay|correct|right)\b[\s,.:;–—-]*|[\s,.:;–—-]+yes$/i;
+/** What people add to a yes. */
+const IT_IS_RIGHT = /^(?:please|keep)?\s*(?:(?:it|that|this)(?:['’]?s| is)?\s*)?(?:right|correct|fine|ok|okay|good|true)?(?: as (?:it (?:is|stands)|written))?$/i;
+/** "No, use Low Fat Paneer". */
+const NO_BUT = /^no\b[\s,.:;–—-]+(?:it (?:is|should be) |use |take )?/i;
+
+const NUMBER = String.raw`\d+\/[1-9]\d*|\d[\d.,]*`;
+const RANGE = /\d\s*(?:g|ml|pcs)?\s*(?:[-–—]|\bto\b|\bor\b)\s*\d/i;
+const UNIT = /^(?:g|gms?|grams?|mls?|pcs?|pieces?|slices?|scoops?|cups?|glass(?:es)?|bowls?|katoris?|tbsp|tsp|k?cal(?:orie)?s?)$/i;
+const FOOD_FIRST = new RegExp(String.raw`^(.*?)[\s:–—(-]*(?<![\d/.,])(${NUMBER})\s*([a-z][^)]*)?\)?$`, 'i');
+const AMOUNT_FIRST = new RegExp(String.raw`^(${NUMBER})\s*([a-z]+)\.?\s+(?:of\s+)?(\S.*)$`, 'i');
+const CALORIES = /^k?cal(?:orie)?s?\b/i;
+
+type Reading =
+  | { kind: 'leave' } | { kind: 'yes' } | { kind: 'unclear'; problem: string }
+  /** An empty name is the food the text names already. No amount: the one in the text. */
+  | { kind: 'food'; said: string; sure: boolean; name: string; amount: { number: string; unit: string } | null };
+
+function readAnswer(answer: string, isFood: (name: string) => boolean): Reading {
+  const trim = (s: string) => s.trim().replace(/^["'“”‘’]+|["'“”‘’]+$/g, '').trim();
+  let said = trim(answer);
+  if (!isFood(said)) said = trim(said.replace(/[.!,;:\s]+$/, ''));
+  if (!said || LEAVE.test(said)) return { kind: 'leave' };
+
+  const sure = !isFood(said) && YES.test(said);
+  if (sure) said = trim(said.replace(YES, ''));
+  if (sure && IT_IS_RIGHT.test(said)) return { kind: 'yes' };
+  if (!isFood(said)) said = said.replace(NO_BUT, '');
+
+  const unclear = (problem: string): Reading => ({ kind: 'unclear', problem });
+  const food = (name: string, amount: { number: string; unit: string } | null): Reading => ({ kind: 'food', said, sure, name: name.trim().replace(/[,;:]$/, ''), amount });
+  if (isFood(said)) return food(said, null);   // a food's own name may hold a number
+  if (RANGE.test(said)) return unclear(`“${said}” is a range. Write one amount.`);
+  const first = said.match(AMOUNT_FIRST);
+  if (first && (isFood(first[3]) || UNIT.test(first[2]))) return CALORIES.test(first[2]) ? unclear(NOT_CALORIES) : food(first[3], { number: first[1], unit: first[2] });
+  const m = said.match(FOOD_FIRST);
+  if (!m) return food(said, null);
+  const [, name, number, unit = ''] = m;
+  if (/\d/.test(unit)) return unclear(`“${said}” has two amounts. Write one food and one amount.`);
+  if (CALORIES.test(unit)) return unclear(NOT_CALORIES);
+  return food(!name && !unit ? '' : !name && isFood(unit) ? unit : name, { number, unit: !name && isFood(unit) ? '' : unit.trim() });
+}
+
+const NOT_CALORIES = "The calories of a food can't be corrected here. They come from the food list, so say which number is right and it is corrected there first. Then this question goes away.";
+
+// ---------------------------------------------------------------- foods
+
+const computed = (f: Food) => Math.round(4 * f.protein + 4 * f.carbs + 9 * f.fats);
+export const perServing = (f: Food) => `${formatAmount(f.calories)} kcal per ${formatAmount(f.serving_size)} ${f.serving_unit}`;
+export const wrongNumbers = (f: Food) => `${perServing(f)}, but its protein, carbs and fat add up to ${computed(f)} kcal`;
+
+/** The foods a name may mean, those with wrong-looking numbers last. */
+export function closestFoods(name: string, foods: Food[]): Food[] {
+  const words = searchWords(name);
+  const find = (text: string) => searchFoods(foods, text, 'Non-Vegetarian', { limit: 10 }).map((m) => m.food);
+  const all = find(words);
+  // No food has all the words: up to three for each of them.
+  const found = all.length > 0 ? all : words.split(' ').filter((w) => w.length > 2).flatMap((w) => { const some = find(w); return [...some.filter((f) => !doubtfulValues(f)).slice(0, 3), ...some.filter(doubtfulValues).slice(0, 2)]; });
+  return Array.from(new Set(found)).sort((a, b) => Number(doubtfulValues(a)) - Number(doubtfulValues(b)));
+}
+
+/** An amount to show how an answer is written. The owner fills in the right one. */
+export const exampleAmount = (food: Food): string => (food.serving_unit === 'ml' ? '150 ml' : food.serving_unit === 'g' ? `${food.calories > 300 ? 10 : 100} g` : `1 ${food.serving_unit}`);
+
+// ---------------------------------------------------------------- using it
+
+/** The part with the answer's food and amount, or why it can't be used. null when the text is to stay as it is. */
+export function applyAnswer(part: ConvertPart, answer: string, foods: Food[], diet: ClientDiet): { part: ConvertPart } | { problem: string } | null {
+  const read = readAnswer(answer, (name) => foodsNamed(name, foods).length > 0);
+  if (read.kind === 'leave') return null;
+  if (read.kind === 'unclear') return { problem: read.problem };
+  if (read.kind === 'yes') return partItem(part) ? { part } : { problem: `“${part.written.text}” needs a food and an amount, for example “${part.food?.name ?? 'Rice'} 100 g”.` };
+
+  const { said, sure, name, amount } = read;
+  const food = name ? suggestFood({ name }, foods) : part.food;
+  if (!food) {
+    if (!name) return { problem: `Say which food “${part.written.text}” is.` };
+    const closest = closestFoods(name, foods).filter((f) => !doubtfulValues(f)).slice(0, 4).map((f) => f.name).join(', ');
+    return { problem: foodsNamed(name, foods).length > 1
+      ? `More than one food in the list is called “${name}”, with different values.`
+      : `No food in the list is called “${name}”.${closest ? ` Closest: ${closest}.` : ''}` };
+  }
+  if (amount && !amount.unit) return { problem: `“${said}” needs a unit, for example “${food.name} ${amount.number} ${food.serving_unit}”.` };
+  // The answer's own amount, or the one the text already gives.
+  const next = chooseFood(amount ? { ...part, written: { text: said, name: name || food.name, quantity: readNumber(amount.number), unit: amount.unit } } : part, food, null);
+  if (!partItem(next)) {
+    const write = `Write the amount you mean, for example “${food.name} ${exampleAmount(food)}”.`;
+    const unit = amount?.unit ?? part.written.unit;
+    return { problem: unit && next.note?.includes('is not a unit of') ? `The food list has no “${unit}” for ${food.name}, only ${formatAmount(food.serving_size)} ${food.serving_unit}. ${write}` : `The amount isn't clear from the text. ${write}` };
+  }
+  const offDiet = partWarnings({ text: food.name, name: food.name, quantity: null, unit: null }, food, diet, null);
+  if (offDiet.length > 0) return { problem: `${food.name} can't go in a ${DIET_LABELS[diet].toLowerCase()} template (${offDiet.join(', ').toLowerCase()}).` };
+  if (doubtfulValues(food) && !sure) return { problem: `The food list's numbers for ${food.name} look wrong: ${wrongNumbers(food)}. Correct that food in the food list first, or name another food. If its numbers are right after all, answer “yes, ${said}”.` };
+  return { part: { ...next, written: part.written } };
+}
