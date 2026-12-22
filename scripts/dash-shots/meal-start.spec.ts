@@ -494,6 +494,29 @@ test('leaving: discard', async ({ page }) => {
   expect(coach.writes).toEqual([]);
 });
 
+test('leaving a client’s first plan: discard, and publish', async ({ page }) => {
+  coach.allow('rpc/save_meal_plan');
+  await open(page, NO_PLAN_ID, 'No meal plan yet');
+  await tab(page, 'Overview').click();                                 // nothing started, nothing to ask
+  await expect(page).toHaveURL(/\/overview$/);
+  await tab(page, 'Nutrition').click();
+  await startBlank(page, '1500', 'Vegetarian');
+  await tab(page, 'Overview').click();
+  await prompt(page).getByRole('button', { name: 'Discard' }).click();
+  await expect(page).toHaveURL(/\/overview$/);
+  expect(await storedDraft(page, NO_PLAN_ID)).toBeNull();
+  await tab(page, 'Nutrition').click();
+  await expect(page.getByText('No meal plan yet')).toBeVisible();
+  await startBlank(page, '1500', 'Vegetarian');
+  await addFood(page, 'Breakfast', '2 roti');
+  await expect(amount(page, 'Roti (wheat flour)')).toHaveValue('2');
+  await tab(page, 'Overview').click();
+  await prompt(page).getByRole('button', { name: 'Publish now' }).click();
+  await expect(page).toHaveURL(/\/overview$/);
+  expect(coach.writes).toHaveLength(1);
+  expect(await storedDraft(page, NO_PLAN_ID)).toBeNull();
+});
+
 test('leaving: a publish that fails keeps the coach on the page with their changes', async ({ page }) => {
   coach.allow('rpc/save_meal_plan');
   await dirtyPlan(page);
