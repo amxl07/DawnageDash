@@ -58,15 +58,15 @@ export async function sendToAll(
   return results;
 }
 
-/** Who has the new plan and who doesn't, in one or two sentences. */
-export function sendSummary(results: Map<string, SendResult>, names: Map<string, string>): string {
-  const who = (state: SendResult['state']) => Array.from(results.entries()).filter(([, r]) => r.state === state).map(([id]) => names.get(id) ?? 'A client');
-  const list = (all: string[]) => (all.length < 2 ? all.join('') : `${all.slice(0, -1).join(', ')} and ${all[all.length - 1]}`);
+/** Who has the new plan and who doesn't, in one or two sentences. Without `names` it only says how many. */
+export function sendSummary(results: Map<string, SendResult>, names: Map<string, string> | null): string {
+  const who = (state: SendResult['state']) => Array.from(results.entries()).filter(([, r]) => r.state === state).map(([id]) => names?.get(id) ?? 'A client');
+  const list = (all: string[]) => (!names ? `${all.length} ${all.length === 1 ? 'client' : 'clients'}` : all.length < 2 ? all.join('') : `${all.slice(0, -1).join(', ')} and ${all[all.length - 1]}`);
   const [done, failed, unknown] = [who('done'), who('failed'), who('unknown')];
   const all = results.size;
   const first = done.length === 0 ? (unknown.length > 0 ? '' : 'Nobody has the new plan.')
     : done.length < all ? `${done.length} of ${all} clients ${done.length === 1 ? 'has' : 'have'} the new plan.`
-      : all === 1 ? `${done[0]} has the new plan.` : `${all} clients have the new plan.`;
+      : all === 1 ? `${names ? done[0] : '1 client'} has the new plan.` : `${all} clients have the new plan.`;
   return [
     first,
     failed.length > 0 ? `Nothing changed for ${list(failed)}.` : '',

@@ -10,6 +10,7 @@ import { createPublishRuns, type PublishResult } from './publish-runs';
 import { movedOn, newerThan, publishedOver, type Base } from './plan-base';
 import { refusal } from './refusal';
 import { shortDate } from './short-date';
+import { sameSignIn } from './signed-in';
 import { sendPlan, type SendResult } from './send-plans';
 import { TimedOut, withinTime } from './time-limit';
 import { whileGoing } from './work-going';
@@ -68,11 +69,12 @@ export function publishToClient(clientId: string, plan: MealPlanDraft, queryClie
  * anything newer stays. A failure shows in the client's builder while that is open, and otherwise as a message wherever the coach is.
  */
 export async function publishClientPlan(clientId: string, name: string | null, plan: MealPlanDraft, queryClient: QueryClient, mine: Changes): Promise<PublishResult> {
+  const signedIn = sameSignIn();
   const result = await publishInTurn(clientId, plan, queryClient, mine);
   // Unless the database refused it, the plan may be saved after all, with only the answer lost. Read again, so the page shows what is stored.
   if (!result.ok && !refusal(result.error)) void queryClient.invalidateQueries({ queryKey: ['client-meal-plan', clientId] });
   if (!result.ok && !publishRuns.watched(clientId)) {
-    const whose = name ? `${name}'s` : "the client's";
+    const whose = name && signedIn() ? `${name}'s` : "the client's";
     const newer = result.error instanceof NewerPlan ? `It was published again on ${shortDate(result.error.publishedAt)}, after these changes were started.` : null;
     const kept = readStored(clientId, mine.coachId) ? `The changes are kept on this device, in ${whose} Nutrition tab.` : "The changes couldn't be kept on this device.";
     toast({

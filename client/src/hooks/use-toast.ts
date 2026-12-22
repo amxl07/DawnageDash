@@ -1,5 +1,7 @@
 import * as React from "react"
 
+import { whenSignedOut } from "../lib/signed-in"
+
 import type {
   ToastActionElement,
   ToastProps,
@@ -187,6 +189,9 @@ function useToast() {
     dismiss: (toastId?: string) => dispatch({ type: "DISMISS_TOAST", toastId }),
   }
 }
+
+// A message may name a client, so none stays for whoever is at the screen next.
+whenSignedOut(() => dispatch({ type: "REMOVE_TOAST" }))
 
 /** A message is on screen that stays until someone closes it. */
 const messageWaiting = () => memoryState.toasts.some((t) => t.open && t.duration === Infinity)

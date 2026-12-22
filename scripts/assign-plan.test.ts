@@ -180,4 +180,9 @@ test('the summary says who has it and who does not', () => {
   // "Nobody has it" would say more than anyone knows.
   assert.equal(of(['n', { state: 'unknown', reason: null }], ['r', { state: 'unknown', reason: null }]), "We couldn't confirm that Neha Kapoor and Rahul Iyer have the new plan.");
   assert.equal(of(['a', { state: 'failed', reason: null }], ['n', { state: 'failed', reason: null }]), 'Nobody has the new plan. Nothing changed for Asha Rao and Neha Kapoor.');
+  // Minor 4: once the coach has signed out, how many is all that is said.
+  const counts = (...r: [string, SendResult][]) => sendSummary(new Map(r), null);
+  assert.equal(counts(['a', { state: 'done' }]), '1 client has the new plan.');
+  assert.equal(counts(['a', { state: 'done' }], ['n', { state: 'failed', reason: null }], ['r', { state: 'unknown', reason: null }]),
+    "1 of 3 clients has the new plan. Nothing changed for 1 client. We couldn't confirm that 1 client has the new plan.");
 });

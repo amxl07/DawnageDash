@@ -966,6 +966,52 @@ test('150 clients: search, choose all that match, a few at a time, stop, and one
   expect(sentTo()).toHaveLength(158);                                    // nobody twice
 });
 
+test('minor 4: once the coach has signed out, no message names a client', async ({ page }) => {
+  coach.allow('rpc/save_meal_plan');
+  addItemTemplate();
+  await page.goto('/coach/clients');
+  await expect(page.getByText('Priya Nair').first()).toBeVisible();
+  await page.getByRole('navigation', { name: 'Main' }).getByRole('link', { name: 'Templates', exact: true }).click();
+  await page.getByRole('tab', { name: 'Meal Plan' }).click();
+  await card(page, /Riya canteen days/).click();
+  await page.getByRole('button', { name: 'Assign to clients' }).click();
+  await pick(page, 'Priya Nair', 'Rahul Iyer');
+  let release = () => {};
+  const held = new Promise<void>((resolve) => { release = resolve; });
+  await page.route(RPC, async (route) => { await held; return route.fulfill({ status: 401, headers: { 'access-control-allow-origin': '*' }, json: { code: '42501', message: 'permission denied', details: null, hint: null } }); });
+  await page.getByRole('dialog').getByRole('button', { name: 'Assign to 2 clients' }).click();
+  await page.goBack();
+  await expect(page).toHaveURL(/\/coach\/clients$/);
+  await page.getByRole('button', { name: 'Account menu' }).click();
+  await page.getByRole('menuitem', { name: 'Sign out' }).click();
+  await expect(page).toHaveURL(/\/login$/);
+  release();
+  const messages = page.getByRole('region', { name: /^Notifications/ });
+  await expect(messages).toContainText('Not every client has the new plan');
+  await expect(messages).toContainText('Nothing changed for 2 clients.');
+  await expect(page.locator('body')).not.toContainText(/Priya|Rahul/);
+});
+
+test('minor 4: a message that names a client goes when the coach signs out', async ({ page }) => {
+  coach.allow('rpc/save_meal_plan');
+  await open(page, PRIYA_ID, '124 kcal under');
+  await amount(page, 'Rice, raw').fill('80');
+  let release = () => {};
+  const held = new Promise<void>((resolve) => { release = resolve; });
+  await page.route(RPC, async (route) => { await held; return route.abort('failed'); });
+  await page.getByRole('button', { name: 'Publish' }).click();
+  await page.getByRole('navigation', { name: 'Main' }).getByRole('link', { name: 'Clients', exact: true }).click();
+  await page.getByRole('dialog').getByRole('button', { name: 'Leave now' }).click();
+  await expect(page).toHaveURL(/\/coach\/clients$/);
+  release();
+  const messages = page.getByRole('region', { name: /^Notifications/ });
+  await expect(messages).toContainText('Couldn\'t publish Priya');
+  await page.getByRole('button', { name: 'Account menu' }).click();
+  await page.getByRole('menuitem', { name: 'Sign out' }).click();
+  await expect(page).toHaveURL(/\/login$/);
+  await expect(page.locator('body')).not.toContainText('Priya');
+});
+
 // ------------------------------------------------------------------------------------------- from a client's plan
 
 test('"Save as template" makes the coach’s own, without the client’s name', async ({ page }) => {
