@@ -2,7 +2,7 @@ import type { QueryClient } from '@tanstack/react-query';
 import { fetchPublishedPlan, type ClientMealPlan } from '@/hooks/useClientMealPlan';
 import { toast } from '@/hooks/use-toast';
 import { readStored, settleStored } from './meal-draft-store';
-import { publishMealPlan } from './meal-plan-save';
+import { publishMealPlan, refreshPlan } from './meal-plan-save';
 import { samePlan } from './nutrition/draft';
 import { publishedState } from './nutrition/plan-io';
 import type { MealPlanDraft } from './nutrition/types';
@@ -58,7 +58,7 @@ export function publishToClient(clientId: string, plan: MealPlanDraft, queryClie
     if (!result.ok) throw result.error;
   };
   return sendPlan(plan, publish, async () => {
-    void queryClient.invalidateQueries({ queryKey: ['client-meal-plan', clientId] });
+    refreshPlan(clientId, queryClient);
     return (await withinTime(10_000, () => fetchPublishedPlan(clientId))).draft;
   });
 }
@@ -72,7 +72,7 @@ export async function publishClientPlan(clientId: string, name: string | null, p
   const signedIn = sameSignIn();
   const result = await publishInTurn(clientId, plan, queryClient, mine);
   // Unless the database refused it, the plan may be saved after all, with only the answer lost. Read again, so the page shows what is stored.
-  if (!result.ok && !refusal(result.error)) void queryClient.invalidateQueries({ queryKey: ['client-meal-plan', clientId] });
+  if (!result.ok && !refusal(result.error)) refreshPlan(clientId, queryClient);
   if (!result.ok && !publishRuns.watched(clientId)) {
     const whose = name && signedIn() ? `${name}'s` : "the client's";
     const newer = result.error instanceof NewerPlan ? `It was published again on ${shortDate(result.error.publishedAt)}, after these changes were started.` : null;
