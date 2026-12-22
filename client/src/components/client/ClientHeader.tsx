@@ -35,7 +35,7 @@ function Fact({ label, children, title, wrap }: { label: string; children: React
 
 /** The client's user row. null means no such client (or no access); shared with ClientWorkspace through the query cache. */
 export function useClientRow(clientId: string) {
-  return useQuery({
+  const query = useQuery({
     queryKey: ["client-header", clientId],
     staleTime: 0,
     refetchOnMount: "always",
@@ -45,6 +45,8 @@ export function useClientRow(clientId: string) {
       return (data as any) ?? null;
     },
   });
+  // Read again without an answer: what was read before still stands, and so does the page with the coach's work on it.
+  return { data: query.data, unread: query.isError && query.data === undefined, isFetching: query.isFetching, refetch: query.refetch };
 }
 
 /**
@@ -81,7 +83,7 @@ export function ClientHeader({ clientId }: { clientId: string }) {
   const isAdmin = userRole(user) === "admin";
   const today = format(new Date(), "yyyy-MM-dd");
 
-  const { data: client, isError, isFetching, refetch } = useClientRow(clientId);
+  const { data: client, unread, isFetching, refetch } = useClientRow(clientId);
 
   const { data: activity } = useClientActivity(clientId);
 
@@ -128,7 +130,7 @@ export function ClientHeader({ clientId }: { clientId: string }) {
     return () => window.removeEventListener("beforeunload", warn);
   }, [noteUnsaved]);
 
-  if (isError) {
+  if (unread) {
     return (
       <section className="rounded-lg bg-card p-5 shadow-raised" role="alert">
         <p className="font-display text-lg font-semibold text-foreground">Couldn't load this client</p>
@@ -190,11 +192,12 @@ export function ClientHeader({ clientId }: { clientId: string }) {
   const openPackageEditor = async () => {
     setOpeningEdit(true);
     try {
-      await refetch();
+      // The page stays when this fails, but a package isn't changed from what it was some time ago.
+      if ((await refetch()).isSuccess) setPackageOpen(true);
+      else toast({ title: "Couldn't read the package", description: "Check your connection and try again.", variant: "destructive" });
     } finally {
       setOpeningEdit(false);
     }
-    setPackageOpen(true);
   };
 
   const saveNote = async () => {
