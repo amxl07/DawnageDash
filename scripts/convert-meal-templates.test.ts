@@ -351,6 +351,19 @@ test('writing the review again keeps the answers and brings the totals up to dat
   assert.match(second, /665 kcal/);
 });
 
+// ---------------------------------------------------------------- the exports
+test('an export whose line endings were changed is refused, because no template would match its text in the database', () => {
+  const csv = csvOf(['Plan 1200', 1200, 'Vegetarian', content(['Rice (100 g)', 355])]);
+  assert.match(csv, /\r\n$/, 'rows may end that way');
+  assert.equal(templatesFromCsv(csv).length, 1);
+  assert.equal(templatesFromCsv(csv.replace(/\r\n/g, '\n')).length, 1);
+  // Saved by a spreadsheet or an editor: every line now ends the same way, also those inside a template.
+  for (const ending of ['\r\n', '\r']) assert.throws(() => templatesFromCsv(csv.replace(/\r?\n/g, ending)), /line endings.*Plan 1200.*Use the export as it was downloaded/s);
+  // One template that really holds such an ending, in an export that is otherwise untouched.
+  const own = csvOf(['Plan 1200', 1200, 'Vegetarian', content()], ['Typed on Windows', 1400, 'Vegetarian', content().replace(/\n/g, '\r\n')]);
+  assert.equal(templatesFromCsv(own).length, 2);
+});
+
 // ---------------------------------------------------------------- the SQL
 test('the SQL changes only the exported text, one row by id, and never deletes', () => {
   const written = content(['Rice (100 g)', 355], ["Baker's rice (1 g)", 4]);
