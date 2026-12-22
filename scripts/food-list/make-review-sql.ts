@@ -1,12 +1,14 @@
-// usage: npx tsx scripts/food-list/make-review-sql.ts data/food-review.csv [out.sql]
+// usage: npx tsx scripts/food-list/make-review-sql.ts data/food-review.csv data/food_items_live.csv [out.sql]
+// The second file is the export the sheet was made from. Numbers that were corrected in the sheet are found by comparing the two.
 import { readFileSync, writeFileSync } from 'node:fs';
 import { parseCsvObjects } from './csv';
 import { buildReviewSql } from './review-sql';
 
-const [input, output = 'sqlmigrationfiles/2026-12-xx_19_food_list_review.sql'] = process.argv.slice(2);
-if (!input) { console.error('usage: make-review-sql.ts <food-review.csv> [out.sql]'); process.exit(2); }
+const [input, live, output = 'sqlmigrationfiles/2026-12-xx_20_food_list_review.sql'] = process.argv.slice(2);
+if (!input || !live?.endsWith('.csv')) { console.error('usage: make-review-sql.ts <food-review.csv> <food_items_live.csv> [out.sql]'); process.exit(2); }
+const read = (file: string) => parseCsvObjects(readFileSync(file, 'utf8'));
 // Row numbers match the spreadsheet (header is row 1).
-const { sql, errors, warnings } = buildReviewSql(parseCsvObjects(readFileSync(input, 'utf8')), 2);
+const { sql, errors, warnings } = buildReviewSql(read(input), 2, read(live));
 warnings.forEach((w) => console.error(`warning: ${w}`));
 if (errors.length) { errors.forEach((e) => console.error(e)); process.exit(1); }
 writeFileSync(output, sql);

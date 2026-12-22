@@ -128,3 +128,37 @@ test('hardening: non-empty cell with no usable value is an error', () => {
 test('hardening: template names ignore commas inside parentheses', () => {
   assert.deepEqual([...templateFoodNames('{"name":"Dal (1 katori, cooked), Rice (1 katori)"}')].sort(), ['dal', 'rice']);
 });
+
+// ---------------------------------------------------------------- numbers corrected in the sheet
+const exported = (o: Record<string, string> = {}) => ({ id: U, name: 'Full Fat Paneer', serving_size: '100.00', serving_unit: 'g', calories: '375', protein: '14.00', carbs: '3.00', fats: '23.00', ...o });
+const sheetRow = (o: Record<string, string> = {}) => row({ ...exported(), ...o });
+
+test('review sql: a number corrected in the sheet is corrected in the list, only if nobody changed it since the export', () => {
+  const { sql, errors, warnings } = buildReviewSql([sheetRow({ calories: '275', protein: '14', carbs: '3', fats: '23.0' })], 2, [exported()]);
+  assert.deepEqual([errors, warnings], [[], []]);
+  assert.match(sql, new RegExp(`^update public\\.food_items set calories = 275 where id = '${U}';$`, 'm'));   // 14 is 14.00, so only the calories
+  assert.ok(sql.includes(`('${U}'::uuid, 'Full Fat Paneer', 375, 14.00, 3.00, 23.00)`));
+  assert.ok(sql.indexOf('raise exception') < sql.indexOf('update public.food_items'));
+  const both = buildReviewSql([sheetRow({ fats: '32.5', verified: 'yes' })], 2, [exported()]);
+  assert.match(both.sql, /set fats = 32\.5, verified = true where/);
+});
+test('review sql: without a corrected number nothing is compared, and an untouched sheet changes nothing', () => {
+  for (const o of [{}, { keep: 'yes' }]) {
+    const { sql, errors, warnings } = buildReviewSql([sheetRow(o)], 2, [exported()]);
+    assert.deepEqual([errors, warnings, sql.includes('raise exception'), sql.includes('update public')], [[], [], false, 'keep' in o]);
+  }
+});
+test('review sql: a number that can’t be used is an error, never left out', () => {
+  for (const [o, said] of [
+    [{ calories: '275 kcal' }, 'row 2: calories "275 kcal" is not a number'], [{ calories: '' }, 'row 2: calories is empty'], [{ protein: '14,5' }, 'row 2: protein "14,5" is not a number'],
+    [{ calories: '274.5' }, 'row 2: calories "274.5" must be a whole number'], [{ fats: '-2' }, 'row 2: fats "-2" is below zero'],
+    [{ serving_size: '50' }, 'row 2: serving_size was changed from "100.00" to "50": the numbers must be for the amount in the list'], [{ serving_unit: 'pcs' }, 'row 2: serving_unit was changed from "g" to "pcs": the numbers must be for the amount in the list'],
+  ] as const) assert.deepEqual(buildReviewSql([sheetRow(o)], 2, [exported()]).errors, [said]);
+});
+test('review sql: what it can’t do, or what still looks wrong, is said', () => {
+  const warned = (o: Record<string, string>, live = [exported()]) => buildReviewSql([sheetRow(o)], 2, live).warnings;
+  assert.deepEqual(warned({ name: 'Paneer, full fat' }), ['row 2: the name was changed from "Full Fat Paneer" to "Paneer, full fat": names are not changed here']);
+  assert.deepEqual(warned({ calories: '300' }), []);
+  assert.deepEqual(warned({ calories: '27' }), ['row 2: Full Fat Paneer still looks wrong with the new numbers (calorie_mismatch)']);
+  assert.deepEqual(warned({ verified: 'yes' }, []), [`row 2: ${U} is not in the export`]);
+});
