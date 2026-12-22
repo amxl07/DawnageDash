@@ -70,9 +70,10 @@ const withFood = (part: LegacyPart, food: Food, untouched: boolean): ConvertPart
 /** Every part of the text, each with the food of exactly that name if there is one. All are open: nothing converts by itself. */
 export function startConvert(legacy: LegacyMeal, foods: Food[]): ConvertPart[] {
   return splitLegacyDescription(legacy.description).map((read) => {
-    // "5 star" is a food, not five of something.
-    const whole = /\d/.test(read.text) && suggestFood({ name: read.text }, foods);
-    const written: LegacyPart = whole ? { text: read.text, name: read.text, quantity: null, unit: null } : read;
+    // "5 star" is a food, not five of something. Any other number in front ("2 eggs (100 g)") leaves two amounts to choose from.
+    const called = (name: string) => foodsNamed(name, foods).length > 0;
+    const unclear = /\d/.test(read.text) && called(read.text) || /^\d/.test(read.name) && !called(read.name);
+    const written: LegacyPart = unclear ? { text: read.text, name: read.text, quantity: null, unit: null } : read;
     const food = suggestFood(written, foods);
     if (food) return withFood(written, food, true);
     const note = foodsNamed(written.name, foods).length > 1 ? 'More than one food has this name. Choose one.' : 'No food has exactly this name. Find it, or skip this part.';

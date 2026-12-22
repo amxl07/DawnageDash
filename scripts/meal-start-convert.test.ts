@@ -203,6 +203,14 @@ test('I1: two amounts in one part are not clear either', () => {
   ]);
 });
 
+test('I1: a number in front counts as part of the name only for a food that is called that', () => {
+  const show2 = (text: string) => { const [p] = startConvert(written(text), [...list, untagged('5 star', { id: 'a', serving_size: 1, serving_unit: 'pc' })]); return [p.food?.name ?? null, p.amount, p.unitId]; };
+  assert.deepEqual(show2('5 star (2 pcs)'), ['5 star', '2', 'pc']);
+  assert.deepEqual(show2('2 eggs (100 g)'), [null, '', null]);           // two eggs of 100 g, or 100 g in all?
+  const [eggs] = startConvert(written('5 eggs (10 pcs)'), list);
+  assert.deepEqual([chooseFood(eggs, foods.egg, null).amount, searchWords(eggs.written.name)], ['', 'eggs']);
+});
+
 test('M1: fractions and thousands are read whole', () => {
   const read = (text: string) => splitLegacyDescription(text).map((p) => [p.name, p.quantity, p.unit]);
   assert.deepEqual(read('1/2 cup rice, 1/4 katori dal, Rice 1/2 cup, Milk (3/4 glass)'), [['rice', 0.5, 'cup'], ['dal', 0.25, 'katori'], ['Rice', 0.5, 'cup'], ['Milk', 0.75, 'glass']]);
