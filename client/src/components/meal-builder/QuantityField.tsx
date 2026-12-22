@@ -1,6 +1,6 @@
-import { useRef, useState, type KeyboardEvent, type ReactNode } from "react";
+import { useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
 import { formatAmount } from "@/lib/nutrition/summary";
-import { parseQuantity, stepQuantity } from "@/lib/nutrition/units";
+import { parseQuantity, refusedQuantity, stepQuantity } from "@/lib/nutrition/units";
 import type { MealItem } from "@/lib/nutrition/types";
 
 export interface QuantityFieldProps {
@@ -17,26 +17,52 @@ export interface QuantityFieldProps {
   describedBy?: string;
 }
 
+/** How long "Still 60 g. The most is 9,999." stays after leaving the field. */
+const NOTE_MS = 6000;
+
 /**
- * [− 2 +]. Typing changes the plan as you go. An emptied field holds the amount it had before, so clearing it and leaving
- * changes nothing. The − and + buttons are for the mouse: on the keyboard, ↑ and ↓ do the same.
+ * [− 2 +]. Typing changes the plan as you go. An emptied field holds the amount it had when typing began, so clearing it
+ * and leaving changes nothing. The − and + buttons are for the mouse: on the keyboard, ↑ and ↓ do the same.
  */
 export function QuantityField({ item, onChange, onEnter, onDeleteEmpty, valueText, describedBy }: QuantityFieldProps) {
-  const [text, setText] = useState<string | null>(null);   // what is being typed; null shows the plan's amount
-  const settled = useRef(item.quantity);                   // the amount to go back to when the field is emptied
+  // What is being typed, and the amount to go back to when it is emptied. null shows the plan's amount.
+  const [typing, setTyping] = useState<{ text: string; from: number } | null>(null);
+  const [note, setNote] = useState<string | null>(null);
+  const input = useRef<HTMLInputElement>(null);
   const justFocused = useRef(false);
+
+  // Whenever the amount changes other than by typing (arrow keys, "Refresh numbers"), it is selected again, so the next
+  // digit replaces it instead of joining it.
+  useLayoutEffect(() => {
+    if (!typing && document.activeElement === input.current) input.current?.select();
+  }, [item.quantity, typing]);
+
+  useEffect(() => {
+    if (!note) return;
+    const timer = setTimeout(() => setNote(null), NOTE_MS);
+    return () => clearTimeout(timer);
+  }, [note]);
 
   const step = (direction: 1 | -1) => {
     const next = stepQuantity(item, direction);
-    setText(null);
-    settled.current = next;
+    setTyping(null);
+    setNote(null);
     if (next !== item.quantity) onChange(next);
   };
 
-  const type = (value: string) => {
-    setText(value);
-    const next = parseQuantity(value) ?? settled.current;
+  const type = (text: string) => {
+    const from = typing?.from ?? item.quantity;
+    setTyping({ text, from });
+    setNote(null);
+    const next = parseQuantity(text) ?? from;
     if (next !== item.quantity) onChange(next);
+  };
+
+  /** Stops typing. An amount that wasn't taken has already gone back, so say so. */
+  const settle = () => {
+    const refused = typing && refusedQuantity(typing.text);
+    if (refused) setNote(`Still ${valueText}. ${refused}`);
+    setTyping(null);
   };
 
   const onKeyDown = (e: KeyboardEvent<HTMLInputElement>) => {
@@ -45,23 +71,26 @@ export function QuantityField({ item, onChange, onEnter, onDeleteEmpty, valueTex
       step(e.key === "ArrowUp" ? 1 : -1);
     } else if (e.key === "Enter") {
       e.preventDefault();
-      setText(null);
+      settle();
       onEnter();
-    } else if (e.key === "Escape" && text !== null) {
-      setText(null);
-      if (settled.current !== item.quantity) onChange(settled.current);
-    } else if (e.key === "Delete" && text?.trim() === "") {
+    } else if (e.key === "Escape" && typing) {
+      setTyping(null);
+      if (typing.from !== item.quantity) onChange(typing.from);
+    } else if (e.key === "Delete" && typing?.text.trim() === "") {
       e.preventDefault();
-      setText(null);
+      setTyping(null);
       onDeleteEmpty();
     }
   };
 
+  const message = (typing && refusedQuantity(typing.text, true)) || note;
   return (
-    <div className="flex h-10 items-center rounded-full bg-card shadow-raised focus-within:ring-2 focus-within:ring-ring dark:bg-sunken">
+    <div className="relative flex h-10 items-center rounded-full bg-card shadow-raised focus-within:ring-2 focus-within:ring-ring dark:bg-sunken">
       <StepButton label={`Less ${item.food_name}`} side="left" onClick={() => step(-1)}>−</StepButton>
       <input
+        ref={input}
         data-part="quantity"
+        data-row-keys
         role="spinbutton"
         type="text"
         inputMode="decimal"
@@ -70,9 +99,9 @@ export function QuantityField({ item, onChange, onEnter, onDeleteEmpty, valueTex
         aria-valuenow={item.quantity}
         aria-valuetext={valueText}
         aria-describedby={describedBy}
-        value={text ?? formatAmount(item.quantity)}
+        aria-invalid={!!typing && refusedQuantity(typing.text, true) !== null}
+        value={typing?.text ?? formatAmount(item.quantity)}
         onFocus={(e) => {
-          settled.current = item.quantity;
           justFocused.current = true;
           e.currentTarget.select();
         }}
@@ -82,11 +111,18 @@ export function QuantityField({ item, onChange, onEnter, onDeleteEmpty, valueTex
           justFocused.current = false;
         }}
         onChange={(e) => type(e.target.value)}
-        onBlur={() => setText(null)}
+        onBlur={settle}
         onKeyDown={onKeyDown}
-        className="h-10 w-11 bg-transparent text-center font-display text-[15px] font-semibold tabular-nums text-foreground outline-none"
+        className="h-10 w-11 scroll-mb-20 bg-transparent text-center font-display text-[15px] font-semibold tabular-nums text-foreground outline-none"
       />
       <StepButton label={`More ${item.food_name}`} side="right" onClick={() => step(1)}>+</StepButton>
+      {/* Floats under the field, so the row never moves while the coach is typing or clicking. */}
+      <span
+        role="status"
+        className={message ? "absolute left-0 top-full z-10 mt-1 whitespace-nowrap rounded-full bg-danger-soft px-2.5 text-xs font-medium leading-6 text-danger" : "sr-only"}
+      >
+        {message}
+      </span>
     </div>
   );
 }

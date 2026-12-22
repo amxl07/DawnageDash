@@ -18,6 +18,7 @@ import { MealTitle } from "./MealTitle";
 import { UndoBar } from "./UndoBar";
 import { useAfterMenu } from "./useAfterMenu";
 import type { DraftEdits } from "./useDraftEdits";
+import { useRowKeys } from "./useRowKeys";
 
 export interface MealCardProps {
   meal: Meal;
@@ -35,8 +36,8 @@ type Focus = { row: number; part: "quantity" | "remove" };
 export function MealCard({ meal, meals, dayKcal, edits, legacyAction }: MealCardProps) {
   const label = MEAL_LABELS[meal.key];
   const nutrients = mealNutrients(meal);
-  const share = shareOfDay(nutrients.calories, dayKcal);
   const written = meal.legacy ? legacyNumbers(meal.legacy) : null;
+  const share = written && written.kcal === null ? null : shareOfDay(nutrients.calories, dayKcal);   // no share of an unknown amount
   const headingId = `meal-${meal.key}`;
 
   const rows = useRef<(HTMLDivElement | null)[]>([]);
@@ -44,6 +45,7 @@ export function MealCard({ meal, meals, dayKcal, edits, legacyAction }: MealCard
   const menuButton = useRef<HTMLButtonElement>(null);
   const nextFocus = useRef<Focus | null>(null);
   const menu = useAfterMenu();
+  const rowKeys = useRowKeys(meal.items);
   const [scaling, setScaling] = useState(false);
   const [fieldKey, setFieldKey] = useState(0);   // a new key empties the add field once its text has become a food
   const [custom, setCustom] = useState<ReturnType<typeof customFromQuery> | null>(null);
@@ -80,7 +82,7 @@ export function MealCard({ meal, meals, dayKcal, edits, legacyAction }: MealCard
   return (
     <section aria-labelledby={headingId} data-testid={`meal-${meal.key}`} className="flex flex-col gap-2.5 rounded-lg bg-card p-4 text-sm shadow-raised xl:p-5">
       <header className="flex flex-wrap items-end justify-between gap-x-3 gap-y-1 pb-1">
-        <div className="flex min-w-0 grow-[999] basis-[220px] flex-col gap-0.5">
+        <div className="flex min-w-0 grow-[999] flex-col gap-0.5">
           <h3 id={headingId} className="font-display text-xs font-semibold uppercase tracking-[0.8px] text-muted-foreground">{label}</h3>
           {meal.legacy ? null : <MealTitle meal={meal} label={label} onChange={(title) => edits.edit((d) => setTitle(d, meal.key, title))} />}
         </div>
@@ -119,7 +121,7 @@ export function MealCard({ meal, meals, dayKcal, edits, legacyAction }: MealCard
           {meal.items.length === 0 ? <p className="rounded-md bg-secondary px-4 py-3 text-muted-foreground">No foods yet</p> : null}
           {meal.items.map((item, index) => (
             <ItemRow
-              key={index}
+              key={rowKeys[index]}
               ref={(el) => { rows.current[index] = el; }}
               item={item}
               mealKey={meal.key}

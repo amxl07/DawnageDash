@@ -7,7 +7,7 @@ import type { Nutrients, Targets } from "@/lib/nutrition/types";
 const ink: Record<TargetNote["status"], string> = { on: "text-success", near: "text-warning", off: "text-danger", none: "text-muted-foreground" };
 const fill: Record<TargetNote["status"], string> = { on: "bg-success", near: "bg-warning", off: "bg-danger", none: "bg-muted-foreground" };
 
-function TargetBar({ label, planned, target, unit }: { label: string; planned: number; target: number | null; unit: "kcal" | "g" }) {
+function TargetBar({ label, planned, target, unit, extra }: { label: string; planned: number; target: number | null; unit: "kcal" | "g"; extra?: string | null }) {
   const { status, note, fill: length } = targetNote(planned, target, unit);
   const show = unit === "kcal" ? formatKcal : (n: number) => String(Math.round(n));
   return (
@@ -26,6 +26,7 @@ function TargetBar({ label, planned, target, unit }: { label: string; planned: n
         </div>
       )}
       <span className={cn("text-[13px] font-semibold", ink[status])}>{note}</span>
+      {extra ? <span className="text-xs text-muted-foreground">{extra}</span> : null}
     </div>
   );
 }
@@ -46,6 +47,8 @@ function MacroTile({ label, planned, target }: { label: string; planned: number;
 export interface TargetsPanelProps {
   planned: Nutrients;
   targets: Targets;
+  /** Something to know about the calorie total, for example a meal it leaves out. */
+  caloriesNote?: string | null;
   onEdit: () => void;
   onScale: () => void;
   editRef?: Ref<HTMLButtonElement>;
@@ -55,7 +58,7 @@ export interface TargetsPanelProps {
 }
 
 /** Planned against target, live. */
-export function TargetsPanel({ planned, targets, onEdit, onScale, editRef, scaleRef, children }: TargetsPanelProps) {
+export function TargetsPanel({ planned, targets, caloriesNote, onEdit, onScale, editRef, scaleRef, children }: TargetsPanelProps) {
   return (
     <section aria-labelledby="targets-title" className="flex flex-col gap-4 rounded-lg bg-card p-[22px] text-sm shadow-raised">
       <div className="flex items-baseline justify-between">
@@ -70,7 +73,7 @@ export function TargetsPanel({ planned, targets, onEdit, onScale, editRef, scale
           Edit
         </button>
       </div>
-      <TargetBar label="Calories" planned={planned.calories} target={targets.calories} unit="kcal" />
+      <TargetBar label="Calories" planned={planned.calories} target={targets.calories} unit="kcal" extra={caloriesNote} />
       <TargetBar label="Protein" planned={planned.protein} target={targets.protein} unit="g" />
       <div className="grid grid-cols-2 gap-2.5">
         <MacroTile label="Carbs" planned={planned.carbs} target={targets.carbs} />

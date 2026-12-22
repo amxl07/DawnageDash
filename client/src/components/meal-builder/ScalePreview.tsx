@@ -48,9 +48,9 @@ export function ScalePreview({ title, meals, target, proteinTarget, children, on
           <p className="text-muted-foreground" data-testid="scale-summary">{preview.summary}</p>
           <ul className="flex flex-col gap-1.5" aria-label="Amounts that change">
             {preview.changes.map((c) => (
-              <li key={c.id} className="flex justify-between gap-2 rounded-sm bg-secondary px-3 py-2">
-                <span className="font-semibold">{c.name}</span>
-                <span className="shrink-0 tabular-nums"><span className="text-muted-foreground">{c.from}</span> → <span className="font-semibold">{c.to}</span></span>
+              <li key={c.id} className="flex flex-wrap justify-between gap-x-2 rounded-sm bg-secondary px-3 py-2">
+                <span className="font-semibold">{c.name}{c.meal ? <span className="font-normal text-muted-foreground"> · {c.meal}</span> : null}</span>
+                <span className="ml-auto text-right tabular-nums"><span className="text-muted-foreground">{c.from}</span> → <span className="font-semibold">{c.to}</span></span>
               </li>
             ))}
           </ul>

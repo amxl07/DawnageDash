@@ -1,6 +1,7 @@
 import { forwardRef, useId, type KeyboardEvent, type ReactNode } from "react";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { readNumber } from "@/lib/nutrition/numbers";
 import { formatAmount } from "@/lib/nutrition/summary";
 import { cn } from "@/lib/utils";
 
@@ -26,7 +27,7 @@ export const NumberField = forwardRef<HTMLInputElement, NumberFieldProps>(functi
   const onKeyDown = (e: KeyboardEvent<HTMLInputElement>) => {
     if (!step || (e.key !== "ArrowUp" && e.key !== "ArrowDown")) return;
     e.preventDefault();
-    const now = Number(value.replace(",", ".")) || 0;
+    const now = readNumber(value) ?? 0;
     const next = e.key === "ArrowUp" ? Math.floor(now / step + 1e-9) * step + step : Math.ceil(now / step - 1e-9) * step - step;
     onChange(formatAmount(Math.max(step, next)));
   };

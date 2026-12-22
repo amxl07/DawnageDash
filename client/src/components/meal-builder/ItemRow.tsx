@@ -1,4 +1,4 @@
-import { forwardRef, useImperativeHandle, useRef, useState, type KeyboardEvent } from "react";
+import { forwardRef, useEffect, useImperativeHandle, useRef, useState, type KeyboardEvent } from "react";
 import { Lock, LockOpen, X } from "lucide-react";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { cn } from "@/lib/utils";
@@ -14,9 +14,7 @@ import { FoodWarnings, VerifiedMark } from "./FoodMarks";
 import { ItemMenu, type MealTarget } from "./ItemMenu";
 import { QuantityField } from "./QuantityField";
 import { ReplaceFoodDialog } from "./ReplaceFoodDialog";
-
-/** The one hidden explanation of the row keys (rendered by PlanEditor), referenced by every quantity and unit. */
-export const ROW_KEYS_ID = "meal-builder-row-keys";
+import { ROW_KEYS_ID } from "./RowKeysHint";
 
 const iconButton =
   "flex h-9 w-9 shrink-0 items-center justify-center rounded-full text-muted-foreground outline-none lg:w-8 xl:w-9 hover:bg-muted focus-visible:ring-2 focus-visible:ring-ring";
@@ -38,12 +36,19 @@ export interface ItemRowProps {
  * unit with → and ←, so Tab stays quick.
  */
 export const ItemRow = forwardRef<HTMLDivElement, ItemRowProps>(function ItemRow({ item, mealKey, otherMeals, onChange, onRemove, onDuplicate, onEnter }, ref) {
-  const { byId, isLoading, error } = useBuilderFoods();
+  const { byId, isLoading, failed } = useBuilderFoods();
   const [replacing, setReplacing] = useState(false);
   const row = useRef<HTMLDivElement>(null);
   useImperativeHandle(ref, () => row.current!);
   const focusQuantity = () => row.current?.querySelector<HTMLElement>("[data-part=quantity]")?.focus();
+  const refreshed = useRef(false);
+  // After "Refresh numbers" the link is gone and the amount may be new: focus it once it is on the page.
+  useEffect(() => {
+    if (refreshed.current) focusQuantity();
+    refreshed.current = false;
+  });
   const food = byId.get(item.food_id);
+  const gone = !food && !isLoading && !failed;
   const units = itemUnitOptions(item, food);
   const nutrients = itemNutrients(item);
   const weight = weightLabel(item);
@@ -71,7 +76,7 @@ export const ItemRow = forwardRef<HTMLDivElement, ItemRowProps>(function ItemRow
       <div className="flex min-w-0 grow-[999] basis-[160px] flex-col gap-0.5">
         <span className="flex flex-wrap items-center gap-x-1.5 gap-y-0.5 font-semibold text-foreground">
           {item.food_name}
-          {isLoading || error ? null : <VerifiedMark verified={!!food?.verified} />}
+          {food ? <VerifiedMark verified={food.verified} /> : null}
           <FoodWarnings food={food ?? { name: item.food_name, aliases: [], diet_tag: null }} />
         </span>
         <span className="text-xs tabular-nums text-muted-foreground">{macroLine(nutrients, 1)}</span>
@@ -81,7 +86,7 @@ export const ItemRow = forwardRef<HTMLDivElement, ItemRowProps>(function ItemRow
             <button
               type="button"
               onClick={() => {
-                focusQuantity();   // the link is about to go
+                refreshed.current = true;
                 onChange((it) => refreshItem(it, food));
               }}
               className="rounded-sm font-semibold text-brand-ink underline-offset-2 outline-none hover:underline focus-visible:ring-2 focus-visible:ring-ring"
@@ -110,9 +115,10 @@ export const ItemRow = forwardRef<HTMLDivElement, ItemRowProps>(function ItemRow
         >
           <SelectTrigger
             data-row-stop
+            data-row-keys
             aria-label={`Unit for ${item.food_name}`}
             aria-describedby={ROW_KEYS_ID}
-            className="h-10 w-[108px] shrink-0 rounded-full border-0 bg-card pl-3.5 pr-3 shadow-raised dark:bg-sunken xl:w-[116px]"
+            className="h-10 w-[108px] shrink-0 scroll-mb-20 rounded-full border-0 bg-card pl-3.5 pr-3 shadow-raised dark:bg-sunken xl:w-[116px]"
           >
             <SelectValue />
           </SelectTrigger>
@@ -160,6 +166,9 @@ export const ItemRow = forwardRef<HTMLDivElement, ItemRowProps>(function ItemRow
           </button>
         </span>
       </div>
+      {gone ? (
+        <p className="basis-full text-xs font-medium text-warning">No longer in the food list, so it can't be checked against the diet and allergies.</p>
+      ) : null}
       {replacing ? (
         <ReplaceFoodDialog item={item} mealKey={mealKey} onReplace={(next) => onChange(() => next)} onClose={() => { setReplacing(false); focusQuantity(); }} />
       ) : null}

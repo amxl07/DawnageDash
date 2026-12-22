@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import { format, isSameYear } from "date-fns";
 import { useClientActivity, useClientRow } from "@/components/client/ClientHeader";
@@ -66,31 +66,39 @@ function publishFailure(error: unknown, storedLocally: boolean): { message: stri
   };
 }
 
+/** React Query tells the screen about cache changes in a timeout. Waiting one keeps "publishing" on until the saved plan is in. */
+const cacheSettled = () => new Promise((resolve) => setTimeout(resolve));
+
 const shortDate = (iso: string) => format(new Date(iso), isSameYear(new Date(iso), new Date()) ? "d MMM" : "d MMM yyyy");
 
 function LoadedPlan({ clientId, plan, name, onSaveAsTemplate, onCopyToClients }: ClientPlanProps & { plan: Plan; name: string | null }) {
   const queryClient = useQueryClient();
-  const { draft, setDraft, dirty, discard, markPublished, storedLocally } = useMealDraft(clientId, plan.draft);
+  const {
+    draft, setDraft, dirty, discard, markPublished, storedLocally, publishing, publishStarted, publishEnded,
+  } = useMealDraft(clientId, plan.draft);
   const edits = useDraftEdits(draft, setDraft);
   const { data: activity } = useClientActivity(clientId);
   const { change } = weightWithChange(activity?.checkIns ?? [], format(new Date(), "yyyy-MM-dd"));
-  const [publishing, setPublishing] = useState(false);
   const [justPublished, setJustPublished] = useState(false);
   const [failed, setFailed] = useState<unknown>(null);
   const [startedBlank, setStartedBlank] = useState(false);
 
+  // A failure is about the changes that couldn't be sent. Once those are gone, it must not greet the next edit.
+  useEffect(() => { if (!dirty) setFailed(null); }, [dirty]);
+
   const publish = async () => {
     if (!draft || publishing) return;
-    setPublishing(true);
+    publishStarted(draft);
     try {
       await publishMealPlan(clientId, draft, queryClient);
+      await cacheSettled();
       markPublished(draft);
       setJustPublished(true);
       setFailed(null);
     } catch (error) {
       setFailed(error);
     } finally {
-      setPublishing(false);
+      publishEnded();
     }
   };
 
@@ -120,7 +128,7 @@ function LoadedPlan({ clientId, plan, name, onSaveAsTemplate, onCopyToClients }:
           canPublish={dirty}
           publishing={publishing}
           onPublish={publish}
-          failure={failed && dirty ? publishFailure(failed, storedLocally) : null}
+          failure={failed ? publishFailure(failed, storedLocally) : null}
           onSaveAsTemplate={onSaveAsTemplate && (() => onSaveAsTemplate(draft))}
           onCopyToClients={onCopyToClients && (() => onCopyToClients(draft))}
           onDiscard={dirty ? () => edits.editWithUndo("plan", "Changes discarded.", discard) : undefined}
@@ -132,7 +140,7 @@ function LoadedPlan({ clientId, plan, name, onSaveAsTemplate, onCopyToClients }:
           edits={edits}
           weightKg={plan.profile.weightKg}
           startWithTargets={startedBlank}
-          context={<ClientContextPanel name={name} profile={plan.profile} diet={draft.dietType} weightChange={change} />}
+          context={<ClientContextPanel name={name} profile={plan.profile} publishedDiet={plan.pointer?.dietType ?? null} weightChange={change} />}
         />
       </div>
     </BuilderFoodsProvider>

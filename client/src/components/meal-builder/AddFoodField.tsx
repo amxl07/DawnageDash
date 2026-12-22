@@ -1,4 +1,4 @@
-import { forwardRef, useId, useMemo, useState, type FocusEvent, type KeyboardEvent } from "react";
+import { forwardRef, useEffect, useId, useMemo, useRef, useState, type FocusEvent, type KeyboardEvent } from "react";
 import { Plus, Search } from "lucide-react";
 import { cn } from "@/lib/utils";
 import type { FoodMatch } from "@/lib/nutrition/search";
@@ -28,7 +28,7 @@ export interface AddFoodFieldProps {
 export const AddFoodField = forwardRef<HTMLInputElement, AddFoodFieldProps>(function AddFoodField(
   { mealKey, label, placeholder = "Add food — try “2 roti” or “paneer 100 g”", onPick, onCustom, suggest, autoFocus, icon = "add", enterHint = "Enter to add" }, ref,
 ) {
-  const { foods, usage, diet, isLoading, error, refetch } = useBuilderFoods();
+  const { foods, usage, diet, isLoading, failed, refetch } = useBuilderFoods();
   const search = useFoodSearch(mealKey);
   const listId = useId();
   const [open, setOpen] = useState(false);
@@ -36,7 +36,7 @@ export const AddFoodField = forwardRef<HTMLInputElement, AddFoodFieldProps>(func
 
   const typed = search.settled.trim();
   const usual = useMemo(() => (suggest ? mostUsedFoods(usage, mealKey, foods, diet) : []), [suggest, usage, mealKey, foods, diet]);
-  const options: FoodOption[] = !open || isLoading || error ? [] : !search.text.trim()
+  const options: FoodOption[] = !open || isLoading || failed ? [] : !search.text.trim()
     ? usual.map((u) => ({ kind: "usual", usual: u }))
     : typed ? [
       ...search.results.map((match): FoodOption => ({ kind: "food", match })),
@@ -75,15 +75,37 @@ export const AddFoodField = forwardRef<HTMLInputElement, AddFoodFieldProps>(func
     }
   };
 
+  // Closing the list moves everything below it. If that happened as soon as the mouse button goes down elsewhere, the
+  // thing being clicked would slide away and the click would be lost, so the list waits until the click has landed.
+  const wrapper = useRef<HTMLDivElement>(null);
+  const pressingElsewhere = useRef(false);
+  useEffect(() => {
+    if (!open) return;
+    const down = (e: PointerEvent) => { pressingElsewhere.current = !wrapper.current?.contains(e.target as Node); };
+    const up = () => {
+      if (!pressingElsewhere.current) return;
+      pressingElsewhere.current = false;
+      setTimeout(close);
+    };
+    document.addEventListener("pointerdown", down, true);
+    document.addEventListener("pointerup", up, true);
+    document.addEventListener("pointercancel", up, true);
+    return () => {
+      document.removeEventListener("pointerdown", down, true);
+      document.removeEventListener("pointerup", up, true);
+      document.removeEventListener("pointercancel", up, true);
+    };
+  }, [open]);
+
   const onBlur = (e: FocusEvent<HTMLDivElement>) => {
-    if (!e.currentTarget.contains(e.relatedTarget as Node | null)) close();
+    if (!pressingElsewhere.current && !e.currentTarget.contains(e.relatedTarget as Node | null)) close();
   };
 
   const Icon = icon === "add" ? Plus : Search;
   const expanded = options.length > 0;
-  const showEmpty = open && !!typed && typed === search.text.trim() && !isLoading && !error && search.results.length === 0;
+  const showEmpty = open && !!typed && typed === search.text.trim() && !isLoading && !failed && search.results.length === 0;
   return (
-    <div className="flex flex-col gap-2.5" onBlur={onBlur}>
+    <div ref={wrapper} className="flex flex-col gap-2.5" onBlur={onBlur}>
       <label className="flex h-[46px] cursor-text items-center gap-2.5 rounded-full bg-background px-4 text-muted-foreground shadow-sunken focus-within:ring-2 focus-within:ring-ring">
         <Icon className="h-[18px] w-[18px] shrink-0" aria-hidden />
         <input
@@ -108,13 +130,13 @@ export const AddFoodField = forwardRef<HTMLInputElement, AddFoodFieldProps>(func
         />
       </label>
       <span role="status" className="sr-only">
-        {open && typed && !isLoading && !error ? `${search.results.length} ${search.results.length === 1 ? "food" : "foods"} found` : ""}
+        {open && typed && !isLoading && !failed ? `${search.results.length} ${search.results.length === 1 ? "food" : "foods"} found` : ""}
       </span>
       {open && isLoading ? <p className="px-4 text-xs text-muted-foreground">Loading the food list…</p> : null}
-      {open && error ? (
+      {open && failed ? (
         <p className="flex items-center gap-2 px-4 text-sm text-danger">
           Couldn't load the food list.
-          <button type="button" onClick={refetch} className="rounded-sm font-semibold underline underline-offset-2 outline-none focus-visible:ring-2 focus-visible:ring-ring">Retry</button>
+          <button type="button" onClick={() => void refetch()} className="rounded-sm font-semibold underline underline-offset-2 outline-none focus-visible:ring-2 focus-visible:ring-ring">Retry</button>
         </p>
       ) : null}
       {expanded || showEmpty ? (

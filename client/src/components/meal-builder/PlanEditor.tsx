@@ -1,9 +1,10 @@
 import { useMemo, useRef, useState, type ReactNode } from "react";
 import { dayNutrients } from "@/lib/nutrition/compute";
-import { formatKcal } from "@/lib/nutrition/summary";
+import { formatKcal, missingCalories } from "@/lib/nutrition/summary";
 import type { Meal, MealPlanDraft } from "@/lib/nutrition/types";
-import { ROW_KEYS_ID } from "./ItemRow";
+import { FoodListNotice } from "./FoodListNotice";
 import { MealCard } from "./MealCard";
+import { useRowKeysHint } from "./RowKeysHint";
 import { ScalePreview } from "./ScalePreview";
 import { TargetsDialog } from "./TargetsDialog";
 import { TargetsPanel } from "./TargetsPanel";
@@ -31,15 +32,17 @@ export function PlanEditor({ draft, edits, weightKg, startWithTargets = false, c
   const editButton = useRef<HTMLButtonElement>(null);
   const day = useMemo(() => dayNutrients(draft.meals), [draft.meals]);
   const { undo } = edits;
+  const hint = useRowKeysHint();
 
   return (
     <div className="flex flex-wrap items-start gap-5">
-      <p id={ROW_KEYS_ID} hidden>Up and down arrows change the amount. From the unit, the right arrow goes to lock, more options and remove.</p>
-
-      <div className="flex min-w-0 grow-[999] basis-[520px] flex-col gap-4 max-sm:basis-full">
+      <div onFocusCapture={hint.onFocusCapture} className="group/meals flex min-w-0 grow-[999] basis-[520px] flex-col gap-4 max-sm:basis-full">
+        {hint.top}
+        <FoodListNotice />
         {draft.meals.map((meal) => (
           <MealCard key={meal.key} meal={meal} meals={draft.meals} dayKcal={day.calories} edits={edits} legacyAction={legacyAction?.(meal)} />
         ))}
+        {hint.bottom}
       </div>
 
       {/* Beside the meals it stays in view and scrolls on its own. The negative margins with padding leave room for the card
@@ -51,6 +54,7 @@ export function PlanEditor({ draft, edits, weightKg, startWithTargets = false, c
         <TargetsPanel
           planned={day}
           targets={draft.targets}
+          caloriesNote={missingCalories(draft.meals)}
           onEdit={() => setEditingTargets(true)}
           onScale={() => setScaling(true)}
           editRef={editButton}

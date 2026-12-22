@@ -11,8 +11,9 @@ export interface BuilderFoods {
   foods: Food[];
   byId: Map<string, Food>;
   isLoading: boolean;
-  error: unknown;
-  refetch: () => void;
+  /** There is no food list at all: nothing can be searched, and nothing can be checked. */
+  failed: boolean;
+  refetch: () => Promise<unknown>;
   addCustomFood: FoodList["addCustomFood"];
   /** The plan's diet: foods outside it are hidden in search and marked on a row. */
   diet: ClientDiet;
@@ -45,7 +46,7 @@ export function BuilderFoodsProvider({ diet, allergies, children }: { diet: Clie
   const { foods, isLoading, error, refetch, addCustomFood } = useFoods();
   const usage = useFoodUsage();
   const byId = useMemo(() => new Map(foods.map((f) => [f.id, f])), [foods]);
-  const value = { foods, byId, isLoading, error, refetch: () => void refetch(), addCustomFood, diet, allergies, usage };
+  const value = { foods, byId, isLoading, failed: !!error && foods.length === 0, refetch, addCustomFood, diet, allergies, usage };
   return <FoodContext.Provider value={value}>{children}</FoodContext.Provider>;
 }
 

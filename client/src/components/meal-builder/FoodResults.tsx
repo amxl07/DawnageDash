@@ -81,7 +81,7 @@ function OptionBody({ option, hint }: { option: FoodOption; hint: string | null 
   if (option.kind === "custom") return <span className="font-semibold text-brand-ink">Add “{option.text}” as a custom food</span>;
   if (option.kind === "usual") {
     const { food, unit, quantity } = option.usual;
-    return <>{food.name}<span className="text-xs font-normal text-muted-foreground">{amountLabel(itemFromFood(food, unit, quantity))}</span></>;
+    return <>{food.name}<span className="text-xs font-normal text-muted-foreground">{amountLabel(itemFromFood(food, unit, quantity))}</span><FoodWarnings food={food} /></>;
   }
   const { food, unit, quantity } = option.match;
   const item = itemFromFood(food, unit, quantity);

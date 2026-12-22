@@ -1,13 +1,14 @@
 import type { ReactNode } from "react";
 import type { ClientMealProfile } from "@/hooks/useClientMealPlan";
-import { formatAmount, signedAmount } from "@/lib/nutrition/summary";
+import { DIET_LABELS, formatAmount, signedAmount } from "@/lib/nutrition/summary";
 import type { ClientDiet } from "@/lib/nutrition/types";
 
 export interface ClientContextPanelProps {
   /** First name, or null when the client has no name on file. */
   name: string | null;
   profile: ClientMealProfile;
-  diet: ClientDiet;
+  /** The diet of the plan the client has now, null without one. The assessment has no diet question, so it is labelled as the plan's. */
+  publishedDiet: ClientDiet | null;
   /** Weight change over the last 30 days, null when there are too few check-ins. */
   weightChange: number | null;
 }
@@ -23,7 +24,7 @@ function Fact({ label, strong, children }: { label: string; strong?: boolean; ch
 const Missing = ({ children }: { children: string }) => <span className="font-normal text-muted-foreground">{children}</span>;
 
 /** What the coach needs to know about the client while building their plan. */
-export function ClientContextPanel({ name, profile, diet, weightChange }: ClientContextPanelProps) {
+export function ClientContextPanel({ name, profile, publishedDiet, weightChange }: ClientContextPanelProps) {
   const who = name ?? "your client";
   const weight = profile.weightKg === null ? "no weight yet" : `${formatAmount(profile.weightKg)} kg${
     weightChange === null ? "" : weightChange === 0 ? ", no change in 30 days" : `, ${signedAmount(weightChange)} kg in 30 days`}`;
@@ -32,8 +33,8 @@ export function ClientContextPanel({ name, profile, diet, weightChange }: Client
       <h2 id="context-title" className="font-display text-lg font-medium leading-6 text-foreground">About {who}</h2>
       <dl className="flex flex-col gap-3">
         <Fact label="Goal · weight" strong>{profile.goal ?? "No goal yet"} · {weight}</Fact>
-        <Fact label="Diet · allergies" strong>
-          {diet} · {profile.allergiesUnknown ? <span className="text-danger">Couldn't read allergies</span> : null}
+        <Fact label="Published plan's diet · allergies" strong>
+          {publishedDiet ? DIET_LABELS[publishedDiet] : "no plan yet"} · {profile.allergiesUnknown ? <span className="text-danger">Couldn't read allergies</span> : null}
           {profile.allergiesUnknown && profile.allergies ? ". From the profile: " : null}
           {profile.allergies ?? (profile.allergiesUnknown ? null : "none listed")}
         </Fact>
@@ -44,7 +45,7 @@ export function ClientContextPanel({ name, profile, diet, weightChange }: Client
           {profile.nutritionAvg7d === null ? <Missing>No scores yet</Missing> : `${profile.nutritionAvg7d.toFixed(1)} / 10`}
         </Fact>
       </dl>
-      <p className="text-xs text-muted-foreground">From {name ? `${name}'s` : "the client's"} assessment and daily check-ins.</p>
+      <p className="text-xs text-muted-foreground">From {name ? `${name}'s` : "the client's"} assessment and daily check-ins, except the diet.</p>
     </section>
   );
 }

@@ -4,12 +4,10 @@ import { StatusChip } from "@/components/dash/StatusChip";
 import { Button } from "@/components/ui/button";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
-import type { planStatus } from "@/lib/nutrition/summary";
+import { DIET_LABELS, type planStatus } from "@/lib/nutrition/summary";
 import type { ClientDiet } from "@/lib/nutrition/types";
 
-const DIETS: { id: ClientDiet; label: string }[] = [
-  { id: "Vegetarian", label: "Vegetarian" }, { id: "Eggetarian", label: "Eggetarian" }, { id: "Non-Vegetarian", label: "Non-vegetarian" },
-];
+const DIETS = Object.keys(DIET_LABELS) as ClientDiet[];
 
 export interface BuilderHeaderProps {
   /** First name, or null when the client has no name on file. */
@@ -51,7 +49,7 @@ export function BuilderHeader({
             <SelectTrigger aria-label="Diet type" className="h-[26px] w-auto gap-1.5 rounded-full border-0 bg-secondary px-2.5 py-0 text-xs font-medium shadow-none">
               <SelectValue />
             </SelectTrigger>
-            <SelectContent>{DIETS.map((d) => <SelectItem key={d.id} value={d.id}>{d.label}</SelectItem>)}</SelectContent>
+            <SelectContent>{DIETS.map((d) => <SelectItem key={d} value={d}>{DIET_LABELS[d]}</SelectItem>)}</SelectContent>
           </Select>
         </div>
       </div>
