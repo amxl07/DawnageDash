@@ -2,7 +2,7 @@ import { mkdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { expect, test, type Page } from '@playwright/test';
 import { fakeSupabase } from './fake-supabase';
-import { ASHA_ID, COACH_ID, NOW, authSession } from './fixtures';
+import { ASHA_ID, COACH_ID, NOW, PRIYA_ID, authSession } from './fixtures';
 
 /** Themes to shoot. The app picks one from localStorage `dawnage-dash-theme` (next-themes). */
 export const THEMES: readonly ('light' | 'dark')[] = ['light', 'dark'];
@@ -59,7 +59,10 @@ export const ROUTES: Route[] = [
   { name: '14-admin-business', path: '/admin/business', role: 'admin', waitFor: /Business|Revenue/i },
   { name: '15-admin-payouts', path: '/admin/payouts', role: 'admin', waitFor: /Payout/i },
   { name: '17-client-overview', path: `/clients/${ASHA_ID}/overview`, role: 'coach', waitFor: 'Week 9 of 26', settleMs: 1800 },
-  { name: '18-client-nutrition', path: `/clients/${ASHA_ID}/nutrition`, role: 'coach', waitFor: 'Week 9 of 26' },
+  // A plan written before the builder: its text and 1,564 kcal must show exactly as saved.
+  { name: '18-client-nutrition', path: `/clients/${ASHA_ID}/nutrition`, role: 'coach', waitFor: '1,564' },
+  // The plan on the design canvas, saved as items.
+  { name: '21-client-nutrition-items', path: `/clients/${PRIYA_ID}/nutrition`, role: 'coach', waitFor: '124 kcal under' },
   { name: '19-client-check-ins', path: `/clients/${ASHA_ID}/check-ins`, role: 'coach', waitFor: 'Week 9 of 26' },
   { name: '16-admin-viewing-coach', path: '/coach/clients', role: 'admin', viewedCoachId: COACH_ID, waitFor: 'Viewing as Riya Menon' },
 ];

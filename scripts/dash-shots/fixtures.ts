@@ -2,6 +2,10 @@
  * Sample data for the screenshot harness: a fictional coach (Riya Menon) with eight clients, shaped like the
  * real tables (see sqlmigrationfiles/ and client/src). "Today" is fixed so every run draws the same pages.
  */
+import { toPointer, toSaveMeals } from '../../client/src/lib/nutrition/plan-io';
+import type { Food, MealPlanDraft } from '../../client/src/lib/nutrition/types';
+import { ashaMeals, foods as CANVAS } from '../fixtures/meal-plan-asha';
+
 export type Row = Record<string, unknown>;
 
 export const TODAY = '2026-12-19';
@@ -68,6 +72,10 @@ const addMonths = (date: string, months: number) => {
 const ASHA = RIYA_CLIENTS.findIndex((c) => c.name === 'Asha Rao') + 1;
 export const ASHA_ID = clientId(ASHA);
 
+/** Priya's plan is saved as items: the plan on the design canvas (1,626 kcal, targets 1,750 kcal and 110 g protein). Asha keeps her text-only plan. */
+export const PRIYA_ID = clientId(RIYA_CLIENTS.findIndex((c) => c.name === 'Priya Nair') + 1);
+export const ITEM_PLAN: MealPlanDraft = { dietType: 'Eggetarian', targets: { calories: 1750, protein: 110, carbs: null, fats: null }, meals: ashaMeals() };
+
 const coachRow = (id: string, name: string, extra: Row = {}): Row => ({
   id, email: emailOf(name), full_name: name, role: 'coach', coach_id: null, phone_number: '+919800000000', avatar_url: null,
   created_at: stamp(400), package_type: null, package_duration: null, package_start_date: null, profile_data: {},
@@ -85,7 +93,7 @@ const clientRows: Row[] = ALL_CLIENTS.map((spec, index) => {
     phone_number: `+9198${String(10000000 + index * 137).slice(0, 8)}`, avatar_url: null, created_at: stamp(spec.startedDaysAgo + 3),
     package_type: spec.pkg, package_duration: spec.months, package_start_date: startDate,
     profile_data: { goal: spec.goal, injuries: spec.injuries ?? null, medicalCondition: null, allergies: spec.allergies ?? null },
-    active_meal_plan: id === ASHA_ID ? MEAL_PLAN_ASHA : null, active_workout_plan: id === ASHA_ID ? WORKOUT_PLAN_ASHA : null,
+    active_meal_plan: id === ASHA_ID ? MEAL_PLAN_ASHA : id === PRIYA_ID ? toPointer(ITEM_PLAN) : null, active_workout_plan: id === ASHA_ID ? WORKOUT_PLAN_ASHA : null,
     training_note: id === ASHA_ID ? 'Start with machines for the first two weeks. Add 2.5 kg only when every set is clean.' : null,
     nutrition_note: id === ASHA_ID ? 'Two litres of water before 4 pm. Keep dinner light and finish by 8:30 pm.' : null,
     supplements_data: id === ASHA_ID ? JSON.stringify([{ id: 's1', name: 'Whey protein', serving: '1 scoop', timing: 'After training' }, { id: 's2', name: 'Vitamin D3', serving: '1 tablet', timing: 'With breakfast' }]) : null,
@@ -197,6 +205,11 @@ const mealPlans: Row[] = MEAL_ROWS.map(([meal, description, calories, protein, c
   id: uuid(10, n + 1), user_id: ASHA_ID, day_of_week: 'Daily', meal_type: meal, description, calories, protein, carbs, fats,
   diet_type: 'Eggetarian', calories_target: 1600, created_at: stamp(30), updated_at: stamp(9),
 }));
+/** Priya's five meals as save_meal_plan stores them, published on 12 December. */
+mealPlans.push(...toSaveMeals(ITEM_PLAN).map((meal, n): Row => ({
+  id: uuid(10, 100 + n), user_id: PRIYA_ID, day_of_week: 'Daily', ...meal,
+  diet_type: ITEM_PLAN.dietType, calories_target: ITEM_PLAN.targets.calories, created_at: stamp(7), updated_at: stamp(7),
+})));
 
 const exercise = (name: string, sets: string, reps: string, notes = '') => ({ name, sets, reps, videoLink: '', notes });
 const workoutPlanDays = [
@@ -229,6 +242,13 @@ const onboardingQuestionnaire: Row[] = clientRows.map((row, n) => ({
 // Asha's assessment answers: the client page header reads age, height, allergies and activity from these.
 Object.assign(onboardingQuestionnaire[ASHA - 1], {
   answers: JSON.stringify({ q2: '29', q3: '162', q64: 'Allergic to peanuts and prawns', q69: 'Light Activity- Exercise moderately 1–3 times a week' }),
+});
+
+Object.assign(onboardingQuestionnaire.find((row) => row.user_id === PRIYA_ID)!, {
+  answers: JSON.stringify({
+    q2: '31', q3: '158', v2_usual_meals: 'Poha or eggs for breakfast, dal and rice at the office, roti and sabzi for dinner.',
+    v2_eating_challenges: 'Office lunches and weekend dinners out.', v2_digestion: 'No',
+  }),
 });
 
 // ---------------------------------------------------------------------------------------------------------
@@ -275,11 +295,26 @@ const PORTIONS: Record<string, Portion[]> = {
 const DIET_TAG_OF = (name: string): 'veg' | 'egg' | 'non_veg' | 'vegan' =>
   /egg/i.test(name) ? 'egg' : /chicken|prawn|fish/i.test(name) ? 'non_veg' : /soy|tofu/i.test(name) ? 'vegan' : 'veg';
 
-export const FOOD_ITEMS: Row[] = FOODS.map(([name, size, unit, protein, carbs, fats], n) => ({
+/**
+ * The foods of the design canvas plan (scripts/fixtures/meal-plan-asha.ts), as reviewed rows of the food list, each with the
+ * name the old templates use for it. That name goes in as an alias, and the old row is left out, as the food review does.
+ */
+const REVIEWED: [Food, string | null][] = [
+  [CANVAS.egg, 'Whole Eggs'], [CANVAS.bread, 'Wheat Bread'], [CANVAS.milk, 'Low Fat Milk'], [CANVAS.banana, 'Banana'], [CANVAS.almonds, 'Almond'],
+  [CANVAS.rice, 'Rice (Raw)'], [CANVAS.dal, null], [CANVAS.curd, 'Curd'], [CANVAS.vegetables, 'Vegetables (Mixed)'], [CANVAS.whey, 'Whey Protein'],
+  [CANVAS.apple, 'Apple'], [CANVAS.roti, 'Roti (Phulka)'], [CANVAS.eggWhite, 'Egg Whites'], [CANVAS.lowFatPaneer, 'Low Fat Paneer'],
+  [CANVAS.fullFatPaneer, 'Full Fat Paneer'], [CANVAS.tofu, 'Soya Paneer (Tofu)'], [CANVAS.chicken, 'Chicken Breast (Raw)'], [CANVAS.peanutButter, 'Peanut Butter'],
+];
+const replaced = new Set(REVIEWED.map(([, old]) => old));
+const reviewedRows: Row[] = REVIEWED.map(([food, old]) => ({
+  ...food, aliases: old && old.toLowerCase() !== food.name.toLowerCase() ? [...food.aliases, old] : food.aliases, created_at: stamp(300), category: null, source: 'seed', hidden: false,
+}));
+
+export const FOOD_ITEMS: Row[] = [...reviewedRows, ...FOODS.map(([name, size, unit, protein, carbs, fats], n) => ({
   id: uuid(14, n + 1), name, serving_size: size, serving_unit: unit, calories: Math.round(4 * protein + 4 * carbs + 9 * fats), protein, carbs, fats, created_at: stamp(300),
   // Migration 18 columns: the template foods are verified and shared.
   verified: true, diet_tag: DIET_TAG_OF(name), aliases: [], category: null, portions: PORTIONS[name] ?? [], coach_id: null, source: 'seed', hidden: false,
-}));
+})).filter((row) => !replaced.has(row.name))];
 
 const CALORIE_LEVELS = [1200, 1400, 1600, 1800, 2000, 2200];
 const DIET_TYPES = ['Vegetarian', 'Eggetarian', 'Non-Vegetarian'] as const;
