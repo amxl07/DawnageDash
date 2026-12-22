@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import { toast } from "@/hooks/use-toast";
+import { useInView } from "@/hooks/useInView";
 import { publishToClient } from "@/lib/meal-plan-publisher";
 import type { ClientCheck } from "@/lib/nutrition/assign";
 import type { MealPlanDraft } from "@/lib/nutrition/types";
@@ -13,8 +14,7 @@ export function useSendPlans(plan: MealPlanDraft) {
   const [states, setStates] = useState<ReadonlyMap<string, SendState>>(new Map());
   const [running, setRunning] = useState(false);
   const stopped = useRef(false);
-  const mounted = useRef(true);
-  useEffect(() => { mounted.current = true; return () => { mounted.current = false; }; }, []);
+  const inView = useInView();
 
   // Closing the tab halfway would leave nobody knowing who has the plan.
   useEffect(() => {
@@ -34,7 +34,7 @@ export function useSendPlans(plan: MealPlanDraft) {
     const sent = await sendToAll(ids, (id) => publishToClient(id, plan, queryClient), (id, state) => setStates((s) => new Map(s).set(id, state)), { stopped: () => stopped.current, unsure });
     sent.forEach((result, id) => results.current.set(id, result));
     setRunning(false);
-    if (mounted.current) return;
+    if (inView()) return;
     // The coach pressed Back while it ran. It went on, so they hear how it ended wherever they are.
     const ends = Array.from(results.current.values()).map((r) => r.state);
     const missing = ends.some((state) => state !== "done");

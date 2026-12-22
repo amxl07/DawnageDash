@@ -8,7 +8,7 @@ import type { MealPlanDraft } from '../../client/src/lib/nutrition/types';
 import { phoneLines, phoneMeals } from '../fixtures/phone-reader';
 import { FAKE_SUPABASE } from './fake-supabase';
 import { COACH_ID, ITEM_PLAN, PRIYA_ID, SANA_ID, authSession, clientId, type Row } from './fixtures';
-import { NO_PLAN_ID, RPC, addFood, amount, coachPage, day, meal, open, row, storedDraft } from './meal-page';
+import { NO_PLAN_ID, RPC, addFood, amount, coachPage, day, holdPageCode, meal, open, row, storedDraft } from './meal-page';
 
 const coach = coachPage();
 const [VIKRAM_ID, RAHUL_ID] = [clientId(1), clientId(3)];
@@ -710,6 +710,33 @@ test('nothing goes out before everything about the clients has been read', async
   await expect(listed(page, 'Asha Rao')).toBeVisible();
   await expect(page.getByRole('button', { name: 'Assign to 1 client' })).toBeEnabled();
   expect(coach.writes).toEqual([]);
+});
+
+test('I3: a run that ends while the next page is still loading says how it ended', async ({ page }) => {
+  coach.allow('rpc/save_meal_plan');
+  addItemTemplate();
+  await page.addInitScript(() => {                                       // the clients page comes before this one, and its code isn't loaded yet
+    if (location.pathname !== '/coach/templates' || history.state === 'here') return;
+    history.replaceState(null, '', '/coach/clients');
+    history.pushState('here', '', '/coach/templates');
+  });
+  await templatesPage(page);
+  await card(page, /Riya canteen days/).click();
+  await page.getByRole('button', { name: 'Assign to clients' }).click();
+  await pick(page, 'Rahul Iyer');
+  let release = () => {};
+  const held = new Promise<void>((resolve) => { release = resolve; });
+  await page.route(RPC, async (route) => { await held; await route.abort('failed'); });
+  const loaded = await holdPageCode(page, 'CoachClientsPage');
+  await page.getByRole('button', { name: 'Assign to 1 client' }).click();
+  await expect(page.getByRole('button', { name: 'Stop' })).toBeVisible();
+  await page.goBack();
+  await expect(page).toHaveURL(/\/coach\/clients$/);
+  release();
+  await expect(page.getByText("We couldn't confirm that Rahul Iyer has the new plan.").first()).toBeVisible();
+  loaded();
+  await expect(page.getByRole('heading', { name: 'Clients', level: 1 })).toBeVisible();
+  await expect(page.getByRole('region', { name: /^Notifications/ })).toContainText("We couldn't confirm that Rahul Iyer has the new plan.");
 });
 
 test('150 clients: search, choose all that match, a few at a time, stop, and one message when the coach has left', async ({ page }) => {

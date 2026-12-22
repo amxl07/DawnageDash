@@ -75,3 +75,10 @@ export const startBlank = async (page: Page, calories: string, diet: string) => 
   await dialog.getByLabel('Calories').fill(calories);
   await dialog.getByRole('button', { name: 'Save targets' }).click();
 };
+/** Holds a page's own code back, as a slow connection does: until it is there, React keeps the page that was left alive, out of sight. */
+export async function holdPageCode(page: Page, name: string) {
+  let release = () => {};
+  const held = new Promise<void>((resolve) => { release = resolve; });
+  await page.route(`**/assets/${name}-*.js`, async (route) => { await held; await route.continue(); });
+  return () => release();
+}

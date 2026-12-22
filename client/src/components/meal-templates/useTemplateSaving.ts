@@ -1,9 +1,9 @@
 import { useEffect, useRef, useState } from "react";
 import type { Failure } from "@/components/meal-builder/FailureBar";
 import { useSaveMealTemplate } from "@/hooks/useTemplates";
+import { useInView } from "@/hooks/useInView";
 import { useToast } from "@/hooks/use-toast";
 import type { TemplateWork } from "@/hooks/useTemplateDraft";
-import { onThisPage } from "@/lib/leave-guard";
 import { retargetNote, TwoShared, twinOf, type MealTemplateItem, type SaveResult, type TemplateToSave } from "@/lib/meal-template-save";
 import { samePlan } from "@/lib/nutrition/draft";
 import { pairLabel } from "@/lib/nutrition/template-library";
@@ -40,12 +40,7 @@ export function useTemplateSaving({ id, coachId, work, shared, onOpen }: Templat
   const [question, setQuestion] = useState<Question | null>(null);
   const [failure, setFailure] = useState<(Failure & { retry: () => void }) | null>(null);
   const [justSaved, setJustSaved] = useState(false);
-  /** False once this template is closed or the coach is on another page: then a message has to say how it ended. */
-  const inView = useRef<() => boolean>(() => true);
-  useEffect(() => {
-    inView.current = onThisPage();
-    return () => { inView.current = () => false; };
-  }, []);
+  const inView = useInView();
 
   const { draft, opened, dirty } = work;
   const pair = { calories: draft.targets.calories, dietType: draft.dietType };
@@ -68,14 +63,14 @@ export function useTemplateSaving({ id, coachId, work, shared, onOpen }: Templat
     try { return await mutation.mutateAsync({ template, opened: from }); } catch (error) {
       const kept = readKept(id) ? "Your changes are kept on this device." : "Keep this page open: your changes aren't kept on this device.";
       const message = error instanceof TwoShared ? error.message : `${error instanceof TimedOut ? "Couldn't confirm that the template was saved." : "Couldn't save the template."} ${kept}`;
-      if (inView.current()) setFailure({ message, detail: null, retry }); else toast({ variant: "destructive", title: `Couldn't save “${template.name}”.`, description: message, duration: Infinity });
+      if (inView()) setFailure({ message, detail: null, retry }); else toast({ variant: "destructive", title: `Couldn't save “${template.name}”.`, description: message, duration: Infinity });
       return null;
     }
   };
 
   /** What a refused save asks. Nothing was saved, and nothing is lost: the changes stay where they are. */
   const ask = (result: Exclude<SaveResult, { ok: true }>, copy: TemplateToSave | null) => {
-    if (!inView.current()) {
+    if (!inView()) {
       toast({ variant: "destructive", title: `“${name}” wasn't saved.`, description: "Something about it was changed by someone else. Your changes are kept on this device: open the template to go on.", duration: Infinity });
     } else if (result.why === "refused") {
       setFailure({ message: "You don't have permission to change this template.", detail: null, retry: () => void latest.current?.save() });

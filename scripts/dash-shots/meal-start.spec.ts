@@ -9,7 +9,7 @@ import { itemFromFood, unitOptions } from '../../client/src/lib/nutrition/units'
 import { foods } from '../fixtures/meal-plan-asha';
 import { FAKE_SUPABASE } from './fake-supabase';
 import { ASHA_ID, ITEM_PLAN, PRIYA_ID, SANA_ID, type Row } from './fixtures';
-import { NO_PLAN_ID, RPC, addField, addFood, amount, coachPage, day, draftWrites, meal, open, planMenu, row, startBlank, status, storedDraft } from './meal-page';
+import { NO_PLAN_ID, RPC, addField, addFood, amount, coachPage, day, draftWrites, holdPageCode, meal, open, planMenu, row, startBlank, status, storedDraft } from './meal-page';
 
 const coach = coachPage();
 const openItemPlan = (page: Page) => open(page, PRIYA_ID, '124 kcal under');
@@ -1089,14 +1089,6 @@ test('M6: with many clients the first few show, and the search finds the rest', 
 });
 
 // ------------------------------------------------------------------------------------------- re-review of 11b
-
-/** Holds a page's own code back, as a slow connection does: until it is there, React keeps the page that was left alive, out of sight. */
-async function holdPageCode(page: Page, name: string) {
-  let release = () => {};
-  const held = new Promise<void>((resolve) => { release = resolve; });
-  await page.route(`**/assets/${name}-*.js`, async (route) => { await held; await route.continue(); });
-  return () => release();
-}
 
 /** Lets the page's timers run ahead, once it has loaded. */
 const skip = (page: Page, seconds: number) => page.clock.runFor(seconds * 1000);
