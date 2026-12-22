@@ -88,8 +88,9 @@ export interface FakeWrite { table: string; method: string; body: unknown }
 /**
  * Signs in as the given role; every request is answered from the fixtures. Returns the writes the page made.
  * Published meal plans and inserted rows are kept for this page only, so a later read returns them; the fixtures never change.
+ * `tables` is this page's copy: a test may replace a table before it opens the page.
  */
-export async function fakeSupabase(page: Page, role: 'coach' | 'admin' | 'client'): Promise<{ writes: FakeWrite[]; external: string[] }> {
+export async function fakeSupabase(page: Page, role: 'coach' | 'admin' | 'client'): Promise<{ writes: FakeWrite[]; external: string[]; tables: Record<string, Row[]> }> {
   const writes: FakeWrite[] = [];
   const tables: Record<string, Row[]> = { ...TABLES };
   const external: string[] = [];
@@ -160,5 +161,5 @@ export async function fakeSupabase(page: Page, role: 'coach' | 'admin' | 'client
     return reply(route, 404, { message: 'Unknown fake Supabase path' });
   });
 
-  return { writes, external };
+  return { writes, external, tables };
 }

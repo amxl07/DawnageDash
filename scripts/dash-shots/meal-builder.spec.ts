@@ -1,6 +1,6 @@
 /**
  * Drives the real meal plan builder against the fake Supabase (Task 11, ruling T11-14).
- * Every test ends with `noOtherWrites`: only the writes it names may have been made.
+ * A test fails when the page writes to a table the test didn't name with `allow`.
  */
 import { expect, test, type Locator, type Page } from '@playwright/test';
 import { toPointer, toSaveMeals } from '../../client/src/lib/nutrition/plan-io';
@@ -8,7 +8,7 @@ import type { MealPlanDraft } from '../../client/src/lib/nutrition/types';
 import { itemFromFood, unitOptions } from '../../client/src/lib/nutrition/units';
 import { foods } from '../fixtures/meal-plan-asha';
 import { FAKE_SUPABASE, fakeSupabase, type FakeWrite } from './fake-supabase';
-import { ASHA_ID, ITEM_PLAN, NOW, PRIYA_ID, authSession, clientId } from './fixtures';
+import { ASHA_ID, ITEM_PLAN, NOW, PRIYA_ID, authSession, clientId, type Row } from './fixtures';
 
 const DRAFT_KEY = `dawnage-meal-draft:${PRIYA_ID}`;
 const NO_PLAN_ID = clientId(6);   // Neha Kapoor: no meal plan
@@ -16,13 +16,17 @@ const RPC = '**/rest/v1/rpc/save_meal_plan';
 
 let errors: string[];
 let writes: FakeWrite[];
+let tables: Record<string, Row[]>;
+let allowed: string[];
+const allow = (...names: string[]) => { allowed.push(...names); };
 
 test.beforeEach(async ({ page }) => {
   errors = [];
   page.on('pageerror', (error) => errors.push(error.message));
   await page.clock.setFixedTime(NOW);
   await page.setViewportSize({ width: 1440, height: 900 });
-  writes = (await fakeSupabase(page, 'coach')).writes;
+  allowed = [];
+  ({ writes, tables } = await fakeSupabase(page, 'coach'));
   await page.addInitScript((session) => {
     localStorage.setItem('sb-preview-auth-token', JSON.stringify(session));
     // Records every change to a stored draft, so a test can say that nothing was written.
@@ -35,7 +39,10 @@ test.beforeEach(async ({ page }) => {
     };
   }, authSession('coach'));
 });
-test.afterEach(() => expect(errors, 'page errors').toEqual([]));
+test.afterEach(() => {
+  expect(errors, 'page errors').toEqual([]);
+  expect(writes.map((w) => w.table).filter((t) => !allowed.includes(t)), 'writes the test did not name').toEqual([]);
+});
 
 const open = async (page: Page, id: string, ready: string | RegExp) => {
   await page.goto(`/clients/${id}/nutrition`);
@@ -322,6 +329,7 @@ test('allergies are marked in words, and an unreadable answer is not "none"', as
 });
 
 test('a custom food is saved to the coach’s list, unverified, and added', async ({ page }) => {
+  allow('food_items');
   await openItemPlan(page);
   const snack = meal(page, 'evening_snack');
   await addField(page, 'Evening snack').fill('2 besan chilla');
@@ -407,6 +415,7 @@ async function makeEdits(page: Page) {
 }
 
 test('publishing sends the exact plan and clears the unpublished state', async ({ page }) => {
+  allow('rpc/save_meal_plan');
   await openItemPlan(page);
   await makeEdits(page);
   await publishButton(page).click();
@@ -421,6 +430,7 @@ test('publishing sends the exact plan and clears the unpublished state', async (
 });
 
 test('a saved plan is never called unpublished, even when the refresh after it fails', async ({ page }) => {
+  allow('rpc/save_meal_plan');
   await openItemPlan(page);
   await makeEdits(page);
   await page.route(`${FAKE_SUPABASE}/rest/v1/meal_plans**`, (route) => route.abort('failed'));
@@ -431,6 +441,7 @@ test('a saved plan is never called unpublished, even when the refresh after it f
 });
 
 test('a failed publish keeps the changes and offers Retry', async ({ page }) => {
+  allow('rpc/save_meal_plan');
   await openItemPlan(page);
   await makeEdits(page);
   await page.route(RPC, (route) => route.abort('failed'));
@@ -507,4 +518,380 @@ test('a plan that cannot be read offers Retry', async ({ page }) => {
   await page.unroute(`${FAKE_SUPABASE}/rest/v1/meal_plans**`);
   await page.getByRole('button', { name: 'Retry' }).click();
   await expect(page.getByText('124 kcal under')).toBeVisible();
+});
+
+// ------------------------------------------------------------------------------------------- fix round 1 (task 11a review)
+
+/** Changes this page's copy of one food. */
+const changeFood = (id: string, patch: Row) => { tables.food_items = tables.food_items.map((f) => (f.id === id ? { ...f, ...patch } : f)); };
+const pickDiet = async (page: Page, diet: string) => {
+  await page.getByRole('combobox', { name: 'Diet type' }).click();
+  await page.getByRole('option', { name: diet, exact: true }).click();
+};
+const answers = (value: object) => {
+  tables.onboarding_questionnaire = tables.onboarding_questionnaire.map((r) => (r.user_id === PRIYA_ID ? { ...r, answers: JSON.stringify(value) } : r));
+};
+/** Clearing a field and leaving it must give back exactly the amount the row shows, and typing must replace it. */
+async function keepsItsOwnAmount(field: Locator, value: string) {
+  await expect(field).toHaveValue(value);
+  await field.focus();
+  await field.press('Backspace');
+  await expect(field).toHaveValue('');
+  await field.blur();
+  await expect(field).toHaveValue(value);
+}
+
+test('C1: after a keyboard Delete the next food keeps its own amount', async ({ page }) => {
+  await openItemPlan(page);
+  const bread = amount(page, 'Wheat bread');
+  const milk = amount(page, 'Low fat milk');
+  await bread.focus();
+  await page.keyboard.press('Delete');
+  await page.keyboard.press('Delete');
+  await expect(milk).toBeFocused();
+  await page.keyboard.press('Backspace');                       // the amount is selected, so one key empties it
+  await expect(milk).toHaveValue('');
+  await page.keyboard.press('Tab');
+  await expect(milk).toHaveValue('200');
+  await amount(page, 'Whole egg').focus();
+  await page.keyboard.press('Delete');
+  await page.keyboard.press('Delete');
+  await expect(milk).toBeFocused();
+  await page.keyboard.type('150');
+  await page.keyboard.press('Tab');
+  await expect(milk).toHaveValue('150');
+  await expect(row(page, 'Low fat milk').getByTestId('item-kcal')).toHaveText('90 kcal');
+});
+
+test('C1: after "Refresh numbers" with a new base unit the field holds the new amount', async ({ page }) => {
+  // The plan was saved when eggs were measured in pieces; the food list now has them in grams.
+  const piece = { food_id: 'f-egg', food_name: 'Whole egg', quantity: 2, unit: 'pcs', unit_plural: 'pcs', unit_base_amount: 1, unit_grams: 50, unit_step: 1,
+    base: { serving_size: 1, serving_unit: 'pcs', calories: 72, protein: 6.3, carbs: 0.4, fats: 4.8 } };
+  const plan = structuredClone(ITEM_PLAN);
+  plan.meals[0].items[0] = piece;
+  const saved = toSaveMeals(plan);
+  tables.meal_plans = tables.meal_plans.map((r) => (r.user_id === PRIYA_ID && r.meal_type === 'Breakfast' ? { ...r, ...saved[0] } : r));
+  changeFood('f-egg', { portions: [] });
+  await openItemPlan(page);
+  const eggs = amount(page, 'Whole egg');
+  for (const then of ['clear', 'type'] as const) {
+    await expect(eggs).toHaveValue('2');
+    await page.getByRole('button', { name: 'Refresh numbers' }).click();
+    await expect(eggs).toHaveValue('100');
+    await expect(eggs).toBeFocused();
+    if (then === 'clear') await page.keyboard.press('Backspace'); else await page.keyboard.type('150');
+    await page.keyboard.press('Tab');
+    await expect(eggs).toHaveValue(then === 'clear' ? '100' : '150');
+    if (then === 'clear') {
+      await page.getByRole('button', { name: 'More plan options' }).click();
+      await page.getByRole('menuitem', { name: 'Discard unpublished changes' }).click();
+    }
+  }
+});
+
+test('C1: every other way a row changes leaves each amount its own', async ({ page }) => {
+  await openItemPlan(page);
+  const breakfast = meal(page, 'breakfast');
+  const lunch = meal(page, 'lunch');
+  const milk = amount(breakfast, 'Low fat milk');
+  // Arrow keys: the new amount is selected, so typing replaces it.
+  await milk.focus();
+  await page.keyboard.press('ArrowUp');
+  await page.keyboard.type('90');
+  await expect(milk).toHaveValue('90');
+  await milk.fill('200');
+  // Removed with the mouse.
+  await page.getByRole('button', { name: 'Remove Wheat bread' }).click();
+  await keepsItsOwnAmount(milk, '200');
+  // Duplicate, into a meal and next to its own rows.
+  await page.getByRole('button', { name: 'More options for Rice, raw' }).click();
+  await page.getByRole('menuitem', { name: 'Breakfast' }).click();
+  await keepsItsOwnAmount(amount(breakfast, 'Rice, raw'), '60');
+  await keepsItsOwnAmount(milk, '200');
+  // Replace: focus goes to the new food's amount.
+  await page.getByRole('button', { name: 'More options for Curd (dahi)' }).click();
+  await page.getByRole('menuitem', { name: 'Replace food…' }).click();
+  await expect(page.getByRole('dialog').getByRole('combobox')).toBeFocused();
+  await page.keyboard.type('low fat paneer');
+  await page.keyboard.press('Enter');
+  await page.getByRole('dialog').getByRole('button', { name: 'Replace' }).click();
+  const paneer = amount(lunch, 'Low fat paneer');
+  await expect(paneer).toBeFocused();
+  await page.keyboard.press('Backspace');
+  await page.keyboard.press('Tab');
+  await expect(paneer).toHaveValue('35');
+  // Scale, then Undo.
+  await page.getByRole('button', { name: 'Edit targets' }).click();
+  await page.getByLabel('Calories').fill('2400');
+  await page.getByRole('button', { name: 'Save targets' }).click();
+  await page.getByRole('button', { name: 'Scale to target' }).click();
+  await page.getByRole('button', { name: 'Apply' }).click();
+  await expect(milk).not.toHaveValue('200');
+  const scaled = await milk.inputValue();
+  await page.getByRole('button', { name: 'Undo' }).click();
+  await keepsItsOwnAmount(milk, '200');
+  await page.getByRole('button', { name: 'Scale to target' }).click();
+  await page.getByRole('button', { name: 'Apply' }).click();
+  await keepsItsOwnAmount(milk, scaled);
+});
+
+test('I1: a hidden food keeps its warnings but is never offered again', async ({ page }) => {
+  changeFood('f-egg', { hidden: true });
+  changeFood('f-almonds', { hidden: true });                    // "badam" is one of its other names
+  answers({ q64: 'badam' });
+  await openItemPlan(page);
+  await expect(row(page, 'Almonds')).toContainText('Check allergy: badam');
+  await pickDiet(page, 'Vegetarian');
+  await expect(row(page, 'Whole egg')).toContainText('Not vegetarian');
+  await pickDiet(page, 'Eggetarian');
+  const snack = meal(page, 'mid_morning_snack');
+  await addField(page, 'Mid-morning snack').click();
+  await expect(snack.getByRole('option')).toHaveText([/^Banana/]);  // not in "often used"
+  await addField(page, 'Mid-morning snack').fill('almond');
+  await expect(snack.getByText('No foods match “almond”.')).toBeVisible();
+});
+
+test('I1: a food that is gone says it cannot be checked', async ({ page }) => {
+  tables.food_items = tables.food_items.filter((f) => f.id !== 'f-egg');
+  await openItemPlan(page);
+  await expect(row(page, 'Whole egg')).toContainText("No longer in the food list, so it can't be checked against the diet and allergies.");
+  await expect(row(page, 'Wheat bread')).not.toContainText('No longer in the food list');
+  await expect(row(page, 'Whole egg').getByTestId('item-kcal')).toHaveText('144 kcal');
+});
+
+test('I2: says when warnings are off because the food list did not load', async ({ page }) => {
+  let asked = 0;
+  await page.route(`${FAKE_SUPABASE}/rest/v1/food_items**`, (route) => { asked += 1; return route.abort('failed'); });
+  await openItemPlan(page);
+  const notice = page.getByRole('alert').filter({ hasText: "Couldn't load the food list, so diet and allergy warnings are off." });
+  await expect(notice).toBeVisible();
+  await expect(page.getByText('unverified')).toHaveCount(0);
+  await expect(page.getByText('No longer in the food list')).toHaveCount(0);
+  const before = asked;
+  await notice.getByRole('button', { name: 'Retry' }).click();
+  await expect.poll(() => asked).toBeGreaterThan(before);
+  await expect(notice.getByRole('button', { name: 'Retry', exact: true })).toBeFocused();   // still failing, still said, still in place
+  await page.unroute(`${FAKE_SUPABASE}/rest/v1/food_items**`);
+  await notice.getByRole('button', { name: 'Retry' }).click();
+  await expect(notice).toHaveCount(0);
+  await pickDiet(page, 'Vegetarian');
+  await expect(row(page, 'Whole egg')).toContainText('Not vegetarian');
+});
+
+/** Publishes, runs `during` while the save is on its way, then lets it finish. */
+async function whilePublishing(page: Page, during: () => Promise<void>) {
+  allow('rpc/save_meal_plan');
+  let release = () => {};
+  const held = new Promise<void>((resolve) => { release = resolve; });
+  await page.route(RPC, async (route) => { await held; await route.fallback(); });
+  await publishButton(page).click();
+  await expect(page.getByRole('button', { name: 'Publishing…' })).toBeVisible();
+  await during();
+  release();
+  await expect(publishButton(page)).toBeVisible();
+}
+
+test('I3: going back to the old amount during a publish stays an unpublished change', async ({ page }) => {
+  await openItemPlan(page);
+  await amount(page, 'Rice, raw').fill('80');
+  await whilePublishing(page, async () => {
+    await amount(page, 'Rice, raw').fill('60');
+    await expect.poll(async () => (await stored(page))?.meals[2].items[0].quantity).toBe(60);   // kept even if the tab closes now
+  });
+  await expect(status(page)).toHaveText('Unpublished changes · kept on this device');
+  await expect(amount(page, 'Rice, raw')).toHaveValue('60');
+  expect((await stored(page))?.meals[2].items[0].quantity).toBe(60);
+  await page.reload();
+  await expect(amount(page, 'Rice, raw')).toHaveValue('60');
+  await expect(status(page)).toHaveText('Unpublished changes · kept on this device');
+});
+
+test('I3: Undo and Discard during a publish stay unpublished changes', async ({ page }) => {
+  await openItemPlan(page);
+  await page.getByRole('button', { name: 'Scale to target' }).click();
+  await page.getByRole('button', { name: 'Apply' }).click();
+  await whilePublishing(page, () => page.getByRole('button', { name: 'Undo' }).click());
+  await expect(status(page)).toHaveText('Unpublished changes · kept on this device');
+  await expect(amount(page, 'Low fat milk')).toHaveValue('200');
+
+  await amount(page, 'Rice, raw').fill('90');
+  await page.unroute(RPC);
+  await whilePublishing(page, async () => {
+    await page.getByRole('button', { name: 'More plan options' }).click();
+    await page.getByRole('menuitem', { name: 'Discard unpublished changes' }).click();
+  });
+  // Discard went back to the plan that was live then: the scaled one.
+  await expect(status(page)).toHaveText('Unpublished changes · kept on this device');
+  await expect(amount(page, 'Rice, raw')).not.toHaveValue('90');
+  await expect(amount(page, 'Low fat milk')).not.toHaveValue('200');
+});
+
+test('I3: a publish that fails after going back leaves the plan as it was', async ({ page }) => {
+  await openItemPlan(page);
+  await amount(page, 'Rice, raw').fill('80');
+  let release = () => {};
+  const held = new Promise<void>((resolve) => { release = resolve; });
+  await page.route(RPC, async (route) => { await held; await route.abort('failed'); });
+  await publishButton(page).click();
+  await amount(page, 'Rice, raw').fill('60');
+  release();
+  await expect(publishButton(page)).toBeVisible();
+  await expect(status(page)).toHaveText('Published 12 Dec');
+  expect(await stored(page)).toBeNull();
+});
+
+test('I4: the row keys are explained on screen while a row has the focus', async ({ page }) => {
+  await openItemPlan(page);
+  const hint = page.getByText('From the unit, the right arrow goes to lock, more options and remove.');
+  await expect(hint).toBeHidden();
+  await amount(page, 'Whole egg').focus();
+  await expect(hint).toBeInViewport({ ratio: 1 });
+  await page.keyboard.press('Tab');                                // the unit
+  await expect(hint).toBeInViewport({ ratio: 1 });
+  const before = await meal(page, 'dinner').boundingBox();
+  await page.getByRole('button', { name: 'Lock amount of Whole egg' }).focus();
+  await expect(hint).toBeHidden();
+  expect((await meal(page, 'dinner').boundingBox())!.y).toBe(before!.y);   // it takes no space, so nothing jumps
+});
+
+for (const [width, height] of [[1440, 900], [1024, 768]]) {
+  test(`I4: tabbing through every row, the hint never covers the focused field (${width})`, async ({ page }) => {
+    await page.setViewportSize({ width, height });
+    await openItemPlan(page);
+    await amount(page, 'Whole egg').focus();
+    const seen: string[] = [];
+    const covered: string[] = [];
+    for (let i = 0; i < 60 && seen.length < 28; i++) {
+      const at = await page.evaluate(async () => {
+        await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
+        const field = document.activeElement as HTMLElement;
+        if (!field.hasAttribute('data-row-keys')) return null;
+        const hint = document.getElementById('meal-builder-row-keys')!.getBoundingClientRect();
+        const f = field.getBoundingClientRect();
+        return { name: field.getAttribute('aria-label')!, clear: hint.height > 0 && (hint.top >= f.bottom || hint.bottom <= f.top), hint: Math.round(hint.top), field: Math.round(f.top) };
+      });
+      if (at) { seen.push(at.name); if (!at.clear) covered.push(JSON.stringify(at)); }
+      await page.keyboard.press('Tab');
+    }
+    expect(seen).toHaveLength(28);                                  // 14 foods, amount and unit
+    expect(covered).toEqual([]);
+  });
+}
+
+test('I4: clicking a field at the bottom of the screen does not put the hint over it', async ({ page }) => {
+  await openItemPlan(page);
+  const field = amount(page, 'Rice, raw');
+  // Clicking doesn't scroll, so put the field exactly where the hint would be.
+  await field.evaluate((el) => { document.querySelector('main')!.scrollBy(0, el.getBoundingClientRect().top - (window.innerHeight - 65)); });
+  const f = (await field.boundingBox())!;
+  await page.mouse.click(f.x + f.width / 2, f.y + 8);
+  await expect(field).toBeFocused();
+  const hint = page.getByText('From the unit, the right arrow goes to lock, more options and remove.');
+  await expect(hint).toBeInViewport({ ratio: 1 });
+  const h = (await hint.boundingBox())!;
+  expect((await field.boundingBox())!.y).toBe(f.y);
+  expect(h.y >= f.y + f.height || h.y + h.height <= f.y, JSON.stringify({ hint: h, field: f })).toBe(true);
+});
+
+test('M1, M10: allergies are marked before a food is chosen, and Escape closes only the list', async ({ page }) => {
+  answers({ q64: 'almonds, milk' });
+  await openItemPlan(page);
+  await addField(page, 'Mid-morning snack').click();
+  await expect(meal(page, 'mid_morning_snack').getByRole('option', { name: /Almonds/ })).toContainText('Check allergy: almonds');
+  await page.keyboard.press('Escape');
+  await page.getByRole('button', { name: 'More options for Curd (dahi)' }).click();
+  await page.getByRole('menuitem', { name: 'Replace food…' }).click();
+  const dialog = page.getByRole('dialog', { name: 'Replace Curd (dahi)' });
+  await expect(dialog.getByRole('combobox')).toBeFocused();
+  await page.keyboard.type('milk');
+  await expect(dialog.getByRole('option').first()).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(dialog.getByRole('option')).toHaveCount(0);
+  await expect(dialog).toBeVisible();
+  await page.keyboard.press('ArrowDown');
+  await page.keyboard.press('Enter');
+  await expect(dialog.getByRole('status').last()).toContainText('Check allergy: milk');
+  await page.keyboard.press('Escape');
+  await expect(dialog).toHaveCount(0);
+});
+
+test('M2: the About panel keeps the published plan’s diet, and says that is what it is', async ({ page }) => {
+  await openItemPlan(page);
+  await pickDiet(page, 'Non-vegetarian');
+  const about = page.getByRole('region', { name: 'About Priya' });
+  await expect(about).toContainText('Published plan');
+  await expect(about).toContainText('Eggetarian');
+  await expect(about).not.toContainText(/non-vegetarian/i);
+});
+
+test('M4: a refused amount says why', async ({ page }) => {
+  await openItemPlan(page);
+  const rice = amount(page, 'Rice, raw');
+  await rice.fill('12000');
+  await expect(row(page, 'Rice, raw').getByRole('status')).toHaveText('The most is 9,999.');
+  await rice.blur();
+  await expect(rice).toHaveValue('60');
+  await expect(row(page, 'Rice, raw').getByRole('status')).toHaveText('Still 60 g. The most is 9,999.');
+  await rice.fill('70');
+  await expect(row(page, 'Rice, raw').getByRole('status')).toHaveText('');
+});
+
+test('M6: an old failure does not come back after Discard', async ({ page }) => {
+  await openItemPlan(page);
+  await amount(page, 'Rice, raw').fill('80');
+  await page.route(RPC, (route) => route.abort('failed'));
+  await publishButton(page).click();
+  await expect(page.getByText("Couldn't publish.")).toBeVisible();
+  await page.getByRole('button', { name: 'More plan options' }).click();
+  await page.getByRole('menuitem', { name: 'Discard unpublished changes' }).click();
+  await amount(page, 'Rice, raw').fill('70');
+  await expect(status(page)).toHaveText('Unpublished changes · kept on this device');
+  await expect(page.getByText("Couldn't publish.")).toHaveCount(0);
+});
+
+test('M7, M13: at 1024 and 1280 scale lines and long titles are never cut', async ({ page }) => {
+  const plan = structuredClone(ITEM_PLAN);
+  plan.meals[4].items[1].quantity = 9;
+  tables.meal_plans = tables.meal_plans.map((r) => (r.user_id === PRIYA_ID && r.meal_type === 'Dinner' ? { ...r, ...toSaveMeals(plan)[4] } : r));
+  for (const width of [1024, 1280]) {
+    await page.setViewportSize({ width, height: 900 });
+    await open(page, PRIYA_ID, 'Targets');
+    const title = page.getByRole('textbox', { name: 'Dinner title' });
+    await expect(title).toHaveValue('Roti, egg whites and vegetables');
+    const cut = (el: Element) => el.scrollWidth > el.clientWidth || el.scrollHeight > el.clientHeight + 1;
+    expect(await title.evaluate(cut), `title at ${width}`).toBe(false);
+    await page.getByRole('button', { name: 'Edit targets' }).click();
+    await page.getByLabel('Calories').fill('1400');
+    await page.getByRole('button', { name: 'Save targets' }).click();
+    await page.getByRole('button', { name: 'Scale to target' }).click();
+    const lines = page.getByRole('list', { name: 'Amounts that change' }).getByRole('listitem');
+    await expect(lines.filter({ hasText: 'egg whites →' })).toBeVisible();
+    expect(await lines.evaluateAll((els) => els.filter((el) => el.scrollWidth > el.clientWidth).map((el) => el.textContent)), `lines at ${width}`).toEqual([]);
+    await page.evaluate((key) => localStorage.removeItem(key), DRAFT_KEY);
+  }
+});
+
+test('M11: a written meal without calories shows no share, and the total says it is missing', async ({ page }) => {
+  tables.meal_plans = tables.meal_plans.map((r) => (r.user_id === ASHA_ID && r.meal_type === 'Lunch' ? { ...r, calories: null } : r));
+  await open(page, ASHA_ID, 'Written meal');
+  await expect(meal(page, 'lunch').getByTestId('meal-kcal')).toHaveText('Not listed');
+  await expect(meal(page, 'lunch')).not.toContainText('% of day');
+  await expect(meal(page, 'dinner')).toContainText('% of day');
+  await expect(day(page)).toContainText('Lunch lists no calories, so it is not in this total.');
+});
+
+test('a click elsewhere works the first time while a food list is open', async ({ page }) => {
+  await openItemPlan(page);
+  await page.setViewportSize({ width: 1440, height: 1200 });
+  await addField(page, 'Breakfast').fill('paneer');
+  await expect(meal(page, 'breakfast').getByRole('option').first()).toBeVisible();
+  const more = page.getByRole('button', { name: 'More Banana' });
+  await more.scrollIntoViewIfNeeded();
+  const box = (await more.boundingBox())!;
+  await page.mouse.move(box.x + 10, box.y + 10);
+  await page.mouse.down();
+  await page.waitForTimeout(60);                                   // a real press takes time; the list must not move the button away
+  await page.mouse.up();
+  await expect(amount(page, 'Banana')).toHaveValue('1.5');
+  await expect(meal(page, 'breakfast').getByRole('option')).toHaveCount(0);
 });
