@@ -15,20 +15,15 @@ interface AssignTemplateToClientsDialogProps {
   open: boolean;
   onOpenChange: (open: boolean) => void;
   onConfirm: (clientIds: string[]) => Promise<void>;
-  templateType: 'workout' | 'meal';
   templateLabel: string;
 }
 
-function parseActivePlan(json: string | null, type: 'workout' | 'meal'): string {
+function parseActivePlan(json: string | null): string {
   if (!json) return 'No active plan';
   try {
     const parsed = JSON.parse(json);
-    if (type === 'workout') {
-      const parts = [parsed.level, parsed.workoutType?.replace(/_/g, ' ')].filter(Boolean);
-      if (parsed.daysPerWeek) parts.push(`${parsed.daysPerWeek}-Day`);
-      return parts.length > 0 ? parts.join(' - ') : 'No active plan';
-    }
-    const parts = [parsed.calories ? `${parsed.calories} Cal` : null, parsed.dietType].filter(Boolean);
+    const parts = [parsed.level, parsed.workoutType?.replace(/_/g, ' ')].filter(Boolean);
+    if (parsed.daysPerWeek) parts.push(`${parsed.daysPerWeek}-Day`);
     return parts.length > 0 ? parts.join(' - ') : 'No active plan';
   } catch {
     return 'No active plan';
@@ -36,7 +31,7 @@ function parseActivePlan(json: string | null, type: 'workout' | 'meal'): string 
 }
 
 export function AssignTemplateToClientsDialog({
-  open, onOpenChange, onConfirm, templateType, templateLabel,
+  open, onOpenChange, onConfirm, templateLabel,
 }: AssignTemplateToClientsDialogProps) {
   const { user, viewedCoachId } = useAuth();
   const effectiveCoachId = viewedCoachId || user?.id;
@@ -103,8 +98,6 @@ export function AssignTemplateToClientsDialog({
     onOpenChange(newOpen);
   };
 
-  const planField = templateType === 'workout' ? 'active_workout_plan' : 'active_meal_plan';
-
   return (
     <Dialog open={open} onOpenChange={handleOpenChange}>
       <DialogContent className="sm:max-w-md">
@@ -115,7 +108,7 @@ export function AssignTemplateToClientsDialog({
           </DialogTitle>
           <DialogDescription>
             Assign <span className="font-medium text-foreground">{templateLabel}</span> to selected clients.
-            Their existing {templateType} plan will be replaced.
+            Their existing workout plan will be replaced.
           </DialogDescription>
         </DialogHeader>
 
@@ -172,7 +165,7 @@ export function AssignTemplateToClientsDialog({
                             {client.full_name || "Unknown"}
                           </p>
                           <p className="text-xs text-muted-foreground truncate">
-                            {parseActivePlan(client[planField], templateType)}
+                            {parseActivePlan(client.active_workout_plan)}
                           </p>
                         </div>
                       </div>

@@ -47,18 +47,12 @@ export function useClientRow(clientId: string) {
   });
 }
 
-/** The client page header card (spec §9): who the client is, how they are doing, and the quick actions. */
-export function ClientHeader({ clientId }: { clientId: string }) {
-  const { toast } = useToast();
-  const queryClient = useQueryClient();
-  const { user } = useAuth();
-  const isAdmin = userRole(user) === "admin";
-  const today = format(new Date(), "yyyy-MM-dd");
-
-  const { data: client, isError, isFetching, refetch } = useClientRow(clientId);
-
-  // Same inputs the coach clients page gives calculateAttentionScore (60 days of check-ins, latest weekly, measurements, photos).
-  const { data: activity } = useQuery({
+/**
+ * The client's recent activity: the same inputs the coach clients page gives calculateAttentionScore
+ * (60 days of check-ins, weekly check-ins, measurements, photos). Shared with the meal plan builder through the query cache.
+ */
+export function useClientActivity(clientId: string) {
+  return useQuery({
     queryKey: ["client-header-activity", clientId],
     staleTime: 0,
     refetchOnMount: "always",
@@ -77,6 +71,19 @@ export function ClientHeader({ clientId }: { clientId: string }) {
       return { checkIns: checkIns.data ?? [], weekly: weekly.data ?? [], measurements: measurements.data ?? [], photos: photos.error ? [] : photos.data ?? [] };
     },
   });
+}
+
+/** The client page header card (spec §9): who the client is, how they are doing, and the quick actions. */
+export function ClientHeader({ clientId }: { clientId: string }) {
+  const { toast } = useToast();
+  const queryClient = useQueryClient();
+  const { user } = useAuth();
+  const isAdmin = userRole(user) === "admin";
+  const today = format(new Date(), "yyyy-MM-dd");
+
+  const { data: client, isError, isFetching, refetch } = useClientRow(clientId);
+
+  const { data: activity } = useClientActivity(clientId);
 
   const { data: answers } = useQuery({
     queryKey: ["client-header-assessment", clientId],

@@ -32,3 +32,43 @@ export function whatsappUrl(phone: string | null | undefined): string | null {
   const digits = (phone ?? '').replace(/\D/g, '');
   return digits ? `https://wa.me/${digits}` : null;
 }
+
+/** "Asha" from "Asha Rao"; null when there is no name. */
+export function firstName(fullName: string | null | undefined): string | null {
+  return fullName?.trim().split(/\s+/)[0] || null;
+}
+
+/** An assessment answer or profile field as text; a list becomes "a, b". null when it is empty. */
+export function factText(v: unknown): string | null {
+  const s = Array.isArray(v) ? v.filter((x) => typeof x === 'string').join(', ') : typeof v === 'string' || typeof v === 'number' ? String(v) : '';
+  return s.trim() || null;
+}
+
+/** The assessment's answers. null when they are there but unreadable; a client without any has {}. */
+export function assessmentAnswers(raw: unknown): Record<string, unknown> | null {
+  if (raw === null || raw === undefined) return {};
+  try {
+    const parsed = typeof raw === 'string' ? JSON.parse(raw || '{}') : raw;
+    return parsed && typeof parsed === 'object' && !Array.isArray(parsed) ? (parsed as Record<string, unknown>) : null;
+  } catch { return null; }
+}
+
+/** A client's allergies: from the assessment (q64), else from their profile. `allergiesUnknown` when the assessment can't be read: that is not "none". */
+export function allergyAnswer(answers: unknown, profileData: Record<string, unknown> | null | undefined): { allergies: string | null; allergiesUnknown: boolean } {
+  const read = assessmentAnswers(answers);
+  return { allergies: factText(read?.q64) ?? factText(profileData?.allergies), allergiesUnknown: read === null };
+}
+
+const SYMPTOMS: [id: string, label: string][] = [
+  ['q82', 'burping'], ['q83', 'fullness long after meals'], ['q84', 'bloating'], ['q85', 'poor appetite'], ['q86', 'easily upset stomach'],
+];
+
+/** Digestion symptoms from the assessment: those rated 3 or more out of 5, and constipation. null when there are none. */
+export function digestionNote(answers: Record<string, unknown>): string | null {
+  if (answers.v2_digestion === 'No') return null;
+  const found = SYMPTOMS.filter(([id]) => Number(answers[id]) >= 3).map(([id, label]) => `${label} ${Number(answers[id])} of 5`);
+  if (answers.q87 === 'Yes') found.push('constipation');
+  if (found.length === 0) return answers.v2_digestion === 'Yes' ? 'Symptoms affect eating or training' : null;
+  const text = found.join(', ');
+  return text.charAt(0).toUpperCase() + text.slice(1);
+}

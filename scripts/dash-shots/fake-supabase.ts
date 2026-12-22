@@ -1,5 +1,5 @@
 import type { Page, Request, Route } from '@playwright/test';
-import { TABLES, authSession, authUser, type Row } from './fixtures';
+import { NOW, TABLES, authSession, authUser, type Row } from './fixtures';
 
 /**
  * A fictional Supabase for the screenshot build (built with VITE_SUPABASE_URL=https://preview.invalid).
@@ -57,8 +57,8 @@ function matchesOr(row: Row, expression: string): boolean {
 
 const RESERVED = new Set(['select', 'order', 'limit', 'offset', 'on_conflict', 'columns']);
 
-function select(table: string, url: URL): Row[] {
-  let rows = [...(TABLES[table] ?? [])];
+function select(tables: Record<string, Row[]>, table: string, url: URL): Row[] {
+  let rows = [...(tables[table] ?? [])];
   for (const [key, expression] of url.searchParams) {
     if (RESERVED.has(key)) continue;
     rows = key === 'or' ? rows.filter((row) => matchesOr(row, expression)) : rows.filter((row) => matches(row, key, expression));
@@ -83,9 +83,16 @@ function select(table: string, url: URL): Row[] {
   return rows.slice(offset, limit === undefined ? undefined : offset + limit);
 }
 
-/** Signs in as the given role; every request is answered from the fixtures. Returns the writes the page made. */
-export async function fakeSupabase(page: Page, role: 'coach' | 'admin' | 'client'): Promise<{ writes: { table: string; method: string }[]; external: string[] }> {
-  const writes: { table: string; method: string }[] = [];
+export interface FakeWrite { table: string; method: string; body: unknown }
+
+/**
+ * Signs in as the given role; every request is answered from the fixtures. Returns the writes the page made.
+ * Published meal plans and inserted, changed or deleted rows are kept for this page only, so a later read returns them; the fixtures never change.
+ * `tables` is this page's copy: a test may replace a table before it opens the page.
+ */
+export async function fakeSupabase(page: Page, role: 'coach' | 'admin' | 'client'): Promise<{ writes: FakeWrite[]; external: string[]; tables: Record<string, Row[]> }> {
+  const writes: FakeWrite[] = [];
+  const tables: Record<string, Row[]> = { ...TABLES };
   const external: string[] = [];
   const session = authSession(role);
 
@@ -113,18 +120,50 @@ export async function fakeSupabase(page: Page, role: 'coach' | 'admin' | 'client
     }
     if (url.pathname.startsWith('/storage/v1/')) return reply(route, 404, { message: 'Not found' });
 
+    if (url.pathname === '/rest/v1/rpc/save_meal_plan') {
+      // Echoes the five rows the real function would return, built from the call's arguments.
+      const args = request.postData() ? JSON.parse(request.postData()!) : {};
+      const meals = (Array.isArray(args.p_meals) ? args.p_meals : []) as Row[];
+      const pointer = (args.p_pointer ?? {}) as Row;
+      writes.push({ table: 'rpc/save_meal_plan', method: 'POST', body: args });
+      const now = NOW.toISOString();
+      const saved: Row[] = meals.map((meal, n) => ({
+        id: `00000000-0000-4000-8000-${String(900 + n).padStart(12, '0')}`, user_id: args.p_client, day_of_week: 'Daily',
+        meal_type: meal.meal_type, description: meal.description, calories: meal.calories, protein: meal.protein, carbs: meal.carbs, fats: meal.fats,
+        items: meal.items ?? null, calories_target: pointer.calories ?? null, diet_type: pointer.dietType ?? null, created_at: now, updated_at: now,
+      }));
+      tables.meal_plans = [...tables.meal_plans.filter((row) => row.user_id !== args.p_client), ...saved];
+      tables.users = tables.users.map((row) => (row.id === args.p_client ? { ...row, active_meal_plan: JSON.stringify(pointer) } : row));
+      return reply(route, 200, saved);
+    }
     if (url.pathname.startsWith('/rest/v1/rpc/')) return reply(route, 200, []);
     if (url.pathname.startsWith('/rest/v1/')) {
       const table = url.pathname.split('/').at(-1) ?? '';
       const method = request.method();
       if (method !== 'GET' && method !== 'HEAD') {
-        writes.push({ table, method });
         const body = request.postData() ? JSON.parse(request.postData()!) : {};
-        const echoed = (Array.isArray(body) ? body : [body]) as Row[];
+        writes.push({ table, method, body });
+        const sent = (Array.isArray(body) ? body : [body]) as Row[];
+        const all = tables[table] ?? [];
+        let echoed: Row[];
+        if (method === 'POST') {
+          echoed = sent.map((row, n) => ({ id: `00000000-0000-4000-9000-${String(writes.length * 100 + n).padStart(12, '0')}`, hidden: false, ...row }));
+          tables[table] = [...all, ...echoed];
+        } else {
+          // Like the real one: the rows the filters match are changed or removed, and those are what comes back.
+          const found = new Set(select(tables, table, url));
+          echoed = method === 'DELETE' ? Array.from(found) : [];
+          tables[table] = method === 'DELETE' ? all.filter((row) => !found.has(row)) : all.map((row) => {
+            if (!found.has(row)) return row;
+            const changed = { ...row, ...sent[0] };
+            echoed.push(changed);
+            return changed;
+          });
+        }
         const wantsRows = (request.headers().prefer ?? '').includes('return=representation');
         return wantsRows ? reply(route, method === 'POST' ? 201 : 200, (request.headers().accept ?? '').includes('vnd.pgrst.object') ? echoed[0] : echoed) : reply(route, method === 'POST' ? 201 : 204, undefined);
       }
-      const rows = select(table, url);
+      const rows = select(tables, table, url);
       const total = rows.length;
       const headers = { 'content-range': total ? `0-${total - 1}/${total}` : '*/0' };
       if ((request.headers().accept ?? '').includes('vnd.pgrst.object')) {
@@ -136,5 +175,5 @@ export async function fakeSupabase(page: Page, role: 'coach' | 'admin' | 'client
     return reply(route, 404, { message: 'Unknown fake Supabase path' });
   });
 
-  return { writes, external };
+  return { writes, external, tables };
 }

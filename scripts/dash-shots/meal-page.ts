@@ -1,0 +1,77 @@
+/** What the meal plan interaction specs share: the coach's page on the fake Supabase, and where things are on it. */
+import { expect, test, type Locator, type Page } from '@playwright/test';
+import type { MealPlanDraft } from '../../client/src/lib/nutrition/types';
+import { fakeSupabase, type FakeWrite } from './fake-supabase';
+import { NOW, authSession, clientId, type Row } from './fixtures';
+
+export const NO_PLAN_ID = clientId(6);   // Neha Kapoor: no meal plan
+export const RPC = '**/rest/v1/rpc/save_meal_plan';
+
+export interface CoachPage { writes: FakeWrite[]; tables: Record<string, Row[]>; /** Names a table the test may write to. */ allow: (...names: string[]) => void }
+
+/** Opens every test of the file as the coach. A test fails on a page error, and when the page writes to a table it didn't allow. */
+export function coachPage(): CoachPage {
+  let errors: string[] = [];
+  let allowed: string[] = [];
+  const state: CoachPage = { writes: [], tables: {}, allow: (...names) => { allowed.push(...names); } };
+  test.beforeEach(async ({ page }) => {
+    errors = [];
+    allowed = [];
+    page.on('pageerror', (error) => errors.push(error.message));
+    await page.clock.setFixedTime(NOW);
+    await page.setViewportSize({ width: 1440, height: 900 });
+    const fake = await fakeSupabase(page, 'coach');
+    state.writes = fake.writes;
+    state.tables = fake.tables;
+    await page.addInitScript((session) => {
+      localStorage.setItem('sb-preview-auth-token', JSON.stringify(session));
+      // Records every change to a stored draft, so a test can say that nothing was written.
+      const log: string[] = [];
+      (window as unknown as { draftWrites: string[] }).draftWrites = log;
+      const set = Storage.prototype.setItem;
+      Storage.prototype.setItem = function (key: string, value: string) {
+        if (key.startsWith('dawnage-meal-draft')) log.push(key);
+        return set.call(this, key, value);
+      };
+    }, authSession('coach'));
+  });
+  test.afterEach(() => {
+    expect(errors, 'page errors').toEqual([]);
+    expect(state.writes.map((w) => w.table).filter((t) => !allowed.includes(t)), 'writes the test did not name').toEqual([]);
+  });
+  return state;
+}
+
+export const open = async (page: Page, id: string, ready: string | RegExp) => {
+  await page.goto(`/clients/${id}/nutrition`);
+  await expect(page.getByText(ready).first()).toBeVisible();
+};
+
+export const meal = (page: Page, key: string) => page.getByTestId(`meal-${key}`);
+export const row = (scope: Page | Locator, food: string) => scope.getByRole('group', { name: food, exact: true });
+export const amount = (scope: Page | Locator, food: string) => scope.getByRole('spinbutton', { name: `Amount of ${food}` });
+export const addField = (page: Page, label: string) => page.getByRole('combobox', { name: `Add food to ${label}` });
+export const day = (page: Page) => page.getByTestId('target-calories');
+export const status = (page: Page) => page.getByRole('region', { name: 'Meal plan', exact: true }).getByRole('status');
+export const draftWrites = (page: Page): Promise<string[]> => page.evaluate(() => (window as unknown as { draftWrites: string[] }).draftWrites);
+export const storedDraft = (page: Page, id: string): Promise<MealPlanDraft | null> =>
+  page.evaluate((key) => JSON.parse(localStorage.getItem(key) ?? 'null'), `dawnage-meal-draft:${id}`);
+export const planMenu = async (page: Page, item: string) => {
+  await page.getByRole('button', { name: 'More plan options' }).click();
+  await page.getByRole('menuitem', { name: item }).click();
+};
+/** Types a food and adds the first result, once the list has it (a new plan loads the food list only then). */
+export const addFood = async (page: Page, label: string, text: string) => {
+  await addField(page, label).fill(text);
+  await expect(page.getByRole('option').first()).toContainText('Enter to add');
+  await addField(page, label).press('Enter');
+};
+/** "Start blank", with the targets and diet type it asks for. */
+export const startBlank = async (page: Page, calories: string, diet: string) => {
+  await page.getByRole('button', { name: 'Start blank' }).click();
+  const dialog = page.getByRole('dialog', { name: 'Daily targets' });
+  await dialog.getByLabel('Diet type').click();
+  await page.getByRole('option', { name: diet, exact: true }).click();
+  await dialog.getByLabel('Calories').fill(calories);
+  await dialog.getByRole('button', { name: 'Save targets' }).click();
+};

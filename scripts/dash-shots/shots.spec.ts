@@ -2,7 +2,8 @@ import { mkdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { expect, test, type Page } from '@playwright/test';
 import { fakeSupabase } from './fake-supabase';
-import { ASHA_ID, COACH_ID, NOW, authSession } from './fixtures';
+import { ASHA_ID, COACH_ID, ITEM_PLAN, NOW, PRIYA_ID, SANA_ID, authSession, type Row } from './fixtures';
+import { toTemplateContent } from '../../client/src/lib/nutrition/plan-io';
 
 /** Themes to shoot. The app picks one from localStorage `dawnage-dash-theme` (next-themes). */
 export const THEMES: readonly ('light' | 'dark')[] = ['light', 'dark'];
@@ -26,10 +27,26 @@ type Route = {
   viewedCoachId?: string;
   /** Text that must be in the page before the shot, proving it loaded fixture data (hidden text on a phone still counts). */
   waitFor: string | RegExp;
+  /** Changes this page's copy of the sample data before the page opens. */
+  data?: (tables: Record<string, Row[]>) => void;
   /** Runs once the page is ready, e.g. to open a tab. */
   before?: (page: Page) => Promise<void>;
   /** Extra time for charts that animate in. */
   settleMs?: number;
+};
+
+/** One of Riya's own templates, made of foods: the plan on the design canvas. */
+const addItemTemplate = (tables: Record<string, Row[]>) => {
+  tables.meal_templates = [...tables.meal_templates, {
+    id: 'items', name: 'Riya canteen days', calories_target: 1750, diet_type: 'Eggetarian', coach_id: COACH_ID, content: toTemplateContent(ITEM_PLAN),
+    created_at: '2026-12-01T10:00:00', updated_at: '2026-12-12T06:30:00',
+  }];
+};
+const openMealTemplates = (page: Page) => page.getByRole('tab', { name: 'Meal Plan' }).click();
+const openItemTemplate = async (page: Page) => {
+  await openMealTemplates(page);
+  await page.getByRole('button', { name: /Riya canteen days/ }).click();
+  await expect(page.getByText('124 kcal under')).toBeVisible();
 };
 
 /** Later tasks add routes here. */
@@ -59,7 +76,49 @@ export const ROUTES: Route[] = [
   { name: '14-admin-business', path: '/admin/business', role: 'admin', waitFor: /Business|Revenue/i },
   { name: '15-admin-payouts', path: '/admin/payouts', role: 'admin', waitFor: /Payout/i },
   { name: '17-client-overview', path: `/clients/${ASHA_ID}/overview`, role: 'coach', waitFor: 'Week 9 of 26', settleMs: 1800 },
-  { name: '18-client-nutrition', path: `/clients/${ASHA_ID}/nutrition`, role: 'coach', waitFor: 'Week 9 of 26' },
+  // A plan written before the builder: its text and 1,564 kcal must show exactly as saved.
+  { name: '18-client-nutrition', path: `/clients/${ASHA_ID}/nutrition`, role: 'coach', waitFor: '1,564' },
+  // The plan on the design canvas, saved as items.
+  { name: '21-client-nutrition-items', path: `/clients/${PRIYA_ID}/nutrition`, role: 'coach', waitFor: '124 kcal under' },
+  // No plan yet: what the client sees in the app now, and the ways to start one.
+  { name: '22-client-nutrition-start', path: `/clients/${SANA_ID}/nutrition`, role: 'coach', waitFor: 'Sana currently sees the shared 1,600 kcal Vegetarian template in the app.' },
+  {
+    name: '23-client-nutrition-convert', path: `/clients/${ASHA_ID}/nutrition`, role: 'coach', waitFor: '1,564',
+    before: async (page) => {
+      // One part confirmed, one skipped, one to confirm, and one with no food of that name.
+      await page.getByRole('button', { name: 'Convert breakfast to items' }).click();
+      const part = (text: string) => page.getByRole('dialog').getByRole('listitem', { name: text });
+      await part('Wheat Bread (2 pcs)').getByRole('button', { name: 'Confirm' }).click();
+      await part('Whole Eggs (1 pcs)').getByRole('button', { name: 'Skip' }).click();
+      await expect(page.getByText('2 parts are still to confirm or skip.')).toBeVisible();
+      await part('Egg Whites (6 pcs)').getByRole('button', { name: 'Confirm' }).focus();
+    },
+  },
+  {
+    name: '24-template-library', path: '/coach/templates', role: 'coach', waitFor: /templates/i, data: addItemTemplate,
+    before: async (page) => { await openMealTemplates(page); await expect(page.getByText('4 templates')).toBeVisible(); },
+  },
+  {
+    name: '25-template-library-shared', path: '/coach/templates', role: 'coach', waitFor: /templates/i,
+    before: async (page) => { await openMealTemplates(page); await page.getByRole('tab', { name: 'Shared' }).click(); await expect(page.getByText('18 templates')).toBeVisible(); },
+  },
+  { name: '26-template-builder', path: '/coach/templates', role: 'coach', waitFor: /templates/i, data: addItemTemplate, before: openItemTemplate },
+  {
+    // Who loses what, before anything is sent: an allergy, another diet type, a plan that is replaced and one that isn't there yet.
+    name: '27-template-assign', path: '/coach/templates', role: 'coach', waitFor: /templates/i,
+    data: (tables) => {
+      addItemTemplate(tables);
+      tables.onboarding_questionnaire = tables.onboarding_questionnaire.map((r) => (r.user_id === ASHA_ID ? { ...r, answers: JSON.stringify({ q64: 'Allergic to milk' }) } : r));
+    },
+    before: async (page) => {
+      await openItemTemplate(page);
+      await page.getByRole('button', { name: 'Assign to clients' }).click();
+      const dialog = page.getByRole('dialog');
+      for (const name of ['Asha Rao', 'Sana Qureshi', 'Priya Nair', 'Neha Kapoor']) await dialog.getByRole('checkbox', { name }).click();
+      await dialog.getByRole('button', { name: 'Check 4 clients' }).click();
+      await expect(dialog.getByRole('button', { name: 'Assign to 4 clients' })).toBeEnabled();
+    },
+  },
   { name: '19-client-check-ins', path: `/clients/${ASHA_ID}/check-ins`, role: 'coach', waitFor: 'Week 9 of 26' },
   { name: '16-admin-viewing-coach', path: '/coach/clients', role: 'admin', viewedCoachId: COACH_ID, waitFor: 'Viewing as Riya Menon' },
 ];
@@ -94,6 +153,7 @@ for (const theme of THEMES) {
         await page.clock.setFixedTime(NOW);
         await page.setViewportSize({ width: viewport.width, height: viewport.height });
         const fake = await fakeSupabase(page, route.role ?? 'coach');
+        route.data?.(fake.tables);
 
         const session = route.role ? authSession(route.role) : null;
         await page.addInitScript(({ session, viewedUserId, viewedCoachId, theme }) => {

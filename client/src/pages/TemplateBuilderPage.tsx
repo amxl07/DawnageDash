@@ -18,18 +18,17 @@ import {
   type Level,
   WORKOUT_HIERARCHY, BEGINNER_GYM_DAYS,
   WORKOUT_TYPE_LABELS, SUB_CATEGORY_LABELS,
-  CALORIE_OPTIONS, DIET_OPTIONS,
   formatTypeLabel,
 } from "@/lib/workout-constants";
-import type { DietType } from "@/lib/workout-constants";
 import {
-  useWorkoutTemplateList, useMealTemplateList,
-  useDeleteWorkoutTemplate, useDeleteMealTemplate,
+  useWorkoutTemplateList,
+  useDeleteWorkoutTemplate,
   useTemplatePermissions, useDistinctWorkoutTypes, useDistinctSubCategories,
-  type WorkoutHierarchyKey, type WorkoutTemplateGroup, type MealTemplateItem,
+  type WorkoutHierarchyKey, type WorkoutTemplateGroup,
 } from "@/hooks/useTemplates";
 import { WorkoutTemplateTable } from "@/components/WorkoutTemplateTable";
-import { MealTemplateTable } from "@/components/MealTemplateTable";
+import { MealTemplatesTab } from "@/components/meal-templates/MealTemplatesTab";
+import { leavePage } from "@/hooks/useLeaveGuard";
 
 type Scope = 'global' | 'mine';
 
@@ -61,17 +60,13 @@ export default function TemplateBuilderPage() {
   const [activeTab, setActiveTab] = useState<'workout' | 'meal'>('workout');
   const [scope, setScope] = useState<Scope>(role === 'admin' ? 'global' : 'mine');
   const [selectedWorkout, setSelectedWorkout] = useState<WorkoutHierarchyKey | null>(null);
-  const [selectedMeal, setSelectedMeal] = useState<MealTemplateItem | null>(null);
   const [showNewWorkoutDialog, setShowNewWorkoutDialog] = useState(false);
-  const [showNewMealDialog, setShowNewMealDialog] = useState(false);
   const [searchQuery, setSearchQuery] = useState('');
 
   // Queries
   const { data: workoutTemplates = [], isLoading: loadingWorkouts } = useWorkoutTemplateList(scope, scope === 'mine' ? effectiveCoachId! : undefined);
-  const { data: mealTemplates = [], isLoading: loadingMeals } = useMealTemplateList(scope, scope === 'mine' ? effectiveCoachId! : undefined);
 
   const deleteWorkout = useDeleteWorkoutTemplate();
-  const deleteMeal = useDeleteMealTemplate();
 
   const canEdit = scope === 'global' ? permissions.canEditGlobal : true;
 
@@ -117,17 +112,6 @@ export default function TemplateBuilderPage() {
     return tree;
   }, [workoutTemplates, searchQuery]);
 
-  // Filter meal templates by search
-  const filteredMeals = useMemo(() => {
-    if (!searchQuery) return mealTemplates;
-    const query = searchQuery.toLowerCase();
-    return mealTemplates.filter(t =>
-      t.name.toLowerCase().includes(query) ||
-      t.dietType.toLowerCase().includes(query) ||
-      String(t.caloriesTarget).includes(query)
-    );
-  }, [mealTemplates, searchQuery]);
-
   const isWorkoutSelected = (t: WorkoutTemplateGroup) =>
     selectedWorkout &&
     selectedWorkout.level === t.level &&
@@ -151,17 +135,6 @@ export default function TemplateBuilderPage() {
     }
   };
 
-  const handleDeleteMeal = async (id: string) => {
-    if (!confirm('Delete this meal template? This cannot be undone.')) return;
-    try {
-      await deleteMeal.mutateAsync(id);
-      if (selectedMeal?.id === id) setSelectedMeal(null);
-      toast({ title: "Deleted", description: "Meal template deleted." });
-    } catch (err: any) {
-      toast({ title: "Error", description: err.message, variant: "destructive" });
-    }
-  };
-
   const makeWorkoutKey = (t: WorkoutTemplateGroup): WorkoutHierarchyKey => ({
     level: t.level as Level,
     workoutType: t.workoutType,
@@ -178,11 +151,13 @@ export default function TemplateBuilderPage() {
         <div>
           <h1 className="text-2xl font-bold tracking-tight">Template Builder</h1>
           <p className="text-muted-foreground text-sm">
-            {scope === 'global' ? 'Manage global templates used by all coaches' : 'Build and manage your personal templates'}
+            {activeTab === 'meal' ? 'Meal plans to start from and assign to clients'
+              : scope === 'global' ? 'Manage global templates used by all coaches' : 'Build and manage your personal templates'}
           </p>
         </div>
-        <div className="flex items-center gap-3">
-          <Select value={scope} onValueChange={(v) => { setScope(v as Scope); setSelectedWorkout(null); setSelectedMeal(null); setSearchQuery(''); }}>
+        {/* The meal templates have these two in their own list. */}
+        {activeTab === 'workout' && <div className="flex items-center gap-3">
+          <Select value={scope} onValueChange={(v) => { setScope(v as Scope); setSelectedWorkout(null); setSearchQuery(''); }}>
             <SelectTrigger className="w-[180px]">
               <SelectValue />
             </SelectTrigger>
@@ -198,17 +173,17 @@ export default function TemplateBuilderPage() {
 
           {canEdit && (
             <Button
-              onClick={() => activeTab === 'workout' ? setShowNewWorkoutDialog(true) : setShowNewMealDialog(true)}
+              onClick={() => setShowNewWorkoutDialog(true)}
             >
               <Plus className="w-4 h-4 mr-2" />
               New Template
             </Button>
           )}
-        </div>
+        </div>}
       </div>
 
       {/* Primary Tabs */}
-      <Tabs value={activeTab} onValueChange={(v) => { setActiveTab(v as 'workout' | 'meal'); setSelectedWorkout(null); setSelectedMeal(null); setSearchQuery(''); }}>
+      <Tabs value={activeTab} onValueChange={(v) => leavePage(() => { setActiveTab(v as 'workout' | 'meal'); setSelectedWorkout(null); setSearchQuery(''); })}>
         <TabsList>
           <TabsTrigger value="workout" className="gap-2">
             <Dumbbell className="w-4 h-4" /> Workout
@@ -339,93 +314,7 @@ export default function TemplateBuilderPage() {
 
         {/* Meal Tab */}
         <TabsContent value="meal" className="mt-4">
-          <div className="grid grid-cols-1 lg:grid-cols-[320px_1fr] gap-6">
-            {/* Meal Template List */}
-            <Card>
-              <CardHeader className="pb-3">
-                <CardTitle className="text-sm font-semibold uppercase tracking-wide text-muted-foreground">
-                  {scope === 'global' ? 'Global' : 'My'} Meal Templates
-                </CardTitle>
-                <div className="relative mt-2">
-                  <Search className="absolute left-2.5 top-1/2 -translate-y-1/2 w-3.5 h-3.5 text-muted-foreground" />
-                  <Input
-                    placeholder="Search templates..."
-                    value={searchQuery}
-                    onChange={(e) => setSearchQuery(e.target.value)}
-                    className="h-8 pl-8 text-xs"
-                  />
-                </div>
-              </CardHeader>
-              <CardContent className="p-0">
-                <ScrollArea className="h-[calc(100vh-380px)]">
-                  {loadingMeals ? (
-                    <div className="flex items-center justify-center py-8">
-                      <div className="w-6 h-6 border-2 border-primary border-t-transparent rounded-full animate-spin" />
-                    </div>
-                  ) : filteredMeals.length === 0 ? (
-                    <div className="px-4 py-8 text-center text-sm text-muted-foreground">
-                      {searchQuery ? 'No templates match your search.' : 'No templates found. Create one to get started.'}
-                    </div>
-                  ) : (
-                    <div className="divide-y">
-                      {filteredMeals.map((t) => {
-                        const isSelected = selectedMeal?.id === t.id;
-                        return (
-                          <div
-                            key={t.id}
-                            className={`flex items-center justify-between px-4 py-3 cursor-pointer hover:bg-accent/50 transition-colors ${isSelected ? 'bg-accent' : ''}`}
-                            onClick={() => setSelectedMeal(t)}
-                          >
-                            <div className="flex-1 min-w-0">
-                              <p className="text-sm font-medium truncate">
-                                {t.caloriesTarget} Cal - {t.dietType}
-                              </p>
-                              <p className="text-xs text-muted-foreground">{t.name}</p>
-                            </div>
-                            <div className="flex items-center gap-1">
-                              {canEdit && (
-                                <Button
-                                  variant="ghost"
-                                  size="icon"
-                                  className="h-7 w-7 text-muted-foreground hover:text-destructive"
-                                  onClick={(e) => { e.stopPropagation(); handleDeleteMeal(t.id); }}
-                                >
-                                  <Trash2 className="w-3.5 h-3.5" />
-                                </Button>
-                              )}
-                              <ChevronRight className="w-4 h-4 text-muted-foreground" />
-                            </div>
-                          </div>
-                        );
-                      })}
-                    </div>
-                  )}
-                </ScrollArea>
-              </CardContent>
-            </Card>
-
-            {/* Meal Editor */}
-            <div>
-              {selectedMeal ? (
-                <MealTemplateTable
-                  template={selectedMeal}
-                  canEdit={canEdit}
-                  scope={scope}
-                  coachId={effectiveCoachId}
-                  canEditGlobal={permissions.canEditGlobal}
-                  onSaved={(updated) => setSelectedMeal(updated)}
-                  onCloned={(newItem) => { setScope('mine'); setSelectedMeal(newItem); }}
-                />
-              ) : (
-                <Card className="flex items-center justify-center h-[calc(100vh-320px)]">
-                  <div className="text-center text-muted-foreground">
-                    <UtensilsCrossed className="w-12 h-12 mx-auto mb-3 opacity-30" />
-                    <p className="text-sm">Select a template from the list to edit</p>
-                  </div>
-                </Card>
-              )}
-            </div>
-          </div>
+          <MealTemplatesTab scope={scope} onScope={(next) => { setScope(next); setSelectedWorkout(null); setSearchQuery(''); }} coachId={effectiveCoachId} />
         </TabsContent>
       </Tabs>
 
@@ -436,15 +325,6 @@ export default function TemplateBuilderPage() {
         scope={scope}
         coachId={effectiveCoachId}
         onCreated={(key) => { setSelectedWorkout(key); setShowNewWorkoutDialog(false); }}
-      />
-
-      {/* New Meal Template Dialog */}
-      <NewMealTemplateDialog
-        open={showNewMealDialog}
-        onOpenChange={setShowNewMealDialog}
-        scope={scope}
-        coachId={effectiveCoachId}
-        onCreated={(item) => { setSelectedMeal(item); setShowNewMealDialog(false); }}
       />
     </div>
   );
@@ -672,114 +552,6 @@ function NewWorkoutTemplateDialog({
         <DialogFooter>
           <Button variant="outline" onClick={() => onOpenChange(false)}>Cancel</Button>
           <Button onClick={handleCreate} disabled={!isValid}>Create</Button>
-        </DialogFooter>
-      </DialogContent>
-    </Dialog>
-  );
-}
-
-// ============================================================================
-// New Meal Template Dialog
-// ============================================================================
-
-function NewMealTemplateDialog({
-  open, onOpenChange, scope, coachId, onCreated,
-}: {
-  open: boolean;
-  onOpenChange: (open: boolean) => void;
-  scope: Scope;
-  coachId: string | null;
-  onCreated: (item: MealTemplateItem) => void;
-}) {
-  const { toast } = useToast();
-  const [name, setName] = useState('');
-  const [caloriesTarget, setCaloriesTarget] = useState<number>(1200);
-  const [dietType, setDietType] = useState<DietType>('Vegetarian');
-
-  const handleCreate = async () => {
-    const emptyContent = JSON.stringify({
-      breakfast: { name: '', calories: 0, protein: 0, carbs: 0, fats: 0 },
-      mid_morning_snack: { name: '', calories: 0, protein: 0, carbs: 0, fats: 0 },
-      lunch: { name: '', calories: 0, protein: 0, carbs: 0, fats: 0 },
-      evening_snack: { name: '', calories: 0, protein: 0, carbs: 0, fats: 0 },
-      dinner: { name: '', calories: 0, protein: 0, carbs: 0, fats: 0 },
-    });
-
-    const templateCoachId = scope === 'global' ? null : coachId;
-
-    try {
-      const { data, error } = await (await import("@/lib/supabase")).supabase
-        .from('meal_templates')
-        .insert({
-          name: name || `${caloriesTarget} Cal ${dietType}`,
-          calories_target: caloriesTarget,
-          diet_type: dietType,
-          coach_id: templateCoachId,
-          content: emptyContent,
-        })
-        .select()
-        .single();
-
-      if (error) throw error;
-
-      onCreated({
-        id: data.id,
-        name: data.name,
-        caloriesTarget: data.calories_target,
-        dietType: data.diet_type,
-        coachId: data.coach_id,
-        content: data.content,
-      });
-      setName('');
-    } catch (err: any) {
-      toast({ title: "Error", description: err.message, variant: "destructive" });
-    }
-  };
-
-  return (
-    <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent>
-        <DialogHeader>
-          <DialogTitle>New Meal Template</DialogTitle>
-        </DialogHeader>
-        <div className="space-y-4 py-2">
-          <div className="space-y-2">
-            <Label>Template Name (optional)</Label>
-            <Input
-              placeholder="e.g., High Protein Veg"
-              value={name}
-              onChange={(e) => setName(e.target.value)}
-            />
-          </div>
-          <div className="space-y-2">
-            <Label>Calorie Target</Label>
-            <Select value={String(caloriesTarget)} onValueChange={(v) => setCaloriesTarget(Number(v))}>
-              <SelectTrigger><SelectValue /></SelectTrigger>
-              <SelectContent>
-                {CALORIE_OPTIONS.map(c => (
-                  <SelectItem key={c} value={String(c)}>{c} Cal</SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
-          </div>
-          <div className="space-y-2">
-            <Label>Diet Type</Label>
-            <Select value={dietType} onValueChange={(v) => setDietType(v as DietType)}>
-              <SelectTrigger><SelectValue /></SelectTrigger>
-              <SelectContent>
-                {DIET_OPTIONS.map(d => (
-                  <SelectItem key={d} value={d}>{d}</SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
-          </div>
-          <Badge variant="outline" className="text-xs">
-            {scope === 'global' ? 'Global Template' : 'Personal Template'}
-          </Badge>
-        </div>
-        <DialogFooter>
-          <Button variant="outline" onClick={() => onOpenChange(false)}>Cancel</Button>
-          <Button onClick={handleCreate}>Create</Button>
         </DialogFooter>
       </DialogContent>
     </Dialog>
