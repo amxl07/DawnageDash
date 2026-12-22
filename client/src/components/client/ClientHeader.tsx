@@ -83,10 +83,10 @@ export function ClientHeader({ clientId }: { clientId: string }) {
     staleTime: 0,
     refetchOnMount: "always",
     queryFn: async () => {
-      const { data, error } = await supabase.from("onboarding_questionnaire").select("answers").eq("user_id", clientId).maybeSingle();
+      const { data, error } = await supabase.from("onboarding_questionnaire").select("answers").eq("user_id", clientId).order("created_at", { ascending: false }).limit(1);
       if (error) throw error;
       try {
-        return parseAnswers(data?.answers);
+        return parseAnswers(data?.[0]?.answers);
       } catch {
         return {};
       }
