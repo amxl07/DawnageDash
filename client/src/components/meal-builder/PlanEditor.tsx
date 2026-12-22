@@ -36,7 +36,7 @@ export function PlanEditor({ draft, edits, weightKg, startWithTargets = false, c
     <div className="flex flex-wrap items-start gap-5">
       <p id={ROW_KEYS_ID} hidden>Up and down arrows change the amount. From the unit, the right arrow goes to lock, more options and remove.</p>
 
-      <div className="flex min-w-0 grow-[999] basis-[560px] flex-col gap-4 max-sm:basis-full">
+      <div className="flex min-w-0 grow-[999] basis-[520px] flex-col gap-4 max-sm:basis-full">
         {draft.meals.map((meal) => (
           <MealCard key={meal.key} meal={meal} meals={draft.meals} dayKcal={day.calories} edits={edits} legacyAction={legacyAction?.(meal)} />
         ))}

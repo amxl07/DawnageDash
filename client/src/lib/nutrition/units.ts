@@ -97,7 +97,9 @@ export function itemUnitOptions(item: MealItem, food: Food | undefined): UnitOpt
     grams: item.unit_grams, step: isMassUnit(item.unit) ? 'mass' : item.unit_step ?? 0.5,
   };
   const fits = food && food.serving_unit === item.base.serving_unit;
-  const options = fits ? unitOptions(food) : unitOptions({ serving_unit: item.base.serving_unit, portions: [] } as unknown as Food);
+  const known = fits ? unitOptions(food) : unitOptions({ serving_unit: item.base.serving_unit, portions: [] } as unknown as Food);
+  // A list can't hold the same name twice, so the first of a repeated name wins.
+  const options = known.filter((o, i) => known.findIndex((other) => other.id === o.id) === i);
   const at = options.findIndex((o) => o.id === current.id);
   if (at < 0) return [...options, current];
   return options.map((o, i) => (i === at ? current : o));

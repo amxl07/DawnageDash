@@ -144,7 +144,7 @@ function BuilderSkeleton() {
     <div role="status" aria-label="Loading the meal plan" className="flex flex-col gap-4">
       <Skeleton className="h-24 rounded-lg bg-card" />
       <div className="flex flex-wrap items-start gap-5">
-        <div className="flex min-w-0 grow-[999] basis-[560px] flex-col gap-4 max-sm:basis-full">
+        <div className="flex min-w-0 grow-[999] basis-[520px] flex-col gap-4 max-sm:basis-full">
           {[0, 1, 2].map((i) => <Skeleton key={i} className="h-64 rounded-lg bg-card" />)}
         </div>
         <div className="flex grow basis-[280px] flex-col gap-4 xl:basis-[320px]">

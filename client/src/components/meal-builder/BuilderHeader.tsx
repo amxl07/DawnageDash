@@ -1,3 +1,4 @@
+import { useRef } from "react";
 import { MoreHorizontal } from "lucide-react";
 import { StatusChip } from "@/components/dash/StatusChip";
 import { Button } from "@/components/ui/button";
@@ -36,6 +37,7 @@ export function BuilderHeader({
 }: BuilderHeaderProps) {
   // Kept focusable while it can't be used, so publishing with the keyboard doesn't lose the coach's place.
   const publishOff = publishing || !canPublish;
+  const publishButton = useRef<HTMLButtonElement>(null);   // takes the focus from Retry, which goes away
   return (
     <section aria-label="Meal plan" className="flex flex-wrap items-center gap-3.5 rounded-lg bg-card px-5 py-[18px] text-sm shadow-raised">
       <div className="flex min-w-0 grow basis-[320px] flex-col gap-1.5">
@@ -44,7 +46,7 @@ export function BuilderHeader({
           <span className="line-clamp-2 min-w-0 text-muted-foreground">{goal ? `${goal} · ` : ""}daily · {mealCount} meals</span>
         </div>
         <div className="flex flex-wrap items-center gap-2">
-          <span role="status"><StatusChip tone={status.tone} label={status.label} className="h-[26px]" /></span>
+          <span role="status"><StatusChip tone={status.tone} label={status.label} className="h-auto min-h-[26px] whitespace-normal py-0.5" /></span>
           <Select value={diet} onValueChange={(v) => onDietChange(v as ClientDiet)}>
             <SelectTrigger aria-label="Diet type" className="h-[26px] w-auto gap-1.5 rounded-full border-0 bg-secondary px-2.5 py-0 text-xs font-medium shadow-none">
               <SelectValue />
@@ -57,6 +59,7 @@ export function BuilderHeader({
         {onSaveAsTemplate ? <Button variant="secondary" onClick={onSaveAsTemplate}>Save as template</Button> : null}
         {onCopyToClients ? <Button variant="secondary" onClick={onCopyToClients}>Copy to clients</Button> : null}
         <Button
+          ref={publishButton}
           aria-disabled={publishOff}
           onClick={() => { if (!publishOff) onPublish(); }}
           className={publishOff ? "cursor-default opacity-50 shadow-none" : undefined}
@@ -81,7 +84,7 @@ export function BuilderHeader({
             <span className="font-semibold">{failure.message}</span>
             {failure.detail ? <span className="block text-xs">{failure.detail}</span> : null}
           </span>
-          <Button size="sm" variant="outline" onClick={onPublish} disabled={publishing}>Retry</Button>
+          <Button size="sm" variant="outline" disabled={publishing} onClick={() => { publishButton.current?.focus(); onPublish(); }}>Retry</Button>
         </div>
       ) : null}
     </section>

@@ -77,7 +77,7 @@ export function MealCard({ meal, meals, dayKcal, edits, legacyAction }: MealCard
   };
 
   return (
-    <section aria-labelledby={headingId} data-testid={`meal-${meal.key}`} className="flex flex-col gap-2.5 rounded-lg bg-card p-4 text-sm shadow-raised sm:p-5">
+    <section aria-labelledby={headingId} data-testid={`meal-${meal.key}`} className="flex flex-col gap-2.5 rounded-lg bg-card p-4 text-sm shadow-raised xl:p-5">
       <header className="flex flex-wrap items-end justify-between gap-x-3 gap-y-1 pb-1">
         <div className="flex min-w-0 grow-[999] basis-[220px] flex-col gap-0.5">
           <h3 id={headingId} className="font-display text-xs font-semibold uppercase tracking-[0.8px] text-muted-foreground">{label}</h3>

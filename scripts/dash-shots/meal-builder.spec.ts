@@ -439,6 +439,7 @@ test('a failed publish keeps the changes and offers Retry', async ({ page }) => 
   await page.getByRole('button', { name: 'Retry' }).click();
   await expect(status(page)).toHaveText('Published just now · Priya will see it in the app');
   await expect(page.getByRole('alert')).toHaveCount(0);
+  await expect(publishButton(page)).toBeFocused();
   expect(writes).toEqual([{ table: 'rpc/save_meal_plan', method: 'POST', body: payload(editedPlan()) }]);
 });
 

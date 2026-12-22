@@ -65,6 +65,10 @@ test('itemUnitOptions offers the food units, and keeps the item unit when the fo
   const heavier = { ...foods.dal, portions: [{ label: 'katori', base_amount: 180, grams: 180 }] };
   assert.equal(itemUnitOptions(item(foods.dal, 'katori', 1), heavier).find((u) => u.id === 'katori')!.base_amount, 150);
 });
+test('itemUnitOptions lists each unit name once, even when a portion repeats the base unit', () => {
+  const slice: Food = { ...foods.bread, serving_size: 1, serving_unit: 'slice', portions: [{ label: 'slice', base_amount: 1 }, { label: 'loaf', base_amount: 20 }, { label: 'loaf', base_amount: 22 }] };
+  assert.deepEqual(itemUnitOptions(itemFromFood(slice, unitOptions(slice)[0], 2), slice).map((u) => [u.id, u.base_amount]), [['slice', 1], ['loaf', 20]]);
+});
 test('itemUnitOptions never mixes the units of a food whose base unit changed', () => {
   const perPiece: Food = { ...foods.egg, serving_size: 1, serving_unit: 'pcs', calories: 72, portions: [] };
   const old = item(perPiece, 'pcs', 2);

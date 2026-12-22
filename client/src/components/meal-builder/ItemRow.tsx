@@ -19,7 +19,7 @@ import { ReplaceFoodDialog } from "./ReplaceFoodDialog";
 export const ROW_KEYS_ID = "meal-builder-row-keys";
 
 const iconButton =
-  "flex h-9 w-9 shrink-0 items-center justify-center rounded-full text-muted-foreground outline-none hover:bg-muted focus-visible:ring-2 focus-visible:ring-ring";
+  "flex h-9 w-9 shrink-0 items-center justify-center rounded-full text-muted-foreground outline-none lg:w-8 xl:w-9 hover:bg-muted focus-visible:ring-2 focus-visible:ring-ring";
 
 export interface ItemRowProps {
   item: MealItem;
@@ -38,7 +38,7 @@ export interface ItemRowProps {
  * unit with → and ←, so Tab stays quick.
  */
 export const ItemRow = forwardRef<HTMLDivElement, ItemRowProps>(function ItemRow({ item, mealKey, otherMeals, onChange, onRemove, onDuplicate, onEnter }, ref) {
-  const { byId, isLoading } = useBuilderFoods();
+  const { byId, isLoading, error } = useBuilderFoods();
   const [replacing, setReplacing] = useState(false);
   const row = useRef<HTMLDivElement>(null);
   useImperativeHandle(ref, () => row.current!);
@@ -68,10 +68,10 @@ export const ItemRow = forwardRef<HTMLDivElement, ItemRowProps>(function ItemRow
       data-testid="meal-item"
       className="flex flex-wrap items-center gap-x-2.5 gap-y-2 rounded-md bg-secondary py-2 pl-4 pr-2"
     >
-      <div className="flex min-w-0 grow-[999] basis-[180px] flex-col gap-0.5">
+      <div className="flex min-w-0 grow-[999] basis-[160px] flex-col gap-0.5">
         <span className="flex flex-wrap items-center gap-x-1.5 gap-y-0.5 font-semibold text-foreground">
           {item.food_name}
-          {isLoading ? null : <VerifiedMark verified={!!food?.verified} />}
+          {isLoading || error ? null : <VerifiedMark verified={!!food?.verified} />}
           <FoodWarnings food={food ?? { name: item.food_name, aliases: [], diet_tag: null }} />
         </span>
         <span className="text-xs tabular-nums text-muted-foreground">{macroLine(nutrients, 1)}</span>
@@ -112,7 +112,7 @@ export const ItemRow = forwardRef<HTMLDivElement, ItemRowProps>(function ItemRow
             data-row-stop
             aria-label={`Unit for ${item.food_name}`}
             aria-describedby={ROW_KEYS_ID}
-            className="h-10 w-[116px] shrink-0 rounded-full border-0 bg-card px-3.5 shadow-raised dark:bg-sunken"
+            className="h-10 w-[108px] shrink-0 rounded-full border-0 bg-card pl-3.5 pr-3 shadow-raised dark:bg-sunken xl:w-[116px]"
           >
             <SelectValue />
           </SelectTrigger>
@@ -120,8 +120,8 @@ export const ItemRow = forwardRef<HTMLDivElement, ItemRowProps>(function ItemRow
             {units.map((u) => <SelectItem key={u.id} value={u.id}>{u.label}</SelectItem>)}
           </SelectContent>
         </Select>
-        <span className="w-[58px] shrink-0 whitespace-nowrap text-xs tabular-nums text-muted-foreground">{weight ? `= ${weight}` : ""}</span>
-        <span className="ml-auto w-[62px] shrink-0 whitespace-nowrap text-right font-display font-semibold tabular-nums text-foreground" data-testid="item-kcal">
+        <span className="min-w-[54px] shrink-0 whitespace-nowrap text-xs tabular-nums text-muted-foreground">{weight ? `= ${weight}` : ""}</span>
+        <span className="ml-auto min-w-[62px] shrink-0 whitespace-nowrap text-right font-display font-semibold tabular-nums text-foreground" data-testid="item-kcal">
           {formatKcal(nutrients.calories)}<span className="font-sans text-xs font-normal text-muted-foreground"> kcal</span>
         </span>
         <span className="flex shrink-0">
