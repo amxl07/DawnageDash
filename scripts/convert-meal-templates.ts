@@ -13,7 +13,7 @@
 import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { convertTemplates, type Answers, type Conversion } from './template-conversion/convert';
 import { foodsFromCsv, templatesFromCsv } from './template-conversion/input';
-import { checkAnswers, checkCode, codeIn, readAnswers, writeReview } from './template-conversion/review';
+import { checkAnswers, checkCode, codeIn, readAnswers, textOf, writeReview } from './template-conversion/review';
 import { conversionSql, rollbackSql } from './template-conversion/sql';
 
 const USAGE = `usage:
@@ -38,14 +38,14 @@ function main([step, templatesPath, foodsPath, reviewPath, sqlPath]: string[]): 
   const convert = (answers: Answers) => convertTemplates(templatesFromCsv(read(templatesPath)), foodsFromCsv(read(foodsPath)), answers);
 
   if (step === 'review') {
-    const answers: Answers = existsSync(reviewPath) ? readAnswers(read(reviewPath)) : new Map();
+    const answers: Answers = existsSync(reviewPath) ? readAnswers(textOf(readFileSync(reviewPath))) : new Map();
     const result = convert(answers);
     const notes = checkAnswers(result, answers);   // before the file is written over
     writeFileSync(reviewPath, writeReview(result));
     console.log(`${[summary(result), ...notes].join('\n')}\nwrote ${reviewPath}`);
     return 0;
   }
-  const review = read(reviewPath);
+  const review = textOf(readFileSync(reviewPath));
   const answers = readAnswers(review);
   const result = convert(answers);
   checkAnswers(result, answers, true);

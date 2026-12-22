@@ -116,7 +116,7 @@ export function checkCode({ templates }: Conversion): string {
   const hash = createHash('sha256').update(JSON.stringify(templates.map((t) => [t.id, t.old, t.content])), 'utf8').digest('hex');
   return `${hash.slice(0, 4)}-${hash.slice(4, 8)}`;
 }
-export const codeIn = (markdown: string): string | null => markdown.match(/check code\W+([0-9a-f]{4}-[0-9a-f]{4})\b/i)?.[1].toLowerCase() ?? null;
+export const codeIn = (markdown: string): string | null => markdown.match(/check\s+code\W+([0-9a-f]{4}-[0-9a-f]{4})\b/i)?.[1].toLowerCase() ?? null;
 
 export function writeReview(result: Conversion): string {
   const { templates, questions, leftAlone } = result;
@@ -149,11 +149,24 @@ export function writeReview(result: Conversion): string {
 
 // ---------------------------------------------------------------- reading it back
 
+/** How files start that hold more than text: Word (new, old and RTF), PDF, a web page. */
+const NOT_TEXT = /^(?:PK\x03\x04|\{\\rtf|\xd0\xcf\x11\xe0|%PDF|\s*<(?:!doctype|html))/i;
+
+/** The text of a review file that came back, in whichever encoding it was saved. */
+export function textOf(file: Buffer): string {
+  if (NOT_TEXT.test(file.subarray(0, 100).toString('latin1'))) {
+    throw new Error("This file isn't plain text: it looks like a Word file, a PDF or a web page. In Word, choose File, Save As, “Plain Text (.txt)”, or copy all of its text into the review file. Then run this again.");
+  }
+  if (file[0] === 0xff && file[1] === 0xfe) return file.toString('utf16le');
+  try { return new TextDecoder('utf-8', { fatal: true }).decode(file); } catch { return new TextDecoder('windows-1252').decode(file); }   // Word's own “plain text”
+}
+
 const bare = (s: string) => s.replace(/^[\s*_“”"'`]+|[\s*_“”"'`]+$/g, '');
 /** A line without its markdown: "**Your answer:** `Tea 150 ml`" is "Your answer: Tea 150 ml". */
-const plain = (line: string) => line.replace(/\\([^\w\s])/g, '$1').replace(/[*`]/g, '').replace(/^[\s>]+|\s+$/g, '');
+const plain = (line: string) => line.replace(/[\u00a0\ufeff]/g, ' ').replace(/\\([^\w\s])/g, '$1').replace(/[*`]/g, '').replace(/^[\s>]+|\s+$/g, '');
 
-const QUESTION = /^#+\s*(\d+)[.)]\s*(.+)$/;
+/** "### 1. “Vegetables”", or without the marks: then the quotes tell it from any other numbered line. */
+const QUESTION = /^(?:#+\s*(\d+)[.)]\s*(.+)|(\d+)[.)]\s*[“"](.+)[”"])$/;
 const ANSWER = /^#*\s*[“"]?your answer\W*?:(.*)$/i;
 
 /** The lines with the questions: up to the next chapter, or all when its heading is gone. */
@@ -170,7 +183,7 @@ export function readAnswers(markdown: string): Answers {
   let open: (typeof found)[number] | null = null;
   for (const line of questionLines(markdown)) {
     const [asked, answer] = [line.match(QUESTION), line.match(ANSWER)];
-    if (asked) found.push(open = { n: asked[1], text: bare(asked[2]), answer: null });
+    if (asked) found.push(open = { n: asked[1] ?? asked[3], text: bare(asked[2] ?? asked[4]), answer: null });
     else if (answer) {
       if (!open) throw new Error(`The answer “${bare(answer[1])}” is without a question above it. Put the heading of its question back, for example: ### 1. “Vegetables”`);
       if (open.answer) throw new Error(`Question ${open.n} (“${open.text}”) has two answers. The heading of the question below it may be gone. Put it back, for example: ### 1. “Vegetables”`);
@@ -185,7 +198,7 @@ export function readAnswers(markdown: string): Answers {
     if (lines.length > 1) throw new Error(`The answer to “${text}” has more than one line: ${lines.join(' / ')}. Write one answer on one line.`);
     answers.set(answerKey(text), lines[0] ?? '');
   }
-  if (found.length === 0 && !questionLines(markdown).includes('None.')) throw new Error('This file has no questions with “Your answer:” in it. Is it the review file?');
+  if (found.length === 0 && !questionLines(markdown).includes('None.')) throw new Error('I can\'t find the questions in this file. They look like this: 1. “Vegetables”, with a line “Your answer:” under it. Is it the review file, and was all of it copied? If it comes from Word, save it there as plain text (.txt).');
   return answers;
 }
 

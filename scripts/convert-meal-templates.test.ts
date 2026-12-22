@@ -10,7 +10,7 @@ import { fromTemplateContent } from '../client/src/lib/nutrition/plan-io';
 import { toCsv } from './food-list/csv';
 import { convertTemplates, type Answers, type Conversion } from './template-conversion/convert';
 import { foodsFromCsv, templatesFromCsv } from './template-conversion/input';
-import { answerKey, checkAnswers, readAnswers, writeReview } from './template-conversion/review';
+import { answerKey, checkAnswers, checkCode, codeIn, readAnswers, textOf, writeReview } from './template-conversion/review';
 import { conversionSql } from './template-conversion/sql';
 
 const uuid = (n: number) => `00000000-0000-4000-8000-${String(n).padStart(12, '0')}`;
@@ -288,7 +288,7 @@ test('answers written in the review file are read back, whatever is around them'
   const filled = file.replace(/^(\*\*Your answer:.*)$/gm, (line) => (n++ === 0 ? `${line}\n\n  Cashew Nuts` : `${line} “Vegetables 100 g” `)).replace(/\n/g, '\r\n');
   assert.deepEqual([...readAnswers(filled).entries()], [['cashew (5 pcs)', 'Cashew Nuts'], ['vegetables', 'Vegetables 100 g']]);
   assert.throws(() => readAnswers(file.replace('**Your answer:**', '**Your answer:** Cashew Nuts\nor maybe raisins')), /more than one line/);
-  assert.throws(() => readAnswers('# Something else'), /no questions/i);
+  assert.throws(() => readAnswers('# Something else'), /can't find the questions/i);
 });
 
 test('a question whose heading or answer line was changed is reported, so no answer is lost', () => {
@@ -306,6 +306,25 @@ test('a question whose heading or answer line was changed is reported, so no ans
   for (const same of [file.replace('**Your answer:** Cashew', '**Your answer** : Cashew'), file.replace('**Your answer:** Cashew', 'your answer: Cashew'), file.replace('### 1. “Cashew (5 pcs)”', '### 1. Cashew (5 pcs)'), file.replace('### 1. “', '## 1) "')]) {
     assert.equal(readAnswers(same).get('cashew (5 pcs)'), 'Cashew Nuts');
   }
+});
+
+test('a copy without its markup can be read: pasted, or saved as text from Word', () => {
+  const result = one([['Rice (40 g), Vegetables', 142], ['Cashew (5 pcs)', 55]], { Vegetables: '100 g', 'Cashew (5 pcs)': 'Cashew Nuts' });
+  const pasted = writeReview(result).replace(/^#+ /gm, '').replace(/[*`]/g, '').replace(/^- /gm, '•\t');
+  const word = pasted.replace(/^(\d+)\. /gm, '$1.\t').replace(/ /g, '\u00a0').replace(/\n/g, '\r\n');
+  // A document that was turned into markdown again.
+  const escaped = writeReview(result).replace(/^### (\d+)\./gm, '### $1\\.').replace(/\(5 pcs\)/g, '\\(5 pcs\\)');
+  const windows = Buffer.from(word.replace(/\u00a0/g, ' ').replace(/[“”’—−→]/g, (c) => ({ '“': '\x93', '”': '\x94', '’': '\x92', '—': '\x97' })[c] ?? '?'), 'latin1');
+  for (const [name, copy] of [['pasted', Buffer.from(pasted)], ['Word', Buffer.from(word)], ['with a mark in front', Buffer.from(`\ufeff${word}`)], ['UTF-16', Buffer.from(`\ufeff${word}`, 'utf16le')], ['Windows', windows], ['escaped', Buffer.from(escaped)]] as [string, Buffer][]) {
+    const text = textOf(copy);
+    assert.deepEqual([...readAnswers(text).entries()], [['cashew (5 pcs)', 'Cashew Nuts'], ['vegetables', '100 g']], name);
+    assert.equal(codeIn(text), checkCode(result), name);
+  }
+});
+
+test('a file that cannot be read says what to do', () => {
+  for (const start of ['PK\x03\x04\x14\x00', '{\\rtf1\\ansi', '\xd0\xcf\x11\xe0', '%PDF-1.7', '<html xmlns:o="urn:schemas-microsoft-com">']) assert.throws(() => textOf(Buffer.from(start, 'latin1')), /isn't plain text.*Save As.*Plain Text.*or copy all of its text/is, start);
+  assert.throws(() => readAnswers('# Something else'), /can't find the questions.*1\. “Vegetables”.*Your answer:.*all of it/is);
 });
 
 test('an answer about a text that is not asked about is reported, unless every question is there', () => {
