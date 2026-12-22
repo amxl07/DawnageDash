@@ -788,6 +788,7 @@ test('I3, M9: a written meal is checked inside its brackets, on the card and whi
   const dialog = await convertDialog(page, 'breakfast');
   await expect(dialog.getByRole('listitem', { name: 'Oats (50 g with peanut butter)' })).toContainText('Check allergy: peanuts');
   await expect(dialog.getByRole('listitem', { name: 'Curry (150 g chicken)' })).toContainText('Not eggetarian');
+  await expect(dialog.getByRole('listitem', { name: 'Oats (50 g with peanut butter)' })).toContainText('The text says “50 g with peanut butter”, which is more than an amount.');
 });
 
 for (const way of ['tab', 'Back'] as const) {
@@ -881,6 +882,7 @@ test('M7: while the plan is being published, the question says so and offers to 
   await expect(message).toContainText("The changes are kept on this device, in Priya's Nutrition tab.");
   await page.waitForTimeout(6000);
   await expect(message).toBeVisible();                                 // not gone before it is read
+  await expect(message.getByRole('button')).toHaveCSS('opacity', '1'); // and it can be closed on a phone, where nothing hovers
   await open(page, PRIYA_ID, UNPUBLISHED);
   await expect(amount(page, 'Rice, raw')).toHaveValue('80');
   expect(coach.writes).toEqual([]);
@@ -1037,4 +1039,21 @@ test('M5: totals that do not fit stand out before converting', async ({ page }) 
   await dialog.getByRole('button', { name: /^Confirm Almond/ }).click();
   await expect(dialog.getByText('360 kcal more than written. Check the foods and amounts before you convert.')).toBeVisible();
   await expect(dialog.getByRole('button', { name: 'Convert breakfast' })).toBeEnabled();   // a warning, not a wall
+});
+
+test('M6: with many clients the first few show, and the search finds the rest', async ({ page }) => {
+  const one = coach.tables.users.find((u) => u.id === ASHA_ID)!;
+  coach.tables.users = [...coach.tables.users, ...Array.from({ length: 150 }, (_, n) => ({ ...one, id: `many-${n}`, full_name: `Client ${String(n).padStart(3, '0')}`, email: `c${n}@example.invalid` }))];
+  await open(page, NO_PLAN_ID, 'No meal plan yet');
+  await page.getByRole('tab', { name: 'From another client' }).click();
+  const list = page.getByRole('list', { name: 'Clients' }).getByRole('listitem');
+  await expect(list).toHaveCount(6);
+  await page.getByRole('textbox', { name: 'Find a client' }).fill('client 14');
+  await expect(list).toHaveCount(6);
+  await expect(page.getByRole('button', { name: 'Show all 10 clients' })).toBeVisible();
+  await page.getByRole('textbox', { name: 'Find a client' }).fill('client 149');
+  await expect(list).toHaveText([/Client 149/]);
+  await page.getByRole('textbox', { name: 'Find a client' }).fill('');
+  await page.getByRole('button', { name: 'Show all 157 clients' }).click();
+  await expect(list).toHaveCount(157);
 });

@@ -13,6 +13,7 @@ import type { MealPlanDraft } from "@/lib/nutrition/types";
 import { shortDate } from "@/lib/short-date";
 import { cn } from "@/lib/utils";
 import { PlanTotals } from "./PlanTotals";
+import { useFirstFew } from "./useFirstFew";
 
 export interface CopyClientPickerProps {
   /** Whose plan is being started: left out of the list. */
@@ -29,6 +30,7 @@ export function CopyClientPicker({ clientId, onPick }: CopyClientPickerProps) {
   const [opened, setOpened] = useState<string | null>(null);
   const others = clients.filter((c) => c.id !== clientId).sort((a, b) => nameOf(a).localeCompare(nameOf(b)));
   const found = others.filter((c) => `${c.full_name ?? ""} ${c.email ?? ""}`.toLowerCase().includes(find.trim().toLowerCase()));
+  const { shown, cut, showAll, startAgain } = useFirstFew(found);
 
   if (isLoading) {
     return <div role="status" aria-label="Loading clients" className="flex flex-col gap-2">{[0, 1, 2].map((i) => <Skeleton key={i} className="h-11 rounded-md bg-secondary" />)}</div>;
@@ -44,10 +46,10 @@ export function CopyClientPicker({ clientId, onPick }: CopyClientPickerProps) {
   if (others.length === 0) return <p className="rounded-md bg-secondary px-4 py-3 text-muted-foreground">There are no other clients to copy from.</p>;
   return (
     <div className="flex flex-col gap-3">
-      <Input aria-label="Find a client" placeholder="Find a client" value={find} onChange={(e) => setFind(e.target.value)} autoComplete="off" />
+      <Input aria-label="Find a client" placeholder="Find a client" value={find} onChange={(e) => { setFind(e.target.value); startAgain(); }} autoComplete="off" />
       {found.length === 0 ? <p className="px-1 text-muted-foreground">No clients match “{find.trim()}”.</p> : (
         <ul aria-label="Clients" className="flex flex-col gap-2">
-          {found.map((c) => {
+          {shown.map((c) => {
             const open = opened === c.id;
             return (
               <li key={c.id} className="rounded-md bg-secondary">
@@ -66,6 +68,7 @@ export function CopyClientPicker({ clientId, onPick }: CopyClientPickerProps) {
           })}
         </ul>
       )}
+      {cut ? <Button variant="ghost" size="sm" className="self-start text-brand-ink" onClick={showAll}>Show all {found.length} clients</Button> : null}
     </div>
   );
 }

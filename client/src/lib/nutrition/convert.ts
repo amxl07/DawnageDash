@@ -57,6 +57,8 @@ function writtenAmount(part: LegacyPart, food: Food): Pick<ConvertPart, 'amount'
   const said = `“${part.text.replace(part.name, '').replace(/^[\s:–—(-]+|[\s)]+$/g, '')}”`;   // as written: "1/2 cup"
   const unit = unitNamed(part.unit ?? part.name, food);   // "2 eggs": the name is the unit
   if (!unit && !part.unit) return none(`The text says ${said} without a unit.`);
+  // "50 g with peanut butter": taking the 50 g would drop the rest without a word.
+  if (!unit && unitNamed(part.unit!.split(/\s/)[0], food)) return none(`The text says ${said}, which is more than an amount.`);
   return unit ? { amount: formatAmount(quantity), unitId: unit.id, note: null } : none(`The text says ${said}, which is not a unit of ${food.name}.`);
 }
 

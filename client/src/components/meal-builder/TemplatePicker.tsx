@@ -7,11 +7,10 @@ import { templateChoices, type TemplateChoice } from "@/lib/nutrition/start-plan
 import { DIET_LABELS, formatKcal } from "@/lib/nutrition/summary";
 import type { ClientDiet, MealPlanDraft } from "@/lib/nutrition/types";
 import { PlanTotals } from "./PlanTotals";
+import { useFirstFew } from "./useFirstFew";
 import type { StartTemplates } from "./useStartTemplates";
 
 const DIETS = Object.keys(DIET_LABELS) as ClientDiet[];
-/** The closest few come first; the rest are one click away, unless it is only a couple more. */
-const FIRST = 6;
 
 export interface TemplatePickerProps {
   source: StartTemplates;
@@ -27,14 +26,13 @@ export interface TemplatePickerProps {
 /** Templates of one diet, the closest to the client's calories first. */
 export function TemplatePicker({ source, name, target, diet, onPick }: TemplatePickerProps) {
   const [filter, setFilter] = useState<ClientDiet | "all">(diet ?? "all");
-  const [showAll, setShowAll] = useState(false);
   const { templates, failed, refetch } = source;
   const choices = useMemo(
     () => templateChoices(templates ?? [], target).filter((c) => filter === "all" || c.diet === null || c.diet === filter),
     [templates, target, filter],
   );
 
-  const cut = !showAll && choices.length > FIRST + 2;
+  const { shown, cut, showAll, startAgain } = useFirstFew(choices);
 
   if (failed) {
     return (
@@ -50,7 +48,7 @@ export function TemplatePicker({ source, name, target, diet, onPick }: TemplateP
   return (
     <div className="flex flex-col gap-3">
       <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
-        <Select value={filter} onValueChange={(v) => { setFilter(v as ClientDiet | "all"); setShowAll(false); }}>
+        <Select value={filter} onValueChange={(v) => { setFilter(v as ClientDiet | "all"); startAgain(); }}>
           <SelectTrigger aria-label="Diet type of the templates" className="h-9 w-auto gap-2 rounded-full border-0 bg-secondary px-4 py-0 font-medium shadow-none">
             <SelectValue />
           </SelectTrigger>
@@ -65,11 +63,11 @@ export function TemplatePicker({ source, name, target, diet, onPick }: TemplateP
       </div>
       {choices.length === 0 ? <p className="rounded-md bg-secondary px-4 py-3 text-muted-foreground">No templates for this diet type.</p> : (
         <ul aria-label="Templates" className="flex flex-col gap-2">
-          {choices.slice(0, cut ? FIRST : undefined).map((c) => <TemplateRow key={c.id} choice={c} showDiet={filter === "all"} onPick={onPick} />)}
+          {shown.map((c) => <TemplateRow key={c.id} choice={c} showDiet={filter === "all"} onPick={onPick} />)}
         </ul>
       )}
       {cut ? (
-        <Button variant="ghost" size="sm" className="self-start text-brand-ink" onClick={() => setShowAll(true)}>Show all {choices.length} templates</Button>
+        <Button variant="ghost" size="sm" className="self-start text-brand-ink" onClick={showAll}>Show all {choices.length} templates</Button>
       ) : null}
     </div>
   );
