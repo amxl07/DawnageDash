@@ -749,7 +749,7 @@ export function useAssignMealToClients() {
       clientIds: string[];
     }) => {
       const content = parseMealContent(template.content);
-      const mealTypes = ['Breakfast', 'Mid-Morning Snack', 'Lunch', 'Evening Snack', 'Dinner'] as const;
+      const mealTypes = ['Breakfast', 'Mid Morning Snack', 'Lunch', 'Evening Snack', 'Dinner'] as const;
       const mealKeys = ['breakfast', 'mid_morning_snack', 'lunch', 'evening_snack', 'dinner'] as const;
 
       for (const clientId of clientIds) {
