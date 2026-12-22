@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { ArrowLeft, TriangleAlert } from "lucide-react";
 import { StatusChip } from "@/components/dash/StatusChip";
 import { PlanOutline } from "@/components/meal-builder/PlanOutline";
@@ -11,10 +11,17 @@ import type { MealPlanDraft } from "@/lib/nutrition/types";
 import type { KeptTemplate } from "@/lib/template-draft-store";
 import { AssignPlanDialog } from "./AssignPlanDialog";
 
-export interface TemplateViewProps { template: MealTemplateItem; plan: MealPlanDraft; onClose: () => void; onCopy: (copy: Pick<KeptTemplate, "name" | "draft">) => void }
+export interface TemplateViewProps {
+  template: MealTemplateItem;
+  plan: MealPlanDraft;
+  /** Why it can't be changed, when there is more to say than that it isn't this coach's. */
+  notice: ReactNode;
+  onClose: () => void;
+  onCopy: (copy: Pick<KeptTemplate, "name" | "draft">) => void;
+}
 
 /** A template this coach may use but not change: a shared one, or another coach's. */
-export function TemplateView({ template, plan, onClose, onCopy }: TemplateViewProps) {
+export function TemplateView({ template, plan, notice, onClose, onCopy }: TemplateViewProps) {
   const [assigning, setAssigning] = useState(false);
   const back = useRef<HTMLButtonElement>(null);
   const assign = useRef<HTMLButtonElement>(null);
@@ -25,6 +32,7 @@ export function TemplateView({ template, plan, onClose, onCopy }: TemplateViewPr
   return (
     <div className="flex flex-col gap-4">
       <Button ref={back} variant="ghost" size="sm" className="-mb-1 -ml-2 self-start" onClick={onClose}><ArrowLeft aria-hidden />All templates</Button>
+      {notice}
       <section aria-label="Meal template" className="flex flex-wrap items-center gap-3.5 rounded-lg bg-card px-5 py-[18px] text-sm shadow-raised">
         <div className="flex min-w-0 grow basis-[320px] flex-col items-start gap-1.5">
           <h2 className="break-words font-display text-[22px] font-medium leading-7 text-foreground">{name}</h2>

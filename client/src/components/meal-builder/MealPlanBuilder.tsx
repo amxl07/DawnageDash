@@ -21,8 +21,8 @@ export interface TemplatePlanProps {
   onClose: () => void;
   /** Opens another template in place of this one. */
   onOpenTemplate: (id: string) => void;
-  /** Starts a template of the coach's own from this one. */
-  onCopyTemplate: (copy: Pick<KeptTemplate, "name" | "draft">) => void;
+  /** Starts a template of the coach's own from this one. False when this browser can't keep it. */
+  onCopyTemplate: (copy: Pick<KeptTemplate, "name" | "draft">) => boolean;
 }
 export type MealPlanBuilderProps = ({ mode: "client" } & ClientPlanProps) | ({ mode: "template" } & TemplatePlanProps);
 

@@ -553,7 +553,7 @@ test('a save that is still on its way: leaving says so, and a failure is told wh
 });
 
 test('a coach without the permission can use a shared template but not change it', async ({ page }) => {
-  coach.tables.users = coach.tables.users.map((u) => (u.id === COACH_ID ? { ...u, can_edit_global_templates: false } : u));
+  mayNotShare();
   await templatesPage(page, 'Shared');
   await expect(page.getByRole('button', { name: 'New template' })).toHaveCount(0);
   await card(page, /~1600 Kcals.*Vegetarian/).first().click();
@@ -567,6 +567,88 @@ test('a coach without the permission can use a shared template but not change it
   await page.getByRole('button', { name: 'More template options' }).click();
   await expect(page.getByRole('menuitem', { name: 'Share a copy with all coaches' })).toBeDisabled();
   expect(coach.writes).toEqual([]);
+});
+
+/** The answer to "may this coach change shared templates" fails until `ok` is called. */
+const permissionFails = async (page: Page) => {
+  let failing = true;
+  await page.route(/\/rest\/v1\/users\?select=can_edit_global_templates/, (route) => (failing ? route.abort('failed') : route.fallback()));
+  return { ok: () => { failing = false; } };
+};
+const mayNotShare = () => { coach.tables.users = coach.tables.users.map((u) => (u.id === COACH_ID ? { ...u, can_edit_global_templates: false } : u)); };
+/** A new shared template with a food in it, not saved, and the library after a reload. */
+const unsavedShared = async (page: Page) => {
+  await templatesPage(page, 'Shared');
+  await page.getByRole('button', { name: 'New template' }).click();
+  await setTargets(page, '1450', 'Vegetarian');
+  await nameField(page).fill('Mine 1450');
+  await addFood(page, 'Lunch', 'rice raw');
+  await expect(status(page)).toHaveText(`Not saved yet · ${KEPT}`);
+};
+
+test('I9: when the permission can’t be read, an unsaved shared template isn’t called deleted, and Retry opens it', async ({ page }) => {
+  await unsavedShared(page);
+  const permission = await permissionFails(page);
+  await templatesPage(page, 'Shared');
+  const notice = page.getByRole('alert').filter({ hasText: 'We couldn\'t check whether you can change shared templates.' });
+  await expect(notice).toBeVisible();                                      // it says why "New template" is missing
+  await expect(page.getByRole('button', { name: 'New template' })).toHaveCount(0);
+  await card(page, /Mine 1450.*Not saved yet/).click();
+  await expect(page.getByRole('heading', { name: '“Mine 1450” isn\'t saved yet' })).toBeVisible();
+  await expect(notice).toContainText('Your changes are still kept on this device.');
+  await expect(page.getByText(/Someone deleted it|doesn't exist any more/)).toHaveCount(0);
+  permission.ok();
+  await notice.getByRole('button', { name: 'Retry' }).click();
+  await expect(nameField(page)).toHaveValue('Mine 1450');
+  await expect(amount(page, 'Rice, raw')).toBeVisible();
+  await back(page).click();
+  await page.getByRole('dialog').getByRole('button', { name: 'Keep for later' }).click();
+  await expect(page.getByRole('button', { name: 'New template' })).toBeVisible();
+  await expect(notice).toHaveCount(0);
+});
+
+test('I9: a shared template with unsaved changes says that they are there, and Retry brings them back', async ({ page }) => {
+  await templatesPage(page, 'Shared');
+  await card(page, /~1600 Kcals.*Vegetarian/).first().click();
+  await nameField(page).fill('Renamed 1600');
+  const permission = await permissionFails(page);
+  await templatesPage(page, 'Shared');
+  await card(page, /~1600 Kcals.*Unsaved changes/).click();
+  await expect(page.getByRole('heading', { name: 'Option 3: ~1600 Kcals' })).toBeVisible();
+  const notice = page.getByRole('alert');
+  await expect(notice).toContainText('We couldn\'t check whether you can change shared templates. Your changes are still kept on this device.');
+  permission.ok();
+  await notice.getByRole('button', { name: 'Retry' }).click();
+  await expect(nameField(page)).toHaveValue('Renamed 1600');
+});
+
+test('I9: changes to a shared template by a coach who may no longer change it can be copied, and are not lost', async ({ page }) => {
+  coach.allow('meal_templates');
+  await unsavedShared(page);
+  await back(page).click();
+  await page.getByRole('dialog').getByRole('button', { name: 'Keep for later' }).click();
+  await card(page, /~1600 Kcals.*Vegetarian/).first().click();
+  await nameField(page).fill('Renamed 1600');
+  mayNotShare();
+  await templatesPage(page, 'Shared');
+  await card(page, /Mine 1450.*Not saved yet/).click();
+  const notice = page.getByRole('alert');
+  await expect(notice).toContainText('You can\'t change shared templates. Your changes are still kept on this device: copy them to go on with a template of your own.');
+  await notice.getByRole('button', { name: 'Copy to your templates' }).click();
+  await expect(nameField(page)).toHaveValue('Mine 1450 (copy)');
+  await expect(amount(page, 'Rice, raw')).toBeVisible();
+  await save(page).click();
+  await expect(status(page)).toHaveText('Saved just now');
+  expect(byName('Mine 1450 (copy)')).toMatchObject({ coach_id: COACH_ID, calories_target: 1450 });
+  await back(page).click();
+  await page.getByRole('tab', { name: 'Shared' }).click();
+  await expect(card(page, /~1600 Kcals.*Unsaved changes/)).toBeVisible();
+  await expect(card(page, /Mine 1450/)).toHaveCount(0);                    // it lives on as the copy
+  // One that is saved: what everyone has is shown, and the changes can be copied.
+  await card(page, /~1600 Kcals.*Unsaved changes/).click();
+  await expect(page.getByRole('heading', { name: 'Option 3: ~1600 Kcals' })).toBeVisible();
+  await notice.getByRole('button', { name: 'Copy to your templates' }).click();
+  await expect(nameField(page)).toHaveValue('Renamed 1600 (copy)');
 });
 
 // ------------------------------------------------------------------------------------------- assigning

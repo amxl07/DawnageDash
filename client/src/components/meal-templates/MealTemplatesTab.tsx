@@ -8,6 +8,7 @@ import { blankDraft } from "@/lib/nutrition/edit";
 import { pairLabel } from "@/lib/nutrition/template-library";
 import type { ClientDiet, MealPlanDraft } from "@/lib/nutrition/types";
 import { writeKept } from "@/lib/template-draft-store";
+import { PermissionNotice } from "./PermissionNotice";
 import { TemplateLibrary, type TemplateScope } from "./TemplateLibrary";
 
 export interface MealTemplatesTabProps {
@@ -20,7 +21,7 @@ export interface MealTemplatesTabProps {
 /** Templates → Meals: the library, and one template on the builder. */
 export function MealTemplatesTab({ scope, onScope, coachId }: MealTemplatesTabProps) {
   const { user } = useAuth();
-  const { canEditGlobal, canCreateOwn } = useTemplatePermissions();
+  const { canEditGlobal, canCreateOwn, isUnknown, refetch } = useTemplatePermissions();
   const { toast } = useToast();
   const [open, setOpen] = useState<string | null>(null);
   const [last, setLast] = useState<string | null>(null);
@@ -30,13 +31,14 @@ export function MealTemplatesTab({ scope, onScope, coachId }: MealTemplatesTabPr
 
   const show = (id: string) => { setLast(id); setOpen(id); };
   /** A new template is on this device until it is saved: a shared one that is still empty must not reach anyone's phone. */
-  const begin = (name: string, draft: MealPlanDraft, owner: string | null) => {
+  const begin = (name: string, draft: MealPlanDraft, owner: string | null): boolean => {
     const id = crypto.randomUUID();
     if (!writeKept({ id, name, coachId: owner, draft, opened: null })) {
       toast({ variant: "destructive", title: "This browser can't keep a new template", description: "Its storage is full or turned off." });
-      return;
+      return false;
     }
     show(id);
+    return true;
   };
 
   if (open) {
@@ -47,12 +49,13 @@ export function MealTemplatesTab({ scope, onScope, coachId }: MealTemplatesTabPr
         templateId={open}
         onClose={() => setOpen(null)}
         onOpenTemplate={show}
-        onCopyTemplate={({ name, draft }) => { onScope("mine"); begin(`${name.slice(0, 92)} (copy)`, draft, user?.id ?? null); }}
+        onCopyTemplate={({ name, draft }) => { onScope("mine"); return begin(`${name.slice(0, 92)} (copy)`, draft, user?.id ?? null); }}
       />
     );
   }
   return (
     <>
+      {scope === "global" && isUnknown ? <div className="mb-4"><PermissionNotice answer="unknown" kept={false} onRetry={() => void refetch()} /></div> : null}
       <TemplateLibrary scope={scope} onScope={onScope} coachId={coachId} canCreate={canCreate} onNew={() => setAsking({ diet: null })} onOpen={show} returnTo={last} />
       {asking ? (
         <TargetsDialog

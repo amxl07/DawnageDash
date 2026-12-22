@@ -55,14 +55,15 @@ export function useTemplatePermissions() {
   const { user } = useAuth();
   const role = userRole(user);
 
-  const { data: userProfile, isLoading } = useQuery({
+  const { data: userProfile, isLoading, isError, refetch } = useQuery({
     queryKey: ['templatePermissions', user?.id],
     queryFn: async () => {
-      const { data } = await supabase
+      const { data, error } = await supabase
         .from('users')
         .select('can_edit_global_templates')
         .eq('id', user!.id)
         .single();
+      if (error) throw error;   // no answer is not a "no": see isUnknown
       return data;
     },
     enabled: !!user?.id,
@@ -75,6 +76,9 @@ export function useTemplatePermissions() {
     canCreateOwn: role === 'coach' || role === 'admin',
     /** Until this is false, `canEditGlobal` may still turn true. */
     isLoading,
+    /** It couldn't be read, so `canEditGlobal` is false without anyone having said so. */
+    isUnknown: isError && !userProfile && role !== 'admin',
+    refetch,
   };
 }
 
