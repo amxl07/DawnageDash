@@ -8,7 +8,7 @@ import { DialogFooter } from "@/components/ui/dialog";
 import { Skeleton } from "@/components/ui/skeleton";
 import { useFoods } from "@/hooks/useFoods";
 import { useAuth } from "@/contexts/AuthContext";
-import { fetchClientsNow } from "@/lib/clients-now";
+import { ClientGone, fetchClientsNow } from "@/lib/clients-now";
 import { shortAnswer } from "@/lib/nutrition/allergens";
 import { checkClients, labelNote, type ClientCheck } from "@/lib/nutrition/assign";
 import { dayNutrients } from "@/lib/nutrition/compute";
@@ -48,7 +48,9 @@ export function AssignCheck({ action, plan, notes, ids, onLeaveOut, onBack, onCo
 
   return (
     <>
-      {failed ? (
+      {now.error instanceof ClientGone ? (
+        <p role="alert" className="rounded-md bg-warning-soft px-4 py-3 font-medium text-warning">A client you chose isn't in your list any more. Go back: they are left out there. Nothing has been changed.</p>
+      ) : failed ? (
         <div role="alert" className="flex flex-wrap items-center gap-3 rounded-md bg-danger-soft px-4 py-3 text-danger">
           <span>Couldn't read everything about these clients and foods, so nothing can be checked. Nothing has been changed.</span>
           <Button size="sm" variant="outline" onClick={() => { if (now.isError) void now.refetch(); if (foods.error) void foods.refetch(); }}>Retry</Button>

@@ -125,17 +125,27 @@ export function sharedNote(coachId: string | null, opened: MealTemplateItem | nu
     : `Once it is saved, ${seen(plan.targets.calories, plan.dietType).replace(/^C/, 'c')} this template in the app.`;
 }
 
-/** The other shared template with these calories and this diet type, as far as the list on screen knows. Saving looks again. */
-export function twinOf(id: string, pair: { calories: number; dietType: string }, shared: MealTemplateItem[]): MealTemplateItem | null {
-  return shared.find((t) => t.coachId === null && t.id !== id && samePair(t, { caloriesTarget: pair.calories, dietType: pair.dietType })) ?? null;
-}
+/** The other shared templates with these calories and this diet type, as far as the list on screen knows. Saving looks again. */
+export const sharedBeside = (id: string, pair: Pick<Values, 'caloriesTarget' | 'dietType'>, shared: MealTemplateItem[]): MealTemplateItem[] =>
+  shared.filter((t) => t.coachId === null && t.id !== id && samePair(t, pair));
 
-/** What moving a shared template to other calories or another diet type does to clients (T12-2). null when it moves nothing. */
-export function retargetNote(from: MealTemplateItem, to: { calories: number; dietType: string }): string | null {
+/**
+ * What moving a shared template to other calories or another diet type does to clients (T12-2). null when it moves nothing.
+ * `beside`, here and below: the other shared templates for its pair. There should be none; while there are, clients see an error.
+ */
+export function retargetNote(from: MealTemplateItem, to: { calories: number; dietType: string }, beside: MealTemplateItem[] = []): string | null {
   if (from.coachId !== null || samePair(from, { caloriesTarget: to.calories, dietType: to.dietType })) return null;
-  return `${seen(from.caloriesTarget, from.dietType)} this template in the app. After this change they see no plan. ${seen(to.calories, to.dietType)} it instead.`;
+  const now = beside.length === 0 ? `${seen(from.caloriesTarget, from.dietType)} this template in the app. After this change they see no plan.`
+    : `${seen(from.caloriesTarget, from.dietType)} an error in the app now, because there are ${beside.length === 1 ? 'two' : beside.length + 1} shared templates for them. ${beside.length === 1 ? `After this change they see “${beside[0].name}”.` : 'That stays so until only one is left.'}`;
+  return `${now} ${seen(to.calories, to.dietType)} ${beside.length === 0 ? 'it' : 'this template'} instead.`;
 }
 
 /** What deleting a template does to clients. */
-export const deleteNote = (t: MealTemplateItem): string =>
-  `${t.coachId === null ? `${seen(t.caloriesTarget, t.dietType)} this template in the app. Once it is deleted, they see no plan.` : 'Clients who already have this plan keep it.'} This can't be undone.`;
+export function deleteNote(t: MealTemplateItem, beside: MealTemplateItem[] = []): string {
+  const pair = pairLabel(t.caloriesTarget, t.dietType);
+  const what = t.coachId !== null ? 'Clients who already have this plan keep it.'
+    : beside.length === 0 ? `${seen(t.caloriesTarget, t.dietType)} this template in the app. Once it is deleted, they see no plan.`
+      : beside.length === 1 ? `There is another shared template for ${pair}: “${beside[0].name}”. Clients who rely on them see an error in the app now. Once this one is deleted, they see “${beside[0].name}”.`
+        : `There are ${beside.length} other shared templates for ${pair}. Clients who rely on them see an error in the app until only one is left.`;
+  return `${what} This can't be undone.`;
+}

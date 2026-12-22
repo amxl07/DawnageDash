@@ -328,6 +328,10 @@ test('what clients see is said before a shared template is moved or deleted', ()
   assert.equal(retargetNote(item('t'), { calories: 1600, dietType: 'Vegetarian' }), null);
   assert.equal(retargetNote(item('t', { coachId: 'riya' }), { calories: 1800, dietType: 'Vegetarian' }), null);
   assert.equal(deleteNote(item('t')), "Clients with a 1,600 kcal Vegetarian target and no plan of their own see this template in the app. Once it is deleted, they see no plan. This can't be undone.");
+  // Minor 5: with a second shared one for the pair, clients see an error now, and deleting one is what repairs it.
+  assert.equal(deleteNote(item('t'), [item('u')]), "There is another shared template for 1,600 kcal Vegetarian: “u”. Clients who rely on them see an error in the app now. Once this one is deleted, they see “u”. This can't be undone.");
+  assert.equal(deleteNote(item('t'), [item('u'), item('v')]), "There are 2 other shared templates for 1,600 kcal Vegetarian. Clients who rely on them see an error in the app until only one is left. This can't be undone.");
+  assert.equal(retargetNote(item('t'), { calories: 1800, dietType: 'Vegetarian' }, [item('u')]), 'Clients with a 1,600 kcal Vegetarian target and no plan of their own see an error in the app now, because there are two shared templates for them. After this change they see “u”. Clients with a 1,800 kcal Vegetarian target and no plan of their own see this template instead.');
   assert.equal(deleteNote(item('t', { coachId: 'riya' })), "Clients who already have this plan keep it. This can't be undone.");
 });
 

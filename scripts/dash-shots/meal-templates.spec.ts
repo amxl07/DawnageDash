@@ -510,6 +510,28 @@ test('deleting a shared template says what clients lose', async ({ page }) => {
   expect(sharedPairs()).not.toContain('1600 Vegetarian');
 });
 
+test('minor 5: with two shared templates for a pair, deleting one is said to repair it', async ({ page }) => {
+  coach.allow('meal_templates');
+  await templatesPage(page, 'Shared');
+  addShared({ calories_target: 1600, diet_type: 'Vegetarian' });
+  await templatesPage(page, 'Shared');
+  await card(page, /~1600 Kcals.*Vegetarian/).first().click();
+  await menu(page, 'Delete template');
+  await expect(page.getByRole('dialog')).toContainText('Once this one is deleted, they see “Theirs”.');
+  await expect(page.getByRole('dialog')).not.toContainText('they see no plan');
+});
+
+test('minor 1: "Save yours over it" says what clients lose when that moves the shared template', async ({ page }) => {
+  coach.allow('meal_templates');
+  await templatesPage(page, 'Shared');
+  await card(page, /~1600 Kcals.*Vegetarian/).first().click();
+  await nameField(page).fill('Mine');
+  patch('Option 3: ~1600 Kcals', {});
+  coach.tables.meal_templates = templates().map((t) => (t.coach_id === null && t.calories_target === 1600 && t.diet_type === 'Vegetarian' ? { ...t, calories_target: 1650, updated_at: '2026-12-19T04:44:00' } : t));
+  await save(page).click();
+  await expect(page.getByRole('dialog', { name: /was changed by someone else$/ })).toContainText('Saving yours over it moves the template to 1,600 kcal Vegetarian. Clients with a 1,650 kcal Vegetarian target and no plan of their own see this template in the app. After this change they see no plan.');
+});
+
 test('"Save now" while leaving asks first when clients would lose a template, and stays', async ({ page }) => {
   coach.allow('meal_templates');
   await templatesPage(page, 'Shared');
@@ -964,6 +986,23 @@ test('150 clients: search, choose all that match, a few at a time, stop, and one
   expect(most).toBeLessThanOrEqual(3);
   expect(new Set(sentTo()).size).toBe(158);
   expect(sentTo()).toHaveLength(158);                                    // nobody twice
+});
+
+test('minor 2: a chosen client who left the coach’s list doesn’t hold up the others', async ({ page }) => {
+  addItemTemplate();
+  await templatesPage(page);
+  await card(page, /Riya canteen days/).click();
+  await page.getByRole('button', { name: 'Assign to clients' }).click();
+  const dialog = page.getByRole('dialog');
+  for (const name of ['Priya Nair', 'Rahul Iyer', 'Neha Kapoor']) await dialog.getByRole('checkbox', { name }).click();
+  coach.tables.users = coach.tables.users.filter((u) => u.id !== RAHUL_ID);
+  await dialog.getByRole('button', { name: 'Check 3 clients' }).click();
+  await expect(dialog.getByRole('alert')).toContainText('A client you chose isn\'t in your list any more. Go back: they are left out there.');
+  await expect(dialog.getByRole('button', { name: 'Retry' })).toHaveCount(0);
+  await dialog.getByRole('button', { name: 'Back' }).click();
+  await expect(dialog.getByText('2 chosen')).toBeVisible();
+  await dialog.getByRole('button', { name: 'Check 2 clients' }).click();
+  await expect(dialog.getByRole('button', { name: 'Assign to 2 clients' })).toBeEnabled();
 });
 
 test('minor 4: once the coach has signed out, no message names a client', async ({ page }) => {

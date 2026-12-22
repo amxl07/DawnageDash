@@ -4,7 +4,7 @@ import { useSaveMealTemplate } from "@/hooks/useTemplates";
 import { useInView } from "@/hooks/useInView";
 import { useToast } from "@/hooks/use-toast";
 import type { TemplateWork } from "@/hooks/useTemplateDraft";
-import { NotChecked, retargetNote, templateValues, TwoShared, twinOf, type MealTemplateItem, type SaveResult, type TemplateToSave, type Values } from "@/lib/meal-template-save";
+import { NotChecked, retargetNote, templateValues, sharedBeside, TwoShared, type MealTemplateItem, type SaveResult, type TemplateToSave, type Values } from "@/lib/meal-template-save";
 import { samePlan } from "@/lib/nutrition/draft";
 import { pairLabel } from "@/lib/nutrition/template-library";
 import type { Targets } from "@/lib/nutrition/types";
@@ -113,7 +113,9 @@ export function useTemplateSaving({ userId, id, coachId, work, shared, onOpen }:
     return true;
   };
 
-  const twin = coachId === null && !(opened && opened.caloriesTarget === plan.targets.calories && opened.dietType === plan.dietType) ? twinOf(id, pair, shared) : null;
+  const twin = coachId === null && !(opened && opened.caloriesTarget === plan.targets.calories && opened.dietType === plan.dietType) ? sharedBeside(id, { caloriesTarget: plan.targets.calories, dietType: plan.dietType }, shared)[0] ?? null : null;
+  /** What moving the row `from` to what is on screen does to clients. null when it doesn't move. */
+  const moveNote = (from: MealTemplateItem) => retargetNote(from, pair, sharedBeside(id, from, shared));
 
   const sent = mutation.isPending ? mutation.variables?.template : undefined;
   /** What is on screen is exactly what is on its way. */
@@ -125,7 +127,7 @@ export function useTemplateSaving({ userId, id, coachId, work, shared, onOpen }:
       const landed = await running.current;
       if (sending || !landed) return landed;
     }
-    const note = last.current && !twin ? retargetNote(last.current, pair) : null;
+    const note = last.current && !twin ? moveNote(last.current) : null;
     if (note) { setQuestion({ kind: "retarget", note }); return false; }
     return send(last.current);
   };
@@ -162,6 +164,6 @@ export function useTemplateSaving({ userId, id, coachId, work, shared, onOpen }:
   };
 
   latest.current = { save, share, replace };
-  return { name, twin, saving: mutation.isPending, sending, justSaved, failure, setFailure, question, setQuestion, save, send, copyToShare, share, replace };
+  return { name, twin, saving: mutation.isPending, sending, justSaved, failure, setFailure, question, setQuestion, moveNote, save, send, copyToShare, share, replace };
 }
 export type TemplateSaving = ReturnType<typeof useTemplateSaving>;

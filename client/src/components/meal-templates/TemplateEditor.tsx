@@ -146,7 +146,7 @@ export function TemplateEditor({ userId, start, newer, canShare, onClose, onOpen
         />
       </div>
 
-      <TemplateQuestions work={work} saving={saving} onOtherCalories={(forCopy) => setAsking(forCopy ? "copy" : "this")} onDelete={() => void deleteIt()} />
+      <TemplateQuestions work={work} shared={shared} saving={saving} onOtherCalories={(forCopy) => setAsking(forCopy ? "copy" : "this")} onDelete={() => void deleteIt()} />
       {asking ? (
         <TargetsDialog
           targets={draft.targets}

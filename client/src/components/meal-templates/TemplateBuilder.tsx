@@ -3,9 +3,9 @@ import { ArrowLeft } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { useAuth } from "@/contexts/AuthContext";
-import { useDeleteMealTemplate, useMealTemplate, useTemplatePermissions } from "@/hooks/useTemplates";
+import { useDeleteMealTemplate, useMealTemplate, useMealTemplateList, useTemplatePermissions } from "@/hooks/useTemplates";
 import { useToast } from "@/hooks/use-toast";
-import { deleteNote, type MealTemplateItem } from "@/lib/meal-template-save";
+import { deleteNote, sharedBeside, type MealTemplateItem } from "@/lib/meal-template-save";
 import { templatePlan } from "@/lib/nutrition/start-plan";
 import { clearKept, readKept, type KeptTemplate } from "@/lib/template-draft-store";
 import { AskDialog } from "./AskDialog";
@@ -89,6 +89,7 @@ function Problem({ title, text, notice, onClose, children }: { title: string; te
 function Unreadable({ row, canDelete, onClose }: { row: MealTemplateItem; canDelete: boolean; onClose: () => void }) {
   const { toast } = useToast();
   const remove = useDeleteMealTemplate();
+  const shared = useMealTemplateList("global").data ?? [];
   const [asking, setAsking] = useState(false);
   const deleteIt = async () => {
     try { await remove.mutateAsync(row.id); toast({ title: "Template deleted" }); onClose(); } catch { toast({ variant: "destructive", title: "Couldn't delete the template." }); }
@@ -98,7 +99,7 @@ function Unreadable({ row, canDelete, onClose }: { row: MealTemplateItem; canDel
       {canDelete ? <Button className="mt-3" size="sm" variant="outline" disabled={remove.isPending} onClick={() => setAsking(true)}>Delete template</Button> : null}
       {asking ? (
         <AskDialog title={`Delete “${row.name}”?`} onClose={() => setAsking(false)} choices={[{ label: "Delete template", main: true, risky: true, onChoose: () => void deleteIt() }]}>
-          <p>{deleteNote(row)}</p>
+          <p>{deleteNote(row, sharedBeside(row.id, row, shared))}</p>
         </AskDialog>
       ) : null}
     </Problem>

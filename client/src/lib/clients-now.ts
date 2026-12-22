@@ -46,10 +46,13 @@ async function readPart(ids: string[], coachId: string): Promise<ClientNow[]> {
   });
 }
 
+/** Someone who was chosen isn't one of the coach's clients any more. */
+export class ClientGone extends Error {}
+
 /** What the coach has to know about these clients before their plans are replaced. Fails as a whole: half the facts would look like no warnings. */
 export async function fetchClientsNow(ids: string[], coachId: string): Promise<ClientNow[]> {
   const parts = Array.from({ length: Math.ceil(ids.length / PART) }, (_, i) => ids.slice(i * PART, (i + 1) * PART));
   const read = (await Promise.all(parts.map((part) => readPart(part, coachId)))).flat();
-  if (read.length !== ids.length) throw new Error('Some of these clients could not be read.');
+  if (read.length !== ids.length) throw new ClientGone('Some of these clients could not be read.');
   return read;
 }
