@@ -658,7 +658,9 @@ test('150 clients: search, choose all that match, a few at a time, stop, and one
   await dialog.getByRole('textbox', { name: 'Find a client' }).fill('client 14');
   await dialog.getByText('All 10 that match').click();
   await expect(dialog.getByRole('status')).toHaveText('10 chosen');
+  await expect(dialog.getByRole('checkbox', { name: 'All 10 that match' })).toBeChecked();
   await dialog.getByRole('textbox', { name: 'Find a client' }).fill('');
+  await expect(dialog.getByRole('checkbox', { name: 'All 158 clients' })).toHaveAttribute('aria-checked', 'false');   // ten are not all
   await dialog.getByText('All 158 clients').click();
   await expect(dialog.getByRole('button', { name: 'Check 158 clients' })).toBeInViewport();
   await dialog.getByRole('button', { name: 'Check 158 clients' }).click();

@@ -71,7 +71,7 @@ export function AssignPick({ chosen, onChange, excludeClientId, onCancel, onNext
             <Input autoFocus aria-label="Find a client" placeholder="Find a client" value={find} onChange={(e) => setFind(e.target.value)} autoComplete="off" />
             <div className="flex min-h-9 flex-wrap items-center justify-between gap-2 px-1">
               <label className="flex cursor-pointer items-center gap-3 py-1 font-medium">
-                <Checkbox checked={allShown ? true : shown.some((c) => chosen.has(c.id)) ? "indeterminate" : false} disabled={shown.length === 0} onCheckedChange={() => set(shown.map((c) => c.id), !allShown)} />
+                <Checkbox checked={allShown} disabled={shown.length === 0} onCheckedChange={() => set(shown.map((c) => c.id), !allShown)} />
                 {words ? `All ${shown.length} that match` : `All ${shown.length} clients`}
               </label>
               <span role="status" className="text-muted-foreground">{some} chosen</span>

@@ -51,7 +51,7 @@ export function AssignPlanDialog({ action, what, source, note, excludeClientId, 
         onCloseAutoFocus={(e) => { e.preventDefault(); onClose(); }}
       >
         <DialogHeader>
-          <DialogTitle className="break-words pr-6">{title}</DialogTitle>
+          <DialogTitle className="break-words pr-6 leading-6">{title}</DialogTitle>
           <DialogDescription>
             {step === "send" ? "Each client is saved on their own. One that fails doesn't stop the others." : `Each client gets these meals, ${targetsText(plan)}.`}
           </DialogDescription>

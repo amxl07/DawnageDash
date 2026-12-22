@@ -40,7 +40,7 @@ export function AskDialog({ title, children, cancel = "Cancel", choices, onClose
         }}
       >
         <DialogHeader>
-          <DialogTitle className="break-words pr-4">{title}</DialogTitle>
+          <DialogTitle className="break-words pr-4 leading-6">{title}</DialogTitle>
           <DialogDescription asChild><div className="flex flex-col gap-2 break-words">{children}</div></DialogDescription>
         </DialogHeader>
         <DialogFooter className="gap-2 sm:flex-wrap sm:space-x-0">
