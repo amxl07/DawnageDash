@@ -1,7 +1,7 @@
 import { userRole } from "@/lib/utils";
 import { useState, useMemo, useEffect } from "react";
 import { EditableWorkoutPlan } from "@/components/EditableWorkoutPlan";
-import { EditableMealPlan } from "@/components/EditableMealPlan";
+import { MealPlan } from "@/components/MealPlan";
 import { SupplementsPlan } from "@/components/SupplementsPlan";
 import { CopyPlanToClientDialog } from "@/components/CopyPlanToClientDialog";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
@@ -16,7 +16,6 @@ import { useToast } from "@/hooks/use-toast";
 import { TrainingNote } from "@/components/TrainingNote";
 import {
   type Level, type WorkoutType, type SubCategory, type DietType,
-  CALORIE_OPTIONS, DIET_OPTIONS,
   WORKOUT_HIERARCHY, BEGINNER_GYM_DAYS,
   WORKOUT_TYPE_LABELS, SUB_CATEGORY_LABELS,
 } from "@/lib/workout-constants";
@@ -36,7 +35,11 @@ function deduplicateByDayNumber(rows: any[]): any[] {
   return Array.from(seen.values()).sort((a, b) => a.day_number - b.day_number);
 }
 
-export default function Plans({ section }: { section?: 'training' | 'nutrition' } = {}) {
+/**
+ * The client's own Plans page, and with `section="training"` the training plan on a coach's client page. Meal plans can only be
+ * read here: coaches make them in the meal plan builder (pages/client/NutritionTab.tsx).
+ */
+export default function Plans({ section }: { section?: 'training' } = {}) {
   const { user, viewedUserId, viewedCoachId } = useAuth();
   const isCoach = userRole(user) === 'coach';
   const isAdmin = userRole(user) === 'admin';
@@ -52,16 +55,13 @@ export default function Plans({ section }: { section?: 'training' | 'nutrition' 
   const [subCategory, setSubCategory] = useState<SubCategory | ''>('');
   const [daysPerWeek, setDaysPerWeek] = useState<number | ''>('');
 
-  // Meal plan state
+  // Which meal plan to show: the client's active one
   const [caloriesTarget, setCaloriesTarget] = useState<number>(1200);
   const [dietType, setDietType] = useState<DietType>('Vegetarian');
 
   // Copy plan dialog state
   const [isCopyWorkoutDialogOpen, setIsCopyWorkoutDialogOpen] = useState(false);
-  const [isCopyMealDialogOpen, setIsCopyMealDialogOpen] = useState(false);
   const [isCopyTrainingNotesDialogOpen, setIsCopyTrainingNotesDialogOpen] = useState(false);
-  const [isCopyNutritionNotesDialogOpen, setIsCopyNutritionNotesDialogOpen] = useState(false);
-  const [isCopySupplementsDialogOpen, setIsCopySupplementsDialogOpen] = useState(false);
 
 
   // Fetch user profile to get active plan
@@ -307,23 +307,7 @@ export default function Plans({ section }: { section?: 'training' | 'nutrition' 
         return { source: 'custom', plans: userPlans };
       }
 
-      // 2. Fallback to coach's private meal templates
-      if (effectiveCoachId) {
-        const { data: coachTemplate } = await supabase
-          .from('meal_templates')
-          .select('*')
-          .eq('coach_id', effectiveCoachId)
-          .eq('calories_target', caloriesTarget)
-          .eq('diet_type', dietType)
-          .limit(1)
-          .maybeSingle();
-
-        if (coachTemplate) {
-          return { source: 'template', template: coachTemplate };
-        }
-      }
-
-      // 3. Fallback to global templates
+      // 2. Fallback to global templates
       const { data: template, error: templateError } = await supabase
         .from('meal_templates')
         .select('*')
@@ -337,13 +321,8 @@ export default function Plans({ section }: { section?: 'training' | 'nutrition' 
 
       return { source: 'template', template };
     },
-    enabled: !!targetUserId,
+    enabled: !!targetUserId && !section,
   });
-
-  const handleMealPlanSaved = () => {
-    queryClient.invalidateQueries({ queryKey: ['mealPlans'] });
-    queryClient.invalidateQueries({ queryKey: ['userProfile'] });
-  };
 
   const currentMealPlan = useMemo(() => {
     // Logic extracted to useMemo for stability
@@ -500,100 +479,6 @@ export default function Plans({ section }: { section?: 'training' | 'nutrition' 
     }
   }, [userProfile, level, workoutType, subCategory, daysPerWeek]);
 
-  const isCurrentActiveMeal = useMemo(() => {
-    if (!userProfile?.active_meal_plan) return false;
-    try {
-      const active = JSON.parse(userProfile.active_meal_plan);
-      return active.calories === caloriesTarget && active.dietType === dietType;
-    } catch {
-      return false;
-    }
-  }, [userProfile, caloriesTarget, dietType]);
-
-  const handleConfirmMealPlan = async () => {
-    if (!targetUserId || !mealPlans?.template || !isCoach) return; // Only coaches can confirm plans
-
-    try {
-      // 1. Update active plan
-      const planConfig = { calories: caloriesTarget, dietType };
-      const { error: prefError } = await supabase
-        .from('users')
-        .update({ active_meal_plan: JSON.stringify(planConfig) })
-        .eq('id', targetUserId);
-
-      if (prefError) throw prefError;
-
-      // 2. Populate meal_plans for all 7 days with this template
-      // We first delete existing plans for this configuration or ALL plans?
-      // Let's delete plans for this specific target/type to keep it clean, or update them.
-      // Usually users want this to be their schedule.
-      // Let's delete existing entries for this calories_target and diet_type.
-
-      /* 
-         DESIGN CHOICE: We now save as ONE 'Daily' plan.
-         We delete existing for this user/target/type.
-      */
-
-      const content = JSON.parse(mealPlans.template.content);
-      const rows: any[] = [];
-      const day = 'Daily';
-
-      // Breakfast
-      rows.push({ ...content.breakfast, user_id: targetUserId, day_of_week: day, meal_type: 'Breakfast', description: content.breakfast.name, diet_type: dietType, calories_target: caloriesTarget });
-      // Mid Morning Snack
-      rows.push({ ...content.mid_morning_snack, user_id: targetUserId, day_of_week: day, meal_type: 'Mid Morning Snack', description: content.mid_morning_snack.name, diet_type: dietType, calories_target: caloriesTarget });
-      // Lunch
-      rows.push({ ...content.lunch, user_id: targetUserId, day_of_week: day, meal_type: 'Lunch', description: content.lunch.name, diet_type: dietType, calories_target: caloriesTarget });
-      // Evening Snack
-      rows.push({ ...content.evening_snack, user_id: targetUserId, day_of_week: day, meal_type: 'Evening Snack', description: content.evening_snack.name, diet_type: dietType, calories_target: caloriesTarget });
-      // Dinner
-      rows.push({ ...content.dinner, user_id: targetUserId, day_of_week: day, meal_type: 'Dinner', description: content.dinner.name, diet_type: dietType, calories_target: caloriesTarget });
-
-      // Delete existing for this config
-      const { error: delError } = await supabase
-        .from('meal_plans')
-        .delete()
-        .eq('user_id', targetUserId)
-        .eq('calories_target', caloriesTarget)
-        .eq('diet_type', dietType);
-
-      if (delError) throw delError;
-
-      // Clean up rows to match schema (remove extra fields from JSON spread)
-      const cleanRows = rows.map(r => ({
-        user_id: r.user_id,
-        day_of_week: r.day_of_week,
-        meal_type: r.meal_type,
-        description: r.description,
-        calories: r.calories,
-        protein: r.protein,
-        carbs: r.carbs,
-        fats: r.fats,
-        diet_type: r.diet_type,
-        calories_target: r.calories_target
-      }));
-
-      const { error: insError } = await supabase.from('meal_plans').insert(cleanRows);
-      if (insError) throw insError;
-
-      queryClient.invalidateQueries({ queryKey: ['mealPlans'] });
-      queryClient.invalidateQueries({ queryKey: ['userProfile'] });
-      queryClient.invalidateQueries({ queryKey: ['client-header'] }); // the client header shows the diet type
-
-      toast({
-        title: "Meal Plan Confirmed",
-        description: "Your weekly meal plan has been updated."
-      });
-
-    } catch (error: any) {
-      toast({
-        title: "Error",
-        description: error.message || "Failed to confirm meal plan",
-        variant: "destructive"
-      });
-    }
-  };
-
   // Copy workout plan from current client to selected clients
   const handleCopyWorkoutPlan = async (targetClientIds: string[]) => {
     if (!targetUserId || !isSelectionComplete || !workoutPlans || workoutPlans.length === 0) return;
@@ -662,81 +547,6 @@ export default function Plans({ section }: { section?: 'training' | 'nutrition' 
     }
   };
 
-  // Copy meal plan from current client to selected clients
-  const handleCopyMealPlan = async (targetClientIds: string[]) => {
-    if (!targetUserId || !currentMealPlan) return;
-
-    try {
-      const planConfig = JSON.stringify({ calories: caloriesTarget, dietType });
-
-      for (const clientId of targetClientIds) {
-        // 1. Update target client's active meal plan
-        const { error: updateError } = await supabase
-          .from('users')
-          .update({ active_meal_plan: planConfig })
-          .eq('id', clientId);
-
-        if (updateError) throw updateError;
-
-        // 2. Delete existing meal plans for this config
-        const { error: delError } = await supabase
-          .from('meal_plans')
-          .delete()
-          .eq('user_id', clientId)
-          .eq('calories_target', caloriesTarget)
-          .eq('diet_type', dietType);
-
-        if (delError) throw delError;
-
-        // 3. Insert copied meal plan rows
-        const mealTypes = [
-          { key: 'breakfast', type: 'Breakfast' },
-          { key: 'mid_morning_snack', type: 'Mid Morning Snack' },
-          { key: 'lunch', type: 'Lunch' },
-          { key: 'evening_snack', type: 'Evening Snack' },
-          { key: 'dinner', type: 'Dinner' },
-        ] as const;
-
-        const rows = mealTypes.map(({ key, type }) => {
-          const meal = currentMealPlan[key];
-          return {
-            user_id: clientId,
-            day_of_week: 'Daily',
-            meal_type: type,
-            description: meal.name,
-            calories: meal.calories,
-            protein: meal.protein,
-            carbs: meal.carbs,
-            fats: meal.fats,
-            diet_type: dietType,
-            calories_target: caloriesTarget,
-          };
-        });
-
-        const { error: insertError } = await supabase
-          .from('meal_plans')
-          .insert(rows);
-
-        if (insertError) throw insertError;
-      }
-
-      toast({
-        title: "Meal Plan Copied",
-        description: `Plan copied to ${targetClientIds.length} client${targetClientIds.length > 1 ? 's' : ''} successfully.`,
-      });
-
-      queryClient.invalidateQueries({ queryKey: ['mealPlans'] });
-      queryClient.invalidateQueries({ queryKey: ['client-header'] });
-    } catch (error: any) {
-      toast({
-        title: "Error",
-        description: error.message || "Failed to copy meal plan",
-        variant: "destructive",
-      });
-      throw error;
-    }
-  };
-
   // Copy training notes to selected clients
   const handleCopyTrainingNotes = async (targetClientIds: string[]) => {
     if (!targetUserId) return;
@@ -774,81 +584,8 @@ export default function Plans({ section }: { section?: 'training' | 'nutrition' 
     }
   };
 
-  // Copy nutrition notes to selected clients
-  const handleCopyNutritionNotes = async (targetClientIds: string[]) => {
-    if (!targetUserId) return;
-
-    try {
-      const { data: sourceData, error: fetchError } = await supabase
-        .from('users')
-        .select('nutrition_note')
-        .eq('id', targetUserId)
-        .single();
-
-      if (fetchError) throw fetchError;
-
-      for (const clientId of targetClientIds) {
-        const { error: updateError } = await supabase
-          .from('users')
-          .update({ nutrition_note: sourceData?.nutrition_note || '' })
-          .eq('id', clientId);
-
-        if (updateError) throw updateError;
-      }
-
-      toast({
-        title: "Nutrition Notes Copied",
-        description: `Notes copied to ${targetClientIds.length} client${targetClientIds.length > 1 ? 's' : ''} successfully.`,
-      });
-    } catch (error: any) {
-      toast({
-        title: "Error",
-        description: error.message || "Failed to copy nutrition notes",
-        variant: "destructive",
-      });
-      throw error;
-    }
-  };
-
-  // Copy supplements to selected clients
-  const handleCopySupplements = async (targetClientIds: string[]) => {
-    if (!targetUserId) return;
-
-    try {
-      const { data: sourceData, error: fetchError } = await supabase
-        .from('users')
-        .select('supplements_data')
-        .eq('id', targetUserId)
-        .single();
-
-      if (fetchError) throw fetchError;
-
-      for (const clientId of targetClientIds) {
-        const { error: updateError } = await supabase
-          .from('users')
-          .update({ supplements_data: sourceData?.supplements_data || null })
-          .eq('id', clientId);
-
-        if (updateError) throw updateError;
-      }
-
-      toast({
-        title: "Supplements Plan Copied",
-        description: `Supplements copied to ${targetClientIds.length} client${targetClientIds.length > 1 ? 's' : ''} successfully.`,
-      });
-    } catch (error: any) {
-      toast({
-        title: "Error",
-        description: error.message || "Failed to copy supplements plan",
-        variant: "destructive",
-      });
-      throw error;
-    }
-  };
-
   // Check if the current plan has actual content (not empty defaults)
   const hasWorkoutPlanContent = workoutPlans && workoutPlans.length > 0 && !workoutPlans[0]?.isTemplate;
-  const hasMealPlanContent = mealPlans?.source === 'custom' && mealPlans.plans && mealPlans.plans.length > 0;
 
   return (
     <div className="space-y-8 max-w-7xl mx-auto">
@@ -863,7 +600,7 @@ export default function Plans({ section }: { section?: 'training' | 'nutrition' 
 
       {/* With `section` the client page's tab picks the section, so the outer tabs are not shown. */}
       <Tabs
-        {...(section ? { value: section === 'training' ? 'workout' : 'meal' } : { defaultValue: 'workout' })}
+        {...(section ? { value: 'workout' } : { defaultValue: 'workout' })}
         className="w-full"
       >
         {!section && (
@@ -1072,93 +809,13 @@ export default function Plans({ section }: { section?: 'training' | 'nutrition' 
             </TabsList>
 
             <TabsContent value="nutrition-meal">
-              {isCoach && (
-                <Card className="p-6 mb-6">
-                  <h3 className="text-lg font-semibold mb-4">Select Your Nutrition Plan</h3>
-                  <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                    {/* Calories */}
-                    <div>
-                      <label className="text-sm font-medium text-muted-foreground mb-2 block">Target Calories</label>
-                      <Select value={String(caloriesTarget)} onValueChange={(v) => setCaloriesTarget(Number(v))}>
-                        <SelectTrigger>
-                          <SelectValue />
-                        </SelectTrigger>
-                        <SelectContent>
-                          {CALORIE_OPTIONS.map(cal => (
-                            <SelectItem key={cal} value={String(cal)}>{cal} Calories</SelectItem>
-                          ))}
-                        </SelectContent>
-                      </Select>
-                    </div>
-
-                    {/* Diet Type */}
-                    <div>
-                      <label className="text-sm font-medium text-muted-foreground mb-2 block">Dietary Preference</label>
-                      <Select value={dietType} onValueChange={(v) => setDietType(v as DietType)}>
-                        <SelectTrigger>
-                          <SelectValue />
-                        </SelectTrigger>
-                        <SelectContent>
-                          {DIET_OPTIONS.map(diet => (
-                            <SelectItem key={diet} value={diet}>{diet}</SelectItem>
-                          ))}
-                        </SelectContent>
-                      </Select>
-                    </div>
-                  </div>
-                </Card>
-              )}
-
-              {/* Confirm Button Area */}
-              {isCoach && !isLoadingMeals && (
-                <div className="flex justify-end gap-3 mb-6">
-                  {hasMealPlanContent && viewedUserId && (
-                    <Button
-                      size="lg"
-                      variant="outline"
-                      onClick={() => setIsCopyMealDialogOpen(true)}
-                    >
-                      <Copy className="w-5 h-5 mr-2" />
-                      Copy to Another Client
-                    </Button>
-                  )}
-                  <Button
-                    size="lg"
-                    onClick={handleConfirmMealPlan}
-                    disabled={isCurrentActiveMeal && mealPlans?.source === 'custom'}
-                    variant={isCurrentActiveMeal ? "outline" : "default"}
-                    className={isCurrentActiveMeal ? "border-green-500 text-green-600 hover:text-green-700 bg-green-50" : ""}
-                  >
-                    {isCurrentActiveMeal ? (
-                      <>
-                        <CheckCircle2 className="w-5 h-5 mr-2" />
-                        Current Active Plan
-                      </>
-                    ) : (
-                      <>
-                        <CheckCircle2 className="w-5 h-5 mr-2" />
-                        {mealPlans?.source === 'custom' ? "Reset to Template" : "Confirm & Start This Plan"}
-                      </>
-                    )}
-                  </Button>
-                </div>
-              )}
-
-              {isCoach || userProfile?.active_meal_plan ? (
+              {userProfile?.active_meal_plan ? (
                 isLoadingMeals ? (
                   <div className="flex items-center justify-center min-h-[200px]">
                     <Loader2 className="w-8 h-8 animate-spin text-primary" />
                   </div>
                 ) : (
-                  <EditableMealPlan
-                    key={`daily-meal-plan-${caloriesTarget}-${dietType}`}
-                    initialPlan={currentMealPlan}
-                    day="Daily"
-                    caloriesTarget={caloriesTarget}
-                    dietType={dietType}
-                    onSave={handleMealPlanSaved}
-                    isReadOnly={!isCoach}
-                  />
+                  <MealPlan plan={currentMealPlan} />
                 )
               ) : (
                 <Card className="p-12 text-center">
@@ -1170,17 +827,6 @@ export default function Plans({ section }: { section?: 'training' | 'nutrition' 
             </TabsContent>
 
             <TabsContent value="nutrition-supplements">
-              {isCoach && viewedUserId && (
-                <div className="flex justify-end mb-4">
-                  <Button
-                    variant="outline"
-                    onClick={() => setIsCopySupplementsDialogOpen(true)}
-                  >
-                    <Copy className="w-4 h-4 mr-2" />
-                    Copy to Another Client
-                  </Button>
-                </div>
-              )}
               <SupplementsPlan
                 userId={targetUserId!}
                 isCoach={isCoach}
@@ -1188,17 +834,6 @@ export default function Plans({ section }: { section?: 'training' | 'nutrition' 
             </TabsContent>
 
             <TabsContent value="nutrition-notes">
-              {isCoach && viewedUserId && (
-                <div className="flex justify-end mb-4">
-                  <Button
-                    variant="outline"
-                    onClick={() => setIsCopyNutritionNotesDialogOpen(true)}
-                  >
-                    <Copy className="w-4 h-4 mr-2" />
-                    Copy to Another Client
-                  </Button>
-                </div>
-              )}
               <TrainingNote
                 userId={targetUserId!}
                 noteType="nutrition"
@@ -1220,34 +855,10 @@ export default function Plans({ section }: { section?: 'training' | 'nutrition' 
       />
 
       <CopyPlanToClientDialog
-        open={isCopyMealDialogOpen}
-        onOpenChange={setIsCopyMealDialogOpen}
-        onConfirm={handleCopyMealPlan}
-        planType="meal"
-        excludeClientId={targetUserId || undefined}
-      />
-
-      <CopyPlanToClientDialog
         open={isCopyTrainingNotesDialogOpen}
         onOpenChange={setIsCopyTrainingNotesDialogOpen}
         onConfirm={handleCopyTrainingNotes}
         planType="training_notes"
-        excludeClientId={targetUserId || undefined}
-      />
-
-      <CopyPlanToClientDialog
-        open={isCopyNutritionNotesDialogOpen}
-        onOpenChange={setIsCopyNutritionNotesDialogOpen}
-        onConfirm={handleCopyNutritionNotes}
-        planType="nutrition_notes"
-        excludeClientId={targetUserId || undefined}
-      />
-
-      <CopyPlanToClientDialog
-        open={isCopySupplementsDialogOpen}
-        onOpenChange={setIsCopySupplementsDialogOpen}
-        onConfirm={handleCopySupplements}
-        planType="supplements"
         excludeClientId={targetUserId || undefined}
       />
     </div>
