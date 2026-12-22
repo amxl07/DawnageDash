@@ -124,7 +124,7 @@ export function ClientPlanEditor({ clientId, plan, name, onSaveAsTemplate, onCop
           onPublish={() => void publish()}
           failure={failure}
           onSaveAsTemplate={onSaveAsTemplate && (() => onSaveAsTemplate(draft))}
-          onCopyToClients={onCopyToClients && (() => onCopyToClients(draft))}
+          onCopyToClients={onCopyToClients && (() => onCopyToClients(draft, dirty))}
           onDiscard={dirty ? discardChanges : undefined}
           onStartOver={() => setStartingOver(true)}
           onClear={hasFoods ? () => edits.editWithUndo("plan", "Plan cleared.", () => edits.edit(clearMeals)) : undefined}

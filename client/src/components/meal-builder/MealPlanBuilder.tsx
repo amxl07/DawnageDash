@@ -11,9 +11,9 @@ import { ClientPlanEditor } from "./ClientPlanEditor";
 export interface ClientPlanProps {
   /** Whose plan it is. */
   clientId: string;
-  /** Header buttons that show only when given. They get the plan as it is on screen. */
+  /** Header buttons that show only when given. They get the plan as it is on screen. `unpublished`: it has changes the client doesn't have. */
   onSaveAsTemplate?: (draft: MealPlanDraft) => void;
-  onCopyToClients?: (draft: MealPlanDraft) => void;
+  onCopyToClients?: (draft: MealPlanDraft, unpublished: boolean) => void;
 }
 export interface TemplatePlanProps {
   /** A saved template, or one that is only on this device so far. */

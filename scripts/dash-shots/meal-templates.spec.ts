@@ -1104,6 +1104,7 @@ test('"Copy to clients": the source isn’t in the list, and an allergy the plan
   await pick(page, 'Asha Rao', 'Neha Kapoor');
   await expect(page.getByRole('region', { name: 'Check these first (1)' })).toContainText('Allergic to peanuts: Peanut butter');
   await expect(listed(page, 'Asha Rao')).toContainText('Now: 1,600 kcal Eggetarian, published 10 Dec. It will be replaced.');
+  await expect(page.getByRole('dialog')).toContainText("This includes changes to Priya's plan that aren't published yet.");   // M2
   await page.getByRole('button', { name: 'Back' }).click();
   await dialog.getByRole('checkbox', { name: 'Asha Rao' }).click();
   await dialog.getByRole('button', { name: 'Check 1 client' }).click();
@@ -1115,6 +1116,14 @@ test('"Copy to clients": the source isn’t in the list, and an allergy the plan
   await open(page, NO_PLAN_ID, 'Published 19 Dec');
   await expect(row(page, 'Peanut butter')).toBeVisible();
   await expect(day(page)).toContainText('/ 1,750');
+});
+
+test('"Copy to clients" of a plan as it is published says nothing about changes', async ({ page }) => {
+  await open(page, PRIYA_ID, '124 kcal under');
+  await page.getByRole('button', { name: 'Copy to clients' }).click();
+  await pick(page, 'Neha Kapoor');
+  await expect(listed(page, 'Neha Kapoor')).toBeVisible();
+  await expect(page.getByRole('dialog')).not.toContainText("aren't published yet");
 });
 
 test('an admin viewing a coach can use that coach’s templates, but not change them', async ({ page }) => {
