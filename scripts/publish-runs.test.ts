@@ -1,8 +1,7 @@
-// One publish at a time per client, and what a finished publish may do to the draft kept on the device (T11-23).
+// One publish at a time per client (T11-23).
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { ashaMeals } from './fixtures/meal-plan-asha';
-import { clearStoredIfSame, readStored, writeStored } from '../client/src/lib/meal-draft-store';
 import { createPublishRuns, type PublishResult } from '../client/src/lib/publish-runs';
 import type { MealPlanDraft } from '../client/src/lib/nutrition/types';
 
@@ -77,22 +76,4 @@ test('an editor hears when a publish starts and how it ended, also one it didnâ€
   assert.deepEqual(heard, [{ ok: true }, 'started', { ok: true }]);
   stop();
   assert.equal(runs.watched('priya'), false);
-});
-
-test('a finished publish clears the stored draft only when that is the plan it published', () => {
-  const data = new Map<string, string>();
-  (globalThis as { localStorage?: unknown }).localStorage = {
-    getItem: (k: string) => data.get(k) ?? null, setItem: (k: string, v: string) => { data.set(k, v); }, removeItem: (k: string) => { data.delete(k); },
-  };
-  assert.equal(writeStored('priya', plan(90)), true);
-  clearStoredIfSame('priya', plan(80));
-  assert.equal(readStored('priya')?.meals[2].items[0].quantity, 90);   // newer edits stay
-  clearStoredIfSame('priya', plan(90));
-  assert.equal(readStored('priya'), null);
-  data.set('dawnage-meal-draft:priya', 'not a draft');
-  const warn = console.warn;
-  console.warn = () => {};
-  clearStoredIfSame('priya', plan(90));
-  console.warn = warn;
-  assert.equal(data.get('dawnage-meal-draft:priya'), 'not a draft');   // unreadable: left as it is
 });

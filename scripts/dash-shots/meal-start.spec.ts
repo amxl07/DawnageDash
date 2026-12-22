@@ -465,6 +465,7 @@ test('leaving: publish now', async ({ page }) => {
   await expect(page).toHaveURL(new RegExp(`/clients/${PRIYA_ID}/training$`));
   await expect(page.getByText('Published. Priya will see it in the app.', { exact: true })).toBeVisible();
   expect(coach.writes).toEqual([payload(PRIYA_ID, rice80())]);
+  await expect(page.getByRole('region', { name: 'Meal plan', exact: true, includeHidden: true })).toHaveCount(0);   // really gone: until the next tab's code is there, going back finds the same page
   await tab(page, 'Nutrition').click();
   await expect(status(page)).toHaveText('Published 19 Dec');
   await expect(amount(page, 'Rice, raw')).toHaveValue('80');
@@ -1136,11 +1137,11 @@ test('N2: a publish is done once it is saved, also while the page is still refre
   coach.allow('rpc/save_meal_plan');
   await dirtyPlan(page);
   let reads = 0;
-  await page.route((url) => url.pathname.endsWith('/rest/v1/meal_plans') && url.searchParams.get('user_id') === `eq.${PRIYA_ID}`, () => { reads += 1; });   // the refresh hangs
+  await page.route((url) => url.pathname.endsWith('/rest/v1/meal_plans') && url.searchParams.get('user_id') === `eq.${PRIYA_ID}`, (route) => (++reads % 2 ? route.fallback() : undefined));   // read before each publish; the refresh after it hangs
   await page.getByRole('button', { name: 'Publish to Priya' }).click();
   await expect(status(page)).toHaveText('Published just now · Priya will see it in the app');
   await expect(page.getByRole('button', { name: 'Publish to Priya' })).toBeVisible();
-  expect(reads).toBeGreaterThan(0);
+  await expect.poll(() => reads).toBe(2);
   await amount(page, 'Rice, raw').fill('90');
   await page.getByRole('button', { name: 'Publish to Priya' }).click();
   await expect.poll(() => coach.writes.length).toBe(2);

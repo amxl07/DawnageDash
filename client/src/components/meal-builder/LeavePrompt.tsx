@@ -43,13 +43,15 @@ export interface LeavePromptProps {
   /** The browser holds the changes. When it can't, leaving without publishing loses them. */
   kept: boolean;
   failure: Failure | null;
-  /** True once the plan is out. */
-  onPublish: () => Promise<boolean>;
+  /** What has to be known before publishing: it replaces a plan these changes didn't start from. */
+  newer?: string | null;
+  /** True once the plan is out. `over`: also in the place of that newer plan. */
+  onPublish: (over: boolean) => Promise<boolean>;
   onDiscard: () => void;
 }
 
 /** "Publish now, keep for later, or discard?" (spec §10.9). Closing it stays on the page, and so does a publish that fails. */
-export function LeavePrompt({ words, dirty, publishing, sending, kept, failure, onPublish, onDiscard }: LeavePromptProps) {
+export function LeavePrompt({ words, dirty, publishing, sending, kept, failure, newer = null, onPublish, onDiscard }: LeavePromptProps) {
   const { toast } = useToast();
   const [open, setOpen] = useState(false);
   const [waiting, setWaiting] = useState(false);
@@ -59,7 +61,7 @@ export function LeavePrompt({ words, dirty, publishing, sending, kept, failure, 
   const body = useRef<HTMLDivElement>(null);
   const onItsWay = sending || waiting;   // nothing is left to decide but whether to wait for it
 
-  const settled = useSettled(open && !onItsWay, failure?.message);
+  const settled = useSettled(open && !onItsWay, `${failure?.message} ${newer}`);
 
   useLeaveGuard(dirty, (where) => {
     go.current = where;
@@ -86,7 +88,7 @@ export function LeavePrompt({ words, dirty, publishing, sending, kept, failure, 
   const publish = async () => {
     setWaiting(true);
     // When it fails, the coach stays with their changes and the reason.
-    if (await onPublish()) toast({ title: words.done });
+    if (await onPublish(newer !== null)) toast({ title: words.done });
     setWaiting(false);
   };
 
@@ -108,7 +110,7 @@ export function LeavePrompt({ words, dirty, publishing, sending, kept, failure, 
         <DialogHeader>
           <DialogTitle>{onItsWay ? words.busyTitle : words.title}</DialogTitle>
           <DialogDescription>
-            {onItsWay ? words.busyQuestion(kept) : words.question(kept)}
+            {onItsWay ? words.busyQuestion(kept) : `${newer ? `${newer} Publishing yours replaces it. ` : ""}${words.question(kept)}`}
           </DialogDescription>
         </DialogHeader>
         <DialogFooter className="gap-2 sm:space-x-0">
@@ -123,7 +125,7 @@ export function LeavePrompt({ words, dirty, publishing, sending, kept, failure, 
                   turning one button into another while it is being pressed. */}
               <Button key="discard" variant="ghost" className="text-danger" disabled={publishing || !settled} onClick={() => { onDiscard(); leave(); }}>Discard</Button>
               {kept ? <Button key="keep" variant="secondary" onClick={leave}>Keep for later</Button> : null}
-              <Button key="publish" disabled={!settled} onClick={() => void publish()}>{words.publish}</Button>
+              <Button key="publish" disabled={!settled} onClick={() => void publish()}>{newer ? "Publish mine anyway" : words.publish}</Button>
             </>
           )}
         </DialogFooter>

@@ -7,6 +7,7 @@ import { Button } from "@/components/ui/button";
 import { DialogFooter } from "@/components/ui/dialog";
 import { Skeleton } from "@/components/ui/skeleton";
 import { useFoods } from "@/hooks/useFoods";
+import { useAuth } from "@/contexts/AuthContext";
 import { fetchClientsNow } from "@/lib/clients-now";
 import { shortAnswer } from "@/lib/nutrition/allergens";
 import { checkClients, labelNote, type ClientCheck } from "@/lib/nutrition/assign";
@@ -30,7 +31,8 @@ const count = (n: number) => `${n} ${n === 1 ? "client" : "clients"}`;
 /** Step two: whose plan is replaced, and whom it may not suit. Nothing goes out before everything about these clients has been read. */
 export function AssignCheck({ action, plan, notes, ids, onLeaveOut, onBack, onConfirm }: AssignCheckProps) {
   const asked = useRef(ids);   // leaving someone out needs no new read
-  const now = useQuery({ queryKey: ["clients-now", asked.current], queryFn: () => fetchClientsNow(asked.current), staleTime: 0, gcTime: 0 });
+  const { user } = useAuth();
+  const now = useQuery({ queryKey: ["clients-now", asked.current], queryFn: () => fetchClientsNow(asked.current, user!.id), staleTime: 0, gcTime: 0 });
   const foods = useFoods();
   const failed = now.isError || (!!foods.error && foods.foods.length === 0);
   const loading = !failed && (!now.data || now.isFetching || foods.isLoading);

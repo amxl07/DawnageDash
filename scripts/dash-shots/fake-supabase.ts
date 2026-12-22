@@ -126,7 +126,7 @@ export async function fakeSupabase(page: Page, role: 'coach' | 'admin' | 'client
       const meals = (Array.isArray(args.p_meals) ? args.p_meals : []) as Row[];
       const pointer = (args.p_pointer ?? {}) as Row;
       writes.push({ table: 'rpc/save_meal_plan', method: 'POST', body: args });
-      const now = NOW.toISOString();
+      const now = new Date(NOW.getTime() + writes.length * 1000).toISOString();   // no two publishes have the same time
       const saved: Row[] = meals.map((meal, n) => ({
         id: `00000000-0000-4000-8000-${String(900 + n).padStart(12, '0')}`, user_id: args.p_client, day_of_week: 'Daily',
         meal_type: meal.meal_type, description: meal.description, calories: meal.calories, protein: meal.protein, carbs: meal.carbs, fats: meal.fats,

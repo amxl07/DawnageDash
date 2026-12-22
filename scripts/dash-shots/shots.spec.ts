@@ -2,7 +2,8 @@ import { mkdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { expect, test, type Page } from '@playwright/test';
 import { fakeSupabase } from './fake-supabase';
-import { ASHA_ID, COACH_ID, ITEM_PLAN, NOW, PRIYA_ID, SANA_ID, authSession, clientId, type Row } from './fixtures';
+import { ADMIN_ID, ASHA_ID, COACH_ID, ITEM_PLAN, NOW, PRIYA_ID, SANA_ID, authSession, clientId, type Row } from './fixtures';
+import { draftKey } from './meal-page';
 import { toTemplateContent } from '../../client/src/lib/nutrition/plan-io';
 
 /** Themes to shoot. The app picks one from localStorage `dawnage-dash-theme` (next-themes). */
@@ -123,6 +124,18 @@ export const ROUTES: Route[] = [
       for (const name of ['Asha Rao', 'Vikram Shah', 'Sana Qureshi', 'Priya Nair', 'Neha Kapoor']) await dialog.getByRole('checkbox', { name }).click();
       await dialog.getByRole('button', { name: 'Check 5 clients' }).click();
       await expect(dialog.getByRole('button', { name: 'Assign to 5 clients' })).toBeEnabled();
+    },
+  },
+  {
+    // Changes kept on this device, a plan published after they were started, and another coach's changes.
+    name: '28-client-nutrition-newer', path: `/clients/${PRIYA_ID}/nutrition`, role: 'coach', waitFor: '124 kcal under',
+    before: async (page) => {
+      const plan = structuredClone(ITEM_PLAN);
+      plan.meals[2].items[0].quantity = 80;
+      const kept = JSON.stringify({ plan, from: '2026-12-01T06:30:00', at: '2026-12-11T06:30:00Z' });
+      await page.evaluate(([keys, value]) => { for (const key of keys) localStorage.setItem(key, value); }, [[draftKey(PRIYA_ID), draftKey(PRIYA_ID, ADMIN_ID)], kept] as const);
+      await page.reload();
+      await expect(page.getByRole('button', { name: 'Keep my changes' })).toBeEnabled();
     },
   },
   { name: '19-client-check-ins', path: `/clients/${ASHA_ID}/check-ins`, role: 'coach', waitFor: 'Week 9 of 26' },

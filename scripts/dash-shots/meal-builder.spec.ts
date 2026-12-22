@@ -9,9 +9,9 @@ import { itemFromFood, unitOptions } from '../../client/src/lib/nutrition/units'
 import { foods } from '../fixtures/meal-plan-asha';
 import { FAKE_SUPABASE, type FakeWrite } from './fake-supabase';
 import { ASHA_ID, ITEM_PLAN, PRIYA_ID, authSession, type Row } from './fixtures';
-import { NO_PLAN_ID, RPC, addField, addFood, amount, coachPage, day, draftWrites, meal, open, row, startBlank, status, storedDraft } from './meal-page';
+import { NO_PLAN_ID, RPC, addField, addFood, amount, coachPage, day, draftKey, draftWrites, meal, open, row, startBlank, status, storedDraft } from './meal-page';
 
-const DRAFT_KEY = `dawnage-meal-draft:${PRIYA_ID}`;
+const DRAFT_KEY = draftKey(PRIYA_ID);
 const coach = coachPage();
 const { allow } = coach;
 let writes: FakeWrite[];
@@ -395,7 +395,8 @@ test('a saved plan is never called unpublished, even when the refresh after it f
   allow('rpc/save_meal_plan');
   await openItemPlan(page);
   await makeEdits(page);
-  await page.route(`${FAKE_SUPABASE}/rest/v1/meal_plans**`, (route) => route.abort('failed'));
+  // The plan is read once before it is sent; from then on every read fails.
+  await page.route(`${FAKE_SUPABASE}/rest/v1/meal_plans**`, (route) => (writes.length === 0 ? route.fallback() : route.abort('failed')));
   await publishButton(page).click();
   await expect(status(page)).toHaveText('Published just now · Priya will see it in the app');
   await expect(amount(page, 'Rice, raw')).toHaveValue('80');
@@ -900,7 +901,7 @@ test('R1: Discard during a first publish shows the plan that was saved', async (
   await expect(amount(page, 'Roti (wheat flour)')).toHaveValue('2');
   await expect(page.getByText('No meal plan yet')).toHaveCount(0);
   await expect(page.getByRole('dialog')).toHaveCount(0);
-  expect(await page.evaluate((key) => localStorage.getItem(key), `dawnage-meal-draft:${NO_PLAN_ID}`)).toBeNull();
+  expect(await page.evaluate((key) => localStorage.getItem(key), draftKey(NO_PLAN_ID))).toBeNull();
 });
 
 test('R1: Discard during a first publish that fails leaves no plan, and no old failure for the next one', async ({ page }) => {

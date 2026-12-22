@@ -2,7 +2,7 @@
 import { expect, test, type Locator, type Page } from '@playwright/test';
 import type { MealPlanDraft } from '../../client/src/lib/nutrition/types';
 import { fakeSupabase, type FakeWrite } from './fake-supabase';
-import { NOW, authSession, clientId, type Row } from './fixtures';
+import { COACH_ID, NOW, authSession, clientId, type Row } from './fixtures';
 
 export const NO_PLAN_ID = clientId(6);   // Neha Kapoor: no meal plan
 export const RPC = '**/rest/v1/rpc/save_meal_plan';
@@ -54,8 +54,11 @@ export const addField = (page: Page, label: string) => page.getByRole('combobox'
 export const day = (page: Page) => page.getByTestId('target-calories');
 export const status = (page: Page) => page.getByRole('region', { name: 'Meal plan', exact: true }).getByRole('status');
 export const draftWrites = (page: Page): Promise<string[]> => page.evaluate(() => (window as unknown as { draftWrites: string[] }).draftWrites);
-export const storedDraft = (page: Page, id: string): Promise<MealPlanDraft | null> =>
-  page.evaluate((key) => JSON.parse(localStorage.getItem(key) ?? 'null'), `dawnage-meal-draft:${id}`);
+export const draftKey = (id: string, coachId = COACH_ID) => `dawnage-meal-draft:${id}:${coachId}`;
+/** What is kept of a client's plan for the coach: the plan, and when the plan it started from was published. */
+export const kept = (page: Page, id: string, key = draftKey(id)): Promise<{ plan: MealPlanDraft; from?: string | null; at: string } | null> =>
+  page.evaluate((k) => JSON.parse(localStorage.getItem(k) ?? 'null'), key);
+export const storedDraft = async (page: Page, id: string): Promise<MealPlanDraft | null> => (await kept(page, id))?.plan ?? null;
 export const planMenu = async (page: Page, item: string) => {
   await page.getByRole('button', { name: 'More plan options' }).click();
   await page.getByRole('menuitem', { name: item }).click();
