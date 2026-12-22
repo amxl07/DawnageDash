@@ -18,26 +18,33 @@ const SHORT_ALLERGENS = new Set(['egg', 'soy', 'nut', 'oat']);
 const singular = (w: string) => (w.length > 3 && w.endsWith('s') ? w.slice(0, -1) : w);
 const wordsOf = (s: string) => s.toLowerCase().split(/[^a-z]+/).filter(Boolean);
 
-export function allergyWarning(food: Pick<Food, 'name' | 'aliases'>, allergyAnswer: string | null): string | null {
+/** The word of the client's answer that this food matches, null when there is none. */
+export function allergenIn(food: Pick<Food, 'name' | 'aliases'>, allergyAnswer: string | null): string | null {
   if (!allergyAnswer) return null;
   const foodWords = new Set([food.name, ...food.aliases].flatMap(wordsOf).map(singular));
   for (const w of wordsOf(allergyAnswer)) {
     if ((w.length < 4 && !SHORT_ALLERGENS.has(w)) || IGNORED.has(w)) continue;
     const forms = [singular(w), w.endsWith('oes') ? w.slice(0, -2) : singular(w)];
-    if (forms.some((f) => foodWords.has(f))) return `Check allergy: ${w}`;
+    if (forms.some((f) => foodWords.has(f))) return w;
   }
   return null;
 }
 
-type Named = Pick<Food, 'name' | 'aliases' | 'diet_tag'>;
-const inWords = (text: string): Named => ({ name: text, aliases: [], diet_tag: null });
+export function allergyWarning(food: Pick<Food, 'name' | 'aliases'>, allergyAnswer: string | null): string | null {
+  const allergen = allergenIn(food, allergyAnswer);
+  return allergen && `Check allergy: ${allergen}`;
+}
 
-/**
- * The diet and allergy warnings for one part of a written meal: each once, the diet first. They come from the food it is, when
- * that is known, and from every other word of the part ("50 g with peanut butter").
- */
+export type Named = Pick<Food, 'name' | 'aliases' | 'diet_tag'>;
+/** A food that is only known by what is written. */
+export const inWords = (text: string): Named => ({ name: text, aliases: [], diet_tag: null });
+
+/** What to check in one part of a written meal: the food it is, when that is known, and every other word ("50 g with peanut butter"). */
+export const partFoods = (part: LegacyPart, food: Named | null): Named[] => (food ? [food, inWords(part.text.replace(part.name, ' '))] : [inWords(part.text)]);
+
+/** The diet and allergy warnings for one part of a written meal: each once, the diet first. */
 export function partWarnings(part: LegacyPart, food: Named | null, diet: ClientDiet, allergyAnswer: string | null): string[] {
-  const checked = food ? [food, inWords(part.text.replace(part.name, ' '))] : [inWords(part.text)];
+  const checked = partFoods(part, food);
   const found = [...checked.map((f) => dietWarning(f, diet)), ...checked.map((f) => allergyWarning(f, allergyAnswer))];
   return Array.from(new Set(found.filter((w): w is string => w !== null)));
 }

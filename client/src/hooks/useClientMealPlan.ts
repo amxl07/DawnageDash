@@ -1,6 +1,6 @@
 import { useQuery } from '@tanstack/react-query';
 import { format, subDays } from 'date-fns';
-import { digestionNote } from '@/lib/client-facts';
+import { allergyAnswer, assessmentAnswers, digestionNote, factText as text } from '@/lib/client-facts';
 import { supabase } from '@/lib/supabase';
 import { fromRows, parsePointer, type MealPlanRow, type MealPointer } from '@/lib/nutrition/plan-io';
 import type { MealPlanDraft } from '@/lib/nutrition/types';
@@ -27,20 +27,6 @@ export interface ClientMealPlan {
   profile: ClientMealProfile;
   publishedAt: string | null;
   publishedBy: string | null;
-}
-
-const text = (v: unknown): string | null => {
-  const s = Array.isArray(v) ? v.filter((x) => typeof x === 'string').join(', ') : typeof v === 'string' || typeof v === 'number' ? String(v) : '';
-  return s.trim() ? s.trim() : null;
-};
-
-/** null when the answers are present but unreadable. A missing row or empty answers read as {}. */
-function answersOf(raw: unknown): Record<string, unknown> | null {
-  if (raw === null || raw === undefined) return {};
-  try {
-    const parsed = typeof raw === 'string' ? JSON.parse(raw || '{}') : raw;
-    return parsed && typeof parsed === 'object' && !Array.isArray(parsed) ? (parsed as Record<string, unknown>) : null;
-  } catch { return null; }
 }
 
 /** A client's published plan, as the phone shows it: their own rows for their active plan pointer. draft is null when they have none. */
@@ -88,8 +74,9 @@ export function useClientMealPlan(clientId: string) {
         supabase.from('daily_check_ins').select('nutrition_score').eq('user_id', clientId).gte('date', since).not('nutrition_score', 'is', null),
         supabase.from('daily_check_ins').select('morning_weight').eq('user_id', clientId).not('morning_weight', 'is', null).order('date', { ascending: false }).limit(1),
       ]);
-      const answers = questionnaire.error ? null : answersOf((questionnaire.data?.[0] as { answers?: unknown } | undefined)?.answers);
-      const a = answers ?? {};
+      const answers = (questionnaire.data?.[0] as { answers?: unknown } | undefined)?.answers;
+      const a = (questionnaire.error ? null : assessmentAnswers(answers)) ?? {};
+      const allergy = allergyAnswer(questionnaire.error ? undefined : answers, pd);
       const nums = (scores.error ? [] : (scores.data ?? [])).map((s) => Number((s as { nutrition_score: unknown }).nutrition_score)).filter(Number.isFinite);
       const w = weight.error ? null : Number((weight.data?.[0] as { morning_weight?: unknown } | undefined)?.morning_weight);
 
@@ -99,8 +86,8 @@ export function useClientMealPlan(clientId: string) {
         publishedAt,
         publishedBy: null,
         profile: {
-          allergies: text(a.q64) ?? text(pd.allergies),
-          allergiesUnknown: answers === null,
+          allergies: allergy.allergies,
+          allergiesUnknown: !!questionnaire.error || allergy.allergiesUnknown,
           usualMeals: text(a.v2_usual_meals),
           eatingChallenges: text(a.v2_eating_challenges),
           digestion: digestionNote(a),

@@ -175,6 +175,12 @@ function legacyFromV1(raw: unknown, key: MealKey): Meal {
   return { key, title: '', items: [], legacy: l };
 }
 
+/** A written meal in version 2. A number that isn't there was never listed, so it stays null; version 1 has 0 for that. */
+function writtenFromV2(raw: Record<string, unknown>, key: MealKey): Meal {
+  const description = typeof raw.name === 'string' ? raw.name : '';
+  return { key, title: '', items: [], legacy: { description, calories: optNum(raw.calories), protein: optNum(raw.protein), carbs: optNum(raw.carbs), fats: optNum(raw.fats) } };
+}
+
 const sumTargets = (meals: Meal[]): Targets => {
   return roundNutrients(dayNutrients(meals));
 };
@@ -200,7 +206,7 @@ export function fromTemplateContent(content: string, fallback: { dietType?: Clie
     const meals = MEAL_KEYS.map((key): Meal => {
       const m = parsed[key];   // meals sit at the top level, under the same keys every other reader uses
       if (!rec(m)) return emptyMeal(key);
-      if (m.legacy === true) return legacyFromV1(m, key);
+      if (m.legacy === true) return writtenFromV2(m, key);
       const items = m.items === undefined ? [] : m.items;
       if (!validItems(items)) throw new Error(`This template could not be read: the items in ${MEAL_TYPES[key]} are not valid.`);
       return { key, title: typeof m.title === 'string' ? m.title : '', items };
@@ -231,7 +237,8 @@ export function fromTemplateContent(content: string, fallback: { dietType?: Clie
  * v2: `{version:2, dietType, targets:{calories,protein,carbs,fats}, <MealKey>:{title,name,calories,protein,carbs,fats,items,legacy?}, ...}`
  * with the five meals at the TOP LEVEL under the snake_case keys the phone and old template readers use.
  * `name` (= description) and the macros stay per meal so older readers of v1 keep working.
- * `legacy: true` marks a written meal whose text must not be rebuilt from items.
+ * `legacy: true` marks a written meal whose text must not be rebuilt from items. A number it never listed is left out: the phone
+ * reads a missing number as "not listed", but null as 0.
  */
 export function toTemplateContent(draft: MealPlanDraft): string {
   const rows = toSaveMeals(draft);
@@ -241,7 +248,7 @@ export function toTemplateContent(draft: MealPlanDraft): string {
     const r = rows[i];
     out[key] = {
       title: meal.legacy ? '' : meal.title,
-      name: r.description, calories: r.calories, protein: r.protein, carbs: r.carbs, fats: r.fats,
+      name: r.description, calories: r.calories ?? undefined, protein: r.protein ?? undefined, carbs: r.carbs ?? undefined, fats: r.fats ?? undefined,
       items: meal.legacy ? [] : meal.items,
       ...(meal.legacy ? { legacy: true } : {}),
     };

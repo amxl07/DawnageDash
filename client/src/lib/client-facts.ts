@@ -38,6 +38,27 @@ export function firstName(fullName: string | null | undefined): string | null {
   return fullName?.trim().split(/\s+/)[0] || null;
 }
 
+/** An assessment answer or profile field as text; a list becomes "a, b". null when it is empty. */
+export function factText(v: unknown): string | null {
+  const s = Array.isArray(v) ? v.filter((x) => typeof x === 'string').join(', ') : typeof v === 'string' || typeof v === 'number' ? String(v) : '';
+  return s.trim() || null;
+}
+
+/** The assessment's answers. null when they are there but unreadable; a client without any has {}. */
+export function assessmentAnswers(raw: unknown): Record<string, unknown> | null {
+  if (raw === null || raw === undefined) return {};
+  try {
+    const parsed = typeof raw === 'string' ? JSON.parse(raw || '{}') : raw;
+    return parsed && typeof parsed === 'object' && !Array.isArray(parsed) ? (parsed as Record<string, unknown>) : null;
+  } catch { return null; }
+}
+
+/** A client's allergies: from the assessment (q64), else from their profile. `allergiesUnknown` when the assessment can't be read: that is not "none". */
+export function allergyAnswer(answers: unknown, profileData: Record<string, unknown> | null | undefined): { allergies: string | null; allergiesUnknown: boolean } {
+  const read = assessmentAnswers(answers);
+  return { allergies: factText(read?.q64) ?? factText(profileData?.allergies), allergiesUnknown: read === null };
+}
+
 const SYMPTOMS: [id: string, label: string][] = [
   ['q82', 'burping'], ['q83', 'fullness long after meals'], ['q84', 'bloating'], ['q85', 'poor appetite'], ['q86', 'easily upset stomach'],
 ];

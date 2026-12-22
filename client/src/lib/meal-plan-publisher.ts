@@ -4,6 +4,7 @@ import { clearStoredIfSame, readStored } from './meal-draft-store';
 import { publishMealPlan } from './meal-plan-save';
 import type { MealPlanDraft } from './nutrition/types';
 import { createPublishRuns, type PublishResult } from './publish-runs';
+import { refusal } from './refusal';
 import { TimedOut } from './time-limit';
 
 /** The publishes on their way, for the whole app. */
@@ -11,12 +12,6 @@ export const publishRuns = createPublishRuns();
 
 /** React Query tells the screen about cache changes in a timeout. Waiting one keeps "publishing" on until the saved plan is in. */
 const cacheSettled = () => new Promise((resolve) => setTimeout(resolve));
-
-/** The save function's own refusals say what to fix; anything else (a dropped connection) is only noise. */
-export function refusal(error: unknown): string | null {
-  const { code, message } = error as { code?: string; message?: string };
-  return code === '42501' || code === '22023' ? message ?? null : null;
-}
 
 /**
  * Publishes a client's plan, after any publish for that client that is still on its way. It goes on when the coach leaves the

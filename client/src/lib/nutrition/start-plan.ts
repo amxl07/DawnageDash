@@ -23,11 +23,16 @@ export interface TemplateChoice {
 
 const asDiet = (v: unknown): ClientDiet | null => (typeof v === 'string' && v in DIET_LABELS ? (v as ClientDiet) : null);
 
-function readTemplate(row: TemplateInput): MealPlanDraft | null {
+/**
+ * A template's plan; null when it can't be read. The row's own calories and diet type win over what the content says: they decide
+ * which clients see a shared template.
+ */
+export function templatePlan(row: Pick<TemplateInput, 'content' | 'caloriesTarget' | 'dietType'>): MealPlanDraft | null {
   try {
     const dietType = asDiet(row.dietType) ?? asDiet((JSON.parse(row.content) as { dietType?: unknown } | null)?.dietType);
     if (!dietType) return null;   // a plan needs a diet, and guessing one would switch the warnings off
-    return fromTemplateContent(row.content, { dietType, calories: row.caloriesTarget ?? undefined });
+    const plan = fromTemplateContent(row.content, { dietType, calories: row.caloriesTarget ?? undefined });
+    return { ...plan, dietType, targets: { ...plan.targets, calories: row.caloriesTarget || plan.targets.calories } };
   } catch { return null; }
 }
 
@@ -36,7 +41,7 @@ export function templateChoices(rows: TemplateInput[], target: number | null): T
   const rank = (c: TemplateChoice) => (!c.totals ? 2 : c.totals.calories > 0 ? 0 : 1);
   const distance = (c: TemplateChoice) => (c.totals ? Math.abs(c.totals.calories - (target ?? 0)) : 0);
   return rows.map((row): TemplateChoice => {
-    const plan = readTemplate(row);
+    const plan = templatePlan(row);
     const totals = plan && dayNutrients(plan.meals);
     return {
       id: row.id, name: row.name, shared: row.coachId === null, diet: plan?.dietType ?? asDiet(row.dietType), plan, totals,
@@ -79,7 +84,7 @@ export function phoneNote(pointer: MealPointer | null, templates: TemplateInput[
   const who = name ?? 'Your client';
   const diet = DIET_LABELS[pointer.dietType];
   const shown = templates.filter((t) => t.coachId === null && t.caloriesTarget === pointer.calories && t.dietType === pointer.dietType);
-  return shown.length === 1 && readTemplate(shown[0])
+  return shown.length === 1 && templatePlan(shown[0])
     ? `${who} currently sees the shared ${formatKcal(pointer.calories)} kcal ${diet} template in the app.`
     : `${who} has a target of ${formatKcal(pointer.calories)} kcal, ${diet}, but no plan shows in the app yet.`;
 }

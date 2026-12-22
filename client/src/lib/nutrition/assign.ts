@@ -1,0 +1,84 @@
+// Giving one plan to other clients: what they get, and what the coach has to know first. Pure; relative imports only.
+import { dayNutrients } from './compute';
+import { allergenIn, dietWarning, inWords, partFoods, type Named } from './guards';
+import { splitLegacyDescription, suggestFood } from './legacy';
+import { planFromSource } from './start-plan';
+import { DIET_LABELS, MEAL_LABELS } from './summary';
+import { pairLabel } from './template-library';
+import type { ClientDiet, Food, Meal, MealPlanDraft } from './types';
+
+/** What each client gets: the meals, the targets and the diet type (T12-7), without locks. null when the plan has no calorie target. */
+export const planForOthers = (source: MealPlanDraft): MealPlanDraft | null => planFromSource(source, { targets: null, diet: null });
+
+const list = (names: string[]) => (names.length < 2 ? names.join('') : `${names.slice(0, -1).join(', ')} and ${names[names.length - 1]}`);
+const isEmpty = (m: Meal) => (m.legacy ? !m.legacy.description.trim() : m.items.length === 0);
+
+/** What is missing in the plan itself. Allowed, but nobody looks at each client's plan afterwards. */
+export function planNotes(plan: MealPlanDraft): string[] {
+  const empty = plan.meals.filter(isEmpty).map((m, i) => (i === 0 ? MEAL_LABELS[m.key] : MEAL_LABELS[m.key].toLowerCase()));
+  if (empty.length === plan.meals.length) return ['This plan has no foods at all.'];
+  return [
+    ...(dayNutrients(plan.meals).calories > 0 ? [] : ['This plan lists no calories.']),
+    ...(empty.length > 0 ? [`${list(empty)} ${empty.length === 1 ? 'has' : 'have'} no foods.`] : []),
+  ];
+}
+
+/** A client as they are now. */
+export interface ClientNow {
+  id: string;
+  name: string;
+  /** The plan of their own that shows in the app. */
+  plan: { calories: number; diet: string; publishedAt: string | null } | null;
+  /** Their targets, with or without a plan. */
+  target: { calories: number; diet: ClientDiet } | null;
+  allergies: string | null;
+  allergiesUnknown: boolean;
+  /** The coach has unpublished changes to this client's plan on this device. */
+  hasDraft: boolean;
+}
+
+export interface ClientCheck {
+  id: string;
+  name: string;
+  /** The plan they lose; null when they have none of their own. */
+  replaces: { pair: string; publishedAt: string | null } | null;
+  hasDraft: boolean;
+  /** "Allergic to peanuts: Peanut butter", "Vegetarian now, this plan is Eggetarian: Whole egg". */
+  warnings: string[];
+}
+
+/** Every food of the plan, as the coach reads it, with what there is to check about it. */
+function planFoods(plan: MealPlanDraft, foods: Food[]): { label: string; checked: Named[] }[] {
+  const byId = new Map(foods.map((f) => [f.id, f]));
+  return plan.meals.flatMap((m) => (m.legacy
+    ? splitLegacyDescription(m.legacy.description).map((part) => ({ label: part.text, checked: partFoods(part, suggestFood(part, foods)) }))
+    : m.items.map((i) => ({ label: i.food_name, checked: [byId.get(i.food_id) ?? inWords(i.food_name)] }))));
+}
+
+const FEW = 4;
+const named = (labels: string[]) => {
+  const all = Array.from(new Set(labels));
+  return all.length > FEW ? `${all.slice(0, FEW).join(', ')} and ${all.length - FEW} more` : all.join(', ');
+};
+
+/** What the plan does to each client. Those with a warning come first, then by name. */
+export function checkClients(plan: MealPlanDraft, clients: ClientNow[], foods: Food[]): ClientCheck[] {
+  const all = planFoods(plan, foods);
+  const warningsFor = ({ target, allergies, allergiesUnknown }: ClientNow): string[] => {
+    const found = new Map<string, string[]>();
+    for (const { label, checked } of all) {
+      for (const allergen of checked.map((f) => allergenIn(f, allergies))) if (allergen) found.set(allergen, [...(found.get(allergen) ?? []), label]);
+    }
+    const warnings = Array.from(found.entries()).map(([allergen, labels]) => `Allergic to ${allergen}: ${named(labels)}`);
+    if (allergiesUnknown) warnings.push("Allergies couldn't be read, so they aren't checked");
+    if (target && target.diet !== plan.dietType) {
+      const unfit = all.filter((f) => f.checked.some((c) => dietWarning(c, target.diet))).map((f) => f.label);
+      warnings.push(`${DIET_LABELS[target.diet]} now, this plan is ${DIET_LABELS[plan.dietType]}${unfit.length > 0 ? `: ${named(unfit)}` : ''}`);
+    }
+    return warnings;
+  };
+  return clients.map((c): ClientCheck => ({
+    id: c.id, name: c.name, hasDraft: c.hasDraft, warnings: warningsFor(c),
+    replaces: c.plan && { pair: pairLabel(c.plan.calories, c.plan.diet), publishedAt: c.plan.publishedAt },
+  })).sort((a, b) => Number(b.warnings.length > 0) - Number(a.warnings.length > 0) || a.name.localeCompare(b.name));
+}
