@@ -44,6 +44,8 @@ export function MealCard({ meal, meals, dayKcal, edits, legacyAction }: MealCard
   const addField = useRef<HTMLInputElement>(null);
   const menuButton = useRef<HTMLButtonElement>(null);
   const nextFocus = useRef<Focus | null>(null);
+  const card = useRef<HTMLElement>(null);
+  const undone = useRef(false);
   const menu = useAfterMenu();
   const rowKeys = useRowKeys(meal.items);
   const [scaling, setScaling] = useState(false);
@@ -58,6 +60,12 @@ export function MealCard({ meal, meals, dayKcal, edits, legacyAction }: MealCard
     nextFocus.current = null;
     row.querySelector<HTMLElement>(`[data-part="${wanted.part}"]`)?.focus();
   });
+
+  // Undoing a conversion brings the written meal back, and its button takes the focus.
+  useEffect(() => {
+    if (undone.current && meal.legacy) card.current?.querySelector<HTMLElement>('[data-part="convert"]')?.focus();
+    undone.current = false;
+  }, [meal]);
 
   const otherMeals: MealTarget[] = meals.filter((m) => m.key !== meal.key).map((m) => ({ key: m.key, label: MEAL_LABELS[m.key], disabled: !!m.legacy }));
 
@@ -80,7 +88,7 @@ export function MealCard({ meal, meals, dayKcal, edits, legacyAction }: MealCard
   };
 
   return (
-    <section aria-labelledby={headingId} data-testid={`meal-${meal.key}`} className="flex flex-col gap-2.5 rounded-lg bg-card p-4 text-sm shadow-raised xl:p-5">
+    <section ref={card} aria-labelledby={headingId} data-testid={`meal-${meal.key}`} className="flex flex-col gap-2.5 rounded-lg bg-card p-4 text-sm shadow-raised xl:p-5">
       <header className="flex flex-wrap items-end justify-between gap-x-3 gap-y-1 pb-1">
         <div className="flex min-w-0 grow-[999] flex-col gap-0.5">
           <h3 id={headingId} className="font-display text-xs font-semibold uppercase tracking-[0.8px] text-muted-foreground">{label}</h3>
@@ -150,7 +158,7 @@ export function MealCard({ meal, meals, dayKcal, edits, legacyAction }: MealCard
           }}
         />
       ) : null}
-      {edits.undo?.scope === meal.key ? <UndoBar message={edits.undo.message} onUndo={edits.undoNow} returnTo={menuButton} /> : null}
+      {edits.undo?.scope === meal.key ? <UndoBar message={edits.undo.message} onUndo={() => { undone.current = true; edits.undoNow(); }} returnTo={menuButton} /> : null}
 
       {custom ? (
         <CustomFoodDialog

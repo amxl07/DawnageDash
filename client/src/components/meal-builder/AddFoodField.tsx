@@ -13,23 +13,25 @@ export interface AddFoodFieldProps {
   /** The field's accessible name: "Add food to Lunch". */
   label: string;
   placeholder?: string;
-  /** Nothing is picked until Enter or a click. */
-  onPick: (pick: Pick<FoodMatch, "food" | "unit" | "quantity">) => void;
+  /** Nothing is picked until Enter or a click. `amountTyped` says whether the coach typed the amount, or it is only the usual one. */
+  onPick: (pick: Pick<FoodMatch, "food" | "unit" | "quantity"> & Partial<Pick<FoodMatch, "amountTyped">>) => void;
   /** Offers "Add … as a custom food" when given. */
   onCustom?: (text: string) => void;
   /** Shows the foods used most in this meal while the field is empty. */
   suggest?: boolean;
   autoFocus?: boolean;
+  /** What to look for to begin with. */
+  initialText?: string;
   icon?: "add" | "search";
   enterHint?: string;
 }
 
 /** One search field with its results in the page flow. Enter picks, ↑ and ↓ move, Escape closes. */
 export const AddFoodField = forwardRef<HTMLInputElement, AddFoodFieldProps>(function AddFoodField(
-  { mealKey, label, placeholder = "Add food — try “2 roti” or “paneer 100 g”", onPick, onCustom, suggest, autoFocus, icon = "add", enterHint = "Enter to add" }, ref,
+  { mealKey, label, placeholder = "Add food — try “2 roti” or “paneer 100 g”", onPick, onCustom, suggest, autoFocus, initialText, icon = "add", enterHint = "Enter to add" }, ref,
 ) {
   const { foods, usage, diet, isLoading, failed, refetch } = useBuilderFoods();
-  const search = useFoodSearch(mealKey);
+  const search = useFoodSearch(mealKey, initialText);
   const listId = useId();
   const [open, setOpen] = useState(false);
   const [moved, setMoved] = useState<number | null>(null);   // the option the coach moved to; null follows the results

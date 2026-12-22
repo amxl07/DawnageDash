@@ -4,14 +4,15 @@ import { useClientActivity } from "@/components/client/ClientHeader";
 import type { useClientMealPlan } from "@/hooks/useClientMealPlan";
 import { useMealDraft } from "@/hooks/useMealDraft";
 import { weightWithChange } from "@/lib/client-facts";
-import { clearMeals } from "@/lib/nutrition/edit";
+import { clearMeals, replaceMeal } from "@/lib/nutrition/edit";
 import { pointerTargets } from "@/lib/nutrition/start-plan";
-import { planStatus } from "@/lib/nutrition/summary";
+import { MEAL_LABELS, planStatus } from "@/lib/nutrition/summary";
 import type { Targets } from "@/lib/nutrition/types";
 import { shortDate } from "@/lib/short-date";
 import { BuilderHeader } from "./BuilderHeader";
 import { ClientContextPanel } from "./ClientContextPanel";
 import { BuilderFoodsProvider } from "./food-context";
+import { LegacyMealConvert } from "./LegacyMealConvert";
 import type { MealPlanBuilderProps } from "./MealPlanBuilder";
 import { PlanEditor } from "./PlanEditor";
 import { StartOverDialog, StartPlanCard, type StartedPlan } from "./StartPlan";
@@ -106,6 +107,12 @@ export function ClientPlanEditor({ clientId, plan, name, onSaveAsTemplate, onCop
           edits={edits}
           weightKg={plan.profile.weightKg}
           context={<ClientContextPanel name={name} profile={plan.profile} publishedDiet={plan.pointer?.dietType ?? null} weightChange={change} />}
+          legacyAction={(meal) => (
+            <LegacyMealConvert
+              meal={meal}
+              onConvert={(converted) => edits.editWithUndo(meal.key, `${MEAL_LABELS[meal.key]} converted to foods.`, () => edits.edit((d) => replaceMeal(d, converted)))}
+            />
+          )}
         />
       </div>
       {startingOver ? (

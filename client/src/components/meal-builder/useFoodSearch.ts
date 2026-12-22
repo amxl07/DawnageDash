@@ -10,10 +10,10 @@ const SHORT_LIST = 6;
 const LONG_LIST = 40;
 
 /** Text → matching foods for one search field. `mealKey` ranks the foods used most in that meal first among equals. */
-export function useFoodSearch(mealKey: MealKey) {
+export function useFoodSearch(mealKey: MealKey, initialText = "") {
   const { foods, diet, usage } = useBuilderFoods();
-  const [text, setTextNow] = useState("");
-  const [settled, setSettled] = useState("");
+  const [text, setTextNow] = useState(initialText);
+  const [settled, setSettled] = useState(initialText);
   const [showAll, setShowAll] = useState(false);
   const counts = useMemo(() => usageCounts(usage, mealKey), [usage, mealKey]);
 
