@@ -264,6 +264,25 @@ test('two tabs: one that was open before, without changes of its own, goes along
   expect([there.writes.length, coach.writes.length]).toEqual([1, 0]);
 });
 
+test('two tabs: changes that started from a newer plan than this tab knows: it reads that plan first, and asks nothing', async ({ page, context }) => {
+  await open(page, PRIYA_ID, 'Published 12 Dec');
+  const other = await context.newPage();
+  await other.clock.setFixedTime(NOW);
+  const there = await fakeSupabase(other, 'coach');
+  await open(other, PRIYA_ID, 'Published 12 Dec');
+  publishElsewhere(PRIYA_ID, plan1500(), '2026-12-19T05:10:00');
+  Object.assign(there.tables, { meal_plans: coach.tables.meal_plans, users: coach.tables.users });
+  await page.reload();
+  await expect(status(page)).toHaveText('Published 19 Dec');
+  await amount(page, 'Rice, raw').fill('80');
+  await expect(amount(other, 'Rice, raw')).toHaveValue('80');
+  await expect(status(other)).toHaveText(UNPUBLISHED);
+  await expect(notice(other)).toHaveCount(0);
+  await planMenu(other, 'Discard unpublished changes');
+  await expect(status(other)).toHaveText('Published 19 Dec');
+  await expect(amount(other, 'Rice, raw')).toHaveValue('40');
+});
+
 const OLD_KEY = `dawnage-meal-draft:${PRIYA_ID}`;
 const seed = (page: Page, key: string, value: unknown) => page.addInitScript(([k, v]) => { if (!sessionStorage.getItem(`seeded ${k}`)) { sessionStorage.setItem(`seeded ${k}`, '1'); localStorage.setItem(k, v); } }, [key, JSON.stringify(value)]);
 

@@ -4,7 +4,7 @@ import { clearStored, loadStored, watchStored, writeStored } from '@/lib/meal-dr
 import { publishRuns } from '@/lib/meal-plan-publisher';
 import { samePlan } from '@/lib/nutrition/draft';
 import type { MealPlanDraft } from '@/lib/nutrition/types';
-import { movedOn, newerThan, type Base } from '@/lib/plan-base';
+import { movedOn, newerThan, samePublish, type Base } from '@/lib/plan-base';
 import { usePublishRun } from './usePublishRun';
 
 /** The plan as it is published now. */
@@ -84,7 +84,9 @@ export function useMealDraft(clientId: string, coachId: string, published: Publi
     take(keptOf(clientId, coachId, { draft: at.live, publishedAt: at.publishedAt }));
     setStoredLocally(true);
     setState({ clientId, ...(stored.current ?? { draft: at.live, from: at.publishedAt }) });
-    if (!stored.current) void queryClient.invalidateQueries({ queryKey: ['client-meal-plan', clientId] });   // it may be published by now
+    // Without kept changes they may be published by now. And they can have started from a plan that this tab hasn't read yet.
+    const known = stored.current && (stored.current.from === undefined || samePublish(stored.current.from, at.publishedAt));
+    if (!known) void queryClient.invalidateQueries({ queryKey: ['client-meal-plan', clientId] });
   }), [clientId, coachId, queryClient]);
 
   // One effect decides the effective draft first (follow a changed published plan when there are no unpublished
