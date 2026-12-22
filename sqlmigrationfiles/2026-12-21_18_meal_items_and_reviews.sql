@@ -17,8 +17,8 @@
 --   6. Data fix: meal_type 'Mid-Morning Snack' becomes 'Mid Morning Snack'.
 --
 -- HOW TO APPLY (the owner, after taking a backup):
---   * Run it at a quiet time: it briefly locks meal_plans, food_items and users, and app and dashboard reads and saves
---     of those tables wait until it finishes (seconds).
+--   * Run it at a quiet time: it briefly locks meal_plans, food_items, users and weekly_check_ins, and app and dashboard
+--     reads and saves of those tables may wait until it finishes (seconds).
 --   * Run in the Supabase SQL editor (one run = one transaction) or with `psql -1 -f`. In the editor, paste the whole
 --     file and run it once, with the default postgres role (not impersonating a user). If anything fails, nothing is
 --     changed. The editor may ask you to confirm a destructive operation because of the "drop policy" lines: that is
@@ -143,7 +143,7 @@ $function$;
 --                optional "protein", "carbs", "fats": number or null}.
 --    p_meals:   the five meals, each {"meal_type", "description", "calories", "protein", "carbs", "fats", "items"}.
 --               A written (legacy) meal may have null numbers and null items; calories is a whole number of 0 or
---               more (the column is an integer); items is a list or null.
+--               more (the column is an integer); the macros are 0 to 9999.9, kept to one decimal; items is a list or null.
 --    Refuses with 42501 unless the caller is the client's coach or an admin, and with 22023 for a malformed plan.
 --    Any failure leaves the client's previous plan and pointer exactly as they were.
 create or replace function public.save_meal_plan(p_client uuid, p_pointer jsonb, p_meals jsonb)
@@ -216,6 +216,11 @@ begin
     foreach field in array array['protein', 'carbs', 'fats'] loop
       if coalesce(jsonb_typeof(meal->field), 'null') not in ('number', 'null') then
         raise exception '%: % must be a number or null', meal->>'meal_type', field using errcode = '22023';
+      end if;
+      -- The columns are numeric(5,1): one decimal is kept, and 9999.95 would round up to 10000.0, which doesn't fit.
+      n := (meal->>field)::numeric;
+      if n < 0 or n >= 9999.95 then
+        raise exception '%: % must be between 0 and 9999.9', meal->>'meal_type', field using errcode = '22023';
       end if;
     end loop;
     if coalesce(jsonb_typeof(meal->'items'), 'null') not in ('array', 'null') then

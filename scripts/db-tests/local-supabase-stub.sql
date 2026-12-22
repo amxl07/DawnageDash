@@ -1,6 +1,6 @@
 -- The slice of Supabase that migrations 17 and 18 rely on, for a throwaway local Postgres.
 -- is_admin and is_coach_of are copied verbatim from the live database (read 2026-12-02); the
--- workout_logs columns and policies match live. The migration 18 tables are at the end (read 2026-12-21).
+-- workout_logs columns and policies match live. The migration 18 tables are at the end (read 2026-12-22).
 do $$ begin
   if not exists (select 1 from pg_roles where rolname = 'anon') then create role anon nologin; end if;
   if not exists (select 1 from pg_roles where rolname = 'authenticated') then create role authenticated nologin; end if;
@@ -69,15 +69,14 @@ create policy "update: owner, coach" on public.workout_logs for update to authen
   with check ((user_id = (select auth.uid())) or is_coach_of(user_id));
 
 -- ---------------------------------------------------------------- migration 18 (meal items and reviews)
--- Columns, defaults and policies below are copied from the live database (read 2026-12-21, read-only
--- information_schema.columns and pg_policies selects). The read listed columns only: primary keys on id are
--- assumed, and the weekly_check_ins unique key comes from migration 05 (2026-11-22_05_dedupe_and_unique_days.sql).
+-- Columns, defaults and policies below are copied from the live database (read 2026-12-21); exact types, constraints
+-- and indexes of food_items, meal_plans, meal_templates and weekly_check_ins too (read 2026-12-22).
+-- Not copied: the live triggers on meal_plans, users and weekly_check_ins (they need the notifications table and more).
 -- Live shows uuid_generate_v4() unqualified because Supabase keeps uuid-ossp in the extensions schema.
 create schema if not exists extensions;
 create extension if not exists "uuid-ossp" with schema extensions;
 
--- is_coach is not in the 2026-12-02 read; this is its definition from the latest repo migration that defines it,
--- sqlmigrationfiles/2026-11-22_03_coach_access_from_db_role.sql.
+-- is_coach as live (read 2026-12-22); the same as sqlmigrationfiles/2026-11-22_03_coach_access_from_db_role.sql.
 create or replace function public.is_coach()
 returns boolean
 language sql
@@ -108,38 +107,38 @@ create policy "update: self, own or unassigned clients (coach), admin" on public
 
 create table public.food_items (
   id uuid primary key default gen_random_uuid(),
-  name varchar not null,
-  serving_size numeric default 100,
-  serving_unit varchar default 'g'::character varying,
+  name varchar(100) not null,
+  serving_size numeric(10,2) default 100,
+  serving_unit varchar(20) default 'g'::character varying,
   calories integer not null,
-  protein numeric not null,
-  carbs numeric not null,
-  fats numeric not null,
+  protein numeric(10,2) not null,
+  carbs numeric(10,2) not null,
+  fats numeric(10,2) not null,
   created_at timestamp without time zone default now()
 );
 alter table public.food_items enable row level security;
 create policy "Signed-in users can read food items" on public.food_items for select to authenticated
   using (true);
 
--- TODO: the 2026-12-21 read gave data_type without type modifiers. The original DDL used lengths and precisions (for
--- example DECIMAL(5,1) macros, VARCHAR(20) meal_type); the controller is getting the live modifiers from the owner,
--- and these numeric/varchar columns should then match them exactly.
+-- read 2026-12-22: macros keep one decimal (18.25 is stored as 18.3) and must round to less than 10000.
 create table public.meal_plans (
   id uuid primary key default extensions.uuid_generate_v4(),
-  user_id uuid not null,
-  day_of_week varchar not null,
-  meal_type varchar not null,
+  user_id uuid not null references public.users (id) on delete cascade,
+  day_of_week varchar(10) not null,
+  meal_type varchar(20) not null,
   description text,
   calories integer,
-  protein numeric,
-  carbs numeric,
-  fats numeric,
+  protein numeric(5,1),
+  carbs numeric(5,1),
+  fats numeric(5,1),
   created_at timestamptz default now(),
   updated_at timestamptz default now(),
-  level varchar default 'Beginner'::character varying,
-  diet_type varchar,
+  level varchar(20) default 'Beginner'::character varying,
+  diet_type varchar(50),
   calories_target integer
 );
+create index idx_meal_plans_level on public.meal_plans (user_id, level);
+create index idx_meal_plans_user_id on public.meal_plans (user_id);
 alter table public.meal_plans enable row level security;
 create policy "delete: coach, admin" on public.meal_plans for delete to authenticated
   using (is_coach_of(user_id) or (select is_admin()));
@@ -153,14 +152,15 @@ create policy "update: coach, admin" on public.meal_plans for update to authenti
 
 create table public.meal_templates (
   id uuid primary key default gen_random_uuid(),
-  name varchar not null,
+  name varchar(100) not null,
   calories_target integer not null,
-  diet_type varchar not null,
+  diet_type varchar(50) not null,
   content text not null,
   created_at timestamp without time zone default now(),
   updated_at timestamp without time zone default now(),
-  coach_id uuid
+  coach_id uuid references public.users (id) on delete cascade
 );
+create index idx_meal_templates_coach on public.meal_templates (coach_id);
 alter table public.meal_templates enable row level security;
 create policy "delete: own, or global if permitted" on public.meal_templates for delete to authenticated
   using ((coach_id = (select auth.uid())) or ((coach_id is null) and ((select is_admin())
@@ -178,7 +178,7 @@ create policy "update: own, or global if permitted" on public.meal_templates for
 
 create table public.weekly_check_ins (
   id uuid primary key default extensions.uuid_generate_v4(),
-  user_id uuid not null,
+  user_id uuid not null references public.users (id) on delete cascade,
   created_at timestamptz default now(),
   week_start_date date,
   overall_feeling text,

@@ -86,7 +86,7 @@ const item = (name, foodId, quantity) => ({
   base: { serving_size: 100, serving_unit: 'g', calories: 265, protein: 18.3, carbs: 1.2, fats: 20.8 },
 });
 const meals = (overrides = {}) => MEAL_TYPES.map((meal_type, index) => ({
-  meal_type, description: `Paneer ${100 + index} g`, calories: 265 + index, protein: 18.3, carbs: 1.25, fats: 20.8,
+  meal_type, description: `Paneer ${100 + index} g`, calories: 265 + index, protein: 18.25, carbs: 1.25, fats: 20.8,
   items: [item('Paneer', food.paneer, 100 + index)], ...overrides[meal_type],
 }));
 const POINTER = { calories: 1750, dietType: 'Vegetarian', protein: 120, carbs: null, fats: 55 };
@@ -169,7 +169,9 @@ await test('save_meal_plan replaces rows and pointer for own client', async () =
   assert.deepEqual(rows.map((row) => [row.user_id, row.day_of_week, row.calories_target, row.diet_type, row.level, row.fresh]),
     MEAL_TYPES.map(() => [id.A, 'Daily', 1750, 'Vegetarian', 'Beginner', true]));
   assert.deepEqual(rows.map((row) => [row.meal_type, row.description, row.calories, row.protein, row.carbs, row.fats, row.items]),
-    meals().map((meal) => [meal.meal_type, meal.description, meal.calories, meal.protein, meal.carbs, meal.fats, meal.items]));
+    meals().map((meal) => [meal.meal_type, meal.description, meal.calories, 18.3, 1.3, 20.8, meal.items]),
+    'macros are kept to one decimal (18.25 -> 18.3, 1.25 -> 1.3)');
+  assert.deepEqual(returned.map((row) => [row.protein, row.carbs]), MEAL_TYPES.map(() => ['18.3', '1.3']), 'and returned as stored');
   assert.deepEqual(JSON.parse(await pointerOf(id.A)), POINTER);
   assert.equal(await countOf(id.B), 5, "another client's rows are untouched");
   assert.equal(await pointerOf(id.B), OLD_POINTER_B);
@@ -248,6 +250,7 @@ await test('save_meal_plan refuses 4 meals or a bad diet type', async () => {
     ['meal calories fractional', POINTER, meals({ Lunch: { calories: 265.5 } })],
     ['meal calories as text', POINTER, meals({ Lunch: { calories: '265' } })],
     ['meal protein as text', POINTER, meals({ Lunch: { protein: '18' } })],
+    ['meal protein negative', POINTER, meals({ Lunch: { protein: -0.1 } })],
     ['meal fats true', POINTER, meals({ Lunch: { fats: true } })],
     ['description a number', POINTER, meals({ Lunch: { description: 5 } })],
   ];
@@ -266,6 +269,20 @@ await test('save_meal_plan is all-or-nothing', async () => {
   assert.equal(await countOf(id.A), 40, 'the old rows are still there');
   assert.equal(Number((await q(`select count(*) as n from public.meal_plans where user_id = $1 and calories_target = 1750`, [id.A])).rows[0].n), 0);
   assert.equal(await pointerOf(id.A), OLD_POINTER_A, 'the pointer is unchanged');
+});
+
+await test('a macro of 10000 or more is refused, and the old plan and pointer stay', async () => {
+  // meal_plans macros are numeric(5,1): 9999.95 would round to 10000.0, which does not fit.
+  for (const field of ['protein', 'carbs', 'fats']) {
+    for (const value of [9999.95, 10000, 1e30]) {
+      assert.equal(await as(id.C1, () => attempt(() => save(id.A, POINTER, meals({ Dinner: { [field]: value } })))), '22023', `${field} ${value}`);
+    }
+  }
+  assert.equal(await countOf(id.A), 40);
+  assert.equal(await pointerOf(id.A), OLD_POINTER_A);
+  await as(id.C1, () => save(id.A, POINTER, meals({ Dinner: { protein: 9999.94, carbs: 0 } })));
+  const dinner = (await rowsOf(id.A)).find((row) => row.meal_type === 'Dinner');
+  assert.deepEqual([dinner.protein, dinner.carbs], [9999.9, 0], 'the largest value that fits, and zero, are saved');
 });
 
 await test('a legacy meal with null numbers saves nulls', async () => {
