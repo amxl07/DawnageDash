@@ -1,8 +1,14 @@
 // The numbers and sentences the builder shows, so components never calculate. Pure; relative imports only.
-import { dayNutrients, itemNutrients } from './compute';
+import { dayNutrients, itemNutrients, roundNutrients } from './compute';
+import { amountLabel } from './describe';
 import { scalePlan } from './scale';
 import { targetBand } from './targets';
-import type { LegacyMeal, Meal, Nutrients } from './types';
+import type { LegacyMeal, Meal, MealItem, MealKey, Nutrients } from './types';
+
+/** Meal names as the dashboard writes them (the saved meal_type values are MEAL_TYPES). */
+export const MEAL_LABELS: Record<MealKey, string> = {
+  breakfast: 'Breakfast', mid_morning_snack: 'Mid-morning snack', lunch: 'Lunch', evening_snack: 'Evening snack', dinner: 'Dinner',
+};
 
 const MINUS = '−';
 /** "1,626": whole calories with a thousands separator. */
@@ -86,4 +92,58 @@ export function scaleBlocked(meals: Meal[], target: number): string | null {
   const fixed = dayNutrients(meals).calories - free.reduce((sum, i) => sum + itemNutrients(i).calories, 0);
   if (fixed >= target) return `Locked foods and written meals already add up to ${formatKcal(fixed)} kcal, so there is no room to scale to ${formatKcal(target)}.`;
   return 'This is already as close as rounding allows.';
+}
+
+export interface ScalePreviewResult {
+  /** The meals after scaling (the same meals when blocked). */
+  meals: Meal[];
+  summary: string;
+  /** Every amount that changes, as text: "200 ml" to "215 ml". */
+  changes: { id: string; name: string; from: string; to: string }[];
+  blocked: string | null;
+  miss: string | null;
+  protein: string | null;
+}
+
+/** Everything the scale preview shows, for the whole day or one meal (pass that meal alone, and no protein target). */
+export function scalePreview(meals: Meal[], target: number, proteinTarget: number | null): ScalePreviewResult {
+  const scaled = scalePlan(meals, target);
+  const before = dayNutrients(meals);
+  const after = dayNutrients(scaled.meals);
+  const blocked = scaleBlocked(meals, target);
+  return {
+    meals: scaled.meals,
+    summary: scaleSummary(before, after),
+    changes: scaled.changes.map((c) => {
+      const item = scaled.meals.find((m) => m.key === c.key)!.items[c.index];
+      return { id: `${c.key}-${c.index}`, name: c.food_name, from: amountLabel(item, c.from), to: amountLabel(item, c.to) };
+    }),
+    blocked,
+    miss: blocked ? null : scaleMiss(after.calories, target),
+    protein: blocked ? null : proteinWarning(after.protein, proteinTarget),
+  };
+}
+
+/** What replacing a food does, for the coach to check first. The difference is between the two rounded numbers shown. */
+export function replaceSummary(before: MealItem, after: MealItem): { from: string; to: string; calories: string; protein: string } {
+  const [a, b] = [roundNutrients(itemNutrients(before)), roundNutrients(itemNutrients(after))];
+  const change = Math.round((b.protein - a.protein) * 10) / 10;
+  return {
+    from: `${before.food_name}, ${amountLabel(before)}`,
+    to: `${after.food_name}, ${amountLabel(after)}`,
+    calories: `${formatKcal(a.calories)} → ${formatKcal(b.calories)} kcal`,
+    protein: `Protein ${formatAmount(a.protein)} → ${formatAmount(b.protein)} g (${change === 0 ? 'no change' : `${signedAmount(change)} g`})`,
+  };
+}
+
+/** The builder's status chip. */
+export function planStatus(s: { dirty: boolean; storedLocally: boolean; justPublished: boolean; publishedOn: string | null; name: string | null }):
+  { tone: 'neutral' | 'warning' | 'danger' | 'success'; label: string } {
+  if (s.dirty) {
+    return s.storedLocally
+      ? { tone: 'warning', label: 'Unpublished changes · kept on this device' }
+      : { tone: 'danger', label: 'Unpublished changes · not saved on this device' };
+  }
+  if (s.justPublished) return { tone: 'success', label: `Published just now · ${s.name ?? 'your client'} will see it in the app` };
+  return { tone: 'neutral', label: s.publishedOn ? `Published ${s.publishedOn}` : 'Published' };
 }

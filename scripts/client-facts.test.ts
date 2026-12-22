@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { packageWeek, weightWithChange, whatsappUrl } from '../client/src/lib/client-facts';
+import { digestionNote, firstName, packageWeek, weightWithChange, whatsappUrl } from '../client/src/lib/client-facts';
 
 test('packageWeek counts weeks from the start date', () => {
   assert.deepEqual(packageWeek('2026-10-20', 6, '2026-12-19'), { week: 9, total: 26 });
@@ -23,4 +23,18 @@ test('whatsappUrl keeps digits only', () => {
   assert.equal(whatsappUrl('+91 98765-43210'), 'https://wa.me/919876543210');
   assert.equal(whatsappUrl(' - '), null);
   assert.equal(whatsappUrl(null), null);
+});
+test('firstName is the first word, null when there is no name', () => {
+  assert.equal(firstName('Asha Rao'), 'Asha');
+  assert.equal(firstName('  Asha  '), 'Asha');
+  assert.equal(firstName(' '), null);
+  assert.equal(firstName(null), null);
+});
+test('digestionNote lists what the assessment rates 3 or more', () => {
+  assert.equal(digestionNote({ v2_digestion: 'Yes', q82: 1, q84: 4, q86: '3', q87: 'Yes' }), 'Bloating 4 of 5, easily upset stomach 3 of 5, constipation');
+  assert.equal(digestionNote({ v2_digestion: 'Yes' }), 'Symptoms affect eating or training');
+  assert.equal(digestionNote({ v2_digestion: 'No', q84: 5 }), null);   // answers under a "No" are out of date
+  assert.equal(digestionNote({ q83: 3 }), 'Fullness long after meals 3 of 5');   // the older assessment had no yes/no question
+  assert.equal(digestionNote({ q82: 2, q87: 'No' }), null);
+  assert.equal(digestionNote({}), null);
 });

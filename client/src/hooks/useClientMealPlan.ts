@@ -1,5 +1,6 @@
 import { useQuery } from '@tanstack/react-query';
 import { format, subDays } from 'date-fns';
+import { digestionNote } from '@/lib/client-facts';
 import { supabase } from '@/lib/supabase';
 import { fromRows, parsePointer, type MealPlanRow, type MealPointer } from '@/lib/nutrition/plan-io';
 import type { MealPlanDraft } from '@/lib/nutrition/types';
@@ -10,6 +11,8 @@ export interface ClientMealProfile {
   allergiesUnknown: boolean;
   usualMeals: string | null;
   eatingChallenges: string | null;
+  /** Digestion symptoms from the assessment (v2_digestion, q82–q87), null when there are none. */
+  digestion: string | null;
   goal: string | null;
   /** Latest morning weight from the daily check-ins, in kg. */
   weightKg: number | null;
@@ -92,6 +95,7 @@ export function useClientMealPlan(clientId: string) {
           allergiesUnknown: answers === null,
           usualMeals: text(a.v2_usual_meals),
           eatingChallenges: text(a.v2_eating_challenges),
+          digestion: digestionNote(a),
           goal: text(a.q14) ?? text(pd.goal),
           weightKg: w !== null && Number.isFinite(w) ? w : null,
           nutritionAvg7d: nums.length ? Math.round((nums.reduce((s, x) => s + x, 0) / nums.length) * 10) / 10 : null,
@@ -104,7 +108,7 @@ export function useClientMealPlan(clientId: string) {
   return {
     draft: d?.draft ?? null,
     pointer: d?.pointer ?? null,
-    profile: d?.profile ?? { allergies: null, allergiesUnknown: false, usualMeals: null, eatingChallenges: null, goal: null, weightKg: null, nutritionAvg7d: null },
+    profile: d?.profile ?? { allergies: null, allergiesUnknown: false, usualMeals: null, eatingChallenges: null, digestion: null, goal: null, weightKg: null, nutritionAvg7d: null },
     publishedAt: d?.publishedAt ?? null,
     publishedBy: d?.publishedBy ?? null,
     isLoading: query.isLoading,

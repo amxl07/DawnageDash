@@ -100,5 +100,5 @@ export function useFoods() {
   };
 
   const foods = useMemo(() => query.data ?? [], [query.data]);
-  return { foods, isLoading: query.isLoading, error: query.error, addCustomFood };
+  return { foods, isLoading: query.isLoading, error: query.error, refetch: query.refetch, addCustomFood };
 }

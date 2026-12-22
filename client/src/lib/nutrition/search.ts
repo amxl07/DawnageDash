@@ -59,6 +59,16 @@ export function startingAmount(food: Food, typed: number | null): { unit: UnitOp
   return { unit, quantity: typed ?? (unit.step === 'mass' ? 100 : 1) };
 }
 
+/** "2 besan chilla" as a new food: its name ("Besan chilla"), and the amount to start with once the food exists. */
+export function customFromQuery(text: string): { name: string; amountOf: (food: Food) => { unit: UnitOption; quantity: number } } {
+  const q = parseFoodQuery(text);
+  const name = q.words.join(' ');
+  return {
+    name: name.charAt(0).toUpperCase() + name.slice(1),
+    amountOf: (food) => startingAmount(food, q.unitWord && !isMassUnit(food.serving_unit) ? null : q.quantity),
+  };
+}
+
 export function searchFoods(
   foods: Food[], text: string, diet: ClientDiet,
   opts: { showAll?: boolean; limit?: number; usage?: Record<string, number> } = {},

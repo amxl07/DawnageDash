@@ -44,7 +44,7 @@ export function buildCustomFood(form: CustomFoodForm): CustomFoodResult {
 
   const row = { name, serving_size: piece ? 1 : 100, serving_unit: servingUnit, ...numbers };
   const flags = Object.keys(errors).length === 0 ? checkFood(row) : [];
-  if (flags.includes('impossible_macros')) errors.protein = 'Protein, carbs and fat can’t add up to more than 100 g in 100 g.';
+  if (flags.includes('impossible_macros')) errors.protein = "Protein, carbs and fat can't add up to more than 100 g in 100 g.";
   if (Object.keys(errors).length > 0) return { ok: false, errors };
 
   const n = numbers as Record<keyof typeof numbers, number>;

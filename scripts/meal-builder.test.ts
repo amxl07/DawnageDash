@@ -5,14 +5,15 @@ import { allFoods, ashaMeals, foods } from './fixtures/meal-plan-asha';
 import { dayNutrients, itemNutrients, mealNutrients } from '../client/src/lib/nutrition/compute';
 import { itemFromFood, itemUnitOptions, parseQuantity, stepQuantity, unitOptions } from '../client/src/lib/nutrition/units';
 import { amountLabel, weightLabel } from '../client/src/lib/nutrition/describe';
-import { refreshItem, scaleMeal, scalePlan } from '../client/src/lib/nutrition/scale';
-import { searchFoods, startingAmount } from '../client/src/lib/nutrition/search';
+import { refreshItem, replaceFood, scaleMeal, scalePlan } from '../client/src/lib/nutrition/scale';
+import { customFromQuery, searchFoods, startingAmount } from '../client/src/lib/nutrition/search';
 import {
-  formatAmount, formatKcal, legacyNumbers, macroLine, proteinWarning, scaleBlocked, scaleMiss, scaleSummary, shareOfDay, signedAmount, suggestProtein, targetNote,
+  formatAmount, formatKcal, legacyNumbers, macroLine, planStatus, proteinWarning, replaceSummary, scaleBlocked, scaleMiss, scalePreview, scaleSummary, shareOfDay, signedAmount, suggestProtein, targetNote,
 } from '../client/src/lib/nutrition/summary';
 import {
   addItem, blankDraft, changeItem, clearMeals, duplicateItem, mealTitle, removeItem, setTitle, toggleLock,
 } from '../client/src/lib/nutrition/edit';
+import { readCalories, readTargets } from '../client/src/lib/nutrition/targets';
 import { mostUsedFoods, usageCounts } from '../client/src/lib/nutrition/usage';
 import { buildCustomFood, emptyCustomFood } from '../client/src/lib/nutrition/custom-food';
 import { publishedState, toPointer, toSaveMeals } from '../client/src/lib/nutrition/plan-io';
@@ -130,6 +131,34 @@ test('suggestProtein is 1.8 g per kg rounded to 5, only when the weight is known
   assert.equal(suggestProtein(0), null);
 });
 
+test('readTargets: calories are required, whole and above 0; the rest may be empty', () => {
+  const form = { calories: '1750', protein: '110', carbs: '', fats: '' };
+  assert.deepEqual(readTargets(form), { ok: true, targets: { calories: 1750, protein: 110, carbs: null, fats: null } });
+  assert.deepEqual(readTargets({ ...form, calories: '1,730', protein: '', carbs: '180,5', fats: '55' }), { ok: true, targets: { calories: 1730, protein: null, carbs: 180.5, fats: 55 } });
+  for (const calories of ['', '0', '-100', 'abc', 'NaN', '99999']) {
+    const r = readTargets({ ...form, calories });
+    assert.ok(!r.ok && r.errors.calories, calories);
+  }
+  const r = readTargets({ ...form, protein: '0' });
+  assert.ok(!r.ok && r.errors.protein && !r.errors.calories);
+});
+
+test('readCalories: a whole number above 0, or null', () => {
+  assert.equal(readCalories('500'), 500);
+  assert.equal(readCalories('1,730'), 1730);
+  assert.equal(readCalories('499.6'), 500);
+  for (const t of ['', '0', 'x', '-1']) assert.equal(readCalories(t), null);
+});
+test('planStatus says what the client has and where the changes are', () => {
+  const base = { dirty: false, storedLocally: true, justPublished: false, publishedOn: '12 Dec', name: 'Asha' };
+  assert.deepEqual(planStatus(base), { tone: 'neutral', label: 'Published 12 Dec' });
+  assert.deepEqual(planStatus({ ...base, justPublished: true }), { tone: 'success', label: 'Published just now · Asha will see it in the app' });
+  assert.deepEqual(planStatus({ ...base, justPublished: true, dirty: true }), { tone: 'warning', label: 'Unpublished changes · kept on this device' });
+  assert.deepEqual(planStatus({ ...base, dirty: true, storedLocally: false }), { tone: 'danger', label: 'Unpublished changes · not saved on this device' });
+  assert.deepEqual(planStatus({ ...base, publishedOn: null }), { tone: 'neutral', label: 'Published' });
+  assert.match(planStatus({ ...base, justPublished: true, name: null }).label, /your client will see it/);
+});
+
 // ---- scaling notes
 test('scaleSummary and the protein warning', () => {
   const n = (calories: number, protein: number) => ({ calories, protein, carbs: 0, fats: 0 });
@@ -157,9 +186,36 @@ test('scaleBlocked says why nothing can change, and null when something can', ()
   assert.equal(scalePlan(once, dayNutrients(once).calories).changes.length, 0);
   assert.match(scaleBlocked(once, dayNutrients(once).calories)!, /already/);
 });
+test('scalePreview lists every changed amount in the words of the row, and never touches a locked food', () => {
+  const meals = ashaMeals();
+  meals[2].items[0].locked = true;                              // rice 60 g
+  const p = scalePreview(meals, 1750, 110);
+  const day = dayNutrients(p.meals);
+  assert.ok(Math.abs(day.calories - 1750) / 1750 <= 0.05);
+  assert.equal(p.blocked, null);
+  assert.equal(p.miss, null);
+  assert.equal(p.summary, scaleSummary(dayNutrients(meals), day));
+  assert.equal(p.meals[2].items[0].quantity, 60);
+  assert.ok(!p.changes.some((c) => c.name === 'Rice, raw'));
+  const changed = meals.flatMap((m, mi) => m.items.filter((it, i) => p.meals[mi].items[i].quantity !== it.quantity));
+  assert.equal(p.changes.length, changed.length);
+  assert.ok(p.changes.some((c) => c.name === 'Low fat milk' && c.from === '200 ml' && / ml$/.test(c.to)));
+  assert.equal(new Set(p.changes.map((c) => c.id)).size, p.changes.length);
+  const blocked = scalePreview([legacyMeal()], 1750, 110);
+  assert.ok(blocked.blocked && blocked.changes.length === 0 && blocked.protein === null && blocked.miss === null);
+});
 test('scaleMeal follows the meal, not the day', () => {
   const r = scaleMeal(ashaMeals()[2], 600);
   assert.ok(Math.abs(mealNutrients(r.meal).calories - 600) / 600 <= 0.05);
+});
+
+test('replaceSummary shows calories and the protein difference before the coach confirms', () => {
+  const before = item(foods.lowFatPaneer, 'g', 100);
+  const after = replaceFood(before, foods.tofu, unitOptions(foods.tofu)[0]);
+  assert.deepEqual(replaceSummary(before, after), {
+    from: 'Low fat paneer, 100 g', to: 'Tofu, 110 g', calories: '170 → 168 kcal', protein: 'Protein 21 → 18.3 g (−2.7 g)',
+  });
+  assert.equal(replaceSummary(before, before).protein, 'Protein 21 → 21 g (no change)');
 });
 
 // ---- refresh numbers
@@ -263,6 +319,16 @@ test('startingAmount: typed number, else one step of the base', () => {
   assert.deepEqual(at(foods.dal, 2), ['katori', 2]);
   assert.deepEqual(at(foods.dal, 150), ['g', 150]);
   assert.deepEqual(searchFoods(allFoods, '2 roti', 'Eggetarian').map((m) => [m.food.id, m.unit.id, m.quantity])[0], ['f-roti', 'roti', 2]);
+});
+
+test('customFromQuery splits what was typed into a name and an amount for the new food', () => {
+  const piece: Food = { ...foods.egg, serving_size: 1, serving_unit: 'piece', portions: [] };
+  const read = (text: string, f: Food) => { const q = customFromQuery(text); const a = q.amountOf(f); return [q.name, a.quantity, a.unit.id]; };
+  assert.deepEqual(read('2 besan chilla', piece), ['Besan chilla', 2, 'piece']);
+  assert.deepEqual(read('besan chilla 120 g', foods.tofu), ['Besan chilla', 120, 'g']);
+  assert.deepEqual(read('besan chilla 120 g', piece), ['Besan chilla', 1, 'piece']);   // 120 g is not 120 pieces
+  assert.deepEqual(read('Besan chilla', foods.tofu), ['Besan chilla', 100, 'g']);
+  assert.equal(customFromQuery('7').name, '');
 });
 
 // ---- custom foods

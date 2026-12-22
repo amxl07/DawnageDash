@@ -32,3 +32,22 @@ export function whatsappUrl(phone: string | null | undefined): string | null {
   const digits = (phone ?? '').replace(/\D/g, '');
   return digits ? `https://wa.me/${digits}` : null;
 }
+
+/** "Asha" from "Asha Rao"; null when there is no name. */
+export function firstName(fullName: string | null | undefined): string | null {
+  return fullName?.trim().split(/\s+/)[0] || null;
+}
+
+const SYMPTOMS: [id: string, label: string][] = [
+  ['q82', 'burping'], ['q83', 'fullness long after meals'], ['q84', 'bloating'], ['q85', 'poor appetite'], ['q86', 'easily upset stomach'],
+];
+
+/** Digestion symptoms from the assessment: those rated 3 or more out of 5, and constipation. null when there are none. */
+export function digestionNote(answers: Record<string, unknown>): string | null {
+  if (answers.v2_digestion === 'No') return null;
+  const found = SYMPTOMS.filter(([id]) => Number(answers[id]) >= 3).map(([id, label]) => `${label} ${Number(answers[id])} of 5`);
+  if (answers.q87 === 'Yes') found.push('constipation');
+  if (found.length === 0) return answers.v2_digestion === 'Yes' ? 'Symptoms affect eating or training' : null;
+  const text = found.join(', ');
+  return text.charAt(0).toUpperCase() + text.slice(1);
+}

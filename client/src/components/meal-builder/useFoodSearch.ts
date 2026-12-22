@@ -1,0 +1,55 @@
+import { useEffect, useMemo, useState } from "react";
+import { dietWarning } from "@/lib/nutrition/guards";
+import { searchFoods, type FoodMatch } from "@/lib/nutrition/search";
+import { usageCounts } from "@/lib/nutrition/usage";
+import type { MealKey } from "@/lib/nutrition/types";
+import { useBuilderFoods } from "./food-context";
+
+const DEBOUNCE_MS = 150;
+const SHORT_LIST = 6;
+const LONG_LIST = 40;
+
+/** Text → matching foods for one search field. `mealKey` ranks the foods used most in that meal first among equals. */
+export function useFoodSearch(mealKey: MealKey) {
+  const { foods, diet, usage } = useBuilderFoods();
+  const [text, setTextNow] = useState("");
+  const [settled, setSettled] = useState("");
+  const [showAll, setShowAll] = useState(false);
+  const counts = useMemo(() => usageCounts(usage, mealKey), [usage, mealKey]);
+
+  useEffect(() => {
+    if (settled === text) return;
+    const timer = setTimeout(() => setSettled(text), DEBOUNCE_MS);
+    return () => clearTimeout(timer);
+  }, [text, settled]);
+
+  const find = (query: string, all: boolean): FoodMatch[] =>
+    searchFoods(foods, query, diet, { usage: counts, showAll: all, limit: all ? LONG_LIST : SHORT_LIST });
+
+  const results = useMemo(() => find(settled, showAll), [foods, diet, counts, settled, showAll]);
+  const hiddenByDiet = useMemo(
+    () => !showAll && searchFoods(foods, settled, diet, { showAll: true, limit: Infinity }).some((m) => dietWarning(m.food, diet)),
+    [foods, diet, settled, showAll],
+  );
+
+  return {
+    text,
+    /** The text the results belong to. */
+    settled,
+    results,
+    hiddenByDiet,
+    showAll: () => setShowAll(true),
+    setText: (next: string) => {
+      setTextNow(next);
+      setShowAll(false);
+      if (!next.trim()) setSettled(next);   // an emptied field closes its list at once
+    },
+    /** The results for what is typed right now: Enter may come before the list has caught up. */
+    current: (): FoodMatch[] => (settled === text ? results : find(text, showAll)),
+    clear: () => {
+      setTextNow("");
+      setSettled("");
+      setShowAll(false);
+    },
+  };
+}
