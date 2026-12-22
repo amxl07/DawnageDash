@@ -100,11 +100,11 @@ test('a template that cannot be read says so, and the others still work', async 
   coach.tables.meal_templates = [
     { ...coach.tables.meal_templates[0], id: 'broken', name: 'Broken one', diet_type: 'Vegetarian', content: '{"breakfast":' },
     { ...coach.tables.meal_templates[0], id: 'null', name: 'Empty one', diet_type: 'Vegetarian', content: null },
-    { ...coach.tables.meal_templates[0], id: 'junk', name: 'High rprotien', content: JSON.stringify({ breakfast: { name: 'as', calories: 0 } }) },
+    { ...coach.tables.meal_templates[0], id: 'junk', name: 'Odd one out', content: JSON.stringify({ breakfast: { name: 'as', calories: 0 } }) },
     ...coach.tables.meal_templates.filter((t) => t.diet_type === 'Vegetarian').slice(0, 2),
   ];
   await open(page, NO_PLAN_ID, 'No meal plan yet');
-  await expect(templates(page)).toHaveText([/Option 1/, /Option 2/, /High rprotien.*Lists no calories/, /Broken one.*Can't be read, so it can't be used\./, /Empty one.*Can't be read/]);
+  await expect(templates(page)).toHaveText([/Option 1/, /Option 2/, /Odd one out.*Lists no calories/, /Broken one.*Can't be read, so it can't be used\./, /Empty one.*Can't be read/]);
   await expect(page.getByRole('button', { name: /^Use / })).toHaveCount(3);
   await page.getByRole('button', { name: 'Use Option 2: ~1400 Kcals' }).click();
   await expect(day(page)).toContainText('/ 1,400');
