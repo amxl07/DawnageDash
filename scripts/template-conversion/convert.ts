@@ -69,8 +69,8 @@ export interface Question {
   wrong: Food[];
   /** Foods in the list that this text may mean, but that a written meal can't reach because of the comma in their name. */
   comma: string[];
-  /** The text names a food whose numbers in the food list look wrong. */
-  looksWrong: boolean;
+  /** The food the text names, when its numbers in the food list look wrong. */
+  looksWrong: Food | null;
   /** The unit in the text. */
   unit: string | null;
   answer: string;
@@ -149,7 +149,7 @@ export function convertTemplates(rows: TemplateRow[], foods: Food[], answers: An
     const q = questions.get(key) ?? {
       text: part.written.text.trim(), why: whyOpen(part, diet), uses: 0, templates: [], days: [], today: null,
       options: [], wrong: [], comma: behindAComma(part.written.name, foods),
-      looksWrong: part.food !== null && doubtfulValues(part.food), unit: part.written.unit, answer, becomes: null, problem: null,
+      looksWrong: part.food && doubtfulValues(part.food) ? part.food : null, unit: part.written.unit, answer, becomes: null, problem: null,
     };
     const item = result && 'part' in result ? partItem(result.part) : null;
     asked.set(key, { part: asked.get(key)?.part ?? part, diets: (asked.get(key)?.diets ?? new Set()).add(diet) });

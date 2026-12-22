@@ -8,9 +8,10 @@ import { join } from 'node:path';
 import { test } from 'node:test';
 import { fromTemplateContent } from '../client/src/lib/nutrition/plan-io';
 import { toCsv } from './food-list/csv';
-import { convertTemplates, type Answers, type Conversion } from './template-conversion/convert';
+import { answerKey, convertTemplates, type Answers, type Conversion } from './template-conversion/convert';
 import { foodsFromCsv, templatesFromCsv } from './template-conversion/input';
-import { answerKey, checkAnswers, checkCode, codeIn, readAnswers, textOf, writeReview } from './template-conversion/review';
+import { checkAnswers, codeIn, readAnswers, textOf } from './template-conversion/read-review';
+import { checkCode, writeReview } from './template-conversion/review';
 import { conversionSql } from './template-conversion/sql';
 
 const uuid = (n: number) => `00000000-0000-4000-8000-${String(n).padStart(12, '0')}`;
@@ -80,7 +81,7 @@ test('a written total that its own foods do not add up to is pointed out; vegeta
     const { templates: [t], questions } = one(meals, answers);
     assert.deepEqual(t.meals.map((m) => m.foodsKcal), [355, 355, 125, 70, 70]);
     assert.deepEqual(t.meals.map((m) => m.oddTotal), [true, false, false, false, false]);
-    assert.match(writeReview(one(meals, answers)), /breakfast:\*\* the text says 335 kcal, but its foods add up to 355 kcal/);
+    assert.match(writeReview(one(meals, answers)), /One written total is probably wrong[\s\S]*breakfast:\*\* the text says 335 kcal, but its foods add up to 355 kcal/);
     assert.deepEqual(questions.map((q) => [q.text, q.today]), [['Vegetables', 0], ['Cashew (5 pcs)', 55]]);
   }
   // A drink the written total never counted: the answer adds it, so the written total isn't called wrong.
@@ -104,13 +105,13 @@ test('when an answer changes a meal, the file says that, and never blames the wr
   const text = 'Full Fat Paneer (100 g)';
   const meals: Written[] = [[`Rice (100 g), ${text}`, 730], [`Almonds (10 pcs), ${text}`, 445]];
   const file = (answer: string) => writeReview(one(meals, { [text]: answer }));
-  for (const answer of ['Low Fat Paneer', 'yes, Paneer']) assert.doesNotMatch(file(answer), /written total is probably wrong/, answer);
+  for (const answer of ['Low Fat Paneer', 'yes, Paneer']) assert.doesNotMatch(file(answer), /probably wrong/, answer);
   assert.match(file('Low Fat Paneer'), /“Full Fat Paneer \(100 g\)” becomes Low Fat Paneer — 100 g.* 375 kcal .* 170 kcal.* 205 kcal less in 2 meals/);
   assert.doesNotMatch(file('yes'), /” becomes/);
   // Nor when the text names no food of the list: what the written total leaves for it says what was meant.
   const cashew = writeReview(one([['Almonds (10 pcs), Cashew (5 pcs)', 125]], { 'Cashew (5 pcs)': 'Cashew Nuts 10 pcs' }));
   assert.match(cashew, /“Cashew \(5 pcs\)” becomes Cashew Nuts — 10 pcs.* 55 kcal more in 1 meal/);
-  assert.doesNotMatch(cashew, /written total is probably wrong/);
+  assert.doesNotMatch(cashew, /probably wrong/);
 });
 
 test('two foods in one part are a question, and neither gets the other’s amount', () => {
@@ -222,14 +223,14 @@ test('a question says what an answer does to a day, and why it is fine to count 
   const csv = csvOf(['A', 900, 'Vegetarian', content(['Rice (100 g), Vegetables', 355], ['Vegetables', 0], ['Rice (100 g), Vegetables', 355], ['Almonds (15 pcs)', 105], ['Almonds (12 pcs)', 84])],
     ['B', 2000, 'Vegetarian', content(['Rice (400 g), Vegetables', 1420], ['Almonds (30 pcs)', 210])]);
   const file = writeReview(convert(csv));
-  assert.match(file, /With `100 g` a day goes up by 30 to 90 kcal\. That is more than 2% in 1 of the 2 templates, so that day will be marked below\./);
+  assert.match(file, /With `100 g` a day goes up by 30 to 90 kcal\. That is more than 2% in 1 of the 2 templates, so that day will be marked with ⚠ below\./);
   assert.match(file, /That is fine: the food is in the plan today already, only nobody counted it\. What the client eats stays the same\./);
   // Nothing to explain where the food is counted already.
   assert.doesNotMatch(writeReview(one([['Cashew (5 pcs)', 55]])), /That is fine|goes up by/);
   // The same for one template, or one amount.
-  assert.match(writeReview(one([['Rice (100 g), Vegetables', 355]])), /With `100 g` a day goes up by 30 kcal\. That is more than 2% in that template, so that day will be marked below\./);
+  assert.match(writeReview(one([['Rice (100 g), Vegetables', 355]])), /With `100 g` a day goes up by 30 kcal\. That is more than 2% in that template, so that day will be marked with ⚠ below\./);
   // Once it is answered, with the answer itself.
-  assert.match(writeReview(convert(csv, { Vegetables: '200 g' })), /With your answer a day goes up by 60 to 180 kcal\. That is more than 2% in all 2 templates, so those days are marked below\./);
+  assert.match(writeReview(convert(csv, { Vegetables: '200 g' })), /With your answer a day goes up by 60 to 180 kcal\. That is more than 2% in all 2 templates, so those days are marked with ⚠ below\./);
   assert.match(writeReview(convert(csv, { Vegetables: '10 g' })), /With your answer a day goes up by 3 to 9 kcal\. That is not more than 2% in any template\./);
 });
 
@@ -296,6 +297,52 @@ test('columns from the food review are used once they are in the export: hidden 
 });
 
 // ---------------------------------------------------------------- the review file
+test('the file reads on a phone: lists, and no tables', () => {
+  const file = writeReview(one([['Rice (100 g), Vegetables', 355], ['Rice (100 g)', 340]], { Vegetables: '100 g' }));
+  assert.doesNotMatch(file, /^\|/m);
+  assert.match(file, /- \*\*Plan 1200:\*\* 905 → 950 kcal \(\+45, \+5%\) ⚠/);
+  assert.match(file, /⚠ marks a day that changes by more than 2%/);
+  assert.doesNotMatch(file, /not the final numbers/);
+  assert.match(writeReview(one([['Rice (100 g), Vegetables', 355], ['Vegetables', 0]])), /2 meals still wait for your answers.*not the final numbers yet/);
+});
+
+test('the file shows what each meal becomes, and how it looks in the app', () => {
+  const file = writeReview(one([['Almond (10 pcs), Rice (40 g)', 212], ['Rice (100 g), Vegetables', 355], ['Cashew (5 pcs)', 55]], { 'Cashew (5 pcs)': 'Cashew Nuts' }));
+  assert.match(file, /^- \*\*Breakfast:\*\* Almonds 10 pcs, Rice 40 g\. 212 kcal, as today\./m);
+  assert.match(file, /^- \*\*Mid-morning snack\*\* waits for question \d: Rice 100 g, “Vegetables”\. 355 kcal, as today\./m);
+  assert.match(file, /^- \*\*Lunch:\*\* Cashew Nuts 5 pcs \(written as “Cashew \(5 pcs\)”\)\. 55 kcal, as today\./m);
+  assert.match(file, /```\nAlmonds and Rice\nAlmonds — 10 pcs\nRice — 40 g\n```/, 'as the app shows it');
+  assert.match(writeReview(one([['Rice (100 g), Vegetables', 355]], { Vegetables: 'skip' })), /^- \*\*Breakfast\*\* stays as text: Rice \(100 g\), Vegetables\. 355 kcal, as today\./m);
+  // Protein, carbs and fat are mentioned where they change by a gram or more: written 2.5, 2.6 and 6.
+  assert.match(writeReview(one([['Rice (100 g)', 355]])), /Rice 100 g\. 355 kcal, as today\. Protein 2\.5 → 9 g, carbs 2\.6 → 78 g, fat 6 → 0 g\./);
+});
+
+test('every template says why its numbers change', () => {
+  const text = 'Full Fat Paneer (100 g)';
+  const meals: Written[] = [['Rice (100 g), Vegetables', 355], [`Rice (100 g), ${text}, Vegetables`, 730], ['Rice (100 g)', 340]];
+  const why = (answers: Record<string, string>) => writeReview(one(meals, answers)).match(/^Why: .*$/m)?.[0];
+  assert.equal(why({}), 'Why: written totals that didn\'t fit their foods +15.');
+  assert.equal(why({ Vegetables: '100 g', [text]: 'yes' }), 'Why: “Vegetables” counted for the first time +60; written totals that didn\'t fit their foods +15.');
+  assert.equal(why({ Vegetables: '100 g', [text]: 'Low Fat Paneer' }), `Why: “Vegetables” counted for the first time +60; “${text}” becomes Low Fat Paneer −205; written totals that didn't fit their foods +15.`);
+  assert.equal(writeReview(one([['Rice (100 g)', 355]])).match(/^Why: /m), null, 'nothing changes');
+});
+
+test('foods with wrong-looking numbers are listed first, with the templates they touch', () => {
+  const row = (name: string, meal: string, kcal: number): [string, number, string, string] => [name, 1200, 'Vegetarian', content(['Almonds (10 pcs)', 70], [meal, kcal])];
+  const csv = csvOf(row('Veg Plan 2400', 'Full Fat Paneer (100 g)', 375), row('Veg Plan 2600', 'Full Fat Paneer (100 g)', 375), row('Other', 'Rice (100 g)', 355), row('Egg Plan 1800', 'Full Fat Paneer (100 g)', 375));
+  const file = writeReview(convert(csv));
+  const first = file.slice(file.indexOf('## Foods to correct first'), file.indexOf('## Questions for you'));
+  assert.match(first, /\*\*Full Fat Paneer:\*\* 375 kcal per 100 g, but its protein, carbs and fat add up to 275 kcal/);
+  assert.match(first, /3 templates: Veg Plan 2400, 2600; Egg Plan 1800\. .*numbers in this file will change/s);
+  assert.match(first, /If 275 is right, each of these meals goes down by 100 kcal/);
+  assert.match(first, /\*\*Paneer:\*\* 30 kcal per 100 g, .*188 kcal.*No template uses it.*answer to question 1/s);
+  assert.match(file, /1\. \*\*Tell me the right numbers\*\* for Full Fat Paneer\./);
+  // Not once the owner has decided, and not when there is nothing wrong.
+  assert.doesNotMatch(writeReview(convert(csv, { 'Full Fat Paneer (100 g)': 'yes' })), /Foods to correct first/);
+  assert.doesNotMatch(writeReview(one([['Rice (100 g)', 355]])), /Foods to correct first|Questions for you\n\nWrite/);
+  assert.match(writeReview(one([['Rice (100 g)', 355]])), /nothing to answer.*approve this file/is);
+});
+
 test('answers written in the review file are read back, whatever is around them', () => {
   const result = one([['Rice (40 g), Vegetables', 142], ['Cashew (5 pcs)', 55]]);
   const file = writeReview(result);

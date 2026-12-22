@@ -61,9 +61,10 @@ const NOT_CALORIES = "The calories of a food can't be corrected here. They come 
 
 // ---------------------------------------------------------------- foods
 
-const computed = (f: Food) => Math.round(4 * f.protein + 4 * f.carbs + 9 * f.fats);
-export const perServing = (f: Food) => `${formatAmount(f.calories)} kcal per ${formatAmount(f.serving_size)} ${f.serving_unit}`;
-export const wrongNumbers = (f: Food) => `${perServing(f)}, but its protein, carbs and fat add up to ${computed(f)} kcal`;
+/** The calories that its protein, carbs and fat add up to. */
+export const macroKcal = (f: Food) => Math.round(4 * f.protein + 4 * f.carbs + 9 * f.fats);
+const perServing = (f: Food) => `${formatAmount(f.calories)} kcal per ${formatAmount(f.serving_size)} ${f.serving_unit}`;
+export const wrongNumbers = (f: Food) => `${perServing(f)}, but its protein, carbs and fat add up to ${macroKcal(f)} kcal`;
 
 /** The foods a name may mean, those with wrong-looking numbers last. */
 export function closestFoods(name: string, foods: Food[]): Food[] {

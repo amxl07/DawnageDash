@@ -1,26 +1,85 @@
-// The review file: what the conversion would do, in plain words, with a place for the owner's answers. Written and read back here.
+// The review file: what the conversion would do, in plain words, with a place for the owner's answers. It is read on a phone by someone
+// who doesn't know the code, so: short lines and lists, no tables. read-review.ts reads it back.
 import { createHash } from 'node:crypto';
+import { defaultMealTitle, mealDescription } from '../../client/src/lib/nutrition/describe';
 import { DIET_LABELS, formatAmount, formatKcal, MEAL_LABELS, signedAmount } from '../../client/src/lib/nutrition/summary';
-import { roundNutrients } from '../../client/src/lib/nutrition/compute';
 import type { Nutrients } from '../../client/src/lib/nutrition/types';
-import { wrongNumbers } from './answer';
-import { answerKey, moves, sameKcal, type Answers, type Conversion, type Question, type TemplateResult } from './convert';
-
-export { answerKey };
-
-const QUESTIONS = 'Questions for you';
-const NEXT_CHAPTER = 'What changes per day';
+import { normalizeFoodName } from '../food-list/template-names';
+import { macroKcal, wrongNumbers } from './answer';
+import { answerKey, moves, sameKcal, type Conversion, type MealResult, type Question, type TemplateResult } from './convert';
+import { NEXT_CHAPTER, QUESTIONS } from './read-review';
 
 const count = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
 const and = (names: string[]) => (names.length < 2 ? names.join('') : `${names.slice(0, -1).join(', ')} and ${names.at(-1)}`);
-const cell = (s: string) => s.replace(/\|/g, '\\|').replace(/\s*\n\s*/g, '; ');
-const table = (head: string[], rows: string[][]) =>
-  [head, head.map(() => '---'), ...rows].map((r) => `| ${r.map(cell).join(' | ')} |`).join('\n');
-const numbers = (n: Nutrients) => { const r = roundNutrients(n); return `${formatKcal(r.calories)} kcal, P ${formatAmount(r.protein)}, C ${formatAmount(r.carbs)}, F ${formatAmount(r.fats)}`; };
+const MARK = '⚠';
+
+/** "+60, +5%"; "no change". */
 const change = (before: number, after: number) => {
   const d = Math.round(after) - Math.round(before);
-  return d === 0 ? 'no change' : `${signedAmount(d)} kcal${before > 0 ? ` (${signedAmount(Math.round((d / before) * 1000) / 10)}%)` : ''}`;
+  return d === 0 ? 'no change' : `${signedAmount(d)}${before > 0 ? `, ${signedAmount(Math.round((d / before) * 1000) / 10)}%` : ''}`;
 };
+/** "1,197 → 1,257 kcal (+60, +5%) ⚠" */
+const dayLine = (t: TemplateResult) => (Math.round(t.before.calories) === Math.round(t.after.calories)
+  ? `${formatKcal(t.before.calories)} kcal, no change` : `${formatKcal(t.before.calories)} → ${formatKcal(t.after.calories)} kcal (${change(t.before.calories, t.after.calories)})${t.moved ? ` ${MARK}` : ''}`);
+
+/** "Vegetarian Plan 1200, 1400; Vegan Plan": what names have in common before a number is written once. */
+function nameList(names: string[]): string {
+  const groups = new Map<string, string[]>();
+  for (const name of names) {
+    const [, start, number] = name.match(/^(.*\D)\s+(\d+)$/) ?? [null, name, ''];
+    groups.set(start!, [...(groups.get(start!) ?? []), number!]);
+  }
+  return Array.from(groups, ([start, numbers]) => `${start} ${numbers.join(', ')}`.trim()).join('; ');
+}
+
+// ---------------------------------------------------------------- what the owner decides
+
+const openQuestions = (questions: Question[]) => questions.filter((q) => !q.answer.trim() || q.problem);
+
+/** The foods whose numbers look wrong and that still matter: those the templates name, and those that would be a natural answer. */
+function toCorrect(questions: Question[]) {
+  const open = openQuestions(questions).sort((a, b) => Number(!!b.looksWrong) - Number(!!a.looksWrong));
+  const named = open.filter((q) => q.looksWrong);
+  const names = new Set(named.map((q) => q.looksWrong!.id));
+  const others = new Map(open.flatMap((q) => q.wrong.filter((f) => !names.has(f.id)).map((f) => [f.id, { food: f, question: questions.indexOf(q) + 1 }] as const)));
+  return { named, others: Array.from(others.values()) };
+}
+
+function foodsToCorrect(result: Conversion): string[] {
+  const { named, others } = toCorrect(result.questions);
+  if (named.length + others.length === 0) return [];
+  const nameOf = new Map(result.templates.map((t) => [t.id, t.name]));
+  return [
+    '## Foods to correct first',
+    `The food list has numbers for these foods that can't be right. Tell me the right ones, for example from the pack. They are corrected in the food list first, and then you get this file again.`,
+    [
+      ...named.map((q) => {
+        const food = q.looksWrong!;
+        const [listed, less] = [q.today ?? 0, (q.today ?? 0) * (1 - macroKcal(food) / food.calories)];
+        return `- **${food.name}:** ${wrongNumbers(food)}. One of the two is wrong. It is in ${count(q.templates.length, 'template')}: ${nameList(q.templates.map((id) => nameOf.get(id)!))}. **Their numbers in this file will change** once it is corrected.${listed > 0 && Number.isFinite(less) ? ` If ${macroKcal(food)} is right, each of these meals goes ${less > 0 ? 'down' : 'up'} by ${formatKcal(Math.abs(less))} kcal, and so does the day.` : ''}`;
+      }),
+      ...others.map(({ food, question }) => `- **${food.name}:** ${wrongNumbers(food)}. No template uses it, so correcting it changes no template. It only matters if you want it as the answer to question ${question}: then correct it first.`),
+    ].join('\n'),
+  ];
+}
+
+/** Where the file stands: is it to be answered, or to be approved? */
+function nextStep({ questions }: Conversion): string {
+  if (questions.length === 0) return 'There is nothing to answer. If you are happy with what you see below, approve this file.';
+  const open = questions.filter((q) => !q.answer.trim());
+  const problems = questions.filter((q) => q.problem);
+  if (problems.length === 0 && open.length < questions.length) {
+    const stay = open.length === 0 ? '' : ` ${count(open.length, 'question')} ${open.length === 1 ? 'is' : 'are'} open: the meals with ${open.length === 1 ? 'that text' : 'those texts'} stay as they are written today.`;
+    return `**The totals below include your answers.**${stay} If you are happy with them, approve this file. If you change an answer, you get the file back once more, with other totals.`;
+  }
+  const { named } = toCorrect(questions);
+  const steps = [
+    named.length > 0 && `**Tell me the right numbers** for ${and(named.map((q) => q.looksWrong!.name))}. The food list can't be right there, and templates use it. See “Foods to correct first”.`,
+    `**Answer the ${count(openQuestions(questions).length, 'open question')}.**${problems.length > 0 ? ` ${count(problems.length, 'answer')} can't be used yet: the reason is under the question.` : ''}`,
+    'After you answer, you get this file back with the new totals. **Approve that one, not this one.**',
+  ].filter(Boolean);
+  return steps.map((step, i) => `${i + 1}. ${step}`).join('\n');
+}
 
 // ---------------------------------------------------------------- questions
 
@@ -40,14 +99,14 @@ function firstCounted(q: Question): string | null {
   const marked = q.days.filter((d) => moves(d.kcal, d.kcal + kcal * d.uses)).length;
   const where = marked < q.days.length ? `${marked} of the ${count(q.days.length, 'template')}` : marked === 1 ? 'that template' : `all ${marked} templates`;
   const days = marked === 1 ? `that day ${will === 'are' ? 'is' : will}` : `those days ${will}`;
-  return `${how} a day goes up by ${least === most ? least : `${least} to ${most}`} kcal. ${marked === 0 ? 'That is not more than 2% in any template.' : `That is more than 2% in ${where}, so ${days} marked below.`} That is fine: the food is in the plan today already, only nobody counted it. What the client eats stays the same.`;
+  return `${how} a day goes up by ${least === most ? least : `${least} to ${most}`} kcal. ${marked === 0 ? 'That is not more than 2% in any template.' : `That is more than 2% in ${where}, so ${days} marked with ${MARK} below.`} That is fine: the food is in the plan today already, only nobody counted it. What the client eats stays the same.`;
 }
 
 function questionText(q: Question, n: number): string {
   const lines = [`### ${n}. “${q.text}”`, '', `Used ${q.uses === 1 ? 'once,' : count(q.uses, 'time')} in ${count(q.templates.length, 'template')}. ${q.why}`];
   if (q.today === 0) lines.push('', "Today the templates count nothing for it: the written calories are those of the other foods. So any amount makes the total go up.");
   else if (q.today !== null) lines.push('', `Today the templates count ${formatKcal(q.today)} kcal for it.`);
-  if (q.looksWrong) lines.push('', "**It's best to correct this food first.** That can't be corrected here, only in the food list: say which number is right. Then this question goes away.");
+  if (q.looksWrong) lines.push('', "**It's best to correct this food first** (see above). Its numbers can't be corrected here, only in the food list. Then this question goes away.");
 
   const effect = (o: { food: string; kcal: number }) => `${formatKcal(o.kcal)} kcal${againstToday(o.kcal, q.today)}`;
   if (q.options.length > 0) lines.push('', `You can answer${q.looksWrong ? ' now' : ''}, for example:`, '', ...q.options.map((o) => `- \`${o.answer}\`: ${o.answer === 'yes' ? `it stays ${o.food}, ` : ''}${effect(o)}`));
@@ -65,7 +124,7 @@ function questionText(q: Question, n: number): string {
   return [...lines, '', `**Your answer:** ${q.answer}`.trimEnd()].join('\n');
 }
 
-const HOW_TO_ANSWER = `Write each answer after “Your answer:”, on one line: the food first, then the amount. For example \`Vegetables 100 g\`. One answer counts for every place where that text is used.
+const HOW_TO_ANSWER = `Write each answer after “Your answer:”, on one line: the food first, then the amount. For example \`Vegetables 100 g\`. Or just send me the answers by number: “1: 100 g”. One answer counts for every place where that text is used.
 
 - When the question already says which food it is, the amount is enough: \`100 g\`
 - When the text already gives the amount, the food is enough: \`Cashew Nuts\`. If the food list measures that food another way, the question says so. Then add the amount.
@@ -74,12 +133,64 @@ const HOW_TO_ANSWER = `Write each answer after “Your answer:”, on one line: 
 
 // ---------------------------------------------------------------- what changes
 
-const converted = (t: TemplateResult) => t.meals.filter((m) => m.converted).length;
+/** The question a part belongs to, with its number in the file. */
+type Asked = Map<string, { q: Question; n: number }>;
 
-const overview = (templates: TemplateResult[]) => table(
-  ['Template', 'Day as written', 'Day after converting', 'Difference', 'Meals converted'],
-  templates.map((t) => [t.name, `${formatKcal(t.before.calories)} kcal`, `${formatKcal(t.after.calories)} kcal`, `${change(t.before.calories, t.after.calories)}${t.moved ? ' **more than 2%**' : ''}`, `${converted(t)} of ${t.meals.length}`]),
-);
+/** What moves the calories of a day: each answer, and what is left: totals that were typed by hand and don't fit their foods. */
+function whyChanged(t: TemplateResult, asked: Asked): string | null {
+  const causes = new Map<string, number>();
+  for (const p of t.meals.filter((m) => m.converted).flatMap((m) => m.parts)) {
+    const q = asked.get(answerKey(p.text))?.q;
+    const today = q && (q.today ?? p.counted);
+    if (!q || !q.becomes || today === null || today === undefined) continue;
+    const what = today === 0 ? `“${q.text}” counted for the first time` : `“${q.text}” becomes ${q.becomes.food.split(' — ')[0]}`;
+    causes.set(what, (causes.get(what) ?? 0) + p.kcal! - today);
+  }
+  const listed = Array.from(causes, ([what, kcal]) => [what, Math.round(kcal)] as const).filter(([, kcal]) => Math.abs(kcal) > 2);
+  const rest = Math.round(t.after.calories) - Math.round(t.before.calories) - listed.reduce((sum, [, kcal]) => sum + kcal, 0);
+  if (rest !== 0) listed.push([Math.abs(rest) <= 2 ? 'rounding' : "written totals that didn't fit their foods", rest]);
+  return listed.length === 0 ? null : `Why: ${listed.map(([what, kcal]) => `${what} ${signedAmount(kcal)}`).join('; ')}.`;
+}
+
+/** "Protein 31.5 → 33 g, carbs 25.2 → 29.8 g": those that change by a gram or more. */
+function macrosChanged(before: Nutrients, after: Nutrients): string {
+  const parts = ([['protein', 'protein'], ['carbs', 'carbs'], ['fat', 'fats']] as const)
+    .filter(([, key]) => Math.abs(after[key] - before[key]) >= 1).map(([name, key]) => `${name} ${formatAmount(before[key])} → ${formatAmount(after[key])} g`).join(', ');
+  return parts && ` ${parts.charAt(0).toUpperCase()}${parts.slice(1)}.`;
+}
+
+function mealLine(m: MealResult, asked: Asked): string {
+  const label = MEAL_LABELS[m.meal.key];
+  const today = `${formatKcal(m.before.calories)} kcal, as today`;
+  const foods = m.parts.map((p) => {
+    if (!p.food) return `“${p.text}”`;
+    const [name, amount] = p.food.split(' — ');
+    const same = normalizeFoodName(p.text.replace(/\s*\([^()]*\)$/, '')) === normalizeFoodName(name);
+    return `${name} ${amount}${same ? '' : ` (written as “${p.text}”)`}`;
+  }).join(', ');
+  if (m.converted) {
+    const same = Math.round(m.before.calories) === Math.round(m.after.calories);
+    return `- **${label}:** ${foods}. ${same ? today : `${formatKcal(m.before.calories)} → ${formatKcal(m.after.calories)} kcal`}.${macrosChanged(m.before, m.after)}`;
+  }
+  const waits = Array.from(new Set(m.parts.filter((p) => !p.food).map((p) => asked.get(answerKey(p.text))).filter((a) => a && (!a.q.answer.trim() || a.q.problem)).map((a) => a!.n)));
+  return waits.length > 0 ? `- **${label}** waits for question ${and(waits.map(String))}: ${foods}. ${today}.` : `- **${label}** stays as text: ${m.written.description || 'nothing is written'}. ${today}.`;
+}
+
+const details = (t: TemplateResult, asked: Asked) => [
+  `### ${t.name}`,
+  `**The day:** ${dayLine(t)}.${macrosChanged(t.before, t.after)}`,
+  whyChanged(t, asked),
+  t.meals.map((m) => mealLine(m, asked)).join('\n'),
+].filter(Boolean).join('\n\n');
+
+/** One converted meal as the app shows it, next to what it shows today. */
+function inTheApp(templates: TemplateResult[]): string | null {
+  const t = templates.find((x) => x.meals.some((m) => m.converted));
+  const m = t?.meals.find((x) => x.converted);
+  if (!m?.converted) return null;
+  const block = (text: string) => `\`\`\`\n${text}\n\`\`\``;
+  return `In the app a meal then has a title, and a line for each food. For example the ${MEAL_LABELS[m.meal.key].toLowerCase()} of ${t!.name}. Today:\n\n${block(m.written.description)}\n\nThen:\n\n${block(mealDescription({ ...m.converted, title: defaultMealTitle(m.converted.items) }))}`;
+}
 
 const moveOf = (t: TemplateResult) => Math.abs(t.after.calories - t.before.calories) / (t.before.calories || 1);
 
@@ -87,42 +198,18 @@ function worthALook(templates: TemplateResult[], questions: Question[]): string[
   const lines: string[] = [];
   const moved = templates.filter((t) => t.moved).sort((a, b) => moveOf(b) - moveOf(a));
   if (moved.length > 0) {
-    lines.push(`- **${count(moved.length, 'day moves', 'days move')} by more than 2%.** ${moved.length === 1 ? 'It is' : 'They are'} marked in the table above. The biggest move is ${moved[0].name}, ${change(moved[0].before.calories, moved[0].after.calories)}.`);
+    lines.push(`- **${count(moved.length, 'day changes', 'days change')} by more than 2%.** ${moved.length === 1 ? 'It is' : 'They are'} marked with ${MARK} above. The biggest change is in ${moved[0].name}: ${dayLine(moved[0]).replace(` ${MARK}`, '')}.`);
   }
   // A food that was counted already, and that an answer turns into something else.
   for (const { text, today, becomes, uses } of questions) if (today && becomes && !sameKcal(today, becomes.kcal)) {
     const d = Math.round(becomes.kcal) - Math.round(today);
     lines.push(`- **“${text}” becomes ${becomes.food}**, as you answered. The templates count ${formatKcal(today)} kcal for it today, and then ${formatKcal(becomes.kcal)} kcal. That is ${formatKcal(Math.abs(d))} kcal ${d > 0 ? 'more' : 'less'} in ${count(uses, 'meal')}.`);
   }
-  for (const t of templates) for (const m of t.meals.filter((x) => x.oddTotal)) {
-    lines.push(`- **${t.name}, ${MEAL_LABELS[m.meal.key].toLowerCase()}:** the text says ${formatKcal(m.before.calories)} kcal, but its foods add up to ${formatKcal(m.foodsKcal!)} kcal. The written total is probably wrong.`);
-  }
+  const odd = templates.flatMap((t) => t.meals.filter((m) => m.oddTotal).map((m) => `  - **${t.name}, ${MEAL_LABELS[m.meal.key].toLowerCase()}:** the text says ${formatKcal(m.before.calories)} kcal, but its foods add up to ${formatKcal(m.foodsKcal!)} kcal.`));
+  if (odd.length > 0) lines.push(`- **${odd.length === 1 ? 'One written total is' : `${odd.length} written totals are`} probably wrong.** You don't have to do anything: once ${odd.length === 1 ? 'the meal is' : 'the meals are'} converted, the app shows what the foods add up to.`, ...odd);
   const pairs = templates.map((t) => `${formatKcal(t.calories)} kcal ${DIET_LABELS[t.diet].toLowerCase()}`);
   for (const pair of Array.from(new Set(pairs.filter((p, i) => pairs.indexOf(p) !== i)))) lines.push(`- **Two shared templates for ${pair}.** Clients without a plan of their own get an error in the app for this one. Remove one of them.`);
   return lines;
-}
-
-const details = (t: TemplateResult) => [
-  `### ${t.name}`, '',
-  `Day: ${numbers(t.before)} → ${numbers(t.after)}`, '',
-  table(['Meal', 'As written', 'Becomes', 'Written total', 'New total'], t.meals.map((m) => [
-    MEAL_LABELS[m.meal.key],
-    m.written.description,
-    m.converted ? m.parts.map((p) => p.food).join('; ') : `**Stays as text.** Open: ${m.parts.filter((p) => !p.food).map((p) => `“${p.text}”`).join(', ') || 'nothing is written'}. Found: ${m.parts.filter((p) => p.food).map((p) => p.food).join('; ') || 'none'}`,
-    numbers(m.before),
-    m.converted ? `${numbers(m.after)} (${change(m.before.calories, m.after.calories)})` : 'the same',
-  ])),
-].join('\n');
-
-/** Where the file stands: is it to be answered, or to be approved? */
-function nextStep(questions: Question[]): string {
-  const open = questions.filter((q) => !q.answer.trim());
-  const problems = questions.filter((q) => q.problem);
-  const stay = open.length === 0 ? '' : ` ${count(open.length, 'question')} ${open.length === 1 ? 'is' : 'are'} open: the meals with ${open.length === 1 ? 'that text' : 'those texts'} stay as they are written today.`;
-  if (problems.length === 0 && open.length < Math.max(1, questions.length)) {
-    return `**The totals below include your answers.**${stay} If you are happy with them, approve this file. If you change an answer, you get the file back once more, with other totals.`;
-  }
-  return `${problems.length > 0 ? `**${count(problems.length, 'answer')} can't be used yet:** the reason is under the question. ` : ''}After you answer, you get this file back with the new totals. **Approve that one, not this one.**`;
 }
 
 /** Stands for everything the SQL would write. The file carries it, so SQL is only made from a file whose totals are those of its answers. */
@@ -130,103 +217,35 @@ export function checkCode({ templates }: Conversion): string {
   const hash = createHash('sha256').update(JSON.stringify(templates.map((t) => [t.id, t.old, t.content])), 'utf8').digest('hex');
   return `${hash.slice(0, 4)}-${hash.slice(4, 8)}`;
 }
-export const codeIn = (markdown: string): string | null => markdown.match(/check\s+code\W+([0-9a-f]{4}-[0-9a-f]{4})\b/i)?.[1].toLowerCase() ?? null;
 
 export function writeReview(result: Conversion): string {
   const { templates, questions, leftAlone } = result;
+  const asked: Asked = new Map(questions.map((q, i) => [answerKey(q.text), { q, n: i + 1 }]));
   const meals = templates.flatMap((t) => t.meals);
-  const parts = meals.flatMap((m) => m.parts);
+  const ready = meals.filter((m) => m.converted).length;
+  const waiting = meals.filter((m) => !m.converted && m.parts.some((p) => openQuestions(questions).some((q) => !p.food && answerKey(q.text) === answerKey(p.text)))).length;
   const look = worthALook(templates, questions);
   return `${[
     '# Converting the shared meal templates: your review',
-    `The ${count(templates.length, 'shared template')} the app uses were written as text, with calories and macros typed by hand. The new meal plan builder works with foods from the food list. This file shows what each template becomes, and asks what the text doesn't say.
-
-**Nothing has been changed yet.** Only the file you approve is turned into a database script. You run that yourself, after migration 18 and once the new dashboard is live. The script only touches templates that are still exactly as they were exported. A meal that isn't fully clear stays as it is written today.`,
-    `**Where it stands:** ${parts.filter((p) => p.food).length} of ${parts.length} foods in the text are matched, and ${meals.filter((m) => m.converted).length} of ${meals.length} meals are ready.`,
-    nextStep(questions),
+    `The app has ${count(templates.length, 'shared template')}. Their meals and their calories were typed by hand, as text. The new meal plan builder works with foods from the food list, so that it can add up a day by itself. This file shows what each template becomes, what changes in its numbers and why.`,
+    `**Nothing has been changed yet.** ${ready === meals.length ? `All ${ready}` : `${ready} of the ${meals.length}`} meals are ready.${ready === meals.length ? '' : " A meal that isn't fully clear stays as it is written today."}`,
+    '## What I need from you',
+    nextStep(result),
+    'The file you approve is turned into one script for the database, which you run yourself. It only changes templates that nobody has changed in the meantime, and a second script puts the old text back.',
+    ...foodsToCorrect(result),
     `## ${QUESTIONS}`,
     questions.length === 0 ? 'None.' : HOW_TO_ANSWER,
     ...questions.map((q, i) => questionText(q, i + 1)),
     `## ${NEXT_CHAPTER}`,
-    `Calories, diet type and name of every template stay the same, so each client keeps seeing the same template. In the app, a converted meal shows a title and then one line for each food, instead of one long line. The totals below can move a little, because they then come from the food list.`,
-    overview(templates),
+    `Name, target calories and diet type of every template stay the same, so each client keeps seeing the same template. The totals of a day can change a little, because they then come from the food list. Left is what the template says today, right is what it will say. ${MARK} marks a day that changes by more than 2%.${waiting > 0 ? `\n\n**${count(waiting, 'meal still waits', 'meals still wait')} for your answers**, and ${waiting === 1 ? 'counts as it does' : 'count as they do'} today. So these are not the final numbers yet.` : ''}`,
+    templates.map((t) => `- **${t.name}:** ${dayLine(t)}`).join('\n'),
     '## Worth a look',
-    look.length === 0 ? 'Nothing stands out: no day moves by more than 2%, and every written total fits its foods.' : look.join('\n'),
+    look.length === 0 ? 'Nothing stands out: no day changes by more than 2%, and every written total fits its foods.' : look.join('\n'),
     '## Not touched',
     leftAlone.length === 0 ? 'Every template in the export is covered above.' : leftAlone.map((t) => `- **${t.name}:** ${t.why}.`).join('\n'),
     '## Every template, meal by meal',
-    'P, C and F are grams of protein, carbs and fat.',
-    ...templates.map(details),
+    inTheApp(templates) ?? 'No meal is ready yet.',
+    ...templates.map((t) => details(t, asked)),
     `Check code: ${checkCode(result)}. It shows that the totals above belong to the answers above, so please leave it in.`,
   ].join('\n\n')}\n`;
-}
-
-// ---------------------------------------------------------------- reading it back
-
-/** How files start that hold more than text: Word (new, old and RTF), PDF, a web page. */
-const NOT_TEXT = /^(?:PK\x03\x04|\{\\rtf|\xd0\xcf\x11\xe0|%PDF|\s*<(?:!doctype|html))/i;
-
-/** The text of a review file that came back, in whichever encoding it was saved. */
-export function textOf(file: Buffer): string {
-  if (NOT_TEXT.test(file.subarray(0, 100).toString('latin1'))) {
-    throw new Error("This file isn't plain text: it looks like a Word file, a PDF or a web page. In Word, choose File, Save As, “Plain Text (.txt)”, or copy all of its text into the review file. Then run this again.");
-  }
-  if (file[0] === 0xff && file[1] === 0xfe) return file.toString('utf16le');
-  try { return new TextDecoder('utf-8', { fatal: true }).decode(file); } catch { return new TextDecoder('windows-1252').decode(file); }   // Word's own “plain text”
-}
-
-const bare = (s: string) => s.replace(/^[\s*_“”"'`]+|[\s*_“”"'`]+$/g, '');
-/** A line without its markdown: "**Your answer:** `Tea 150 ml`" is "Your answer: Tea 150 ml". */
-const plain = (line: string) => line.replace(/[\u00a0\ufeff]/g, ' ').replace(/\\([^\w\s])/g, '$1').replace(/[*`]/g, '').replace(/^[\s>]+|\s+$/g, '');
-
-/** "### 1. “Vegetables”", or without the marks: then the quotes tell it from any other numbered line. */
-const QUESTION = /^(?:#+\s*(\d+)[.)]\s*(.+)|(\d+)[.)]\s*[“"](.+)[”"])$/;
-const ANSWER = /^#*\s*[“"]?your answer\W*?:(.*)$/i;
-
-/** The lines with the questions: up to the next chapter, or all when its heading is gone. */
-function questionLines(markdown: string): string[] {
-  const lines = markdown.replace(/\r\n?/g, '\n').split('\n').map(plain);
-  const heading = (text: string) => lines.findIndex((l) => l.replace(/^#+\s*/, '').toLowerCase() === text);
-  const end = heading(NEXT_CHAPTER.toLowerCase());
-  return lines.slice(Math.max(0, heading(QUESTIONS.toLowerCase())), end < 0 ? undefined : end);
-}
-
-/** The answers in a filled-in review file, by the text they are about. Empty where the owner wrote nothing. Throws where one could get lost. */
-export function readAnswers(markdown: string): Answers {
-  const found: { n: string; text: string; answer: string[] | null }[] = [];
-  let open: (typeof found)[number] | null = null;
-  for (const line of questionLines(markdown)) {
-    const [asked, answer] = [line.match(QUESTION), line.match(ANSWER)];
-    if (asked) found.push(open = { n: asked[1] ?? asked[3], text: bare(asked[2] ?? asked[4]), answer: null });
-    else if (answer) {
-      if (!open) throw new Error(`The answer “${bare(answer[1])}” is without a question above it. Put the heading of its question back, for example: ### 1. “Vegetables”`);
-      if (open.answer) throw new Error(`Question ${open.n} (“${open.text}”) has two answers. The heading of the question below it may be gone. Put it back, for example: ### 1. “Vegetables”`);
-      open.answer = [bare(answer[1])];
-    } else if (line.startsWith('#')) open = null;
-    else open?.answer?.push(bare(line));
-  }
-  const answers: Answers = new Map();
-  for (const { n, text, answer } of found) {
-    if (!answer) throw new Error(`Question ${n} (“${text}”) has no line that starts with “Your answer:”. Put it back, with the answer after it.`);
-    const lines = answer.filter(Boolean);
-    if (lines.length > 1) throw new Error(`The answer to “${text}” has more than one line: ${lines.join(' / ')}. Write one answer on one line.`);
-    answers.set(answerKey(text), lines[0] ?? '');
-  }
-  if (found.length === 0 && !questionLines(markdown).includes('None.')) throw new Error('I can\'t find the questions in this file. They look like this: 1. “Vegetables”, with a line “Your answer:” under it. Is it the review file, and was all of it copied? If it comes from Word, save it there as plain text (.txt).');
-  return answers;
-}
-
-/**
- * Every answer has to be about a text that is asked about. Throws when one may be lost: its heading was edited. Otherwise gives a line
- * for each answer that isn't needed any more, for example because a food was corrected. `all`: every question has to be in the file.
- */
-export function checkAnswers({ questions }: Conversion, answers: Answers, all = false): string[] {
-  const asked = new Set(questions.map((q) => answerKey(q.text)));
-  const missing = questions.filter((q) => !answers.has(answerKey(q.text))).map((q) => `“${q.text}”`).join(', ');
-  const extra = Array.from(answers.entries()).filter(([text, answer]) => answer && !asked.has(text));
-  if (missing && extra.length > 0) {
-    throw new Error(`${extra.map(([text, answer]) => `“${text}”, answered “${answer}”, is not asked about.`).join('\n')}\nThe file doesn't ask about ${missing}. If a heading was edited, put it back. If that question is no longer needed, take it out of the file.`);
-  }
-  if (missing && all) throw new Error(`The file doesn't ask about ${missing}. Run “review” on it first.`);
-  return extra.map(([text, answer]) => `“${text}” isn't asked any more. Its answer was “${answer}”.`);
 }

@@ -1,19 +1,27 @@
 /**
- * Converts the shared meal templates from text to foods, in two runs. It reads and writes files only.
+ * Converts the shared meal templates from text to foods. It reads and writes files only, and never connects to a database.
  *
  *   npx tsx scripts/convert-meal-templates.ts review <meal_templates.csv> <food_items.csv> <review.md>
- *     Writes the review file for the owner. Run it again on a filled-in file to bring the totals up to date: the answers stay. The
- *     owner approves that second file, because only its totals include the answers.
+ *     Writes the review file for the owner. Run it again on a filled-in file to bring the totals up to date: the answers stay.
  *   npx tsx scripts/convert-meal-templates.ts sql <meal_templates.csv> <food_items.csv> <review.md> <convert.sql>
- *     Reads the approved review file and writes the SQL, and next to it <convert>.rollback.sql, which puts the old text back. It
- *     refuses a file whose totals aren't those of its answers and of these exports.
+ *     Reads the approved review file and writes the SQL, and next to it <convert>.rollback.sql, which puts the old text back.
+ *
+ * In this order:
+ *   1. Correct the food list: the review file names the foods that matter. A template keeps the numbers it was converted with.
+ *   2. Export meal_templates and food_items. Don't open the exports in a spreadsheet: it changes them.
+ *   3. `review`. The owner answers the questions.
+ *   4. `review` again on the filled-in file. The owner approves this one, because only its totals include the answers.
+ *   5. `sql` on the approved file. It refuses a file whose totals aren't those of its answers and of these exports.
+ *   6. The owner runs the SQL, after migration 18. It leaves out every template that was changed since the export, or whose foods were:
+ *      for those, start again at step 2.
  *
  * The exports hold the live data, and this repository is public: keep them, the review file and the SQL out of it.
  */
 import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { convertTemplates, type Answers, type Conversion } from './template-conversion/convert';
 import { foodsFromCsv, templatesFromCsv } from './template-conversion/input';
-import { checkAnswers, checkCode, codeIn, readAnswers, textOf, writeReview } from './template-conversion/review';
+import { checkAnswers, codeIn, readAnswers, textOf } from './template-conversion/read-review';
+import { checkCode, writeReview } from './template-conversion/review';
 import { conversionSql, rollbackSql } from './template-conversion/sql';
 
 const USAGE = `usage:
