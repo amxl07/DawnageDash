@@ -2,6 +2,7 @@ import type { QueryClient } from '@tanstack/react-query';
 import { saveAssessment } from '../../../shared/assessment-save';
 import { saveProfilePatch } from '../../../shared/profile-save';
 import type { Answers } from './questionnaire-data';
+import { sameSignIn } from './signed-in';
 import { supabase } from './supabase';
 import { whileGoing } from './work-going';
 
@@ -40,6 +41,7 @@ async function databaseAsNow(): Promise<Pick<typeof supabase, 'from'>> {
  * Throws when a part couldn't be saved.
  */
 export function saveClientProfile(userId: string, changes: ProfileChanges, queryClient: QueryClient): Promise<void> {
+  const stillMe = sameSignIn();
   const mine = whileGoing(async () => {
     const always = () => true;
     try {
@@ -48,6 +50,8 @@ export function saveClientProfile(userId: string, changes: ProfileChanges, query
       const { error } = await database.from('onboarding_questionnaire').select('id, answers, completed_sections').eq('user_id', userId).order('created_at', { ascending: false }).limit(1);
       if (error) throw error;
       if (changes.ownName !== undefined) {
+        // This one always goes to the account that is signed in by now, whoever that is.
+        if (!stillMe()) throw new Error('Signed out before the name was saved.');
         const renamed = await supabase.auth.updateUser({ data: { full_name: changes.ownName } });
         if (renamed.error) throw renamed.error;
       }

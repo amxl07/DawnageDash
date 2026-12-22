@@ -195,6 +195,37 @@ test('it fails after signing out: the message names nobody', async ({ page }) =>
   await expect(notices(page)).not.toContainText('Priya');
 });
 
+test('a new name of one’s own never lands on the account of whoever signs in next', async ({ page }) => {
+  coach.allow('users', 'onboarding_questionnaire');
+  await page.goto('/profile');
+  await page.getByTestId('button-edit-profile').click();
+  await page.getByTestId('input-name').fill('Riya Renamed');
+  let release = () => {};
+  const held = new Promise<void>((resolve) => { release = resolve; });
+  await page.route('**/rest/v1/onboarding_questionnaire?*', async (route) => { await held; await route.fallback(); });
+  const renamed: string[] = [];
+  await page.route('**/auth/v1/**', async (route) => {
+    const [method, path] = [route.request().method(), new URL(route.request().url()).pathname];
+    if (method === 'PUT') renamed.push(route.request().headers().authorization);
+    if (method === 'OPTIONS' || path.endsWith('/logout')) return route.fallback();
+    await route.fulfill({ status: 200, headers: { 'access-control-allow-origin': '*' }, contentType: 'application/json', body: JSON.stringify(path.endsWith('/user') ? authSession('admin').user : authSession('admin')) });
+  });
+  const asked = page.waitForRequest((r) => r.url().includes('/rest/v1/onboarding_questionnaire'));
+  await page.getByTestId('button-edit-profile').click();
+  await asked;
+  await page.getByRole('button', { name: 'Account menu' }).click();
+  await page.getByRole('menuitem', { name: 'Sign out' }).click();
+  await expect(page).toHaveURL(/\/login/);
+  await page.getByLabel(/email/i).fill('admin@preview.invalid');
+  await page.locator('input[type=password]').fill('fictional');
+  await page.getByRole('button', { name: /sign in/i }).click();
+  await expect(page).toHaveURL(/\/admin/);
+  release();
+  await expect(notices(page)).toContainText("Couldn't finish saving a profile.");
+  expect(renamed).toEqual([]);
+  expect(coach.writes).toEqual([]);
+});
+
 test('coming back to Profile during the save: it waits, and shows what was saved', async ({ page }) => {
   const { release } = await slowSave(page);
   await saveAllergy(page, PRIYA_ID, 'Paneer');
