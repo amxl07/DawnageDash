@@ -455,6 +455,25 @@ test('sharing a copy: refused for a taken pair, with a free value it goes, and t
   expect(new Set(sharedPairs()).size).toBe(19);
 });
 
+test('a coach’s own food: sharing says that other coaches’ checks only see its name', async ({ page }) => {
+  coach.allow('meal_templates');
+  addItemTemplate();
+  const food = ITEMS.meals.flatMap((m) => m.items)[0];
+  coach.tables.food_items = coach.tables.food_items.map((f) => (f.id === food.food_id ? { ...f, coach_id: COACH_ID } : f));
+  const note = `${food.food_name} is a coach's own food. Other coaches' diet and allergy checks see only its name, so they can miss what is in it.`;
+  await templatesPage(page);
+  await card(page, /Riya canteen days/).click();
+  await expect(header(page)).not.toContainText(note);                      // it is only the coach's own so far
+  await menu(page, 'Share a copy with all coaches');
+  await expect(page.getByRole('dialog')).toContainText(note);
+  await page.getByRole('dialog').getByRole('button', { name: 'Share a copy' }).click();
+  await expect(page.getByRole('region', { name: /^Notifications/ })).toContainText('is now the shared template');
+  await back(page).click();
+  await page.getByRole('tab', { name: 'Shared' }).click();
+  await card(page, /Riya canteen days/).click();
+  await expect(header(page)).toContainText(note);
+});
+
 test('a template someone else changed or deleted meanwhile is never overwritten without a word', async ({ page }) => {
   coach.allow('meal_templates');
   await templatesPage(page, 'Shared');

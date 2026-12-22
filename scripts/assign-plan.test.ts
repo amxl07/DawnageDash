@@ -3,13 +3,23 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { allFoods, ashaMeals, foods } from './fixtures/meal-plan-asha';
 import { allergyAnswer } from '../client/src/lib/client-facts';
-import { checkClients, labelNote, planForOthers, planNotes, type ClientNow } from '../client/src/lib/nutrition/assign';
+import { checkClients, labelNote, ownFoodsNote, planForOthers, planNotes, type ClientNow } from '../client/src/lib/nutrition/assign';
 import type { MealPlanDraft } from '../client/src/lib/nutrition/types';
 import { TimedOut } from '../client/src/lib/time-limit';
 import { sendPlan, sendSummary, sendToAll, type SendResult } from '../client/src/lib/send-plans';
 
 const plan = (over: Partial<MealPlanDraft> = {}): MealPlanDraft => ({ dietType: 'Eggetarian', targets: { calories: 1750, protein: 110, carbs: null, fats: null }, meals: ashaMeals(), ...over });
 const client = (name: string, over: Partial<ClientNow> = {}): ClientNow => ({ id: name.toLowerCase(), name, plan: null, target: null, allergies: null, allergiesUnknown: false, hasDraft: false, ...over });
+
+// ---------------------------------------------------------------- what other coaches can check
+test('a coach’s own food in a shared plan: other coaches’ checks only know it by its name', () => {
+  assert.equal(ownFoodsNote(plan(), allFoods), null);
+  const used = Array.from(new Set(plan().meals.flatMap((m) => m.items.map((i) => i.food_id))));
+  const mine = (n: number) => allFoods.map((f) => (used.slice(0, n).includes(f.id) ? { ...f, coach_id: 'riya' } : f));
+  const name = plan().meals.flatMap((m) => m.items).find((i) => i.food_id === used[0])!.food_name;
+  assert.equal(ownFoodsNote(plan(), mine(1)), `${name} is a coach's own food. Other coaches' diet and allergy checks see only its name, so they can miss what is in it.`);
+  assert.match(ownFoodsNote(plan(), mine(2))!, / and .* are a coach's own foods\. Other coaches' diet and allergy checks see only their names, so they can miss what is in them\.$/);
+});
 
 // ---------------------------------------------------------------- what they get
 test('they get the meals, targets and diet type, without locks; a target of 0 is no target', () => {

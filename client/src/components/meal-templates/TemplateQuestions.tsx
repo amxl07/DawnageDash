@@ -12,6 +12,8 @@ export interface TemplateQuestionsProps {
   work: TemplateWork;
   /** The shared templates as last read. */
   shared: MealTemplateItem[];
+  /** What other coaches can't check about a coach's own foods in it. */
+  ownFoods: string | null;
   saving: TemplateSaving;
   /** Asks for other calories: for this template, or for the copy that is being shared. */
   onOtherCalories: (forCopy: boolean) => void;
@@ -22,7 +24,7 @@ const about = (name: string, plan: MealPlanDraft | null) =>
   (plan ? `“${name}”, for ${pairLabel(plan.targets.calories, plan.dietType)}, ${formatKcal(dayNutrients(plan.meals).calories)} kcal in total` : `“${name}”, which can't be read`);
 
 /** The questions around saving, sharing and deleting a template. Closing one changes nothing. */
-export function TemplateQuestions({ work, shared, saving, onOtherCalories, onDelete }: TemplateQuestionsProps) {
+export function TemplateQuestions({ work, shared, ownFoods, saving, onOtherCalories, onDelete }: TemplateQuestionsProps) {
   const { question, setQuestion, moveNote, name, send, share, replace } = saving;
   const { opened, draft } = work;
   if (!question) return null;
@@ -87,6 +89,7 @@ export function TemplateQuestions({ work, shared, saving, onOtherCalories, onDel
       return (
         <AskDialog key="share" title="Share a copy with all coaches?" onClose={onClose} choices={[{ label: "Share a copy", main: true, risky: true, onChoose: () => void share() }]}>
           <p>Every coach can use it as the shared template for {pair}. Clients with that target and no plan of their own see it in the app.</p>
+          {ownFoods ? <p>{ownFoods}</p> : null}
           <p>Yours stays as it is.{work.dirty ? " The copy includes your unsaved changes." : ""}</p>
         </AskDialog>
       );

@@ -76,6 +76,18 @@ export function labelNote(plan: MealPlanDraft, foods: Food[]): string | null {
   return off.length === 0 ? null : `Labelled ${DIET_LABELS[plan.dietType]}, but has ${list(off.length > FEW ? [...off.slice(0, FEW), `${off.length - FEW} more`] : off)}.`;
 }
 
+/**
+ * Said where a plan is shared with other coaches. A coach's own food is only in that coach's list: its numbers are in the plan, but
+ * its diet type and other names are not. null when there is none, or the list isn't there to tell.
+ */
+export function ownFoodsNote(plan: MealPlanDraft, foods: Food[]): string | null {
+  const own = new Set(foods.filter((f) => f.coach_id !== null).map((f) => f.id));
+  const names = Array.from(new Set(plan.meals.flatMap((m) => m.items).filter((i) => own.has(i.food_id)).map((i) => i.food_name)));
+  if (names.length === 0) return null;
+  const [are, their, them] = names.length === 1 ? ["is a coach's own food", 'its name', 'it'] : ["are a coach's own foods", 'their names', 'them'];
+  return `${list(names.length > FEW ? [...names.slice(0, FEW), `${names.length - FEW} more`] : names)} ${are}. Other coaches' diet and allergy checks see only ${their}, so they can miss what is in ${them}.`;
+}
+
 /** What the plan does to each client. Those with a warning come first, then the other groups in order; each by name. */
 export function checkClients(plan: MealPlanDraft, clients: ClientNow[], foods: Food[]): ClientCheck[] {
   const all = planFoods(plan, foods);

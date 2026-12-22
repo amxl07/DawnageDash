@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { ArrowLeft } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { BuilderFoodsProvider } from "@/components/meal-builder/food-context";
@@ -8,11 +8,13 @@ import { PlanEditor } from "@/components/meal-builder/PlanEditor";
 import { TargetsDialog } from "@/components/meal-builder/TargetsDialog";
 import { UndoBar } from "@/components/meal-builder/UndoBar";
 import { useDraftEdits } from "@/components/meal-builder/useDraftEdits";
+import { useFoods } from "@/hooks/useFoods";
 import { useDeleteMealTemplate, useMealTemplateList } from "@/hooks/useTemplates";
 import { useToast } from "@/hooks/use-toast";
 import { leavePage } from "@/hooks/useLeaveGuard";
 import { useTemplateDraft } from "@/hooks/useTemplateDraft";
 import { sharedNote, type MealTemplateItem } from "@/lib/meal-template-save";
+import { ownFoodsNote } from "@/lib/nutrition/assign";
 import { clearMeals, replaceMeal } from "@/lib/nutrition/edit";
 import { MEAL_LABELS } from "@/lib/nutrition/summary";
 import { pairLabel, templateStatus } from "@/lib/nutrition/template-library";
@@ -58,6 +60,8 @@ export function TemplateEditor({ userId, start, newer, canShare, onClose, onOpen
   const shared = useMealTemplateList("global").data ?? [];
   const saving = useTemplateSaving({ userId, id, coachId, work, shared, onOpen });
   const { name, twin, question, setQuestion, setFailure } = saving;
+  const { foods } = useFoods();
+  const ownFoods = useMemo(() => ownFoodsNote(draft, foods), [draft, foods]);
   const remove = useDeleteMealTemplate();
   const [assigning, setAssigning] = useState(false);
   const [asking, setAsking] = useState<"this" | "copy" | null>(null);   // for whose calories: this template's, or the copy's to share
@@ -111,7 +115,7 @@ export function TemplateEditor({ userId, start, newer, canShare, onClose, onOpen
           status={templateStatus({ dirty, storedLocally, justSaved: saving.justSaved, opened })}
           diet={draft.dietType}
           onDiet={(dietType) => edits.edit((d) => ({ ...d, dietType }))}
-          note={sharedNote(coachId, opened, draft)}
+          note={[sharedNote(coachId, opened, draft), coachId === null ? ownFoods : null].filter(Boolean).join(" ") || null}
           warning={twin ? `“${twin.name}” is already the shared template for ${pairLabel(twin.caloriesTarget, twin.dietType)}. Choose other calories, or replace it when you save.` : null}
           saving={saving.saving}
           canSave={dirty}
@@ -146,7 +150,7 @@ export function TemplateEditor({ userId, start, newer, canShare, onClose, onOpen
         />
       </div>
 
-      <TemplateQuestions work={work} shared={shared} saving={saving} onOtherCalories={(forCopy) => setAsking(forCopy ? "copy" : "this")} onDelete={() => void deleteIt()} />
+      <TemplateQuestions work={work} shared={shared} ownFoods={ownFoods} saving={saving} onOtherCalories={(forCopy) => setAsking(forCopy ? "copy" : "this")} onDelete={() => void deleteIt()} />
       {asking ? (
         <TargetsDialog
           targets={draft.targets}
