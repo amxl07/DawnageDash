@@ -87,7 +87,7 @@ export interface FakeWrite { table: string; method: string; body: unknown }
 
 /**
  * Signs in as the given role; every request is answered from the fixtures. Returns the writes the page made.
- * Published meal plans and inserted rows are kept for this page only, so a later read returns them; the fixtures never change.
+ * Published meal plans and inserted, changed or deleted rows are kept for this page only, so a later read returns them; the fixtures never change.
  * `tables` is this page's copy: a test may replace a table before it opens the page.
  */
 export async function fakeSupabase(page: Page, role: 'coach' | 'admin' | 'client'): Promise<{ writes: FakeWrite[]; external: string[]; tables: Record<string, Row[]> }> {
@@ -144,8 +144,22 @@ export async function fakeSupabase(page: Page, role: 'coach' | 'admin' | 'client
         const body = request.postData() ? JSON.parse(request.postData()!) : {};
         writes.push({ table, method, body });
         const sent = (Array.isArray(body) ? body : [body]) as Row[];
-        const echoed = method === 'POST' ? sent.map((row, n) => ({ id: `00000000-0000-4000-9000-${String(writes.length * 100 + n).padStart(12, '0')}`, hidden: false, ...row })) : sent;
-        if (method === 'POST') tables[table] = [...(tables[table] ?? []), ...echoed];
+        const all = tables[table] ?? [];
+        let echoed: Row[];
+        if (method === 'POST') {
+          echoed = sent.map((row, n) => ({ id: `00000000-0000-4000-9000-${String(writes.length * 100 + n).padStart(12, '0')}`, hidden: false, ...row }));
+          tables[table] = [...all, ...echoed];
+        } else {
+          // Like the real one: the rows the filters match are changed or removed, and those are what comes back.
+          const found = new Set(select(tables, table, url));
+          echoed = method === 'DELETE' ? Array.from(found) : [];
+          tables[table] = method === 'DELETE' ? all.filter((row) => !found.has(row)) : all.map((row) => {
+            if (!found.has(row)) return row;
+            const changed = { ...row, ...sent[0] };
+            echoed.push(changed);
+            return changed;
+          });
+        }
         const wantsRows = (request.headers().prefer ?? '').includes('return=representation');
         return wantsRows ? reply(route, method === 'POST' ? 201 : 200, (request.headers().accept ?? '').includes('vnd.pgrst.object') ? echoed[0] : echoed) : reply(route, method === 'POST' ? 201 : 204, undefined);
       }

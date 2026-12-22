@@ -4,26 +4,34 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { useClientMealPlan } from "@/hooks/useClientMealPlan";
 import { firstName } from "@/lib/client-facts";
 import type { MealPlanDraft } from "@/lib/nutrition/types";
+import { TemplateBuilder } from "@/components/meal-templates/TemplateBuilder";
+import type { KeptTemplate } from "@/lib/template-draft-store";
 import { ClientPlanEditor } from "./ClientPlanEditor";
 
-export interface MealPlanBuilderProps {
-  mode: "client" | "template";
-  /** Client mode: whose plan it is. */
-  clientId?: string;
-  /** Template mode (Task 12): which template. */
-  templateId?: string;
+export interface ClientPlanProps {
+  /** Whose plan it is. */
+  clientId: string;
   /** Header buttons that show only when given. They get the plan as it is on screen. */
   onSaveAsTemplate?: (draft: MealPlanDraft) => void;
   onCopyToClients?: (draft: MealPlanDraft) => void;
 }
-
-/** The meal plan builder (spec §10). Only client mode is built; template mode arrives with Task 12. */
-export function MealPlanBuilder({ mode, clientId, onSaveAsTemplate, onCopyToClients }: MealPlanBuilderProps) {
-  if (mode !== "client" || !clientId) return null;
-  return <ClientPlan key={clientId} clientId={clientId} onSaveAsTemplate={onSaveAsTemplate} onCopyToClients={onCopyToClients} />;
+export interface TemplatePlanProps {
+  /** A saved template, or one that is only on this device so far. */
+  templateId: string;
+  onClose: () => void;
+  /** Opens another template in place of this one. */
+  onOpenTemplate: (id: string) => void;
+  /** Starts a template of the coach's own from this one. */
+  onCopyTemplate: (copy: Pick<KeptTemplate, "name" | "draft">) => void;
 }
+export type MealPlanBuilderProps = ({ mode: "client" } & ClientPlanProps) | ({ mode: "template" } & TemplatePlanProps);
 
-type ClientPlanProps = { clientId: string } & Pick<MealPlanBuilderProps, "onSaveAsTemplate" | "onCopyToClients">;
+/** The meal plan builder (spec §10): one client's plan, or a meal template. */
+export function MealPlanBuilder(props: MealPlanBuilderProps) {
+  if (props.mode === "template") return <TemplateBuilder key={props.templateId} templateId={props.templateId} onClose={props.onClose} onOpen={props.onOpenTemplate} onCopy={props.onCopyTemplate} />;
+  const { mode: _mode, ...client } = props;
+  return <ClientPlan key={client.clientId} {...client} />;
+}
 
 /** Waits for the client's plan, so the editor never starts from a half-loaded one. */
 function ClientPlan(props: ClientPlanProps) {

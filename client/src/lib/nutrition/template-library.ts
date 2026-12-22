@@ -1,4 +1,5 @@
 // The list of meal templates: what each card shows, the filters, and what is wrong with the list. Pure; relative imports only.
+import { shortDate } from '../short-date';
 import { dayNutrients } from './compute';
 import { templatePlan, type TemplateInput } from './start-plan';
 import { DIET_LABELS, formatKcal } from './summary';
@@ -32,6 +33,15 @@ export function libraryCards(rows: TemplateInput[]): LibraryCard[] {
       totals: plan && dayNutrients(plan.meals), written: plan !== null && plan.meals.some((m) => m.legacy),
     };
   }).sort((a, b) => a.calories - b.calories || DIET_ORDER.indexOf(a.diet ?? '') - DIET_ORDER.indexOf(b.diet ?? '') || a.name.localeCompare(b.name));
+}
+
+/** The template's status chip. `updatedAt` has no time zone in the database; it is UTC. */
+export function templateStatus({ dirty, storedLocally, justSaved, opened }: { dirty: boolean; storedLocally: boolean; justSaved: boolean; opened: { updatedAt: string | null } | null }):
+  { tone: 'neutral' | 'warning' | 'danger' | 'success'; label: string } {
+  if (dirty) return { tone: storedLocally ? 'warning' : 'danger', label: `${opened ? 'Unsaved changes' : 'Not saved yet'} · ${storedLocally ? '' : 'not '}kept on this device` };
+  if (justSaved) return { tone: 'success', label: 'Saved just now' };
+  const at = opened?.updatedAt;
+  return { tone: 'neutral', label: at ? `Saved ${shortDate(/[zZ]|[+-]\d\d:?\d\d$/.test(at) ? at : `${at}Z`)}` : 'Saved' };
 }
 
 export const CALORIE_RANGES = {

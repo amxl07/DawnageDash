@@ -6,10 +6,9 @@ import { publishClientPlan, publishRuns } from "@/lib/meal-plan-publisher";
 import { samePlan } from "@/lib/nutrition/draft";
 import { refusal } from "@/lib/refusal";
 import { TimedOut } from "@/lib/time-limit";
+import type { Failure } from "./FailureBar";
 
-export interface PublishFailure { message: string; detail: string | null }
-
-const describe = (error: unknown, storedLocally: boolean): PublishFailure => ({
+const describe = (error: unknown, storedLocally: boolean): Failure => ({
   message: `${error instanceof TimedOut ? "Couldn't confirm that the plan was saved." : "Couldn't publish."} ${
     storedLocally ? "Your changes are kept on this device." : "Keep this page open: your changes aren't saved on this device."}`,
   detail: refusal(error),

@@ -12,17 +12,16 @@ import { shortDate } from "@/lib/short-date";
 import { BuilderHeader } from "./BuilderHeader";
 import { ClientContextPanel } from "./ClientContextPanel";
 import { BuilderFoodsProvider } from "./food-context";
-import { LeavePrompt } from "./LeavePrompt";
+import { clientWords, LeavePrompt } from "./LeavePrompt";
 import { LegacyMealConvert } from "./LegacyMealConvert";
-import type { MealPlanBuilderProps } from "./MealPlanBuilder";
+import type { ClientPlanProps } from "./MealPlanBuilder";
 import { PlanEditor } from "./PlanEditor";
 import { StartOverDialog, StartPlanCard, type StartedPlan } from "./StartPlan";
 import { UndoBar } from "./UndoBar";
 import { useDraftEdits } from "./useDraftEdits";
 import { usePublishPlan } from "./usePublishPlan";
 
-export interface ClientPlanEditorProps extends Pick<MealPlanBuilderProps, "onSaveAsTemplate" | "onCopyToClients"> {
-  clientId: string;
+export interface ClientPlanEditorProps extends ClientPlanProps {
   plan: ReturnType<typeof useClientMealPlan>;
   /** First name, or null when the client has no name on file. */
   name: string | null;
@@ -144,7 +143,7 @@ export function ClientPlanEditor({ clientId, plan, name, onSaveAsTemplate, onCop
           }}
         />
       ) : null}
-      <LeavePrompt name={name} dirty={dirty} publishing={publishing} sending={sending} kept={storedLocally} failure={failure} onPublish={publish} onDiscard={discard} />
+      <LeavePrompt words={clientWords(name)} dirty={dirty} publishing={publishing} sending={sending} kept={storedLocally} failure={failure} onPublish={publish} onDiscard={discard} />
     </BuilderFoodsProvider>
   );
 }

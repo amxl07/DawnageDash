@@ -10,7 +10,7 @@ const isRec = (v: unknown): v is Record<string, unknown> => typeof v === 'object
 const fin = (v: unknown) => typeof v === 'number' && Number.isFinite(v);
 
 /** Checks the shape of a stored draft (meals and items included) before it is trusted. */
-function validDraft(v: unknown): v is MealPlanDraft {
+export function validDraft(v: unknown): v is MealPlanDraft {
   if (!isRec(v) || !DIETS.includes(v.dietType as string) || !isRec(v.targets) || !Array.isArray(v.meals)) return false;
   const t = v.targets;
   if (!fin(t.calories) || (t.calories as number) <= 0) return false;

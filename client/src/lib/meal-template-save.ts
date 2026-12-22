@@ -38,6 +38,9 @@ export type SaveResult =
   | { ok: false; why: 'gone' }
   | { ok: false; why: 'refused' };
 
+/** Two people saved at the same moment, and this save couldn't be taken back. */
+export class TwoShared extends Error {}
+
 const same = (a: Values, b: Values) => a.name === b.name && a.caloriesTarget === b.caloriesTarget && a.dietType === b.dietType && a.content === b.content;
 const samePair = (a: Pick<Values, 'caloriesTarget' | 'dietType'>, b: Pick<Values, 'caloriesTarget' | 'dietType'>) => a.caloriesTarget === b.caloriesTarget && a.dietType === b.dietType;
 
@@ -74,11 +77,24 @@ export async function saveTemplate(store: TemplateStore, template: TemplateToSav
   const second = takesPair ? await other().catch(() => null) : null;      // it was free a moment ago, so a failed look says nothing
   if (!second) return { ok: true, saved };
   const back = await (now ? store.update(saved, now) : store.remove(id)).catch(() => null);
-  if (!back) throw new Error(`There are now two shared templates for ${pairLabel(values.caloriesTarget, values.dietType)}: “${values.name}” and “${second.name}”. Clients who rely on them see an error in the app. Delete one of them.`);
+  if (!back) throw new TwoShared(`There are now two shared templates for ${pairLabel(values.caloriesTarget, values.dietType)}: “${values.name}” and “${second.name}”. Clients who rely on them see an error in the app. Delete one of them.`);
   return { ok: false, why: 'taken', by: second };
 }
 
+/** Clients who see a shared template, as the start of a sentence. */
 const seen = (calories: number, diet: string) => `Clients with a ${pairLabel(calories, diet)} target and no plan of their own see`;
+
+/** Who sees this template in the app without anyone assigning it: said next to every shared one. null for a coach's own. */
+export function sharedNote(coachId: string | null, opened: MealTemplateItem | null, plan: MealPlanDraft): string | null {
+  if (coachId !== null) return null;
+  return opened ? `${seen(opened.caloriesTarget, opened.dietType)} this template in the app.`
+    : `Once it is saved, ${seen(plan.targets.calories, plan.dietType).replace(/^C/, 'c')} this template in the app.`;
+}
+
+/** The other shared template with these calories and this diet type, as far as the list on screen knows. Saving looks again. */
+export function twinOf(id: string, pair: { calories: number; dietType: string }, shared: MealTemplateItem[]): MealTemplateItem | null {
+  return shared.find((t) => t.coachId === null && t.id !== id && samePair(t, { caloriesTarget: pair.calories, dietType: pair.dietType })) ?? null;
+}
 
 /** What moving a shared template to other calories or another diet type does to clients (T12-2). null when it moves nothing. */
 export function retargetNote(from: MealTemplateItem, to: { calories: number; dietType: string }): string | null {

@@ -26,14 +26,20 @@ export async function sendPlan(plan: MealPlanDraft, publish: () => Promise<unkno
   }
 }
 
-/** Sends to every client, a few at a time. One failure never stops the others. */
-export async function sendToAll(ids: string[], send: (id: string) => Promise<SendResult>, onChange: (id: string, state: SendState) => void, atOnce = 3): Promise<Map<string, SendResult>> {
+const AT_ONCE = 3;
+const NOT_SENT: SendResult = { state: 'failed', reason: 'Not sent: you stopped it.' };
+
+/** Sends to every client, a few at a time. One failure never stops the others; once `stopped`, the rest is not sent. */
+export async function sendToAll(
+  ids: string[], send: (id: string) => Promise<SendResult>, onChange: (id: string, state: SendState) => void, stopped: () => boolean = () => false, atOnce = AT_ONCE,
+): Promise<Map<string, SendResult>> {
   const results = new Map<string, SendResult>();
   const left = [...ids];
   const worker = async () => {
     for (let id = left.shift(); id !== undefined; id = left.shift()) {
-      onChange(id, { state: 'sending' });
-      const result = await send(id).catch((): SendResult => ({ state: 'unknown', reason: null }));
+      const go = !stopped();
+      if (go) onChange(id, { state: 'sending' });
+      const result = go ? await send(id).catch((): SendResult => ({ state: 'unknown', reason: null })) : NOT_SENT;
       results.set(id, result);
       onChange(id, result);
     }

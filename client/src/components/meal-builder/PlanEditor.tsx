@@ -47,7 +47,7 @@ export function PlanEditor({ draft, edits, weightKg, context, legacyAction }: Pl
       {/* Beside the meals it stays in view and scrolls on its own. The negative margins with padding leave room for the card
           shadows, and the negative top cancels the page's own padding. */}
       <aside
-        aria-label="Targets and client"
+        aria-label={context ? "Targets and client" : "Targets"}
         className="flex min-w-0 grow basis-[280px] flex-col gap-4 lg:sticky lg:-top-6 lg:-mx-4 lg:-mb-8 lg:-mt-3 lg:max-h-[calc(100vh-4.5rem)] lg:basis-[312px] lg:overflow-y-auto lg:px-4 lg:pb-8 lg:pt-3 xl:-top-8 xl:basis-[352px]"
       >
         <TargetsPanel

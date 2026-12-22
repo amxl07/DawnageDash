@@ -3,14 +3,12 @@ import { MoreHorizontal } from "lucide-react";
 import { StatusChip } from "@/components/dash/StatusChip";
 import { Button } from "@/components/ui/button";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
-import { DIET_LABELS, type planStatus } from "@/lib/nutrition/summary";
+import type { planStatus } from "@/lib/nutrition/summary";
 import type { ClientDiet } from "@/lib/nutrition/types";
-import { cn } from "@/lib/utils";
+import { DietSelect } from "./DietSelect";
+import { FailureBar, type Failure } from "./FailureBar";
+import { MainAction } from "./MainAction";
 import { useAfterMenu } from "./useAfterMenu";
-import type { PublishFailure } from "./usePublishPlan";
-
-const DIETS = Object.keys(DIET_LABELS) as ClientDiet[];
 
 export interface BuilderHeaderProps {
   /** First name, or null when the client has no name on file. */
@@ -24,7 +22,7 @@ export interface BuilderHeaderProps {
   publishing: boolean;
   onPublish: () => void;
   /** Set when the last publish failed: what to tell the coach. */
-  failure: PublishFailure | null;
+  failure: Failure | null;
   /** Each of these shows only when its handler is given. */
   onSaveAsTemplate?: () => void;
   onCopyToClients?: () => void;
@@ -44,8 +42,6 @@ export function BuilderHeader({
   name, goal, mealCount, diet, onDietChange, status, canPublish, publishing, onPublish, failure, onSaveAsTemplate, onCopyToClients, onDiscard,
   onStartOver, onClear, menuRef, titleRef,
 }: BuilderHeaderProps) {
-  // Kept focusable while it can't be used, so publishing with the keyboard doesn't lose the coach's place.
-  const publishOff = publishing || !canPublish;
   const publishButton = useRef<HTMLButtonElement>(null);   // takes the focus from Retry, which goes away
   const menu = useAfterMenu();
   return (
@@ -57,29 +53,13 @@ export function BuilderHeader({
         </div>
         <div className="flex flex-wrap items-center gap-2">
           <span role="status"><StatusChip tone={status.tone} label={status.label} className="h-auto min-h-[26px] whitespace-normal py-0.5" /></span>
-          <Select value={diet} onValueChange={(v) => onDietChange(v as ClientDiet)}>
-            <SelectTrigger aria-label="Diet type" className="h-[26px] w-auto gap-1.5 rounded-full border-0 bg-secondary px-2.5 py-0 text-xs font-medium shadow-none">
-              <SelectValue />
-            </SelectTrigger>
-            <SelectContent>{DIETS.map((d) => <SelectItem key={d} value={d}>{DIET_LABELS[d]}</SelectItem>)}</SelectContent>
-          </Select>
+          <DietSelect value={diet} onChange={onDietChange} />
         </div>
       </div>
       <div className="flex flex-wrap items-center gap-2.5">
         {onSaveAsTemplate ? <Button variant="secondary" onClick={onSaveAsTemplate}>Save as template</Button> : null}
         {onCopyToClients ? <Button variant="secondary" onClick={onCopyToClients}>Copy to clients</Button> : null}
-        <Button
-          ref={publishButton}
-          aria-disabled={publishOff}
-          onClick={() => { if (!publishOff) onPublish(); }}
-          className={publishOff ? "cursor-default opacity-50 shadow-none" : undefined}
-        >
-          {/* As wide as the longer of the two, so nothing beside it moves when a publish ends. */}
-          <span className="grid [&>span]:col-start-1 [&>span]:row-start-1">
-            <span className={cn(publishing && "invisible")}>{`Publish to ${name ?? "client"}`}</span>
-            <span className={cn(!publishing && "invisible")}>Publishing…</span>
-          </span>
-        </Button>
+        <MainAction ref={publishButton} label={`Publish to ${name ?? "client"}`} busyLabel="Publishing…" busy={publishing} disabled={!canPublish} onClick={onPublish} />
         <DropdownMenu modal={false}>
           <DropdownMenuTrigger asChild>
             <Button ref={menuRef} variant="secondary" size="icon" aria-label="More plan options"><MoreHorizontal aria-hidden /></Button>
@@ -91,15 +71,7 @@ export function BuilderHeader({
           </DropdownMenuContent>
         </DropdownMenu>
       </div>
-      {failure ? (
-        <div role="alert" className="flex basis-full flex-wrap items-center justify-between gap-2 rounded-md bg-danger-soft py-2 pl-4 pr-2 text-danger">
-          <span>
-            <span className="font-semibold">{failure.message}</span>
-            {failure.detail ? <span className="block text-xs">{failure.detail}</span> : null}
-          </span>
-          <Button size="sm" variant="outline" disabled={publishing} onClick={() => { publishButton.current?.focus(); onPublish(); }}>Retry</Button>
-        </div>
-      ) : null}
+      {failure ? <FailureBar failure={failure} busy={publishing} onRetry={() => { publishButton.current?.focus(); onPublish(); }} /> : null}
     </section>
   );
 }

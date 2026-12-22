@@ -468,7 +468,6 @@ export function WorkoutTemplateTable({ templateKey, canEdit, scope, coachId, can
         open={showAssignDialog}
         onOpenChange={setShowAssignDialog}
         onConfirm={handleAssignToClients}
-        templateType="workout"
         templateLabel={`${templateKey.templateName || typeLabel} (${days.length}-day)`}
       />
 

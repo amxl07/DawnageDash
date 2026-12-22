@@ -1,13 +1,39 @@
-import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { useToast } from "@/hooks/use-toast";
 import { useLeaveGuard } from "@/hooks/useLeaveGuard";
-import type { PublishFailure } from "./usePublishPlan";
+import type { Failure } from "./FailureBar";
+import { useSettled } from "./useSettled";
+
+/** What the question says. `kept`: the browser holds the changes. */
+export interface LeaveWords {
+  title: string;
+  question: (kept: boolean) => string;
+  /** While what is on screen is already on its way. */
+  busyTitle: string;
+  busyQuestion: (kept: boolean) => string;
+  publish: string;
+  publishing: string;
+  /** The message once it has worked. */
+  done: string;
+}
+
+/** For one client's plan. `name`: first name, or null when the client has none on file. */
+export const clientWords = (name: string | null): LeaveWords => ({
+  title: "Unpublished changes",
+  question: (kept) => `${name ? `${name}'s` : "This"} plan has changes that ${name ?? "your client"} can't see yet. ${
+    kept ? "Publish now, keep for later, or discard?" : "This browser can't keep them, so leaving without publishing loses them."}`,
+  busyTitle: "Still publishing",
+  busyQuestion: (kept) => `${name ? `${name}'s` : "This"} plan is being published. Wait for it, or leave now? ${
+    kept ? "If it fails, a message tells you, and the changes stay on this device." : "This browser can't keep the changes: if you leave and it fails, they are lost."}`,
+  publish: "Publish now",
+  publishing: "Publishing…",
+  done: `Published. ${name ?? "Your client"} will see it in the app.`,
+});
 
 export interface LeavePromptProps {
-  /** First name, or null when the client has no name on file. */
-  name: string | null;
+  words: LeaveWords;
   /** There are unpublished changes, so leaving asks first. */
   dirty: boolean;
   /** A publish is on its way. */
@@ -16,17 +42,14 @@ export interface LeavePromptProps {
   sending: boolean;
   /** The browser holds the changes. When it can't, leaving without publishing loses them. */
   kept: boolean;
-  failure: PublishFailure | null;
+  failure: Failure | null;
   /** True once the plan is out. */
   onPublish: () => Promise<boolean>;
   onDiscard: () => void;
 }
 
-/** How long publishing and discarding stay off after the question appears or changes, so a press meant for what was there before can't hit them. */
-const SETTLE_MS = 700;
-
 /** "Publish now, keep for later, or discard?" (spec §10.9). Closing it stays on the page, and so does a publish that fails. */
-export function LeavePrompt({ name, dirty, publishing, sending, kept, failure, onPublish, onDiscard }: LeavePromptProps) {
+export function LeavePrompt({ words, dirty, publishing, sending, kept, failure, onPublish, onDiscard }: LeavePromptProps) {
   const { toast } = useToast();
   const [open, setOpen] = useState(false);
   const [waiting, setWaiting] = useState(false);
@@ -34,18 +57,9 @@ export function LeavePrompt({ name, dirty, publishing, sending, kept, failure, o
   const next = useRef<(() => void) | null>(null);  // the same, once they have chosen to go
   const from = useRef<Element | null>(null);       // what they clicked, which takes the focus back when they stay
   const body = useRef<HTMLDivElement>(null);
-  const who = name ?? "your client";
-  const whose = name ? `${name}'s` : "This";
   const onItsWay = sending || waiting;   // nothing is left to decide but whether to wait for it
 
-  const [settled, setSettled] = useState(false);
-  // Before the change is drawn, so there is no moment in which the new buttons can already be pressed.
-  useLayoutEffect(() => {
-    setSettled(false);
-    if (!open || onItsWay) return;
-    const timer = setTimeout(() => setSettled(true), SETTLE_MS);
-    return () => clearTimeout(timer);
-  }, [open, onItsWay, failure?.message]);
+  const settled = useSettled(open && !onItsWay, failure?.message);
 
   useLeaveGuard(dirty, (where) => {
     go.current = where;
@@ -72,7 +86,7 @@ export function LeavePrompt({ name, dirty, publishing, sending, kept, failure, o
   const publish = async () => {
     setWaiting(true);
     // When it fails, the coach stays with their changes and the reason.
-    if (await onPublish()) toast({ title: `Published. ${name ?? "Your client"} will see it in the app.` });
+    if (await onPublish()) toast({ title: words.done });
     setWaiting(false);
   };
 
@@ -92,26 +106,16 @@ export function LeavePrompt({ name, dirty, publishing, sending, kept, failure, o
         }}
       >
         <DialogHeader>
-          <DialogTitle>{onItsWay ? "Still publishing" : "Unpublished changes"}</DialogTitle>
+          <DialogTitle>{onItsWay ? words.busyTitle : words.title}</DialogTitle>
           <DialogDescription>
-            {onItsWay ? (
-              <>
-                {whose} plan is being published. Wait for it, or leave now?{" "}
-                {kept ? "If it fails, a message tells you, and the changes stay on this device." : "This browser can't keep the changes: if you leave and it fails, they are lost."}
-              </>
-            ) : (
-              <>
-                {whose} plan has changes that {who} can't see yet.{" "}
-                {kept ? "Publish now, keep for later, or discard?" : "This browser can't keep them, so leaving without publishing loses them."}
-              </>
-            )}
+            {onItsWay ? words.busyQuestion(kept) : words.question(kept)}
           </DialogDescription>
         </DialogHeader>
         <DialogFooter className="gap-2 sm:space-x-0">
           {onItsWay ? (
             <>
               <Button key="leave" variant="secondary" onClick={leave}>Leave now</Button>
-              <Button key="wait" disabled={waiting} onClick={() => void publish()}>{waiting ? "Publishing…" : "Wait"}</Button>
+              <Button key="wait" disabled={waiting} onClick={() => void publish()}>{waiting ? words.publishing : "Wait"}</Button>
             </>
           ) : (
             <>
@@ -119,7 +123,7 @@ export function LeavePrompt({ name, dirty, publishing, sending, kept, failure, o
                   turning one button into another while it is being pressed. */}
               <Button key="discard" variant="ghost" className="text-danger" disabled={publishing || !settled} onClick={() => { onDiscard(); leave(); }}>Discard</Button>
               {kept ? <Button key="keep" variant="secondary" onClick={leave}>Keep for later</Button> : null}
-              <Button key="publish" disabled={!settled} onClick={() => void publish()}>Publish now</Button>
+              <Button key="publish" disabled={!settled} onClick={() => void publish()}>{words.publish}</Button>
             </>
           )}
         </DialogFooter>

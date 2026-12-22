@@ -111,6 +111,12 @@ test('a few at a time, one failure never stops the others, and every client gets
   assert.equal(heard.filter((h) => h.endsWith('done')).length, 18);
 });
 
+test('stopping sends no more, and the rest is reported as not changed', async () => {
+  let stop = false;
+  const results = await sendToAll(['a', 'b', 'c', 'd', 'e'], async (id): Promise<SendResult> => { if (id === 'b') stop = true; return { state: 'done' }; }, () => {}, () => stop, 1);
+  assert.deepEqual(Array.from(results.entries()), [['a', { state: 'done' }], ['b', { state: 'done' }], ...['c', 'd', 'e'].map((id) => [id, { state: 'failed', reason: 'Not sent: you stopped it.' }])]);
+});
+
 test('the summary says who has it and who does not', () => {
   const names = new Map([['a', 'Asha Rao'], ['n', 'Neha Kapoor'], ['r', 'Rahul Iyer']]);
   const of = (...r: [string, SendResult][]) => sendSummary(new Map(r), names);
