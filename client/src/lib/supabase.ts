@@ -1,4 +1,5 @@
 import { createClient } from '@supabase/supabase-js';
+import { countedFetch } from './work-going';
 
 // Get environment variables
 const supabaseUrl = import.meta.env.VITE_SUPABASE_URL;
@@ -18,6 +19,8 @@ export const supabase = createClient(supabaseUrl, supabaseAnonKey, {
     detectSessionInUrl: true,
     storageKey: `sb-${new URL(supabaseUrl).hostname.split('.')[0]}-auth-token`,
   },
+  // Called through window each time, so a fetch that is replaced later still counts.
+  global: { fetch: countedFetch((input, init) => fetch(input, init)) },
 });
 
 // Clear corrupt auth tokens that cause "Invalid Refresh Token" errors

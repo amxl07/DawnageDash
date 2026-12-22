@@ -31,7 +31,7 @@ function PageProblem({ error }: { error: unknown }) {
           : error.offline ? "Check your connection, then reload."
           : "There is a new version. Reload to open this page. If that doesn't help, try again in a few minutes."}
       </p>
-      {saving ? <p className="mt-1 text-muted-foreground">A plan is still being sent. You can reload once that is done.</p> : null}
+      {saving ? <p className="mt-1 text-muted-foreground">Something is still being saved. You can reload once that is done.</p> : null}
       <Button className="mt-3" size="sm" variant="outline" disabled={saving} onClick={() => window.location.reload()}>Reload</Button>
     </section>
   );

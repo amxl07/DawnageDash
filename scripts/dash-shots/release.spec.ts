@@ -3,7 +3,7 @@
  * them. Also: a page that fails to draw.
  */
 import { expect, test, type Page } from '@playwright/test';
-import { NOW, PRIYA_ID } from './fixtures';
+import { ASHA_ID, NOW, PRIYA_ID, SANA_ID } from './fixtures';
 import { RPC, amount, coachPage, meal, open, status, storedDraft } from './meal-page';
 
 const coach = coachPage();
@@ -103,11 +103,11 @@ test('no reload while a plan is on its way to a client', async ({ page }) => {
   await clientsLink(page).click();
   await leave(page, 'Leave now');
   const reload = notice(page).getByRole('button', { name: 'Reload' });
-  await expect(notice(page)).toContainText('A plan is still being sent. You can reload once that is done.');
+  await expect(notice(page)).toContainText('Something is still being saved. You can reload once that is done.');
   await expect(reload).toBeDisabled();
   release();
   await expect(reload).toBeEnabled();
-  await expect(notice(page)).not.toContainText('still being sent');
+  await expect(notice(page)).not.toContainText('still being saved');
   expect(coach.writes).toHaveLength(1);
   expect(loads).toEqual([]);
   await back();
@@ -192,4 +192,57 @@ test('one tab that fails to draw leaves the client’s other tabs open', async (
   await expect(notice(page)).toContainText('Something went wrong');
   await tab(page, 'Nutrition').click();
   await expect(meal(page, 'lunch')).toBeVisible();
+});
+
+/** Every change to this table takes this long, as on a slow connection. */
+const slowWrites = (page: Page, table: string, ms: number) => page.route(`**/rest/v1/${table}*`, async (route) => {
+  if (!['GET', 'HEAD', 'OPTIONS'].includes(route.request().method())) await new Promise((resolve) => setTimeout(resolve, ms));
+  await route.fallback();
+});
+const workoutsOf = (id: string) => (coach.tables.workout_plans ?? []).filter((w) => w.user_id === id).length;
+
+test('no reload while a workout plan is being copied: every client gets all of it', async ({ page }) => {
+  coach.allow('users', 'workout_plans');
+  await page.goto(`/clients/${ASHA_ID}/training`);
+  await page.getByRole('button', { name: 'Copy to Another Client' }).first().click();
+  const dialog = page.getByRole('dialog');
+  for (const name of ['Priya Nair', 'Sana Qureshi']) await dialog.getByText(name).click();
+  await pageCodeGone(page, 'CoachClientsPage');
+  const loads = countLoads(page);
+  await slowWrites(page, 'users', 300);
+  await slowWrites(page, 'workout_plans', 300);
+  await dialog.getByRole('button', { name: /^Copy to 2/ }).click();
+  await page.keyboard.press('Escape');
+  await clientsLink(page).click();
+  await expect(notice(page)).toContainText('Something is still being saved. You can reload once that is done.');
+  await expect(notice(page).getByRole('button', { name: 'Reload' })).toBeEnabled();
+  expect([workoutsOf(PRIYA_ID), workoutsOf(SANA_ID)]).toEqual([3, 3]);
+  expect(loads).toEqual([]);
+});
+
+test('no reload in the middle of a workout save, which deletes before it writes', async ({ page }) => {
+  coach.allow('workout_plans');
+  await page.goto(`/clients/${ASHA_ID}/training`);
+  await page.getByRole('button', { name: 'Edit Plan' }).first().click();
+  await pageCodeGone(page, 'CheckIns');
+  const loads = countLoads(page);
+  await slowWrites(page, 'workout_plans', 400);
+  await page.getByRole('button', { name: /^Save/ }).first().click();
+  await tab(page, 'Check-ins').click();
+  await expect(notice(page)).toContainText('Something is still being saved');
+  await expect(notice(page).getByRole('button', { name: 'Reload' })).toBeEnabled();
+  expect(workoutsOf(ASHA_ID)).toBe(3);
+  expect(loads).toEqual([]);
+});
+
+test('no reload over a private note that isn’t saved yet', async ({ page }) => {
+  await open(page, PRIYA_ID, 'Rice, raw');
+  await pageCodeGone(page, 'CheckIns');
+  const loads = countLoads(page);
+  await page.getByRole('region', { name: /summary$/ }).getByRole('button', { name: 'Edit', exact: true }).click();
+  await page.getByRole('textbox', { name: 'Private note' }).fill('Call on Friday about the knee');
+  await tab(page, 'Check-ins').click();
+  await expect(notice(page)).toContainText("Couldn't open this page");
+  await expect(page.getByRole('textbox', { name: 'Private note' })).toHaveValue('Call on Friday about the knee');
+  expect(loads).toEqual([]);
 });
