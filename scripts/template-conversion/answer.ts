@@ -1,12 +1,14 @@
 // What the owner's answer to a question makes of the text it is about. Read generously, because it is typed on a phone, but never guessed:
 // an answer is a food and an amount that are both clear, or it says what is wrong with it.
+import { itemNutrients } from '../../client/src/lib/nutrition/compute';
 import { chooseFood, doubtfulValues, partItem, type ConvertPart } from '../../client/src/lib/nutrition/convert';
 import { partWarnings } from '../../client/src/lib/nutrition/guards';
 import { foodsNamed, searchWords, suggestFood } from '../../client/src/lib/nutrition/legacy';
 import { readNumber } from '../../client/src/lib/nutrition/numbers';
 import { searchFoods } from '../../client/src/lib/nutrition/search';
-import { DIET_LABELS, formatAmount } from '../../client/src/lib/nutrition/summary';
-import type { ClientDiet, Food } from '../../client/src/lib/nutrition/types';
+import { DIET_LABELS, formatAmount, formatKcal } from '../../client/src/lib/nutrition/summary';
+import type { ClientDiet, Food, MealItem } from '../../client/src/lib/nutrition/types';
+import { isMassUnit } from '../../client/src/lib/nutrition/units';
 
 // ---------------------------------------------------------------- reading it
 
@@ -78,6 +80,21 @@ export const exampleAmount = (food: Food): string => (food.serving_unit === 'ml'
 
 // ---------------------------------------------------------------- using it
 
+/** "1,000", "62,5" and "0,25" can only be read in one way. "1,00" can be a slip for 100 or 1,000. */
+const CLEAR_COMMA = /^(?:[^,]*|[1-9]\d{0,2}(?:,\d{3})+(?:\.\d+)?|\d+,\d|0,\d+)$/;
+const A_LOT = { kcal: 400, grams: 500 };
+const VERY_LITTLE = 5;
+
+/** More, or less, than one food in one meal usually is: likely a typing mistake, and one answer goes into many meals. */
+function oddAmount(item: MealItem, said: string): string[] {
+  const kcal = itemNutrients(item).calories;
+  const base = item.quantity * item.unit_base_amount;
+  const grams = isMassUnit(item.base.serving_unit) ? base : null;
+  const adds = `${formatKcal(kcal)} kcal each time`;
+  if (kcal > A_LOT.kcal || (grams !== null && grams > A_LOT.grams)) return [`“${said}” is a lot of ${item.food_name} for one meal: ${adds}.`];
+  return grams !== null && grams < VERY_LITTLE ? [`“${said}” is very little ${item.food_name}: ${adds}.`] : [];
+}
+
 /** The part with the answer's food and amount, or why it can't be used. null when the text is to stay as it is. */
 export function applyAnswer(part: ConvertPart, answer: string, foods: Food[], diet: ClientDiet): { part: ConvertPart } | { problem: string } | null {
   const read = readAnswer(answer, (name) => foodsNamed(name, foods).length > 0);
@@ -95,8 +112,10 @@ export function applyAnswer(part: ConvertPart, answer: string, foods: Food[], di
       : `No food in the list is called “${name}”.${closest ? ` Closest: ${closest}.` : ''}` };
   }
   if (amount && !amount.unit) return { problem: `“${said}” needs a unit, for example “${food.name} ${amount.number} ${food.serving_unit}”.` };
+  const quantity = amount && readNumber(amount.number);
+  if (amount && (quantity === null || !CLEAR_COMMA.test(amount.number))) return { problem: `The amount “${amount.number}” isn't clear. Write it without a comma, for example “${exampleAmount(food)}”, with a point for a part of one: “1.5”.` };
   // The answer's own amount, or the one the text already gives.
-  const next = chooseFood(amount ? { ...part, written: { text: said, name: name || food.name, quantity: readNumber(amount.number), unit: amount.unit } } : part, food, null);
+  const next = chooseFood(amount ? { ...part, written: { text: said, name: name || food.name, quantity, unit: amount.unit } } : part, food, null);
   if (!partItem(next)) {
     const write = `Write the amount you mean, for example “${food.name} ${exampleAmount(food)}”.`;
     const unit = amount?.unit ?? part.written.unit;
@@ -104,6 +123,11 @@ export function applyAnswer(part: ConvertPart, answer: string, foods: Food[], di
   }
   const offDiet = partWarnings({ text: food.name, name: food.name, quantity: null, unit: null }, food, diet, null);
   if (offDiet.length > 0) return { problem: `${food.name} can't go in a ${DIET_LABELS[diet].toLowerCase()} template (${offDiet.join(', ').toLowerCase()}).` };
-  if (doubtfulValues(food) && !sure) return { problem: `The food list's numbers for ${food.name} look wrong: ${wrongNumbers(food)}. Correct that food in the food list first, or name another food. If its numbers are right after all, answer “yes, ${said}”.` };
+  // What the owner has to look at once more. A "yes" with the answer says that it was meant.
+  const odd = sure ? [] : [
+    ...(doubtfulValues(food) ? [`The food list's numbers for ${food.name} look wrong: ${wrongNumbers(food)}. Correct that food in the food list first, or name another food.`] : []),
+    ...(amount ? oddAmount(partItem(next)!, `${amount.number} ${amount.unit}`) : []),
+  ];
+  if (odd.length > 0) return { problem: `${odd.join(' ')} If it is right after all, answer “yes, ${said}”.` };
   return { part: { ...next, written: part.written } };
 }

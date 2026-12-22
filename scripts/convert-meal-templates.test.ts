@@ -179,6 +179,23 @@ test('an answer that cannot be used says what is wrong with it, and what to writ
   ] as [string, string, RegExp][]) assert.match(answered(written, answer), why, answer);
 });
 
+test('an odd amount in an answer is not used without a "yes"', () => {
+  for (const [written, answer, why, sure] of [
+    ['Vegetables', '1000 g', /“1000 g” is a lot.*300 kcal.*“yes, 1000 g”/, 'Vegetables 1000 g'], ['Vegetables', 'Vegetables 1,000 g', /a lot/, 'Vegetables 1000 g'],
+    ['Vegetables', 'Almond Butter 100 g', /a lot.*614 kcal/, 'Almond Butter 100 g'], ['Cashew (5 pcs)', 'Cashew Nuts 50 pcs', /a lot.*550 kcal/, 'Cashew Nuts 50 pcs'],
+    ['Vegetables', '1 g', /“1 g” is very little.*“yes, 1 g”/, 'Vegetables 1 g'], ['Vegetables', '1.000 g', /very little/, 'Vegetables 1 g'],
+    ['Full Fat Paneer (100 g)', 'Paneer 600 g', /look wrong.*a lot.*“yes, Paneer 600 g”/, 'Paneer 600 g'],
+  ] as [string, string, RegExp, string][]) {
+    assert.match(answered(written, answer), why, answer);
+    assert.equal(answered(written, `yes, ${answer}`), sure);
+  }
+  // A comma that can be read in two ways is no amount at all, also with a yes.
+  for (const answer of ['1,00 g', 'Vegetables 1,00 g', '2,50 g', 'yes, 1,00 g']) assert.match(answered('Vegetables', answer), /“\d,\d\d” isn't clear.*without a comma/, answer);
+  assert.match(answered('Vegetables', '1.0.0 g'), /isn't clear/);
+  for (const [answer, amount] of [['100 g', '100'], ['400 g', '400'], ['62,5 g', '62.5'], ['5 g', '5']]) assert.equal(answered('Vegetables', answer), `Vegetables ${amount} g`);
+  assert.equal(answered('Cashew (5 pcs)', 'Cashew Nuts 0,5 pcs'), 'Cashew Nuts 0.5 pcs');
+});
+
 test('every answer the file suggests can be used as it stands; a food with wrong-looking numbers is not suggested', () => {
   const meals: Written[] = [['Rice (100 g), Vegetables', 355], ['Cashew (5 pcs)', 55], ['Full Fat Paneer (100 g)', 375], ['Rice (100 g), Tea/Coffee (1 cup)', 355]];
   const { questions } = one(meals);
