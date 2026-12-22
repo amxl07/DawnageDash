@@ -83,8 +83,13 @@ function LoadedPlan({ clientId, plan, name, onSaveAsTemplate, onCopyToClients }:
   const [failed, setFailed] = useState<unknown>(null);
   const [startedBlank, setStartedBlank] = useState(false);
 
-  // A failure is about the changes that couldn't be sent. Once those are gone, it must not greet the next edit.
-  useEffect(() => { if (!dirty) setFailed(null); }, [dirty]);
+  // A failure is about the changes that couldn't be sent, and the targets dialog about the blank plan just started. Once those
+  // are gone, neither must greet the next edit.
+  useEffect(() => {
+    if (dirty) return;
+    setFailed(null);
+    setStartedBlank(false);
+  }, [dirty, failed]);
 
   const publish = async () => {
     if (!draft || publishing) return;

@@ -895,3 +895,53 @@ test('a click elsewhere works the first time while a food list is open', async (
   await expect(amount(page, 'Banana')).toHaveValue('1.5');
   await expect(meal(page, 'breakfast').getByRole('option')).toHaveCount(0);
 });
+
+// ------------------------------------------------------------------------------------------- re-review of the 11a fixes
+
+/** Neha's first plan (2 roti), published while the test does something else. */
+async function firstPublish(page: Page, answer: 'saves' | 'fails', during: () => Promise<void>) {
+  allow('rpc/save_meal_plan');
+  await open(page, NO_PLAN_ID, 'No meal plan yet');
+  await page.getByRole('button', { name: 'Start blank' }).click();
+  await page.getByRole('dialog', { name: 'Daily targets' }).getByLabel('Calories').fill('1500');
+  await page.getByRole('button', { name: 'Save targets' }).click();
+  await addField(page, 'Breakfast').fill('2 roti');
+  await addField(page, 'Breakfast').press('Enter');
+  await expect(amount(page, 'Roti (wheat flour)')).toHaveValue('2');
+  let release = () => {};
+  const held = new Promise<void>((resolve) => { release = resolve; });
+  await page.route(RPC, async (route) => { await held; await (answer === 'saves' ? route.fallback() : route.abort('failed')); });
+  await page.getByRole('button', { name: 'Publish to Neha' }).click();
+  await expect(page.getByRole('button', { name: 'Publishing…' })).toBeVisible();
+  await during();
+  const answered = page.waitForEvent(answer === 'saves' ? 'requestfinished' : 'requestfailed', (r) => r.url().includes('save_meal_plan') && r.method() === 'POST');
+  release();
+  await answered;
+}
+const discardChanges = async (page: Page) => {
+  await page.getByRole('button', { name: 'More plan options' }).click();
+  await page.getByRole('menuitem', { name: 'Discard unpublished changes' }).click();
+};
+
+test('R1: Discard during a first publish shows the plan that was saved', async ({ page }) => {
+  await firstPublish(page, 'saves', async () => {
+    await discardChanges(page);
+    await expect(page.getByText('No meal plan yet')).toBeVisible();
+  });
+  await expect(status(page)).toHaveText('Published just now · Neha will see it in the app');
+  await expect(amount(page, 'Roti (wheat flour)')).toHaveValue('2');
+  await expect(page.getByText('No meal plan yet')).toHaveCount(0);
+  await expect(page.getByRole('dialog')).toHaveCount(0);
+  expect(await page.evaluate((key) => localStorage.getItem(key), `dawnage-meal-draft:${NO_PLAN_ID}`)).toBeNull();
+});
+
+test('R1: Discard during a first publish that fails leaves no plan, and no old failure for the next one', async ({ page }) => {
+  await firstPublish(page, 'fails', () => discardChanges(page));
+  await expect(page.getByText('No meal plan yet')).toBeVisible();
+  await page.getByRole('button', { name: 'Start blank' }).click();
+  await page.getByRole('dialog', { name: 'Daily targets' }).getByLabel('Calories').fill('1500');
+  await page.getByRole('button', { name: 'Save targets' }).click();
+  await expect(status(page)).toHaveText('Unpublished changes · kept on this device');
+  await expect(page.getByText("Couldn't publish.")).toHaveCount(0);
+  expect(writes).toEqual([]);
+});
