@@ -19,7 +19,8 @@ export default defineConfig({
     rollupOptions: {
       output: {
         manualChunks: {
-          "react-vendor": ["react", "react-dom"],
+          // clsx: every page uses it, and it would otherwise end up with the charts and bring them into the first load.
+          "react-vendor": ["react", "react-dom", "clsx"],
           "query": ["@tanstack/react-query"],
           "charts": ["recharts"],
           "ui": ["@radix-ui/react-dialog", "@radix-ui/react-popover", "@radix-ui/react-select", "@radix-ui/react-tabs", "@radix-ui/react-dropdown-menu"],

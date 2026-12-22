@@ -248,3 +248,12 @@ test('no reload over a private note that isn’t saved yet', async ({ page }) =>
   await expect(page.getByRole('textbox', { name: 'Private note' })).toHaveValue('Call on Friday about the knee');
   expect(loads).toEqual([]);
 });
+
+test('M3: the first load is without the chart code', async ({ page }) => {
+  const files: string[] = [];
+  page.on('request', (request) => files.push(new URL(request.url()).pathname));
+  await page.goto('/coach/claim');
+  await expect(page.getByRole('main').getByRole('heading').first()).toBeVisible();
+  expect(files.filter((f) => /\/assets\/react-vendor-/.test(f))).toHaveLength(1);
+  expect(files.filter((f) => /\/assets\/charts-/.test(f))).toEqual([]);
+});
