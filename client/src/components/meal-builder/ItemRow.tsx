@@ -167,7 +167,7 @@ export const ItemRow = forwardRef<HTMLDivElement, ItemRowProps>(function ItemRow
         </span>
       </div>
       {gone ? (
-        <p className="basis-full text-xs font-medium text-warning">No longer in the food list, so it can't be checked against the diet and allergies.</p>
+        <p className="basis-full text-xs font-medium text-warning">Not in the food list, so it can't be checked against the diet and allergies.</p>
       ) : null}
       {replacing ? (
         <ReplaceFoodDialog item={item} mealKey={mealKey} onReplace={(next) => onChange(() => next)} onClose={() => { setReplacing(false); focusQuantity(); }} />

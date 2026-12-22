@@ -654,8 +654,8 @@ test('I1: a hidden food keeps its warnings but is never offered again', async ({
 test('I1: a food that is gone says it cannot be checked', async ({ page }) => {
   tables.food_items = tables.food_items.filter((f) => f.id !== 'f-egg');
   await openItemPlan(page);
-  await expect(row(page, 'Whole egg')).toContainText("No longer in the food list, so it can't be checked against the diet and allergies.");
-  await expect(row(page, 'Wheat bread')).not.toContainText('No longer in the food list');
+  await expect(row(page, 'Whole egg')).toContainText("Not in the food list, so it can't be checked against the diet and allergies.");
+  await expect(row(page, 'Wheat bread')).not.toContainText('Not in the food list');
   await expect(row(page, 'Whole egg').getByTestId('item-kcal')).toHaveText('144 kcal');
 });
 
@@ -666,7 +666,7 @@ test('I2: says when warnings are off because the food list did not load', async 
   const notice = page.getByRole('alert').filter({ hasText: "Couldn't load the food list, so diet and allergy warnings are off." });
   await expect(notice).toBeVisible();
   await expect(page.getByText('unverified')).toHaveCount(0);
-  await expect(page.getByText('No longer in the food list')).toHaveCount(0);
+  await expect(page.getByText('Not in the food list')).toHaveCount(0);
   const before = asked;
   await notice.getByRole('button', { name: 'Retry' }).click();
   await expect.poll(() => asked).toBeGreaterThan(before);
