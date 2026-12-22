@@ -68,7 +68,7 @@ export function useTemplateSaving({ userId, id, coachId, work, shared, onOpen }:
     const before = tried.current.get(template.id) ?? [];
     try {
       const result = await mutation.mutateAsync({ template, opened: from, tried: before });
-      tried.current.delete(template.id);
+      if (result.ok) tried.current.delete(template.id);   // a refused save can leave the row where an earlier try put it
       return result;
     } catch (error) {
       tried.current.set(template.id, [...before, templateValues(template)]);

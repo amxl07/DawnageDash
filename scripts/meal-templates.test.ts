@@ -193,6 +193,33 @@ test('the answer of the first save is lost and someone takes the pair: Retry doe
   assert.equal(edit.now.size, 2);
 });
 
+test('an earlier try moved it and its answer was lost: going back to the first calories looks whether they are still free', async () => {
+  const old = item('old');
+  const lost = async () => {
+    const t = table([old]);
+    await saveTemplate(t.store, mine({ targets: at(1800) }, { id: 'old' }), old);   // got through, but this answer never arrived
+    return t;
+  };
+  const back = mine({}, { id: 'old' });
+  const before = [templateValues(mine({ targets: at(1800) }))];
+  const taken = await lost();
+  taken.now.set('theirs', item('theirs'));
+  // It stays where the earlier try put it: where it came from is taken.
+  assert.deepEqual(await saveTemplate(taken.store, back, old, before), { ok: false, why: 'taken', by: item('theirs') });
+  assert.deepEqual(taken.pairs(), ['1600 Vegetarian', '1800 Vegetarian']);
+  // Someone is just as fast: it goes back to the 1800 it had right before this save.
+  const race = await lost();
+  const { update } = race.store;
+  let writes = 0;
+  race.store.update = async (...args) => { if (++writes === 1) race.now.set('theirs', item('theirs')); return update(...args); };
+  assert.deepEqual(await saveTemplate(race.store, back, old, before), { ok: false, why: 'taken', by: item('theirs') });
+  assert.deepEqual(race.pairs(), ['1600 Vegetarian', '1800 Vegetarian']);
+  // Still free: saved there.
+  const free = await lost();
+  assert.ok((await saveTemplate(free.store, back, old, before)).ok);
+  assert.deepEqual(free.pairs(), ['1600 Vegetarian']);
+});
+
 test('when the look after saving fails, that is said, and Retry looks again', async () => {
   for (const theirs of [false, true]) {
     const t = table([], { insert: () => { if (theirs) t.now.set('theirs', item('theirs')); } });
