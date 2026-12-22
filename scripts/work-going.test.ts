@@ -36,6 +36,20 @@ test('reading and signing in are not changes', async () => {
   }
 });
 
+test('photo links and lists of files only read, although they are asked for with POST', async () => {
+  const send = countedFetch(answer);
+  const storage = 'https://preview.invalid/storage/v1/object';
+  for (const path of ['sign/progress-photos', 'sign/progress-photos/a/2026-12-19/front.jpg', 'list/progress-photos', 'list-v2/progress-photos']) {
+    await send(`${storage}/${path}`, { method: 'POST' });
+    assert.equal(workGoing(), false, path);
+  }
+  for (const [path, method] of [['progress-photos/a/front.jpg', 'POST'], ['upload/sign/progress-photos/a.jpg', 'PUT'], ['progress-photos', 'DELETE'], ['move', 'POST'], ['sign/progress-photos/a.jpg', 'DELETE']]) {
+    await send(`${storage}/${path}`, { method });
+    assert.equal(workGoing(), true, path);
+    await later(SETTLE_MS + 50);
+  }
+});
+
 test('named work and single changes at the same time: over when both are', async () => {
   const send = countedFetch(answer);
   const named = whileGoing(() => later(SETTLE_MS + 150));

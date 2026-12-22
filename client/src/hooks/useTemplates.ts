@@ -1,6 +1,7 @@
 import { userRole } from "@/lib/utils";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { supabase } from "@/lib/supabase";
+import { whileGoing } from "@/lib/work-going";
 import { useAuth } from "@/contexts/AuthContext";
 import type { Level } from "@/lib/workout-constants";
 import { saveTemplate, type MealTemplateItem, type TemplateToSave, type Values } from "@/lib/meal-template-save";
@@ -358,7 +359,8 @@ export function useSaveMealTemplate() {
   const queryClient = useQueryClient();
 
   return useMutation({
-    mutationFn: ({ template, opened, tried }: { template: TemplateToSave; opened: MealTemplateItem | null; tried?: Values[] }) => saveTemplate(templateStore, template, opened, tried),
+    mutationFn: ({ template, opened, tried }: { template: TemplateToSave; opened: MealTemplateItem | null; tried?: Values[] }) =>
+      whileGoing(() => saveTemplate(templateStore, template, opened, tried)),   // it reads again after the save, and may take it back
     onSettled: () => { void queryClient.invalidateQueries({ queryKey: ['mealTemplateList'] }); },
   });
 }

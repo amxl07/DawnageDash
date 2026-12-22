@@ -3,7 +3,8 @@
  * them. Also: a page that fails to draw.
  */
 import { expect, test, type Page } from '@playwright/test';
-import { ASHA_ID, NOW, PRIYA_ID, SANA_ID } from './fixtures';
+import { FAKE_SUPABASE } from './fake-supabase';
+import { ASHA_ID, NOW, PRIYA_ID, SANA_ID, authSession } from './fixtures';
 import { RPC, amount, coachPage, meal, open, status, storedDraft } from './meal-page';
 
 const coach = coachPage();
@@ -246,6 +247,67 @@ test('no reload over a private note that isn’t saved yet', async ({ page }) =>
   await tab(page, 'Check-ins').click();
   await expect(notice(page)).toContainText("Couldn't open this page");
   await expect(page.getByRole('textbox', { name: 'Private note' })).toHaveValue('Call on Friday about the knee');
+  expect(loads).toEqual([]);
+});
+
+/** Holds the next read of this table for as long as the test likes: a save of several steps that is between two of them. */
+const holdRead = async (page: Page, table: string) => {
+  let release = () => {};
+  const held = new Promise<void>((resolve) => { release = resolve; });
+  await page.route(`**/rest/v1/${table}?*`, async (route) => { if (route.request().method() === 'GET') await held; await route.fallback(); });
+  return () => release();
+};
+const waitsWithReload = async (page: Page, release: () => void) => {
+  await expect(notice(page)).toContainText('Something is still being saved');
+  await page.waitForTimeout(1500);                                        // longer than one request counts by itself
+  await expect(notice(page).getByRole('button', { name: 'Reload' })).toBeDisabled();
+  release();
+  await expect(notice(page).getByRole('button', { name: 'Reload' })).toBeEnabled();
+};
+
+test('the Reload button waits for the whole save of a shared template: it looks again after saving', async ({ page }) => {
+  coach.allow('meal_templates');
+  await page.goto('/coach/templates');
+  await page.getByRole('tab', { name: 'Meal Plan' }).click();
+  await page.getByRole('tab', { name: 'Shared' }).click();
+  await page.getByRole('button', { name: 'New template' }).click();
+  await page.getByRole('dialog').getByLabel('Diet type').click();
+  await page.getByRole('option', { name: 'Vegetarian', exact: true }).click();
+  await page.getByRole('dialog').getByLabel('Calories').fill('1450');
+  await page.getByRole('dialog').getByRole('button', { name: 'Save targets' }).click();
+  await page.getByRole('textbox', { name: 'Template name' }).fill('Shared 1450');
+  await pageCodeGone(page, 'CoachClientsPage');
+  const loads = countLoads(page);
+  const saved = page.waitForResponse((r) => r.request().method() === 'POST' && r.url().includes('/meal_templates'));
+  let release = () => {};
+  await page.route('**/rest/v1/meal_templates*', async (route) => {
+    if (route.request().method() === 'POST') release = await holdRead(page, 'meal_templates');
+    await route.fallback();
+  });
+  await page.getByRole('button', { name: 'Save template' }).click();
+  await saved;
+  await clientsLink(page).click();
+  await leave(page, 'Leave now');
+  await waitsWithReload(page, () => release());
+  expect(loads).toEqual([]);
+});
+
+test('and for a payment, whose status follows after two reads', async ({ page }) => {
+  coach.allow('payment_transactions', 'client_payments');
+  const session = authSession('admin');
+  await page.addInitScript((stored) => localStorage.setItem('sb-preview-auth-token', stored), JSON.stringify(session));
+  await page.route(`${FAKE_SUPABASE}/auth/v1/user`, (route) => route.fulfill({ status: 200, contentType: 'application/json', headers: { 'access-control-allow-origin': '*' }, body: JSON.stringify(session.user) }));
+  await page.goto('/admin/business');
+  await page.getByRole('tab', { name: 'Payments' }).click();
+  await page.getByRole('row').filter({ hasText: 'Vikram Shah' }).getByTitle('Record payment').click();
+  await page.getByRole('dialog').getByPlaceholder('e.g. 15000').fill('500');
+  await pageCodeGone(page, 'AdminPayoutsPage');
+  const loads = countLoads(page);
+  const release = await holdRead(page, 'client_payments');
+  await page.getByRole('dialog').getByRole('button', { name: 'Record Payment' }).click();
+  await page.keyboard.press('Escape');
+  await page.getByRole('navigation').getByRole('link', { name: 'Payouts' }).click();
+  await waitsWithReload(page, release);
   expect(loads).toEqual([]);
 });
 
