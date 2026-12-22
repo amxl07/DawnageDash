@@ -232,6 +232,38 @@ test('two tabs: each says whether its changes are kept, and the second asks befo
   await expect(notice(page)).toContainText(AGAIN);
 });
 
+test('two tabs: one that was open before, without changes of its own, goes along with what the other keeps, publishes or throws away', async ({ page, context }) => {
+  coach.allow('rpc/save_meal_plan');
+  await open(page, PRIYA_ID, 'Published 12 Dec');
+  const other = await context.newPage();
+  await other.clock.setFixedTime(NOW);
+  const there = await fakeSupabase(other, 'coach');
+  await open(other, PRIYA_ID, 'Published 12 Dec');
+  await amount(page, 'Rice, raw').fill('80');
+  await expect(amount(other, 'Rice, raw')).toHaveValue('80');
+  await expect(status(other)).toHaveText(UNPUBLISHED);
+  await amount(page, 'Rice, raw').fill('85');                              // and it keeps following
+  await expect(amount(other, 'Rice, raw')).toHaveValue('85');
+  // Its own first edit goes on from there.
+  await amount(other, 'Whole egg').fill('3');
+  await expect.poll(async () => { const plan = await storedDraft(page, PRIYA_ID); return [plan?.meals[0].items[0].quantity, plan?.meals[2].items[0].quantity]; }).toEqual([3, 85]);
+  await expect(status(page)).toHaveText('Unpublished changes · not saved on this device');
+  await expect(amount(page, 'Whole egg')).toHaveValue('2');                // the first has changes of its own: nothing moves under the coach there
+  await page.reload();
+  await expect(amount(page, 'Whole egg')).toHaveValue('3');
+  // Thrown away in one tab, gone in the other. Published in one tab, published in the other.
+  await planMenu(other, 'Discard unpublished changes');
+  await expect(status(page)).toHaveText('Published 12 Dec');
+  await expect(amount(page, 'Rice, raw')).not.toHaveValue('85');
+  await amount(other, 'Rice, raw').fill('70');
+  await expect(amount(page, 'Rice, raw')).toHaveValue('70');
+  await page.route('**/rest/v1/{meal_plans,users}*', async (route) => { Object.assign(coach.tables, { meal_plans: there.tables.meal_plans, users: there.tables.users }); await route.fallback(); });
+  await publish(other).click();
+  await expect(status(page)).toHaveText('Published 19 Dec');
+  await expect(amount(page, 'Rice, raw')).toHaveValue('70');
+  expect([there.writes.length, coach.writes.length]).toEqual([1, 0]);
+});
+
 const OLD_KEY = `dawnage-meal-draft:${PRIYA_ID}`;
 const seed = (page: Page, key: string, value: unknown) => page.addInitScript(([k, v]) => { if (!sessionStorage.getItem(`seeded ${k}`)) { sessionStorage.setItem(`seeded ${k}`, '1'); localStorage.setItem(k, v); } }, [key, JSON.stringify(value)]);
 

@@ -1,4 +1,5 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { useQueryClient } from '@tanstack/react-query';
 import { clearStored, loadStored, watchStored, writeStored } from '@/lib/meal-draft-store';
 import { publishRuns } from '@/lib/meal-plan-publisher';
 import { samePlan } from '@/lib/nutrition/draft';
@@ -39,14 +40,17 @@ const changedSince = (sent: MealPlanDraft | null, draft: MealPlanDraft | null) =
  *   draft is not a change.
  * - sending: publishing, and the plan being sent is the one on screen.
  * - storedLocally: false when the draft is only in memory: the last write to localStorage failed, or another tab has written its
- *   own changes over it.
+ *   own changes over it. A tab that hasn't changed anything itself goes along with the other one instead.
  * - When the published plan changes and the coach has no unpublished edits, the draft follows it.
  */
 export function useMealDraft(clientId: string, coachId: string, published: Published) {
+  const queryClient = useQueryClient();
   const stored = useRef<Working | null>(null);   // what storage holds of this draft
+  const loaded = useRef<MealPlanDraft | null>(null);   // the changes this tab found there, as long as it hasn't changed them itself
+  const take = (kept: Working | null) => { stored.current = kept; loaded.current = kept?.draft ?? null; };
   const { draft: live, publishedAt } = published;
   const start = (): State => {
-    stored.current = keptOf(clientId, coachId, published);
+    take(keptOf(clientId, coachId, published));
     return { clientId, ...(stored.current ?? { draft: live, from: publishedAt }) };
   };
   const [state, setState] = useState<State>(start);
@@ -69,7 +73,19 @@ export function useMealDraft(clientId: string, coachId: string, published: Publi
     if (ended?.ok) setState((s) => ({ ...s, from: movedOn(s.clientId, s.from) }));
   }, () => false), [clientId]);
 
-  useEffect(() => watchStored(clientId, coachId, () => setStoredLocally(false)), [clientId, coachId]);
+  // Another tab has written its own changes over what was kept here, or has published or discarded them. Without changes of its own,
+  // this tab goes along with that.
+  const now = useRef({ draft, live, publishedAt, sent });
+  useLayoutEffect(() => { now.current = { draft, live, publishedAt, sent }; });
+  useEffect(() => watchStored(clientId, coachId, () => {
+    const at = now.current;
+    const untouched = at.sent === null && (samePlan(at.draft, at.live) || at.draft === loaded.current);
+    if (!untouched) return setStoredLocally(false);
+    take(keptOf(clientId, coachId, { draft: at.live, publishedAt: at.publishedAt }));
+    setStoredLocally(true);
+    setState({ clientId, ...(stored.current ?? { draft: at.live, from: at.publishedAt }) });
+    if (!stored.current) void queryClient.invalidateQueries({ queryKey: ['client-meal-plan', clientId] });   // it may be published by now
+  }), [clientId, coachId, queryClient]);
 
   // One effect decides the effective draft first (follow a changed published plan when there are no unpublished
   // edits), then writes or clears storage from that effective draft, so no write ever uses a pre-follow draft.
@@ -81,7 +97,7 @@ export function useMealDraft(clientId: string, coachId: string, published: Publi
     let next: Working = state;
     const changedSinceSent = changedSince(sent, state.draft);
     if (!samePlan(before, live) && samePlan(state.draft, before) && !changedSinceSent) {
-      stored.current = keptOf(clientId, coachId, { draft: live, publishedAt });
+      take(keptOf(clientId, coachId, { draft: live, publishedAt }));
       next = stored.current ?? { draft: live, from: publishedAt };
     }
     if (samePlan(next.draft, live) && !changedSinceSent) {
