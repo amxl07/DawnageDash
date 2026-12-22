@@ -203,6 +203,11 @@ test('allergyWarning handles short allergens, plurals and filler words', () => {
 });
 test('search cleans punctuation and reads fractions', () => {
   assert.deepEqual(top(searchFoods(allFoods, '2 roti,', 'Eggetarian')), ['Roti (wheat flour)', 'roti', 2]);
+  // M4: so does a full stop, unless it is inside a number.
+  for (const text of ['2 roti.', '2. roti', 'roti...']) assert.equal(top(searchFoods(allFoods, text, 'Eggetarian'))[0], 'Roti (wheat flour)', text);
+  assert.deepEqual(top(searchFoods(allFoods, '2 roti.', 'Eggetarian')), ['Roti (wheat flour)', 'roti', 2]);
+  assert.deepEqual(top(searchFoods(allFoods, '1.5 roti.', 'Eggetarian')), ['Roti (wheat flour)', 'roti', 1.5]);
+  assert.deepEqual([parseFoodQuery('.5 roti').quantity, parseFoodQuery('200 g. rice').quantity, parseFoodQuery('dal.2 roti').words], [0.5, 200, ['dal', 'roti']]);
   assert.deepEqual(top(searchFoods(allFoods, 'paneer, 100g', 'Eggetarian')), ['Low fat paneer', 'g', 100]);
   assert.deepEqual(top(searchFoods(allFoods, '1/2 katori dal', 'Vegetarian')), ['Masoor dal, cooked', 'katori', 0.5]);
   assert.equal(parseFoodQuery('1/2 katori dal').quantity, 0.5);
