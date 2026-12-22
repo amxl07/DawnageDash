@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { allFoods, ashaMeals, foods } from './fixtures/meal-plan-asha';
 import { allergyAnswer } from '../client/src/lib/client-facts';
-import { checkClients, planForOthers, planNotes, type ClientNow } from '../client/src/lib/nutrition/assign';
+import { checkClients, labelNote, planForOthers, planNotes, type ClientNow } from '../client/src/lib/nutrition/assign';
 import type { MealPlanDraft } from '../client/src/lib/nutrition/types';
 import { sendPlan, sendSummary, sendToAll, type SendResult } from '../client/src/lib/send-plans';
 
@@ -43,7 +43,7 @@ test('says whose plan is replaced, who has none, and who has changes on this dev
 });
 
 test('warns by name when an allergy matches a food in the plan, wherever it is written', () => {
-  const written = plan();
+  const written = plan({ dietType: 'Non-Vegetarian' });
   written.meals[4] = { key: 'dinner', title: '', items: [], legacy: { description: 'Prawns (100 g), Rice (60 g)', calories: 300, protein: 20, carbs: 40, fats: 2 } };
   written.meals[0].items.push({ ...written.meals[0].items[0], food_id: 'gone', food_name: 'Peanut chikki' });      // left the food list: judged by its name
   const warnings = (allergies: string | null, extra: Partial<ClientNow> = {}) => checkClients(written, [client('Asha', { allergies, ...extra })], allFoods)[0].warnings;
@@ -63,6 +63,27 @@ test('warns when the diet type changes, and names the foods that do not fit the 
   const chicken = plan({ dietType: 'Non-Vegetarian' });
   chicken.meals = [{ ...chicken.meals[2], items: [{ ...chicken.meals[2].items[0], food_id: foods.chicken.id, food_name: foods.chicken.name }] }];
   assert.deepEqual(warnings('Vegetarian', chicken), ['Vegetarian now, this plan is Non-vegetarian: Chicken breast, raw']);
+});
+
+test('T12-15: the foods are checked against the client’s own diet type, whatever the plan is called', () => {
+  const eggs = plan({ dietType: 'Vegetarian' });                                   // labelled Vegetarian, with eggs in it
+  const check = (diet: 'Vegetarian' | 'Eggetarian' | 'Non-Vegetarian' | null, sent: MealPlanDraft) => {
+    const [c] = checkClients(sent, [client('Sana', { allergies: 'none', target: diet && { calories: 1600, diet } })], allFoods);
+    return [c.group, c.warnings, c.noDiet];
+  };
+  assert.deepEqual(check('Vegetarian', eggs), ['check', ['Not vegetarian: Whole egg, Egg white'], false]);
+  assert.deepEqual(check('Eggetarian', eggs), ['check', ['Eggetarian now, this plan is Vegetarian'], false]);
+  assert.deepEqual(check(null, eggs), ['check', ['Not vegetarian: Whole egg, Egg white'], true]);
+  assert.deepEqual(check(null, plan()), ['clear', [], true]);
+  assert.deepEqual(check('Eggetarian', plan()), ['clear', [], false]);
+});
+
+test('T12-15: a plan that breaks its own label says so, written meals included', () => {
+  assert.equal(labelNote(plan(), allFoods), null);
+  assert.equal(labelNote(plan({ dietType: 'Vegetarian' }), allFoods), 'Labelled Vegetarian, but has Whole egg and Egg white.');
+  assert.equal(labelNote(plan({ dietType: 'Non-Vegetarian' }), allFoods), null);
+  const written = plan({ meals: ashaMeals().map((m) => ({ key: m.key, title: '', items: [], legacy: { description: m.key === 'lunch' ? 'Chicken Breast (100 g), Rice (60 g)' : 'Oats (50 g)', calories: 300, protein: 20, carbs: 40, fats: 2 } })) });
+  assert.equal(labelNote(written, []), 'Labelled Eggetarian, but has Chicken Breast (100 g).');   // by name, without the food list too
 });
 
 test('T12-12, T12-14: "No warnings" holds only clients who said they have no allergies', () => {

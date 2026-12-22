@@ -50,6 +50,8 @@ export interface ClientCheck {
   allergies: { answer: string; matched: boolean } | 'none on file' | null;
   /** To check first; nothing known about their allergies; or nothing to check: they said they have none (T12-12, T12-14). */
   group: 'check' | 'no answer' | 'clear';
+  /** Nothing says which diet type they are, so the foods are checked against the plan's label. */
+  noDiet: boolean;
 }
 
 /** Every food of the plan, as the coach reads it, with what there is to check about it. */
@@ -66,21 +68,30 @@ const named = (labels: string[]) => {
   return all.length > FEW ? `${all.slice(0, FEW).join(', ')} and ${all.length - FEW} more` : all.join(', ');
 };
 
+const offDiet = (foods: ReturnType<typeof planFoods>, diet: ClientDiet) => foods.filter((f) => f.checked.some((c) => dietWarning(c, diet))).map((f) => f.label);
+
+/** "Labelled Vegetarian, but has Chicken breast.": the foods that break the plan's own label. null when none does. */
+export function labelNote(plan: MealPlanDraft, foods: Food[]): string | null {
+  const off = Array.from(new Set(offDiet(planFoods(plan, foods), plan.dietType)));
+  return off.length === 0 ? null : `Labelled ${DIET_LABELS[plan.dietType]}, but has ${list(off.length > FEW ? [...off.slice(0, FEW), `${off.length - FEW} more`] : off)}.`;
+}
+
 /** What the plan does to each client. Those with a warning come first, then the other groups in order; each by name. */
 export function checkClients(plan: MealPlanDraft, clients: ClientNow[], foods: Food[]): ClientCheck[] {
   const all = planFoods(plan, foods);
-  const check = ({ target, allergies, allergiesUnknown }: ClientNow): Pick<ClientCheck, 'warnings' | 'allergies' | 'group'> => {
+  const check = ({ target, allergies, allergiesUnknown }: ClientNow): Pick<ClientCheck, 'warnings' | 'allergies' | 'group' | 'noDiet'> => {
     const against = allergenCheck(allergies);
     const found = new Map<string, string[]>();
     for (const { label, checked } of all) for (const allergen of checked.flatMap(against)) found.set(allergen, [...(found.get(allergen) ?? []), label]);
     const warnings = Array.from(found.entries()).map(([allergen, labels]) => `Allergic to ${allergen}: ${named(labels)}`);
     if (allergiesUnknown) warnings.push(allergies ? "The assessment couldn't be read, so only the allergies in the profile are checked" : "Allergies couldn't be read, so they aren't checked");
-    if (target && target.diet !== plan.dietType) {
-      const unfit = all.filter((f) => f.checked.some((c) => dietWarning(c, target.diet))).map((f) => f.label);
-      warnings.push(`${DIET_LABELS[target.diet]} now, this plan is ${DIET_LABELS[plan.dietType]}${unfit.length > 0 ? `: ${named(unfit)}` : ''}`);
-    }
+    // The label says what the plan is called, not what is in it, so the foods are checked either way (T12-15).
+    const diet = target?.diet ?? plan.dietType;
+    const off = offDiet(all, diet);
+    if (diet !== plan.dietType) warnings.push(`${DIET_LABELS[diet]} now, this plan is ${DIET_LABELS[plan.dietType]}${off.length > 0 ? `: ${named(off)}` : ''}`);
+    else if (off.length > 0) warnings.push(`Not ${DIET_LABELS[diet].toLowerCase()}: ${named(off)}`);
     const wrote = !allergies ? (allergiesUnknown ? null : 'none on file') : isPlainNo(allergies) ? null : { answer: allergies.replace(/\s+/g, ' '), matched: found.size > 0 };
-    return { warnings, allergies: wrote, group: warnings.length > 0 || (wrote && wrote !== 'none on file') ? 'check' : wrote ? 'no answer' : 'clear' };
+    return { warnings, noDiet: target === null, allergies: wrote, group: warnings.length > 0 || (wrote && wrote !== 'none on file') ? 'check' : wrote ? 'no answer' : 'clear' };
   };
   const place = (c: ClientCheck) => (c.warnings.length > 0 ? 0 : ['check', 'no answer', 'clear'].indexOf(c.group) + 1);
   return clients.map((c): ClientCheck => ({

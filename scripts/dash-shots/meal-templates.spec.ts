@@ -589,8 +589,11 @@ test('warnings by name: an allergy, another diet type, and changes kept on this 
   await card(page, /Riya canteen days/).click();
   await page.getByRole('button', { name: 'Assign to clients' }).click();
   await pick(page, 'Asha Rao', 'Sana Qureshi', 'Priya Nair', 'Neha Kapoor', 'Vikram Shah');
-  const first = page.getByRole('region', { name: 'Check these first (3)' });
-  await expect(first.getByRole('listitem')).toHaveText([/Asha Rao/, /Neha Kapoor/, /Sana Qureshi/]);
+  // The prawns in an Eggetarian plan concern everyone, whether their diet type is that one (Priya) or not known (Vikram).
+  const first = page.getByRole('region', { name: 'Check these first (5)' });
+  await expect(first.getByRole('listitem')).toHaveText([/Asha Rao/, /Neha Kapoor/, /Priya Nair/, /Sana Qureshi/, /Vikram Shah/]);
+  await expect(page.getByRole('dialog').getByText('Labelled Eggetarian, but has Prawns (100 g).')).toBeVisible();
+  await expect(listed(page, 'Priya Nair')).toContainText('Not eggetarian: Prawns (100 g)');
   await expect(listed(page, 'Asha Rao')).toContainText('Allergic to prawns: Prawns (100 g)');
   await expect(listed(page, 'Neha Kapoor')).toContainText("Allergies couldn't be read, so they aren't checked");
   await expect(listed(page, 'Sana Qureshi')).toContainText('Vegetarian now, this plan is Eggetarian: Whole egg, Prawns (100 g)');
@@ -624,6 +627,21 @@ test('T12-12, T12-14: allergies by family, the client’s own words, and nobody 
   await expect(listed(page, 'Rahul Iyer')).not.toContainText('Penicillin');
   await listed(page, 'Rahul Iyer').getByRole('button', { name: 'Show all' }).click();
   await expect(listed(page, 'Rahul Iyer')).toContainText('Penicillin too.” about allergies.');
+});
+
+test('T12-15: a plan labelled Vegetarian with chicken in it is pointed out, to read and to assign', async ({ page }) => {
+  coach.tables.meal_templates = templates().map((t) => (t.name === 'Option 3: ~1600 Kcals' && t.diet_type === 'Vegetarian'
+    ? { ...t, content: JSON.stringify({ breakfast: { description: 'Chicken Breast (100 g), Egg Whites (2 pcs)', calories: 200, protein: 40, carbs: 1, fats: 3 } }) } : t));
+  coach.tables.users = coach.tables.users.map((u) => ({ ...u, ...(u.id === SANA_ID ? { active_meal_plan: JSON.stringify({ calories: 1600, dietType: 'Vegetarian' }) } : {}), can_edit_global_templates: false }));
+  await templatesPage(page, 'Shared');
+  await card(page, /~1600 Kcals.*Vegetarian/).first().click();
+  const says = 'Labelled Vegetarian, but has Chicken Breast (100 g) and Egg Whites (2 pcs).';
+  await expect(page.getByRole('region', { name: 'Meals' })).toContainText(says);
+  await page.getByRole('button', { name: 'Assign to clients' }).click();
+  await pick(page, 'Sana Qureshi', 'Neha Kapoor');
+  await expect(page.getByRole('dialog').getByText(says)).toBeVisible();
+  await expect(listed(page, 'Sana Qureshi')).toContainText('Not vegetarian: Chicken Breast (100 g), Egg Whites (2 pcs)');
+  await expect(listed(page, 'Neha Kapoor')).toContainText('Not vegetarian: Chicken Breast (100 g), Egg Whites (2 pcs)No diet type on file.');
 });
 
 test('the answer of a save is lost: the client’s own plan decides who has it', async ({ page }) => {

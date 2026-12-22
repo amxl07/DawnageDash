@@ -1,9 +1,11 @@
-import { useEffect, useRef, useState } from "react";
-import { ArrowLeft } from "lucide-react";
+import { useEffect, useMemo, useRef, useState } from "react";
+import { ArrowLeft, TriangleAlert } from "lucide-react";
 import { StatusChip } from "@/components/dash/StatusChip";
 import { PlanTotals } from "@/components/meal-builder/PlanTotals";
 import { Button } from "@/components/ui/button";
+import { useFoods } from "@/hooks/useFoods";
 import { sharedNote, type MealTemplateItem } from "@/lib/meal-template-save";
+import { labelNote } from "@/lib/nutrition/assign";
 import { dayNutrients, mealNutrients } from "@/lib/nutrition/compute";
 import { itemLine } from "@/lib/nutrition/describe";
 import { mealTitle } from "@/lib/nutrition/edit";
@@ -21,6 +23,8 @@ export function TemplateView({ template, plan, onClose, onCopy }: TemplateViewPr
   const assign = useRef<HTMLButtonElement>(null);
   useEffect(() => { back.current?.focus(); }, []);
   const { name, coachId } = template;
+  const { foods, isLoading } = useFoods();
+  const offLabel = useMemo(() => (isLoading ? null : labelNote(plan, foods)), [isLoading, plan, foods]);
   return (
     <div className="flex flex-col gap-4">
       <Button ref={back} variant="ghost" size="sm" className="-mb-1 -ml-2 self-start" onClick={onClose}><ArrowLeft aria-hidden />All templates</Button>
@@ -43,6 +47,7 @@ export function TemplateView({ template, plan, onClose, onCopy }: TemplateViewPr
       </section>
       <section aria-label="Meals" className="flex flex-col gap-4 rounded-lg bg-card p-5 text-sm shadow-raised">
         <PlanTotals totals={dayNutrients(plan.meals)} />
+        {offLabel ? <p className="flex items-start gap-1.5 font-medium text-danger"><TriangleAlert className="mt-0.5 h-3.5 w-3.5 shrink-0" aria-hidden /><span className="min-w-0 break-words">{offLabel}</span></p> : null}
         <ul className="grid gap-3 md:grid-cols-2">
           {plan.meals.map((meal) => (
             <li key={meal.key} className="flex flex-col gap-1.5 rounded-md bg-secondary px-4 py-3">

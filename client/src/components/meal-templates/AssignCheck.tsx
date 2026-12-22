@@ -9,7 +9,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { useFoods } from "@/hooks/useFoods";
 import { fetchClientsNow } from "@/lib/clients-now";
 import { shortAnswer } from "@/lib/nutrition/allergens";
-import { checkClients, type ClientCheck } from "@/lib/nutrition/assign";
+import { checkClients, labelNote, type ClientCheck } from "@/lib/nutrition/assign";
 import { dayNutrients } from "@/lib/nutrition/compute";
 import type { MealPlanDraft } from "@/lib/nutrition/types";
 import { shortDate } from "@/lib/short-date";
@@ -36,6 +36,7 @@ export function AssignCheck({ action, plan, notes, ids, onLeaveOut, onBack, onCo
   const loading = !failed && (!now.data || now.isFetching || foods.isLoading);
   const all = useMemo(() => (now.data && !loading ? checkClients(plan, now.data, foods.foods) : []), [now.data, loading, plan, foods.foods]);
   const clients = all.filter((c) => ids.includes(c.id));
+  const label = useMemo(() => (loading ? null : labelNote(plan, foods.foods)), [loading, plan, foods.foods]);
   const settled = useSettled(!loading && !failed, null);
   const heading = useRef<HTMLParagraphElement>(null);
   useEffect(() => { if (!loading) heading.current?.focus(); }, [loading]);
@@ -59,7 +60,7 @@ export function AssignCheck({ action, plan, notes, ids, onLeaveOut, onBack, onCo
               {clients.length === 0 ? "Nobody is left in the list." : replaced === 0 ? `None of the ${clients.length === 1 ? "chosen clients has" : `${count(clients.length)} has`} a plan of their own yet.` : `This replaces the current plan of ${count(replaced)}${replaced < clients.length ? `; ${count(clients.length - replaced)} ${clients.length - replaced === 1 ? "has" : "have"} none yet` : ""}.`}
             </p>
             <PlanTotals totals={dayNutrients(plan.meals)} />
-            {notes.map((n) => <p key={n} className="font-medium text-warning">{n}</p>)}
+            {[...(label ? [label] : []), ...notes].map((n) => <p key={n} className="font-medium text-warning">{n}</p>)}
           </div>
           <ClientGroup title={`Check these first (${toCheck.length})`} clients={toCheck} onLeaveOut={onLeaveOut} />
           <ClientGroup title={`No allergy answer on file (${noAnswer.length})`} clients={noAnswer} onLeaveOut={onLeaveOut} />
@@ -102,6 +103,7 @@ function ClientGroup({ title, clients, onLeaveOut }: { title: string; clients: C
             <div className="flex min-w-0 grow flex-col gap-0.5 py-0.5">
               <span className="break-words font-semibold text-foreground">{c.name}</span>
               {c.warnings.map((w) => <Warning key={w}>{w}</Warning>)}
+              {c.noDiet ? <span className="text-muted-foreground">No diet type on file.</span> : null}
               {c.allergies === "none on file" ? (c.group === "check" ? <span className="text-muted-foreground">No allergy answer on file.</span> : null) : c.allergies ? <AllergyAnswer {...c.allergies} /> : null}
               <span className="text-xs text-muted-foreground">
                 {c.replaces ? `Now: ${c.replaces.pair}${c.replaces.publishedAt ? `, published ${shortDate(c.replaces.publishedAt)}` : ""}. It will be replaced.` : "No plan of their own yet."}
