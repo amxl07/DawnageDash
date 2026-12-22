@@ -2,7 +2,7 @@
  * Drives Templates → Meals against the fake Supabase (Task 12): the library, templates on the builder, saving without ever making a second
  * shared template, and giving one plan to several clients.
  */
-import { expect, test, type Page } from '@playwright/test';
+import { expect, test, type Page, type Route } from '@playwright/test';
 import { toPointer, toSaveMeals, toTemplateContent } from '../../client/src/lib/nutrition/plan-io';
 import type { MealPlanDraft } from '../../client/src/lib/nutrition/types';
 import { phoneLines, phoneMeals } from '../fixtures/phone-reader';
@@ -40,6 +40,7 @@ const setTargets = async (page: Page, calories: string, diet?: string) => {
   await dialog.getByRole('button', { name: 'Save targets' }).click();
 };
 const KEPT = 'kept on this device';
+const TABLE = `${FAKE_SUPABASE}/rest/v1/meal_templates**`;
 
 const templates = () => coach.tables.meal_templates;
 const byName = (name: string) => templates().find((t) => t.name === name)!;
@@ -332,6 +333,32 @@ test('a new shared template for a taken pair can replace the one that is there',
   await back(page).click();
   await expect(library(page)).toHaveCount(18);
   await expect(page.getByText('Not saved yet')).toHaveCount(0);
+});
+
+test('T12-18: after a failed Replace, other calories and Retry are a new save: the other template keeps its place', async ({ page }) => {
+  coach.allow('meal_templates');
+  const there = { ...templates().find((t) => t.coach_id === null && t.calories_target === 1400 && t.diet_type === 'Vegetarian')! };
+  await templatesPage(page, 'Shared');
+  await page.getByRole('button', { name: 'New template' }).click();
+  await setTargets(page, '1400', 'Vegetarian');
+  await nameField(page).fill('Better 1400');
+  await save(page).click();
+  const fail = (route: Route) => (route.request().method() === 'GET' ? route.fallback() : route.abort('failed'));
+  await page.route(TABLE, fail);
+  await page.getByRole('dialog').getByRole('button', { name: 'Replace “Option 2: ~1400 Kcals”' }).click();
+  await expect(header(page).getByRole('alert')).toContainText("Couldn't save the template.");
+  // The same calories: Retry still replaces, because that is what the coach agreed to.
+  await page.getByRole('button', { name: 'Retry' }).click();
+  await expect(header(page).getByRole('alert')).toContainText("Couldn't save the template.");
+  await page.unroute(TABLE, fail);
+  await page.getByRole('button', { name: 'Edit targets' }).click();
+  await setTargets(page, '1450');
+  await page.getByRole('button', { name: 'Retry' }).click();
+  await expect(status(page)).toHaveText('Saved just now');
+  expect(templates().find((t) => t.id === there.id)).toEqual(there);
+  expect(byName('Better 1400')).toMatchObject({ calories_target: 1450, diet_type: 'Vegetarian', coach_id: null });
+  expect(new Set(sharedPairs()).size).toBe(19);
+  await expect(page.getByText('is now the shared template for 1,400 kcal Vegetarian')).toHaveCount(0);
 });
 
 test('replacing: when the shared one was moved in the meantime, nothing of it is taken', async ({ page }) => {

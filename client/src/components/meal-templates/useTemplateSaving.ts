@@ -128,8 +128,13 @@ export function useTemplateSaving({ id, coachId, work, shared, onOpen }: Templat
     else ask(result, copy);
   };
 
-  /** Puts this plan in the place of the shared template that has its calories and diet type. That row changes, and no other. */
+  /**
+   * Puts this plan in the place of the shared template that has its calories and diet type. That row changes, and no other. A Retry
+   * comes back here: when the plan has other calories or another diet type by then, the coach never agreed to replace anything
+   * with that, so it is a save like any other (T12-18).
+   */
   const replace = async (by: MealTemplateItem, copy: TemplateToSave | null) => {
+    if (!copy && !(by.caloriesTarget === plan.targets.calories && by.dietType === plan.dietType)) { await save(); return; }
     const result = await attempt({ id: by.id, name, plan: copy?.plan ?? plan, coachId: null }, by, () => void latest.current?.replace(by, copy));
     if (!result) return;
     if (!result.ok) {
@@ -138,7 +143,7 @@ export function useTemplateSaving({ id, coachId, work, shared, onOpen }: Templat
       if (copy) await latest.current?.share(copy); else await latest.current?.save();
       return;
     }
-    toast({ title: `“${by.name}” replaced`, description: `“${name}” is now the shared template for ${pairLabel(by.caloriesTarget, by.dietType)}.` });
+    toast({ title: `“${by.name}” replaced`, description: `“${result.saved.name}” is now the shared template for ${pairLabel(result.saved.caloriesTarget, result.saved.dietType)}.` });
     if (copy) return;
     work.discard();                // the template it came from stays as it was saved
     onOpen(by.id);
