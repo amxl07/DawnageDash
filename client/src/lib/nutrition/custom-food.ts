@@ -1,6 +1,7 @@
 // The "Add a custom food" form, checked and turned into a food to save. Pure; relative imports only.
 import type { CustomFoodInput } from '../../hooks/useFoods';
 import { checkFood } from './food-checks';
+import { readNumber } from './numbers';
 import type { DietTag } from './types';
 
 export interface CustomFoodForm {
@@ -21,13 +22,11 @@ export const emptyCustomFood = (name = ''): CustomFoodForm => ({
   name, basis: '100g', calories: '', protein: '', carbs: '', fats: '', diet: '', unitLabel: '', unitGrams: '',
 });
 
-const amount = (text: string): number | null => (/^\d+([.,]\d+)?$/.test(text.trim()) ? Number(text.trim().replace(',', '.')) : null);
-
 export function buildCustomFood(form: CustomFoodForm): CustomFoodResult {
   const errors: CustomFoodErrors = {};
   const name = form.name.trim();
   if (!name) errors.name = 'Enter a name.';
-  const numbers = { calories: amount(form.calories), protein: amount(form.protein), carbs: amount(form.carbs), fats: amount(form.fats) };
+  const numbers = { calories: readNumber(form.calories), protein: readNumber(form.protein), carbs: readNumber(form.carbs), fats: readNumber(form.fats) };
   (Object.keys(numbers) as (keyof typeof numbers)[]).forEach((k) => {
     if (numbers[k] === null) errors[k] = 'Enter a number, 0 or more.';
   });
@@ -36,7 +35,7 @@ export function buildCustomFood(form: CustomFoodForm): CustomFoodResult {
   const piece = form.basis === 'piece';
   const servingUnit = piece ? 'piece' : 'g';
   const label = form.unitLabel.trim();
-  const grams = form.unitGrams.trim() ? amount(form.unitGrams) : null;
+  const grams = form.unitGrams.trim() ? readNumber(form.unitGrams) : null;
   if (form.unitGrams.trim() && !(grams && grams > 0)) errors.unitGrams = 'Enter the weight in grams.';
   else if (!piece && label && grams === null) errors.unitGrams = 'Enter the weight in grams.';
   if (!label && form.unitGrams.trim()) errors.unitLabel = 'Name the unit, for example katori.';

@@ -3,7 +3,10 @@ import { dayNutrients, itemNutrients, roundNutrients } from './compute';
 import { amountLabel } from './describe';
 import { scalePlan } from './scale';
 import { targetBand } from './targets';
-import type { LegacyMeal, Meal, MealItem, MealKey, Nutrients } from './types';
+import type { ClientDiet, LegacyMeal, Meal, MealItem, MealKey, Nutrients } from './types';
+
+/** Diet names as the dashboard writes them (the saved values are ClientDiet). */
+export const DIET_LABELS: Record<ClientDiet, string> = { Vegetarian: 'Vegetarian', Eggetarian: 'Eggetarian', 'Non-Vegetarian': 'Non-vegetarian' };
 
 /** Meal names as the dashboard writes them (the saved meal_type values are MEAL_TYPES). */
 export const MEAL_LABELS: Record<MealKey, string> = {
@@ -35,6 +38,15 @@ export function legacyNumbers(l: LegacyMeal): { kcal: string | null; macros: str
       ? `P, C and F: ${NOT_LISTED}`
       : `P ${show(l.protein)} · C ${show(l.carbs)} · F ${show(l.fats)}`,
   };
+}
+
+/** Owns up to written meals that never listed calories: they count as 0 in the day's total. null when there are none. */
+export function missingCalories(meals: Meal[]): string | null {
+  const missing = meals.filter((m) => m.legacy && m.legacy.calories === null);
+  if (missing.length === 0) return null;
+  return missing.length === 1
+    ? `${MEAL_LABELS[missing[0].key]} lists no calories, so it is not in this total.`
+    : `${missing.length} meals list no calories, so they are not in this total.`;
 }
 
 // ---------------------------------------------------------------- targets
@@ -70,7 +82,7 @@ export function scaleSummary(before: Nutrients, after: Nutrients): string {
 /** Shown when the scaled plan has less than 95% of the protein target. */
 export function proteinWarning(protein: number, target: number | null): string | null {
   if (target === null || protein >= target * 0.95) return null;
-  return `Protein stays ${Math.max(1, Math.round(target - protein))} g short. Add a protein food or swap a carb.`;
+  return `Protein will be ${Math.max(1, Math.round(target - protein))} g short. Add a protein food or swap a carb.`;
 }
 
 /** Shown when the scaled plan is still more than 5% away from the calories asked for. */
@@ -99,7 +111,7 @@ export interface ScalePreviewResult {
   meals: Meal[];
   summary: string;
   /** Every amount that changes, as text: "200 ml" to "215 ml". */
-  changes: { id: string; name: string; from: string; to: string }[];
+  changes: { id: string; name: string; /** Set only when the same food changes twice, to tell the lines apart. */ meal: string | null; from: string; to: string }[];
   blocked: string | null;
   miss: string | null;
   protein: string | null;
@@ -116,7 +128,8 @@ export function scalePreview(meals: Meal[], target: number, proteinTarget: numbe
     summary: scaleSummary(before, after),
     changes: scaled.changes.map((c) => {
       const item = scaled.meals.find((m) => m.key === c.key)!.items[c.index];
-      return { id: `${c.key}-${c.index}`, name: c.food_name, from: amountLabel(item, c.from), to: amountLabel(item, c.to) };
+      const twice = scaled.changes.filter((other) => other.food_name === c.food_name).length > 1;
+      return { id: `${c.key}-${c.index}`, name: c.food_name, meal: twice ? MEAL_LABELS[c.key] : null, from: amountLabel(item, c.from), to: amountLabel(item, c.to) };
     }),
     blocked,
     miss: blocked ? null : scaleMiss(after.calories, target),

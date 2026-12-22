@@ -55,7 +55,9 @@ export interface CustomFoodInput {
 }
 
 /**
- * The food list: shared foods plus the signed-in coach's own (row security returns both), hidden ones left out.
+ * The food list: shared foods plus the signed-in coach's own (row security returns both).
+ * Hidden foods are included, marked `hidden`: saved plans still contain them, and their diet and other names feed the
+ * diet and allergy warnings. Anything that offers foods to add must skip them (searchFoods, mostUsedFoods, suggestFood do).
  * Loaded once (24 h stale time). addCustomFood inserts a coach-owned, unverified food, returns it,
  * and throws the Supabase message on error (the UI shows it).
  */
@@ -70,7 +72,7 @@ export function useFoods() {
       const PAGE = 1000;
       const rows: Record<string, unknown>[] = [];
       for (let from = 0; ; from += PAGE) {
-        const { data, error } = await supabase.from('food_items').select('*').eq('hidden', false).order('id').range(from, from + PAGE - 1);
+        const { data, error } = await supabase.from('food_items').select('*').order('id').range(from, from + PAGE - 1);
         if (error) throw error;
         const page = (data ?? []) as Record<string, unknown>[];
         rows.push(...page);

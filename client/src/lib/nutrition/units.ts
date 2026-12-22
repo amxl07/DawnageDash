@@ -1,3 +1,4 @@
+import { MAX_QUANTITY, readNumber } from './numbers';
 import type { Food, MealItem } from './types';
 
 export interface UnitOption { id: string; label: string; plural: string; base_amount: number; grams?: number; step: number | 'mass' }
@@ -62,27 +63,32 @@ export function itemFromFood(food: Food, unit: UnitOption, quantity: number): Me
   };
 }
 
-/** Largest amount the quantity field accepts (a typo guard; a day's macros must stay under the saved 9999.9). */
-const MAX_QUANTITY = 9999;
-
 /**
- * What a coach typed in the quantity field: "2", "1.5", "1,5" or "1/2", kept to the 2 decimals the screen and the phone show.
- * null for anything that isn't an amount above 0, so an emptied field never puts 0 or NaN in the plan.
+ * What a coach typed in the quantity field, kept to the 2 decimals the screen and the phone show. null for anything that
+ * isn't an amount above 0 and up to MAX_QUANTITY, so an emptied field never puts 0 or NaN in the plan.
  */
 export function parseQuantity(text: string): number | null {
-  const m = text.trim().match(/^(\d+(?:[.,]\d+)?|[.,]\d+)(?:\s*\/\s*(\d+))?$/);
-  if (!m) return null;
-  const value = Number(m[1].replace(',', '.')) / (m[2] === undefined ? 1 : Number(m[2]));
-  const q = Math.round(value * 100) / 100;
-  return Number.isFinite(q) && q > 0 && q <= MAX_QUANTITY ? q : null;
+  const n = readNumber(text);
+  const q = n === null ? 0 : Math.round(n * 100) / 100;
+  return q > 0 && q <= MAX_QUANTITY ? q : null;
 }
 
-/** The quantity after pressing + (1) or − (-1): the next multiple of the unit's step. "Less" stops at one step and never adds food. */
+/**
+ * Why a typed amount isn't taken, or null when it is (or nothing is typed). While `typing`, an amount that may still
+ * become a good one ("0", "1/") gets no message yet.
+ */
+export function refusedQuantity(text: string, typing = false): string | null {
+  if (!text.trim() || parseQuantity(text) !== null) return null;
+  if ((readNumber(text) ?? 0) > MAX_QUANTITY) return `The most is ${MAX_QUANTITY.toLocaleString('en-US')}.`;
+  return typing && /^[\d.,/\s]*$/.test(text) ? null : 'Enter an amount above 0.';
+}
+
+/** The quantity after pressing + (1) or − (-1): the next multiple of the unit's step. "Less" stops at one step and never adds food; "more" stops at MAX_QUANTITY. */
 export function stepQuantity(item: MealItem, direction: 1 | -1): number {
   const unitStep = isMassUnit(item.unit) ? 'mass' : item.unit_step && item.unit_step > 0 ? item.unit_step : 0.5;
   const step = stepFor(unitStep, item.quantity, direction);
   const steps = item.quantity / step;
-  if (direction > 0) return fixTo((Math.floor(steps + 1e-9) + 1) * step, step);
+  if (direction > 0) return Math.max(item.quantity, Math.min(MAX_QUANTITY, fixTo((Math.floor(steps + 1e-9) + 1) * step, step)));
   return Math.min(item.quantity, fixTo(Math.max(1, Math.ceil(steps - 1e-9) - 1) * step, step));
 }
 

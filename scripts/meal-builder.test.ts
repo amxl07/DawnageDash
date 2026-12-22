@@ -3,17 +3,19 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { allFoods, ashaMeals, foods } from './fixtures/meal-plan-asha';
 import { dayNutrients, itemNutrients, mealNutrients } from '../client/src/lib/nutrition/compute';
-import { itemFromFood, itemUnitOptions, parseQuantity, stepQuantity, unitOptions } from '../client/src/lib/nutrition/units';
+import { itemFromFood, itemUnitOptions, parseQuantity, refusedQuantity, stepQuantity, unitOptions } from '../client/src/lib/nutrition/units';
 import { amountLabel, weightLabel } from '../client/src/lib/nutrition/describe';
 import { refreshItem, replaceFood, scaleMeal, scalePlan } from '../client/src/lib/nutrition/scale';
-import { customFromQuery, searchFoods, startingAmount } from '../client/src/lib/nutrition/search';
+import { customFromQuery, parseFoodQuery, searchFoods, startingAmount } from '../client/src/lib/nutrition/search';
 import {
-  formatAmount, formatKcal, legacyNumbers, macroLine, planStatus, proteinWarning, replaceSummary, scaleBlocked, scaleMiss, scalePreview, scaleSummary, shareOfDay, signedAmount, suggestProtein, targetNote,
+  formatAmount, formatKcal, legacyNumbers, macroLine, missingCalories, planStatus, proteinWarning, replaceSummary, scaleBlocked, scaleMiss, scalePreview, scaleSummary, shareOfDay, signedAmount, suggestProtein, targetNote,
 } from '../client/src/lib/nutrition/summary';
 import {
   addItem, blankDraft, changeItem, clearMeals, duplicateItem, mealTitle, removeItem, setTitle, toggleLock,
 } from '../client/src/lib/nutrition/edit';
 import { readCalories, readTargets } from '../client/src/lib/nutrition/targets';
+import { readNumber } from '../client/src/lib/nutrition/numbers';
+import { emptyRowKeys, nextRowKeys } from '../client/src/lib/nutrition/row-keys';
 import { mostUsedFoods, usageCounts } from '../client/src/lib/nutrition/usage';
 import { buildCustomFood, emptyCustomFood } from '../client/src/lib/nutrition/custom-food';
 import { publishedState, toPointer, toSaveMeals } from '../client/src/lib/nutrition/plan-io';
@@ -88,6 +90,59 @@ test('amountLabel and weightLabel', () => {
   assert.equal(weightLabel(item(piece, 'pcs', 2)), null);
 });
 
+test('readNumber: one reader for amounts, search, targets and custom foods', () => {
+  const cases: [string, number | null][] = [
+    ['2', 2], [' 1.5 ', 1.5], ['.5', 0.5], ['1,5', 1.5], ['0,125', 0.125], ['1,000', 1000], ['12,500', 12500], ['1,000.5', 1000.5], ['1/2', 0.5], ['0', 0],
+    ['', null], ['abc', null], ['-2', null], ['1/0', null], ['1,2,3', null], ['1e3', null], ['.', null],
+  ];
+  for (const [text, value] of cases) assert.equal(readNumber(text), value, text);
+});
+test('"1,000" is a thousand everywhere a coach can type it', () => {
+  assert.equal(parseQuantity('1,000'), 1000);
+  const top = (text: string) => { const m = searchFoods(allFoods, text, 'Eggetarian')[0]; return m && [m.food.id, m.quantity, m.unit.id]; };
+  assert.deepEqual(top('1,000 g rice'), ['f-rice', 1000, 'g']);
+  assert.deepEqual(top('rice 1,000g'), ['f-rice', 1000, 'g']);
+  assert.deepEqual(top('1,5 roti'), ['f-roti', 1.5, 'roti']);
+  assert.deepEqual(top('rice,100 g'), ['f-rice', 100, 'g']);       // a comma between words is still only a comma
+  const custom = buildCustomFood({ ...emptyCustomFood('X'), basis: 'piece', calories: '1,000', protein: '1,5', carbs: '244', fats: '2', diet: 'veg' });
+  assert.ok(custom.ok);
+  assert.deepEqual([custom.input.calories, custom.input.protein], [1000, 1.5]);
+});
+test('search refuses the amounts the quantity field refuses', () => {
+  assert.equal(parseFoodQuery('123456789 g rice').quantity, null);
+  assert.equal(searchFoods(allFoods, '123456789 g rice', 'Eggetarian')[0].quantity, 100);
+  assert.equal(searchFoods(allFoods, '9999 g rice', 'Eggetarian')[0].quantity, 9999);
+});
+test('refusedQuantity says why an amount was not taken, and nothing for an empty or good one', () => {
+  assert.equal(refusedQuantity('12000'), 'The most is 9,999.');
+  assert.equal(refusedQuantity('0'), 'Enter an amount above 0.');
+  assert.equal(refusedQuantity('abc'), 'Enter an amount above 0.');
+  for (const fine of ['', '  ', '2', '1,000', '9999']) assert.equal(refusedQuantity(fine), null, fine);
+});
+
+// ---- which row is which
+test('row keys follow the food, not its place', () => {
+  let made = 0;
+  const make = () => `k${made++}`;
+  const [a, b, c, d] = [item(foods.egg, 'egg', 2), item(foods.bread, 'slice', 2), item(foods.milk, 'ml', 200), item(foods.rice, 'g', 60)];
+  let s = nextRowKeys(emptyRowKeys, [a, b, c], make);
+  assert.deepEqual(s.keys, ['k0', 'k1', 'k2']);
+  s = nextRowKeys(s, [a, c], make);                                   // removed: the others keep their keys
+  assert.deepEqual(s.keys, ['k0', 'k2']);
+  s = nextRowKeys(s, [a, c, d], make);                                // added at the end: a new key
+  assert.deepEqual(s.keys, ['k0', 'k2', 'k3']);
+  const c2 = { ...c, quantity: 150 };
+  s = nextRowKeys(s, [a, c2, d], make);                               // edited or replaced in place: the same row
+  assert.deepEqual(s.keys, ['k0', 'k2', 'k3']);
+  s = nextRowKeys(s, [{ ...a }, { ...c2 }, { ...d }], make);          // scaled, undone or read again: every item is a new object
+  assert.deepEqual(s.keys, ['k0', 'k2', 'k3']);
+  s = nextRowKeys(s, [{ ...a }], make);                               // discarded: nobody can tell which row is left, so it starts afresh
+  assert.deepEqual(s.keys, ['k4']);
+  assert.equal(nextRowKeys(s, s.items, make), s);                     // nothing changed
+  const twice = nextRowKeys(emptyRowKeys, [a, a], make);
+  assert.equal(new Set(twice.keys).size, 2);
+});
+
 // ---- numbers as text
 test('numbers are written one way', () => {
   assert.equal(formatKcal(1626.4), '1,626');
@@ -108,6 +163,13 @@ test('legacyNumbers shows saved numbers as they are and "Not listed" for missing
   assert.deepEqual(legacyNumbers({ description: '', calories: 180, protein: 23.4, carbs: 24.1, fats: 2.1 }), { kcal: '180', macros: 'P 23.4 · C 24.1 · F 2.1' });
   assert.deepEqual(legacyNumbers({ description: '', calories: null, protein: 23, carbs: null, fats: 0 }), { kcal: null, macros: 'P 23 · C Not listed · F 0' });
   assert.deepEqual(legacyNumbers({ description: '', calories: null, protein: null, carbs: null, fats: null }), { kcal: null, macros: 'P, C and F: Not listed' });
+});
+
+test('missingCalories owns up to written meals that never listed any', () => {
+  assert.equal(missingCalories(ashaMeals()), null);
+  assert.equal(missingCalories([legacyMeal(340)]), null);
+  assert.equal(missingCalories([legacyMeal(null)]), 'Breakfast lists no calories, so it is not in this total.');
+  assert.equal(missingCalories([legacyMeal(null), { ...legacyMeal(null), key: 'dinner' }]), '2 meals list no calories, so they are not in this total.');
 });
 
 // ---- targets
@@ -168,7 +230,7 @@ test('scaleSummary and the protein warning', () => {
   const n = (calories: number, protein: number) => ({ calories, protein, carbs: 0, fats: 0 });
   assert.equal(scaleSummary(n(1626, 97.2), n(1748, 105.4)), '1,626 → 1,748 kcal (+8%). Protein 97 → 105 g.');
   assert.equal(scaleSummary(n(2000, 120), n(1750, 104)), '2,000 → 1,750 kcal (−13%). Protein 120 → 104 g.');
-  assert.equal(proteinWarning(102, 110), 'Protein stays 8 g short. Add a protein food or swap a carb.');
+  assert.equal(proteinWarning(102, 110), 'Protein will be 8 g short. Add a protein food or swap a carb.');
   assert.equal(proteinWarning(105, 110), null);
   assert.equal(proteinWarning(20, null), null);
 });
@@ -205,6 +267,11 @@ test('scalePreview lists every changed amount in the words of the row, and never
   assert.equal(p.changes.length, changed.length);
   assert.ok(p.changes.some((c) => c.name === 'Low fat milk' && c.from === '200 ml' && / ml$/.test(c.to)));
   assert.equal(new Set(p.changes.map((c) => c.id)).size, p.changes.length);
+  // The meal is named only when the same food changes twice, so the two lines can be told apart.
+  assert.ok(p.changes.every((c) => c.meal === null));
+  const twice = ashaMeals();
+  twice[2].items.push(item(foods.milk, 'ml', 200));
+  assert.deepEqual(scalePreview(twice, 2300, 110).changes.filter((c) => c.name === 'Low fat milk').map((c) => c.meal), ['Breakfast', 'Lunch']);
   const blocked = scalePreview([legacyMeal()], 1750, 110);
   assert.ok(blocked.blocked && blocked.changes.length === 0 && blocked.protein === null && blocked.miss === null);
 });
@@ -316,6 +383,9 @@ test('mostUsedFoods: most used first, with the usual amount, and only foods that
   assert.deepEqual(mostUsedFoods(usageRows(), 'dinner', allFoods, 'Eggetarian'), []);
   assert.equal(mostUsedFoods(usageRows(), 'breakfast', allFoods, 'Eggetarian', 1).length, 1);
   assert.deepEqual(mostUsedFoods(usageRows(), 'breakfast', [], 'Eggetarian'), []);   // foods not in the list any more
+  const eggHidden = allFoods.map((f) => (f.id === 'f-egg' ? { ...f, hidden: true } : f));
+  assert.deepEqual(mostUsedFoods(usageRows(), 'breakfast', eggHidden, 'Eggetarian').map((t) => t.food.id), ['f-bread', 'f-milk']);
+  assert.ok(!searchFoods(eggHidden, 'egg', 'Eggetarian', { showAll: true }).some((m) => m.food.id === 'f-egg'));
 });
 test('startingAmount: typed number, else one step of the base', () => {
   const at = (f: Food, q: number | null) => { const s = startingAmount(f, q); return [s.unit.id, s.quantity]; };

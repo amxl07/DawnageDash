@@ -1,4 +1,5 @@
 import { dietWarning } from './guards';
+import { MAX_QUANTITY, readNumber } from './numbers';
 import type { ClientDiet, Food } from './types';
 import { isMassUnit, roundToStep, unitOptions, type UnitOption } from './units';
 
@@ -6,11 +7,10 @@ export interface FoodMatch { food: Food; unit: UnitOption; quantity: number; die
 
 const MASS_WORDS = new Set(['g', 'gm', 'gms', 'gram', 'grams', 'ml', 'mls']);
 const NUM = /^(?:\d+(?:\.\d+)?|\d+\/[1-9]\d*)$/;
-const toNum = (s: string): number => {
-  const [a, b] = s.split('/');
-  // Kept to the 2 decimals the quantity field shows, so "1/3 katori" adds exactly what is on screen.
-  return Math.round((b ? Number(a) / Number(b) : Number(a)) * 100) / 100;
-};
+/** Kept to the 2 decimals the quantity field shows, so "1/3 katori" adds exactly what is on screen. */
+const toNum = (s: string): number => Math.round((readNumber(s) ?? 0) * 100) / 100;
+/** "1,000 g rice" and "1,5 roti": a comma inside a number belongs to the number. Every other comma only separates words. */
+const plainNumbers = (text: string) => text.replace(/\d+(?:,\d+)+(?:\.\d+)?/g, (m) => String(readNumber(m) ?? m));
 const norm = (w: string) => {
   const k = w.toLowerCase();
   return k.length > 3 && k.endsWith('s') ? k.slice(0, -1) : k;
@@ -18,7 +18,7 @@ const norm = (w: string) => {
 const tokens = (s: string) => s.toLowerCase().split(/[^a-z0-9.]+/).filter(Boolean);
 
 export function parseFoodQuery(text: string): { quantity: number | null; unitWord: string | null; words: string[] } {
-  const parts = text.toLowerCase().replace(/[^a-z0-9./\s]/g, ' ').trim().split(/\s+/).filter(Boolean);
+  const parts = plainNumbers(text.toLowerCase()).replace(/[^a-z0-9./\s]/g, ' ').trim().split(/\s+/).filter(Boolean);
   let quantity: number | null = null;
   let unitWord: string | null = null;
   const words: string[] = [];
@@ -35,7 +35,7 @@ export function parseFoodQuery(text: string): { quantity: number | null; unitWor
       words.push(p);
     }
   }
-  if (quantity !== null && !(quantity > 0)) quantity = null;
+  if (quantity !== null && !(quantity > 0 && quantity <= MAX_QUANTITY)) quantity = null;   // the same limits as the quantity field
   return { quantity, unitWord, words };
 }
 

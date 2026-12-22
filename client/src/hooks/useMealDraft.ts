@@ -64,6 +64,9 @@ interface State { clientId: string; draft: MealPlanDraft | null }
  * - Restores a valid stored draft on load only when it differs from the published plan.
  * - dirty: the draft would publish something different from the published plan.
  * - discard(): clears the stored draft and resets to the published plan.
+ * - publishStarted(draft) / publishEnded(): call around a publish. While it runs, a draft that differs from the one being
+ *   sent is the coach's own change, even when it equals the plan that is still live (they went back, or pressed Undo or
+ *   Discard). It is stored, counts as dirty, and never follows the plan that was sent.
  * - markPublished(draft): call right after a successful publish, passing the draft that was published. If the draft is
  *   still that plan it is kept as the baseline and the stored copy is cleared. Edits typed while publishing are kept.
  * - storedLocally: false when the last write to localStorage failed (the draft is then only in memory).
@@ -72,6 +75,8 @@ interface State { clientId: string; draft: MealPlanDraft | null }
 export function useMealDraft(clientId: string, published: MealPlanDraft | null) {
   const [state, setState] = useState<State>(() => ({ clientId, draft: initial(clientId, published) }));
   const [storedLocally, setStoredLocally] = useState(true);
+  const [inFlight, setInFlight] = useState<State | null>(null);   // the draft a running publish has sent
+  const sent = inFlight?.clientId === clientId ? inFlight.draft : null;
   const prevPublished = useRef(published);
   const prevClient = useRef(clientId);
   const latest = useRef(state);
@@ -93,13 +98,14 @@ export function useMealDraft(clientId: string, published: MealPlanDraft | null) 
     prevClient.current = clientId;
     prevPublished.current = published;
     let effective = state.draft;
-    if (!samePlan(before, published) && samePlan(state.draft, before)) effective = initial(clientId, published);
-    if (samePlan(effective, published)) {
+    const changedSinceSent = sent !== null && !samePlan(state.draft, sent);
+    if (!samePlan(before, published) && samePlan(state.draft, before) && !changedSinceSent) effective = initial(clientId, published);
+    if (samePlan(effective, published) && !changedSinceSent) {
       if (!ignoredInvalid.has(clientId)) clearStored(clientId);   // an ignored invalid draft is left as it is
       setStoredLocally(true);
     } else if (effective) setStoredLocally(writeStored(clientId, effective));
     if (effective !== state.draft) setState((s) => (s.clientId === clientId && s.draft === state.draft ? { clientId, draft: effective } : s));
-  }, [clientId, state, published]);
+  }, [clientId, state, published, sent]);
 
   const setDraft = useCallback((next: MealPlanDraft | null | ((current: MealPlanDraft | null) => MealPlanDraft | null)) => {
     setState((s) => ({ clientId, draft: typeof next === 'function' ? next(s.clientId === clientId ? s.draft : null) : next }));
@@ -112,5 +118,9 @@ export function useMealDraft(clientId: string, published: MealPlanDraft | null) 
     setState((cur) => (cur.clientId === clientId && samePlan(cur.draft, publishedDraft) ? { clientId, draft: publishedDraft } : cur));
   }, [clientId]);
 
-  return { draft, setDraft, dirty: !samePlan(draft, published), discard, markPublished, storedLocally };
+  const publishStarted = useCallback((draftSent: MealPlanDraft) => setInFlight({ clientId, draft: draftSent }), [clientId]);
+  const publishEnded = useCallback(() => setInFlight(null), []);
+
+  const dirty = !samePlan(draft, published) || (sent !== null && !samePlan(draft, sent));
+  return { draft, setDraft, dirty, discard, markPublished, storedLocally, publishStarted, publishEnded, publishing: sent !== null };
 }
