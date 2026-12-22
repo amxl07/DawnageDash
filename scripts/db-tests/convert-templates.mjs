@@ -88,6 +88,13 @@ await step('before migration 18 it refuses and changes nothing', async () => {
   assert.deepEqual(await rows(), exported);
 });
 
+await step('also when it runs one statement at a time, as psql does, and goes on after the error', async () => {
+  let last;
+  for (const statement of sql.split(/(?<=;)\n\n/)) last = await q(statement).catch((error) => error);
+  assert.deepEqual(await rows(), exported);
+  assert.deepEqual([...new Set(last.rows.map((r) => r.result))], ['not changed: apply migration 18 first']);
+});
+
 await q(read('sqlmigrationfiles/2026-12-21_18_meal_items_and_reviews.sql'));
 
 // What people did between the export and the SQL.
