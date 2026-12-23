@@ -91,7 +91,7 @@ export function CustomFoodDialog({ initialName, onSaved, onClose }: CustomFoodDi
           <div className="grid grid-cols-2 gap-3">
             <div className="space-y-1.5">
               <Label htmlFor="custom-food-unit">Unit (optional)</Label>
-              <Input id="custom-food-unit" value={form.unitLabel} placeholder="katori" onChange={(e) => set({ unitLabel: e.target.value })} aria-invalid={!!errors.unitLabel} aria-describedby={errors.unitLabel ? "custom-food-unit-error" : undefined} autoComplete="off" />
+              <Input id="custom-food-unit" value={form.unitLabel} placeholder="cup" onChange={(e) => set({ unitLabel: e.target.value })} aria-invalid={!!errors.unitLabel} aria-describedby={errors.unitLabel ? "custom-food-unit-error" : undefined} autoComplete="off" />
               {errors.unitLabel ? <p id="custom-food-unit-error" className="text-xs font-medium text-danger">{errors.unitLabel}</p> : null}
             </div>
             <NumberField label={form.basis === "piece" ? "Weight (optional)" : "Weight of one unit"} suffix="g" value={form.unitGrams} onChange={(unitGrams) => set({ unitGrams })} error={errors.unitGrams} />

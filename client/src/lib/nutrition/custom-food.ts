@@ -10,7 +10,7 @@ export interface CustomFoodForm {
   basis: '100g' | 'piece';
   calories: string; protein: string; carbs: string; fats: string;
   diet: DietTag | '';
-  /** An optional household unit, for example "katori", and its weight in grams. */
+  /** An optional household unit, for example "cup", and its weight in grams. */
   unitLabel: string; unitGrams: string;
 }
 export type CustomFoodErrors = Partial<Record<'name' | 'calories' | 'protein' | 'carbs' | 'fats' | 'diet' | 'unitLabel' | 'unitGrams', string>>;
@@ -38,7 +38,7 @@ export function buildCustomFood(form: CustomFoodForm): CustomFoodResult {
   const grams = form.unitGrams.trim() ? readNumber(form.unitGrams) : null;
   if (form.unitGrams.trim() && !(grams && grams > 0)) errors.unitGrams = 'Enter the weight in grams.';
   else if (!piece && label && grams === null) errors.unitGrams = 'Enter the weight in grams.';
-  if (!label && form.unitGrams.trim()) errors.unitLabel = 'Name the unit, for example katori.';
+  if (!label && form.unitGrams.trim()) errors.unitLabel = 'Name the unit, for example cup.';
   if (!piece && ['g', 'ml'].includes(label.toLowerCase())) errors.unitLabel = 'Grams are already there. Name a household unit.';
 
   const row = { name, serving_size: piece ? 1 : 100, serving_unit: servingUnit, ...numbers };

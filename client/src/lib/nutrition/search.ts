@@ -38,30 +38,74 @@ export function parseFoodQuery(text: string): { quantity: number | null; unitWor
       quantity = toNum(p);
       if (i + 1 < parts.length && MASS_WORDS.has(parts[i + 1])) { unitWord = parts[i + 1]; i++; }
     } else {
-      words.push(p);
+      words.push(/^ounces?$/.test(p) ? 'oz' : p);
     }
   }
   if (quantity !== null && !(quantity > 0 && quantity <= MAX_QUANTITY)) quantity = null;   // the same limits as the quantity field
   return { quantity, unitWord, words };
 }
 
-// Lower number = better match.
-function matchTier(food: Food, foodWords: string[]): number | null {
+/** Words that say a food is as it comes. "Rice, white, cooked" is plainer than "Rice, fried". */
+const PLAIN = new Set(['raw', 'cooked', 'boiled', 'plain', 'whole', 'white', 'fresh', 'dry', 'boneless', 'skinless']);
+/** Up to here the name starts with exactly what was asked for. Such a food comes first, even unverified. */
+const THE_FOOD = 1;
+
+const wordsIn = (text: string): string[] => tokens(text).map(norm);
+/** What a label says before its details: "cup" for "cup, diced". */
+const head = (label: string): string => norm(label.split(/[,(]/)[0].trim());
+
+interface Entry {
+  name: string; words: string[]; aliasWords: string[];
+  /** USDA writes the food first, then what sets it apart: "rice", "rice white" and "rice white cooked" all name "Rice, white, cooked". */
+  starts: string[];
+  /** Its other parts, and its other names: "paneer" for "Cheese, paneer". */
+  others: string[];
+  base: UnitOption; units: { unit: UnitOption; names: string[]; heads: string[] }[];
+}
+const entries = new WeakMap<Food, Entry>();
+/** A food's words, read once: the list has thousands of foods and every key press searches all of them. */
+function entryOf(food: Food): Entry {
+  let entry = entries.get(food);
+  if (!entry) {
+    const [base, ...units] = unitOptions(food);
+    const [parts, aliases] = [food.name.split(/[,(]/).map(wordsIn), food.aliases.map(wordsIn)];
+    entry = {
+      name: food.name.toLowerCase(), words: wordsIn(food.name), aliasWords: aliases.flat(), base,
+      starts: parts.map((_, i) => parts.slice(0, i + 1).flat().join(' ')), others: [...parts, ...aliases].map((some) => some.join(' ')),
+      units: units.map((unit) => ({ unit, names: [norm(unit.label), norm(unit.plural)], heads: [head(unit.label), head(unit.plural)] })),
+    };
+    entries.set(food, entry);
+  }
+  return entry;
+}
+
+/** `tier`: lower is a better match. `extra`: how many words the name adds that say it's something other than the plain food. */
+function match({ name, words, starts, others, aliasWords }: Entry, foodWords: string[]): { tier: number; extra: number } | null {
   const query = foodWords.join(' ');
-  const name = food.name.toLowerCase();
-  if (name === query) return 0;
-  if (name.startsWith(query)) return 1;
-  const nameWords = tokens(food.name).map(norm);
-  if (foodWords.every((w) => nameWords.some((n) => n.startsWith(norm(w))))) return 2;
-  const aliasWords = food.aliases.flatMap(tokens).map(norm);
-  if (foodWords.every((w) => aliasWords.some((a) => a.startsWith(norm(w))))) return 3;
-  return null;
+  const wanted = foodWords.map(norm);
+  const all = wanted.join(' ');
+  const at = (tier: number) => ({ tier, extra: words.filter((w) => !PLAIN.has(w) && !wanted.includes(w)).length });
+  const startIn = (some: string[]) => wanted.every((w) => some.some((n) => n.startsWith(w)));
+
+  if (name === query) return at(0);
+  if (starts.includes(all)) return at(THE_FOOD);
+  if (others.includes(all)) return at(2);
+  if (name.startsWith(query)) return at(3);
+  if (startIn(words)) return at(4);
+  return startIn(aliasWords) ? at(5) : null;
+}
+
+/** The unit a typed word names: its whole name, else what it starts with. */
+function unitNamed(word: string, { units }: Entry): UnitOption | undefined {
+  const w = norm(word);
+  return (units.find((u) => u.names.includes(w)) ?? units.find((u) => u.heads.includes(w)))?.unit;
 }
 
 /** The unit and amount a food starts with: the typed number (household unit when it is small), else 100 g or 1. */
 export function startingAmount(food: Food, typed: number | null): { unit: UnitOption; quantity: number } {
   const [base, ...portions] = unitOptions(food);
-  const unit = isMassUnit(base.id) && typed !== null && typed < 20 && portions.length > 0 ? portions[0] : base;
+  const household = portions.find((p) => p.id !== 'oz');   // "2 rice" is 2 cups, never 2 ounces
+  const unit = isMassUnit(base.id) && typed !== null && typed < 20 && household ? household : base;
   return { unit, quantity: typed ?? (unit.step === 'mass' ? 100 : 1) };
 }
 
@@ -81,32 +125,32 @@ export function searchFoods(
 ): FoodMatch[] {
   const q = parseFoodQuery(text);
   if (q.words.length === 0) return [];
-  const rows: { m: FoodMatch; tier: number; ok: boolean }[] = [];
+  const rows: { m: FoodMatch; tier: number; extra: number; ok: boolean }[] = [];
 
   for (const food of foods) {
     if (food.hidden) continue;
     const warning = dietWarning(food, diet);
     if (warning && !opts.showAll) continue;
-    const options = unitOptions(food);
+    const entry = entryOf(food);
 
     // A word equal to one of this food's portion labels is the unit word.
     let unit: UnitOption | undefined;
     let foodWords = q.words;
     let ownUnitOnly = false;
     if (!q.unitWord) {
-      const idx = q.words.findIndex((w) => options.slice(1).some((o) => norm(o.label) === norm(w) || norm(o.plural) === norm(w)));
+      const idx = q.words.findIndex((w) => unitNamed(w, entry));
       if (idx >= 0) {
         const w = q.words[idx];
-        unit = options.slice(1).find((o) => norm(o.label) === norm(w) || norm(o.plural) === norm(w));
+        unit = unitNamed(w, entry);
         foodWords = q.words.filter((_, i) => i !== idx);
         if (foodWords.length === 0) { foodWords = [w]; ownUnitOnly = true; }
       }
     }
-    const found = matchTier(food, foodWords);
-    if (found === null) continue;
-    const tier = ownUnitOnly ? 0 : found;
+    const found = match(entry, foodWords);
+    if (!found) continue;
+    const tier = ownUnitOnly && found.extra === 0 ? Math.min(found.tier, THE_FOOD) : found.tier;   // "2 eggs": "Whole egg", before "Egg white"
 
-    const base = options[0];
+    const { base } = entry;
     const massBase = isMassUnit(base.id);
     let quantity: number | null = null;
     if (!unit) {
@@ -114,7 +158,7 @@ export function searchFoods(
         if (massBase) unit = base;
         else {
           // Typed grams on a per-piece food: convert through a portion that knows its grams, else ignore the number.
-          const p = options.slice(1).find((o) => o.grams && o.grams > 0);
+          const p = entry.units.map((u) => u.unit).find((o) => o.grams && o.grams > 0);
           if (p && q.quantity !== null) {
             unit = p;
             quantity = roundToStep(q.quantity / p.grams!, p.step === 'mass' ? 5 : p.step);
@@ -125,15 +169,17 @@ export function searchFoods(
     const ignoreNumber = q.unitWord && !massBase && unit === base;
     const amountTyped = q.quantity !== null && !ignoreNumber;
     quantity ??= amountTyped ? q.quantity! : unit.step === 'mass' ? 100 : 1;
-    rows.push({ m: { food, unit, quantity, dietWarning: warning, amountTyped }, tier, ok: !warning });
+    rows.push({ m: { food, unit, quantity, dietWarning: warning, amountTyped }, tier, extra: found.extra, ok: !warning });
   }
 
   const usage = opts.usage ?? {};
   rows.sort((a, b) =>
-    Number(b.m.food.verified) - Number(a.m.food.verified)
+    Number(b.tier <= THE_FOOD) - Number(a.tier <= THE_FOOD)
+    || Number(b.m.food.verified) - Number(a.m.food.verified)
     || Number(b.ok) - Number(a.ok)
     || a.tier - b.tier
     || (usage[b.m.food.id] ?? 0) - (usage[a.m.food.id] ?? 0)
+    || a.extra - b.extra
     || a.m.food.name.length - b.m.food.name.length
     || a.m.food.name.localeCompare(b.m.food.name));
   return rows.slice(0, opts.limit ?? 6).map((r) => r.m);

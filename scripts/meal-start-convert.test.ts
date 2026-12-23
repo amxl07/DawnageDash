@@ -473,3 +473,8 @@ test('leavingPath: only a plain click on a link to another page of this app', ()
   assert.equal(leavingPath(click(), link('https://wa.me/91'), here), null);            // another site is like closing the tab
   assert.equal(leavingPath(click(), link('mailto:a@b.c'), here), null);
 });
+
+test('"2 pcs" never becomes 2 ounces', () => {
+  const [part] = startConvert({ description: 'Tofu (2 pcs)', calories: 100, protein: 1, carbs: 1, fats: 1 }, [{ ...foods.tofu, name: 'Tofu', portions: [] }]);
+  assert.deepEqual([part.amount, part.unitId], ['', null]);
+});

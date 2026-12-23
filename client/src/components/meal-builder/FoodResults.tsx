@@ -2,6 +2,7 @@ import { useEffect, useRef } from "react";
 import { cn } from "@/lib/utils";
 import { roundNutrients, itemNutrients } from "@/lib/nutrition/compute";
 import { amountLabel } from "@/lib/nutrition/describe";
+import { sourceLabel } from "@/lib/nutrition/food-source";
 import type { FoodMatch } from "@/lib/nutrition/search";
 import { formatKcal } from "@/lib/nutrition/summary";
 import type { UsualFood } from "@/lib/nutrition/usage";
@@ -86,11 +87,13 @@ function OptionBody({ option, hint }: { option: FoodOption; hint: string | null 
   const { food, unit, quantity } = option.match;
   const item = itemFromFood(food, unit, quantity);
   const n = roundNutrients(itemNutrients(item));
+  const source = sourceLabel(food);
   return (
     <>
       <span className="flex min-w-0 flex-col">
         <span className="flex flex-wrap items-center gap-x-1.5 font-semibold">
           {food.name}
+          {source ? <span className="text-xs font-medium text-muted-foreground"><span className="sr-only">Source: </span>{source}</span> : null}
           {food.verified
             ? <span className="text-xs font-medium text-success">verified</span>
             : <span className="text-xs font-medium text-muted-foreground">unverified</span>}

@@ -7,6 +7,8 @@ import { replaceFood, scaleMeal, scalePlan } from '../client/src/lib/nutrition/s
 import { targetBand } from '../client/src/lib/nutrition/targets';
 import { defaultMealTitle, itemLine, mealDescription } from '../client/src/lib/nutrition/describe';
 import { parseFoodQuery, searchFoods, type FoodMatch } from '../client/src/lib/nutrition/search';
+import { foodFromRow } from '../client/src/lib/nutrition/food-row';
+import { foodCredit, sourceLabel } from '../client/src/lib/nutrition/food-source';
 import { allergyWarning, dietWarning } from '../client/src/lib/nutrition/guards';
 import { splitLegacyDescription, suggestFood } from '../client/src/lib/nutrition/legacy';
 import { MEAL_KEYS, MEAL_TYPES } from '../client/src/lib/nutrition/types';
@@ -62,7 +64,7 @@ test('convertQuantity g to katori', () => {
 });
 test('unit options put the base unit first', () => {
   const o = unitOptions(foods.egg);
-  assert.deepEqual(o.map(u => [u.id, u.step]), [['g', 'mass'], ['egg', 1]]);
+  assert.deepEqual(o.map(u => [u.id, u.step]), [['g', 'mass'], ['egg', 1], ['oz', 0.5]]);
   assert.equal(isMassUnit('ml'), true); assert.equal(isMassUnit('katori'), false);
 });
 test('scalePlan reaches the target with sensible rounding', () => {
@@ -229,7 +231,7 @@ test('convertQuantity to the same unit changes nothing', () => {
 });
 test('bad data never produces NaN or Infinity', () => {
   const bad = mk({ id: 'f-bad', name: 'Bad', serving_size: 0, portions: [{ label: 'x', base_amount: 0 }, { label: 'y', base_amount: 10, step: 0 }, { label: 'z', base_amount: 5, step: -1 }] });
-  assert.deepEqual(unitOptions(bad).map(u => [u.id, u.step]), [['g', 'mass'], ['y', 0.5], ['z', 0.5]]);
+  assert.deepEqual(unitOptions(bad).map(u => [u.id, u.step]), [['g', 'mass'], ['y', 0.5], ['z', 0.5], ['oz', 0.5]]);
   const item = itemFromFood(bad, unitOptions(bad)[0], 50);
   const n = itemNutrients(item);
   assert.deepEqual(n, { calories: 0, protein: 0, carbs: 0, fats: 0 });
@@ -401,4 +403,57 @@ test('template numbers are rounded; rows are not; snacks array wins', () => {
   assert.deepEqual(d.meals[0].legacy, { description: 'A', calories: 310, protein: 27.1, carbs: 1, fats: 2 });
   assert.equal(d.meals[1].legacy!.description, 'S1');
   assert.equal(fromRows([textRow('Breakfast', 'x', '310.44', { protein: 27.123 })], ptr)!.meals[0].legacy!.protein, 27.123);
+});
+
+// ---- The food import: ounces, sources, and a list of 5,000 foods
+
+test('oz is offered for gram foods and converts 1 oz to 28.35 g', () => {
+  const oz = unitOptions(foods.rice).at(-1)!;
+  assert.deepEqual(oz, { id: 'oz', label: 'oz', plural: 'oz', base_amount: 28.35, grams: 28.35, step: 0.5 });
+  assert.equal(itemNutrients(itemFromFood(foods.rice, oz, 1)).calories.toFixed(4), '100.6425');
+  assert.equal(itemLine(itemFromFood(foods.rice, oz, 4)), 'Rice, raw — 4 oz (113.4 g)');
+  assert.deepEqual(unitOptions(foods.dal).map((u) => u.id), ['g', 'katori', 'oz'], "after the food's own units");
+  const milk = mk({ id: 'f-ml', name: 'Milk', serving_unit: 'ml' });
+  const piece = mk({ id: 'f-pc', name: 'Laddu', serving_size: 1, serving_unit: 'pcs' });
+  for (const f of [milk, piece]) assert.ok(!unitOptions(f).some((u) => u.id === 'oz'), f.name);
+  const own = mk({ id: 'f-own', name: 'Cheese', portions: [{ label: 'oz', base_amount: 28 }] });
+  assert.deepEqual(unitOptions(own).map((u) => [u.id, u.base_amount]), [['g', 1], ['oz', 28]], 'a unit of that name is not there twice');
+});
+test('ounces are used only when someone asks for them', () => {
+  const plain = mk({ id: 'f-plain', name: 'Quinoa, cooked' });
+  assert.deepEqual(top(searchFoods([plain], '4 oz quinoa', 'Vegetarian')), ['Quinoa, cooked', 'oz', 4]);
+  assert.deepEqual(top(searchFoods([plain], 'quinoa 4oz', 'Vegetarian')), ['Quinoa, cooked', 'oz', 4]);
+  assert.deepEqual(top(searchFoods([plain], '4 ounces quinoa', 'Vegetarian')), ['Quinoa, cooked', 'oz', 4]);
+  assert.deepEqual(top(searchFoods([plain], '2 quinoa', 'Vegetarian')), ['Quinoa, cooked', 'g', 2], 'as before: not 2 oz');
+});
+test('foodFromRow reads source', () => {
+  assert.equal(foodFromRow({ id: '1', name: 'Rice', source: 'usda-fdc:9' }).source, 'usda-fdc:9');
+  assert.equal(foodFromRow({ id: '1', name: 'Rice' }).source, null);
+});
+test('a food says where it comes from, and the credit names the sources in the list', () => {
+  const from = (source: string | null) => mk({ id: `s-${source}`, name: 'X', source });
+  assert.deepEqual(['usda-fdc:9', 'indb:ASC1', 'dawnage-recipe:puttu', 'seed', null].map((s) => sourceLabel(from(s))), ['USDA', 'INDB', 'Dawnage recipe', null, null]);
+  assert.equal(foodCredit([from(null), from('usda-fdc:9'), from('indb:ASC1')]), 'Food data: USDA FoodData Central; Indian Nutrient Databank (Vijayakumar et al., 2024).');
+  assert.equal(foodCredit([from('usda-fdc:9')]), 'Food data: USDA FoodData Central.');
+  assert.equal(foodCredit([from(null), from('seed')]), null, 'nothing to credit before the import');
+});
+test('in a long list the food itself comes before foods that only contain the word', () => {
+  const list = (names: (string | Partial<Food>)[]) => names.map((n, i) => mk({ id: `l-${i}`, name: 'x', verified: true, ...(typeof n === 'string' ? { name: n } : n) }));
+  const found = (text: string, names: (string | Partial<Food>)[]) => searchFoods(list(names), text, 'Non-Vegetarian').map((m) => m.food.name);
+  assert.deepEqual(found('rice', ['Rice cake', 'Rice, fried', 'Rice, white, cooked', 'Wild rice, cooked']), ['Rice, white, cooked', 'Rice, fried', 'Rice cake', 'Wild rice, cooked']);
+  assert.deepEqual(found('chicken breast', ['Chicken breast, stewed, skin eaten', 'Chicken breast tenders, breaded', 'Chicken, breast, boneless, skinless, raw']),
+    ['Chicken, breast, boneless, skinless, raw', 'Chicken breast, stewed, skin eaten', 'Chicken breast tenders, breaded']);
+  assert.deepEqual(found('paneer', ['Paneer curry', 'Paneer in butter sauce', 'Cheese, paneer']), ['Cheese, paneer', 'Paneer curry', 'Paneer in butter sauce']);
+  assert.deepEqual(found('curd', ['Soybean curd', { name: 'Yogurt, plain', aliases: ['yoghurt', 'curd'] }]), ['Yogurt, plain', 'Soybean curd']);
+  const own = (name: string, unit: string, aliases: string[] = []) => ({ name, aliases, portions: [{ label: unit, base_amount: 100 }] });
+  assert.deepEqual(found('2 apples', [own('Apple, baked', 'apple'), own('Apple, raw', 'medium')]), ['Apple, raw', 'Apple, baked'], 'a unit called apple is no better than an apple');
+  assert.deepEqual(found('roti', [own('Soy flour flatbread', 'roti', ['soya roti']), 'Bread, chappatti or roti']), ['Bread, chappatti or roti', 'Soy flour flatbread']);
+  assert.deepEqual(found('chicken', [own('Chicken skin', 'chicken, skin only'), 'Chicken, ground, raw']), ['Chicken, ground, raw', 'Chicken skin']);
+  assert.deepEqual(found('oats', ['Oats, puffed', 'Oil, oat', { name: 'Oats', verified: false }]), ['Oats, puffed', 'Oats', 'Oil, oat'], 'unverified, but the food that was asked for');
+});
+test('a measure finds the unit that starts with it', () => {
+  const chicken = mk({ id: 'f-ch', name: 'Chicken breast, stewed', portions: [{ label: 'medium breast', base_amount: 170 }, { label: 'cup, diced', plural: 'cups, diced', base_amount: 135 }] });
+  assert.deepEqual(top(searchFoods([chicken], '2 cups chicken breast', 'Non-Vegetarian')), ['Chicken breast, stewed', 'cup, diced', 2]);
+  const both = { ...chicken, portions: [...chicken.portions, { label: 'cup', base_amount: 140 }] };
+  assert.deepEqual(top(searchFoods([both], '2 cups chicken breast', 'Non-Vegetarian')), ['Chicken breast, stewed', 'cup', 2], 'the exact name first');
 });

@@ -12,6 +12,9 @@ const decimals = (n: number): number => {
 /** Fixes float noise: fix(0.1 + 0.2, 0.1) === 0.3. */
 export const fixTo = (x: number, step: number): number => Number(x.toFixed(Math.min(decimals(step), 10)));
 
+/** Every food in grams can be counted in ounces, so no food stores them. Last in the list: nothing starts in ounces by itself. */
+const OUNCE: UnitOption = { id: 'oz', label: 'oz', plural: 'oz', base_amount: 28.35, grams: 28.35, step: 0.5 };
+
 export function unitOptions(food: Food): UnitOption[] {
   const mass = isMassUnit(food.serving_unit);
   const base: UnitOption = {
@@ -22,7 +25,8 @@ export function unitOptions(food: Food): UnitOption[] {
     id: p.label, label: p.label, plural: p.plural ?? p.label,
     base_amount: p.base_amount, grams: p.grams, step: p.step && p.step > 0 ? p.step : 0.5,
   }));
-  return [base, ...portions];
+  const ounces = food.serving_unit === 'g' && !portions.some((p) => p.id === OUNCE.id);
+  return ounces ? [base, ...portions, OUNCE] : [base, ...portions];
 }
 
 export function stepFor(step: number | 'mass', quantity: number, direction: 1 | -1): number {

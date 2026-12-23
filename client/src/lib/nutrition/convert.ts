@@ -26,7 +26,7 @@ export interface ConvertPart {
 const MASS: Record<string, string[]> = { g: ['g', 'gm', 'gram'], ml: ['ml'] };
 const PIECE = ['pc', 'piece', 'no', 'unit', 'whole'];
 /** Units that measure a food out. "2 pcs" never means two of these. */
-const MEASURES = ['katori', 'bowl', 'cup', 'glass', 'plate', 'tbsp', 'tsp', 'tablespoon', 'teaspoon', 'spoon', 'ladle', 'scoop', 'handful', 'serving', 'packet', 'bottle', 'can'];
+const MEASURES = ['katori', 'bowl', 'cup', 'glass', 'plate', 'tbsp', 'tsp', 'tablespoon', 'teaspoon', 'spoon', 'ladle', 'scoop', 'handful', 'serving', 'packet', 'bottle', 'can', 'oz'];
 /** A base unit that is really a weight, however the food list spells it: "g", "g(1cone)". */
 const WEIGHT = /^(?:g|gms?|grams?|kg|mls?|l)(?![a-z])/i;
 const norm = (w: string): string => {

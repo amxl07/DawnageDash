@@ -298,6 +298,7 @@ test('a custom food is saved to the coach’s list, unverified, and added', asyn
   await snack.getByRole('option', { name: 'Add “2 besan chilla” as a custom food' }).click();
   const dialog = page.getByRole('dialog', { name: 'Add a custom food' });
   await expect(dialog.getByLabel('Name')).toHaveValue('Besan chilla');
+  await expect(dialog.getByLabel('Unit (optional)')).toHaveAttribute('placeholder', 'cup');   // the custom food dialog suggests cup
   await dialog.getByRole('button', { name: 'Add food' }).click();
   await expect(dialog.getByText('Enter a number, 0 or more.')).toHaveCount(4);
   await expect(dialog.getByLabel('Calories')).toBeFocused();              // the first thing to fix
@@ -621,6 +622,64 @@ test('I1: a hidden food keeps its warnings but is never offered again', async ({
   await expect(snack.getByRole('option')).toHaveText([/^Banana/]);  // not in "often used"
   await addField(page, 'Mid-morning snack').fill('almond');
   await expect(snack.getByText('No foods match “almond”.')).toBeVisible();
+});
+
+const CREDIT = 'Food data: USDA FoodData Central; Indian Nutrient Databank (Vijayakumar et al., 2024).';
+
+test('the search shows the source label and the credit line', async ({ page }) => {
+  await openItemPlan(page);
+  const snack = meal(page, 'evening_snack');
+  await expect(addField(page, 'Evening snack')).toHaveAttribute('placeholder', 'Add food — try “2 slices bread” or “chicken breast 150 g”');
+  await addField(page, 'Evening snack').click();
+  await expect(snack.getByText(CREDIT)).toHaveCount(0);                 // only with foods to credit
+  for (const [text, food, source] of [['rice', 'Rice, raw', 'USDA'], ['masoor', 'Masoor dal, cooked', 'INDB'], ['mixed veg', 'Mixed vegetables', 'Dawnage recipe'], ['tofu', 'Tofu', null]] as const) {
+    await addField(page, 'Evening snack').fill(text);
+    const first = snack.getByRole('option').first();
+    await expect(first).toContainText(food);
+    if (source) await expect(first.getByText(`Source: ${source}`)).toBeVisible();
+    else await expect(first.getByText(/Source:/)).toHaveCount(0);
+    await expect(snack.getByText(CREDIT)).toBeVisible();
+  }
+  await addField(page, 'Evening snack').fill('2 slices bread');
+  await expect(snack.getByRole('option').first()).toContainText('2 slices');
+});
+
+test('a food list without imported foods credits nobody', async ({ page }) => {
+  tables.food_items = tables.food_items.map((f) => ({ ...f, source: null }));
+  await openItemPlan(page);
+  await addField(page, 'Evening snack').fill('rice');
+  await expect(meal(page, 'evening_snack').getByRole('option').first()).toContainText('Rice, raw');
+  await expect(page.getByText(/Food data:|Source:/)).toHaveCount(0);
+});
+
+test('a saved plan with a hidden food keeps its values', async ({ page }) => {
+  // What the food import does: the old food is hidden, and a new one with other values takes its place in the search.
+  const old = tables.food_items.find((f) => f.id === foods.rice.id)!;
+  changeFood(foods.rice.id, { hidden: true, source: null });
+  tables.food_items = [...tables.food_items, { ...old, id: 'f-new-rice', name: 'Rice, white, dry', aliases: [], calories: 999, source: 'usda-fdc:1', hidden: false }];
+  await openItemPlan(page);
+  await expect(day(page)).toContainText('1,626 / 1,750');
+  await expect(row(page, 'Rice, raw').getByTestId('item-kcal')).toHaveText('213 kcal');
+  await expect(page.getByText('no longer in the search')).toHaveCount(1);
+  await expect(row(page, 'Rice, raw')).toContainText('no longer in the search');
+  await tabThrough(page);
+  await expect(status(page)).toHaveText('Published 12 Dec');
+  expect(await draftWrites(page)).toEqual([]);
+  await amount(page, 'Rice, raw').fill('120');
+  await expect(row(page, 'Rice, raw').getByTestId('item-kcal')).toHaveText('426 kcal');   // its own values, also after a change
+  await addField(page, 'Evening snack').fill('rice');
+  const found = meal(page, 'evening_snack').getByRole('option');
+  await expect(found.first()).toContainText('Rice, white, dry');
+  await expect(found.filter({ hasText: 'Rice, raw' })).toHaveCount(0);
+});
+
+test('a food in grams can be counted in ounces', async ({ page }) => {
+  await openItemPlan(page);
+  await addField(page, 'Evening snack').fill('4 oz rice');
+  await expect(meal(page, 'evening_snack').getByRole('option').first()).toContainText('4 oz · 403 kcal');
+  await page.keyboard.press('Enter');
+  await expect(amount(meal(page, 'evening_snack'), 'Rice, raw')).toHaveValue('4');
+  await expect(row(meal(page, 'evening_snack'), 'Rice, raw')).toContainText('= 113.4 g');
 });
 
 test('I1: a food that is gone says it cannot be checked', async ({ page }) => {

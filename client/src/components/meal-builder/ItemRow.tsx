@@ -77,6 +77,7 @@ export const ItemRow = forwardRef<HTMLDivElement, ItemRowProps>(function ItemRow
         <span className="flex flex-wrap items-center gap-x-1.5 gap-y-0.5 font-semibold text-foreground">
           {item.food_name}
           {food ? <VerifiedMark verified={food.verified} /> : null}
+          {food?.hidden ? <span className="text-xs font-medium text-muted-foreground">no longer in the search</span> : null}
           <FoodWarnings food={food ?? { name: item.food_name, aliases: [], diet_tag: null }} />
         </span>
         <span className="text-xs tabular-nums text-muted-foreground">{macroLine(nutrients, 1)}</span>

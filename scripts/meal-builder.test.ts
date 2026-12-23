@@ -57,12 +57,12 @@ test('stepQuantity goes to the next multiple of the unit step and never below on
   assert.equal(stepQuantity({ ...item(foods.dal, 'katori', 0.3), unit_step: 0.1 }, 1), 0.4);   // no float noise
 });
 test('itemUnitOptions offers the food units, and keeps the item unit when the food no longer has it', () => {
-  assert.deepEqual(itemUnitOptions(item(foods.dal, 'katori', 1), foods.dal).map((u) => u.id), ['g', 'katori']);
+  assert.deepEqual(itemUnitOptions(item(foods.dal, 'katori', 1), foods.dal).map((u) => u.id), ['g', 'katori', 'oz']);
   const renamed = { ...foods.dal, portions: [{ label: 'bowl', base_amount: 200, grams: 200 }] };
-  assert.deepEqual(itemUnitOptions(item(foods.dal, 'katori', 1), renamed).map((u) => u.id), ['g', 'bowl', 'katori']);
+  assert.deepEqual(itemUnitOptions(item(foods.dal, 'katori', 1), renamed).map((u) => u.id), ['g', 'bowl', 'oz', 'katori']);
   // The food is no longer in the list: only what the item itself knows.
-  assert.deepEqual(itemUnitOptions(item(foods.dal, 'katori', 1), undefined).map((u) => u.id), ['g', 'katori']);
-  assert.deepEqual(itemUnitOptions(item(foods.rice, 'g', 60), undefined).map((u) => u.id), ['g']);
+  assert.deepEqual(itemUnitOptions(item(foods.dal, 'katori', 1), undefined).map((u) => u.id), ['g', 'oz', 'katori']);
+  assert.deepEqual(itemUnitOptions(item(foods.rice, 'g', 60), undefined).map((u) => u.id), ['g', 'oz']);
   // The portion now weighs something else: the item keeps its own weight.
   const heavier = { ...foods.dal, portions: [{ label: 'katori', base_amount: 180, grams: 180 }] };
   assert.equal(itemUnitOptions(item(foods.dal, 'katori', 1), heavier).find((u) => u.id === 'katori')!.base_amount, 150);
@@ -380,6 +380,10 @@ test('mostUsedFoods: most used first, with the usual amount, and only foods that
   const eggHidden = allFoods.map((f) => (f.id === 'f-egg' ? { ...f, hidden: true } : f));
   assert.deepEqual(mostUsedFoods(usageRows(), 'breakfast', eggHidden, 'Eggetarian').map((t) => t.food.id), ['f-bread', 'f-milk']);
   assert.ok(!searchFoods(eggHidden, 'egg', 'Eggetarian', { showAll: true }).some((m) => m.food.id === 'f-egg'));
+});
+test('a custom unit without a name suggests cup', () => {
+  const r = buildCustomFood({ ...emptyCustomFood('Broth'), calories: '10', protein: '1', carbs: '1', fats: '0', diet: 'veg', unitGrams: '240' });
+  assert.equal(!r.ok && r.errors.unitLabel, 'Name the unit, for example cup.');
 });
 test('startingAmount: typed number, else one step of the base', () => {
   const at = (f: Food, q: number | null) => { const s = startingAmount(f, q); return [s.unit.id, s.quantity]; };

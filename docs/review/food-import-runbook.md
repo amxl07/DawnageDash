@@ -65,19 +65,19 @@ Run `out/hide-old.sql` the same way. Old foods without a new one, such as "5 sta
 
    | Search | Expect |
    |---|---|
-   | rice cooked | Rice, white, cooked |
-   | chicken breast | Chicken, breast, … raw |
+   | rice cooked | Rice, cooked |
+   | chicken breast | Chicken, breast, boneless, skinless, raw |
    | egg | Egg, whole, raw |
    | paneer | Cheese, paneer |
    | brinjal | Eggplant, raw |
-   | yogurt | Yogurt, plain |
+   | yogurt | Yogurt |
    | avial | Avial |
    | kadala curry | Kadala curry |
    | puttu | Puttu |
    | shepherd's pie | Shepherd's pie |
 
    Names that you changed in the review sheet show your version.
-3. Open a client's saved plan that uses an old food. It must show the same numbers as before. The food carries the "Hidden" mark.
+3. Open a client's saved plan that uses an old food. It must show the same numbers as before, and the food is marked "no longer in the search".
 
 ## If something goes wrong
 
