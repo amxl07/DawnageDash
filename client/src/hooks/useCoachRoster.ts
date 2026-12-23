@@ -129,6 +129,8 @@ export function useCoachRoster(coachId: string | null): {
   }, [rows.clients, rows.checkIns, rows.weekly, rows.measurements, rows.photos, rows.reviews, today]);
 
   const refetch = () => {
+    // Without a coach there is nobody's roster to read: refetch() would run even a disabled query.
+    if (!coachId) return;
     void clients.refetch();
     // The other lists are asked for by client, so there is nothing to ask before the clients are read.
     if (clients.data) [checkIns, weekly, measurements, photos, reviews].forEach((list) => void list.refetch());

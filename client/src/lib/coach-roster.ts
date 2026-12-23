@@ -99,6 +99,7 @@ const isoDay = (d: Date) => format(d, 'yyyy-MM-dd');
 const daysSince = (day: Date, today: Date) => differenceInCalendarDays(today, day);
 /** The later of two days; either may be missing. */
 const later = (a: Date | null, b: Date | null) => (a && b ? (a > b ? a : b) : a ?? b);
+const oldestDate = (rows: { date: string }[]) => rows.reduce<string | null>((min, r) => (min && min <= r.date ? min : r.date), null);
 const newestDate = (rows: { date: string }[]) => rows.reduce<string | null>((max, r) => (max && max >= r.date ? max : r.date), null);
 
 /** The newest weekly check-in. Rows within the same millisecond are told apart by their text. */
@@ -234,7 +235,10 @@ export function buildRosterEntry(input: RosterInput): RosterEntry {
   const { client, checkIns, weekly, reviewedIds, note, today } = input;
   const joined = toDay(client.created_at);
   const joinedDaysAgo = joined ? daysSince(joined, today) : null;
-  const start = later(joined, toDay(client.package_start_date));
+  // Someone who has checked in has started, whatever the package says: a renewal can move its start past this week.
+  const planned = later(joined, toDay(client.package_start_date));
+  const first = toDay(oldestDate(checkIns));
+  const start = planned && first && first < planned ? first : planned;
   const { score, level, reasons } = attention({ ...input, joined: client.created_at });
   const lastCheckIn = newestDate(checkIns);
   const daysSinceCheckIn = lastCheckIn ? Math.max(0, daysSince(toDay(lastCheckIn)!, today)) : null;

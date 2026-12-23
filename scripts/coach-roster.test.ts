@@ -245,9 +245,9 @@ test('week dots skip days before the start', () => {
   // Joined on Wednesday (3 days ago).
   assert.deepEqual(entry({ client: { created_at: noon(3) } }).week.days,
     ['before_start', 'before_start', 'missed', 'missed', 'missed', 'future', 'future']);
-  // The package starts later than the joining, in the future: nothing is missed, and a check-in still shows.
+  // The package starts later than the joining, in the future, and they checked in anyway: they started that day (B30).
   const later = entry({ client: { package_start_date: ago(-3) }, checkIns: daily(2) });
-  assert.deepEqual(later.week.days, ['before_start', 'before_start', 'before_start', 'done', 'before_start', 'before_start', 'before_start']);
+  assert.deepEqual(later.week.days, ['before_start', 'before_start', 'before_start', 'done', 'missed', 'future', 'future']);
   assert.equal(later.week.checkIns, 1);
   // The package starts on Friday, after joining long ago.
   assert.deepEqual(entry({ client: { package_start_date: ago(1) } }).week.days,
@@ -435,4 +435,26 @@ test('the score helpers can be given the clock', () => {
   assert.equal(calculateWorkoutActivity(done, 4, later).completed, 0);
   assert.equal(calculateAttentionScore(rows, [], rows, rows, TODAY).score, 0);
   assert.equal(calculateAttentionScore(rows, [], rows, rows, later).score, 55);
+});
+
+// A package that starts later than the client did (B30)
+
+test('a renewal with a later start still shows this week’s missed days', () => {
+  // Renewed today, the new term starting in 5 days; they checked in last week.
+  const e = entry({ client: { package_start_date: ago(-5), package_duration: 3 }, checkIns: daily(6, 7, 8) });
+  assert.deepEqual(e.week.days, ['missed', 'missed', 'missed', 'missed', 'missed', 'future', 'future']);
+});
+
+test('someone who checked in before their package start has started from that day', () => {
+  const e = entry({ client: { package_start_date: ago(-5), package_duration: 3 }, checkIns: daily(3) });
+  assert.deepEqual(e.week.days, ['before_start', 'before_start', 'done', 'missed', 'missed', 'future', 'future']);
+  // The wait for a weekly check-in is counted from then too.
+  const waited = entry({ client: { package_start_date: ago(-5), package_duration: 3 }, checkIns: daily(20, 1) });
+  assert.deepEqual([waited.review.state, waited.review.daysSince], ['overdue', 20]);
+});
+
+test('a new client with a later start and no check-ins stays before the start', () => {
+  const e = entry({ client: { created_at: noon(1), package_start_date: ago(-5), package_duration: 3 } });
+  assert.deepEqual(e.week.days, Array(7).fill('before_start'));
+  assert.equal(e.review.state, 'none');
 });
