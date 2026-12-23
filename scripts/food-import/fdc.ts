@@ -76,6 +76,7 @@ export function portionLabel(raw: string): string | null {
     .replace(/^1[ -](?=\S)/, '')
     .replace(/ ?\(yield after cooking[^)]*\)/, '')
     .replace(/ ?\((?:nfs|1 nlea serving)\)|, (?:nfs|nlea)\b|\bnlea (?=serving)/g, '')
+    .replace(/, ns as to .*$/, '').replace(/ ?\(includes? [^)]*\)/, '')
     .replace(/^each, (?=\d)/, 'piece, ').replace(/^each, /, '').replace(/^each$/, 'piece')
     .replace(/\btablespoons?\b/g, 'tbsp').replace(/\bteaspoons?\b/g, 'tsp')
     .replace(/\( /g, '(').replace(/ \)/g, ')').trim();

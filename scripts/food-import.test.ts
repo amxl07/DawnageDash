@@ -4,8 +4,11 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { test } from 'node:test';
-import { csvRows, portionLabel, readFdcFolder } from './food-import/fdc';
+import { formatPortions, parsePortions } from './food-list/portions';
+import { candidatesFromCsv, candidatesToCsv } from './food-import/candidate-csv';
+import { csvRows, portionLabel, readFdcFolder, type FdcFood } from './food-import/fdc';
 import { englishDishName, readIndbDishes } from './food-import/indb';
+import { buildCandidates, readSelection, readSynonyms, type Candidate, type Selection } from './food-import/select';
 
 const FIXTURES = path.join(import.meta.dirname, 'fixtures/food-import');
 const fdc = (set: string) => readFdcFolder(path.join(FIXTURES, 'fdc', set));
@@ -81,6 +84,8 @@ test('portion labels read as plain household measures', () => {
     ['1 oz, dry, yields', null], ['1 oz, cooked', null], ['oz (3 oz)', null], ['package (10 oz) yields', null],
     ['piece, cooked, excluding refuse (yield from 1 lb raw meat with refuse)', null], ['1 cubic inch', null], ['1 surface inch', null],
     ['Paired cooked w, crumbles', null], ['Quantity not specified', null], ['Guideline amount per cup of hot cereal', null], ['  ', null],
+    ['1 leg, NS as to size', 'leg'],
+    ['1 cookie (include Oreos)', 'cookie'],
   ];
   for (const [raw, expected] of cases) assert.equal(portionLabel(raw), expected, raw);
 });
@@ -155,4 +160,124 @@ test('the dishes we keep have English names, descriptions and values of cooked f
   assert.deepEqual(dishes.filter((d) => d.fat > 35 || d.carbs > 50).map((d) => d.name), []);
   const hindi = /\b(aloo|gobhi|palak|matar|bhindi|baingan|machli|murgh|anda|dahi|chawal|pyaaz|sabzi|sookhe|rajma|chana|channa|moong|urad|masoor|toor|arhar|besan|suji|rava|semiya|jeera|methi|parantha|cheela)\b/i;
   assert.deepEqual(dishes.filter((d) => hindi.test(`${d.name} ${d.description}`)).map((d) => `${d.name}: ${d.description}`), []);
+});
+
+const food = (over: Partial<FdcFood> & { description: string }): FdcFood => ({
+  fdcId: 1, set: 'sr_legacy', category: null, kcal: 100, protein: 5, carbs: 15, fat: 2.2, portions: [], extraNames: [], ...over,
+});
+const NOTHING: Selection = { excludeCategories: { foundation: [], fndds: [], sr_legacy: [] }, excludeKeywords: [] };
+const build = (fdcFoods: FdcFood[], over: Partial<Parameters<typeof buildCandidates>[0]> = {}) =>
+  buildCandidates({ fdc: fdcFoods, indb: [], recipes: [], selection: NOTHING, synonyms: [], core: new Set(), ...over });
+const names = (r: { candidates: Candidate[] }) => r.candidates.map((c) => c.name);
+const SELECTION = readSelection(path.join(DATA, 'selection.json'));
+const SYNONYMS = readSynonyms(path.join(DATA, 'synonyms.csv'));
+
+test('brands are excluded', () => {
+  const r = build(["Cereals, KELLOGG'S, corn flakes", 'McDONALD\'S, Hamburger', 'Syrup, Torani\u2122', 'Milk, NFS', 'Sauce, BBQ',
+    "Rice, brown, long-grain, cooked (Includes foods for USDA's Food Distribution Program)"].map((description, i) => food({ description, fdcId: i + 1 })));
+  assert.deepEqual(names(r), ['Milk', 'Sauce, BBQ', 'Rice, brown, long-grain, cooked'], "USDA's own abbreviations aren't brands, and don't belong in a name");
+  assert.deepEqual(r.excluded.map((e) => [e.source, e.reason]), [['usda-fdc:1', 'brand'], ['usda-fdc:2', 'brand'], ['usda-fdc:3', 'brand']]);
+});
+
+test('one row per food, by source priority', () => {
+  const r = build([
+    food({ fdcId: 301, set: 'sr_legacy', description: 'Broccoli, raw', kcal: 34 }),
+    food({ fdcId: 203, set: 'fndds', description: 'Broccoli, raw', kcal: 39 }),
+    food({ fdcId: 101, set: 'foundation', description: 'Broccoli, Raw', kcal: 39 }),
+    food({ fdcId: 302, set: 'sr_legacy', description: 'Okra raw', kcal: 33 }),
+    food({ fdcId: 204, set: 'fndds', description: 'Raw okra', kcal: 35 }),
+  ]);
+  assert.deepEqual(r.candidates.map((c) => c.source), ['usda-fdc:101', 'usda-fdc:204']);
+  assert.deepEqual(r.excluded.map((e) => [e.source, e.reason]), [
+    ['usda-fdc:203', 'same as usda-fdc:101'], ['usda-fdc:301', 'same as usda-fdc:101'], ['usda-fdc:302', 'same as usda-fdc:204']]);
+});
+
+test('synonyms add the other English names, never Hindi', () => {
+  const aliases = (description: string, over: Partial<FdcFood> = {}) => build([food({ description, ...over })], { synonyms: SYNONYMS }).candidates[0].aliases;
+  assert.deepEqual(aliases('Eggplant, raw'), ['aubergine', 'brinjal']);
+  assert.ok(aliases('Peppers, bell, green, raw').includes('capsicum'), 'USDA turns names round');
+  assert.ok(aliases('Beef, ground, 80% lean, raw').includes('minced beef'));
+  assert.ok(aliases('Bread, whole-wheat').includes('wholemeal'));
+  assert.ok(aliases('Cookies, oatmeal').includes('biscuit'), 'a plural is the same word');
+  assert.ok(aliases('Bread, chappatti or roti').includes('chapati'));
+  // Words that mean two things are added to the right food and never matched on.
+  assert.ok(!aliases('Potato chips, plain').includes('french fries'));
+  assert.ok(!aliases('Soybean curd').includes('yogurt'));
+  assert.ok(!aliases('Biscuits, plain, baked').includes('cookie'));
+  // USDA's other names come along, without the survey's notes, repeats or the name itself.
+  assert.deepEqual(aliases('Yogurt, plain', { extraNames: ['Yogurt, plain', 'curd', 'Curd', 'NS as to fat', 'from restaurant', 'fast food, restaurant, school, or other place', 'curd, NS as to fat', 'plain yoghurt, NFS'] }), ['curd', 'plain yoghurt']);
+  const hindi = /\b(baingan|bhindi|aloo|gobhi|palak|matar|chana|channa|moong|urad|masoor|dahi|chawal|atta|suji|rava|poha|gur|doodh|murgh|machli|anda|pyaaz|jeera|haldi|dhania|methi|lauki|kela|aam|seb)\b/i;
+  assert.deepEqual(SYNONYMS.flat().filter((w) => hindi.test(w)), []);
+  assert.ok(SYNONYMS.length >= 75, `${SYNONYMS.length} groups`);
+});
+
+test('needs_raw_or_cooked flags "Rice, white" but not "Rice, white, cooked"', () => {
+  const flags = (description: string) => build([food({ description })]).candidates[0].flags;
+  assert.deepEqual(flags('Rice, white'), ['needs_raw_or_cooked']);
+  assert.deepEqual(flags('Rice, white, cooked'), []);
+  assert.deepEqual(flags('Chicken breast'), ['needs_raw_or_cooked']);
+  assert.deepEqual(flags('Sweet potato'), ['needs_raw_or_cooked']);
+  assert.deepEqual(flags('Chicken curry'), [], 'a dish is not a staple');
+  assert.deepEqual(flags('Bread, rice'), []);
+  assert.deepEqual(flags('Potato, mashed'), [], 'a finished dish is weighed as eaten');
+  assert.deepEqual(flags('Rice, brown, with peas, no added fat'), [], 'the survey says that of cooked food');
+});
+
+test('verified only without flags', () => {
+  const recipe: Candidate = { ...build([food({ description: 'Appam, plain' })]).candidates[0], source: 'dawnage-recipe:appam', verified: true };
+  const dish = { code: 'ASC1', name: 'Masala vada', description: 'fried lentil cake', kcal: 826, protein: 1.7, carbs: 4.1, fat: 89.2, portion: null };
+  const r = build([food({ description: 'Carrots, raw' }), food({ fdcId: 2, description: 'Broken food', kcal: 900 })],
+    { recipes: [recipe], indb: [dish, { ...dish, code: 'ASC2', name: 'Sambar', kcal: 97, protein: 3.4, carbs: 10.6, fat: 4.4 }] });
+  assert.deepEqual(r.candidates.map((c) => [c.name, c.verified, c.flags]), [
+    ['Carrots, raw', true, []], ['Broken food', false, ['calorie_mismatch']],
+    ['Masala vada', false, ['check_recipe_weight']], ['Sambar', true, []], ['Appam, plain', false, []]]);
+  assert.deepEqual(r.candidates.map((c) => c.source), ['usda-fdc:1', 'usda-fdc:2', 'indb:ASC1', 'indb:ASC2', 'dawnage-recipe:appam']);
+  assert.deepEqual(r.candidates[3].aliases, ['fried lentil cake'], 'the description finds the dish too');
+});
+
+test('selection excludes baby foods and game meats', () => {
+  const r = build([
+    food({ fdcId: 1, set: 'fndds', description: 'Baby Toddler mangoes', category: 'Baby food: fruit' }),
+    food({ fdcId: 2, description: 'Babyfood, juice, apple', category: 'Baby Foods' }),
+    food({ fdcId: 3, set: 'foundation', description: 'Bison, ground, raw', category: 'Beef Products' }),
+    food({ fdcId: 4, description: 'Game meat, elk, raw', category: 'Lamb, Veal, and Game Products' }),
+    food({ fdcId: 5, description: 'Milk, human' }), food({ fdcId: 6, set: 'fndds', description: 'Rice, white, with lentils, NS as to fat' }),
+    food({ fdcId: 7, description: 'Lamb, ground, raw', category: 'Lamb, Veal, and Game Products' }),
+    food({ fdcId: 8, description: 'Squirrelfish, raw' }),
+  ], { selection: SELECTION });
+  assert.deepEqual(names(r), ['Lamb, ground, raw', 'Squirrelfish, raw'], 'keywords are whole words');
+  assert.equal(r.excluded.find((e) => e.source === 'usda-fdc:1')?.reason, 'category: Baby food: fruit');
+  assert.equal(r.excluded.find((e) => e.source === 'usda-fdc:3')?.reason, 'keyword: bison');
+});
+
+test('values are rounded per 100 g, and a tiny negative reads as 0', () => {
+  const [c] = build([food({ description: 'Pork, chop, raw', kcal: 144.5, protein: 22.8125, carbs: -0.5625, fat: 5.45 })]).candidates;
+  assert.deepEqual([c.calories, c.protein, c.carbs, c.fats], [145, 22.8, 0, 5.5]);
+});
+
+test('portions become household units with a plural, and ounces are left to the builder', () => {
+  const portions = ['cup, chopped', 'cup', 'tbsp', 'slice, thin', 'medium', 'large (3" dia)', 'leaf', 'berry', 'cup slices', 'oz'].map((label) => ({ label, grams: 10 }));
+  assert.deepEqual(build([food({ description: 'Carrots, raw', portions })]).candidates[0].portions.map((p) => [p.label, p.plural, p.base_amount]), [
+    ['cup, chopped', 'cups, chopped', 10], ['cup', 'cups', 10], ['tbsp', undefined, 10], ['slice, thin', 'slices, thin', 10], ['medium', undefined, 10],
+    ['large (3" dia)', undefined, 10], ['leaf', 'leaves', 10], ['berry', 'berries', 10], ['cup slices', 'cups slices', 10]]);
+});
+
+test('meat, fish and eggs are tagged from the category when the name says nothing', () => {
+  const tag = (description: string, category: string, set: FdcFood['set'] = 'fndds') => build([food({ description, category, set })]).candidates[0].diet_tag;
+  assert.equal(tag('Halibut, raw', 'Finfish and Shellfish Products', 'foundation'), 'non_veg');
+  assert.equal(tag('Goat', 'Lamb, goat, game'), 'non_veg');
+  assert.equal(tag('Frittata', 'Eggs and omelets'), 'egg');
+  assert.equal(tag('Tofu', 'Soy and meat-alternative products'), null);
+  assert.equal(tag('Sausage, meatless', 'Sausages'), null);
+  assert.equal(tag('Carrots, raw', 'Carrots'), null);
+  const [rogan] = build([], { indb: [{ code: 'A', name: 'Rogan josh', description: 'goat or lamb in gravy', kcal: 140, protein: 9.6, carbs: 4.9, fat: 9, portion: null }] }).candidates;
+  assert.equal(rogan.diet_tag, 'non_veg', 'the description counts for a dish');
+});
+
+test('candidates survive the CSV, whatever is in their text', () => {
+  const [c] = build([food({ description: 'Shepherd\'s pie, 2% "light"', extraNames: ['pie, beef; onion'], portions: [{ label: 'slice (1/8 of 9" dia)', grams: 113 }, { label: 'can: 1=2; big', grams: 50.5 }] })],
+    { core: new Set(['usda-fdc:1']) }).candidates;
+  assert.equal(c.core, true);
+  assert.deepEqual(candidatesFromCsv(candidatesToCsv([c])), [c]);
+  assert.deepEqual(parsePortions(formatPortions(c.portions)), c.portions);
 });
