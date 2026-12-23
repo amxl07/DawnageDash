@@ -32,7 +32,7 @@ export function recipeCandidate(r: Recipe, bySource: Map<string, Candidate>): Ca
   return {
     source: `dawnage-recipe:${r.slug}`, name: r.name, aliases: r.description ? [r.description] : [], category: 'Indian dishes',
     diet_tag: tags.includes('non_veg') ? 'non_veg' : tags.includes('egg') ? 'egg' : dietTag(`${r.name}, ${r.description}`, null),
-    ...values, portions: portionsFrom(r.portion ? [r.portion] : []),
+    ...values, portions: portionsFrom(r.portion ? [r.portion] : [], r.name),
     flags: [...checkFood({ name: r.name, serving_size: 100, serving_unit: 'g', ...values }), ...(r.status === 'approved' ? [] : ['draft_recipe'])],
     verified: false, core: false,
   };

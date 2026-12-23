@@ -78,12 +78,12 @@ function mentions({ words, parts }: Read, phrase: string[]): boolean {
 /** Survey notes ("NS as to fat", "from restaurant") that name no food. */
 const NOTE = /^(?:ns|nfs|from|any|all|with|without|made|home|homemade|include|restaurant|school|frozen|canned|fresh)\b|\bor other place\b/i;
 
-/** `about`: the given text says what's in the dish, so our other words are looked for in the name only. */
-function aliasesFor(name: string, given: string[], synonyms: Synonym[][], about = false): string[] {
+/** The given descriptions, and our other words for the name. Not for the descriptions: they also say what a dish is made with. */
+function aliasesFor(name: string, given: string[], synonyms: Synonym[][]): string[] {
   const own = given.map((a) => plainName(a).replace(/,? NS as to .*$/i, '').replace(/;/g, ',')).filter((a) => a && !NOTE.test(a));
-  const texts = [name, ...(about ? [] : own)].map(readText);
+  const text = readText(name);
   const added = synonyms.flatMap((group) => {
-    const hit = new Set(group.filter(({ match }) => match && texts.some((t) => mentions(t, match))));
+    const hit = new Set(group.filter(({ match }) => match && mentions(text, match)));
     return hit.size ? group.filter((s) => !hit.has(s)).map((s) => s.word) : [];
   });
   const seen = new Set([name.toLowerCase()]);
@@ -136,11 +136,30 @@ function pluralOf(label: string): string | undefined {
   return words.join(' ') + label.slice(head.length);
 }
 
+/** "medium or regular slice" is what people call a slice, and the cup of a cooked food is just a cup. */
+const plainLabel = (label: string, name: string): string => label
+  .replace(/^medium or regular (?=\w+$)/, '').replace(/^small or thin(?:\/very thin)? (?=\w+$)/, 'thin ').replace(/^large or thick (?=\w+$)/, 'thick ')
+  .replace(/, any size$/, '').replace(/^cup \(8 fl oz\)$/, 'cup')
+  .replace(/^cup, cooked\b/, (cup) => (/\b(?:raw|dry|uncooked)\b/i.test(name) ? cup : 'cup'));
+
+/**
+ * What a bare number means comes first, because the builder takes the first household unit for "2 apples": the food itself
+ * ("egg"), a medium one, a slice or a piece, and only then a cup.
+ */
+const portionRank = (label: string, name: string): number =>
+  (wordsOf(name).map(singular).includes(singular(label)) ? 0 : /^medium\b/.test(label) ? 1 : /^(?:slice|piece|item)$/.test(label) ? 2 : 3);
+
 /** Ounces are a unit the builder offers for every food in grams, so they aren't stored per food. */
-export const portionsFrom = (all: { label: string; grams: number }[]): Candidate['portions'] => all.filter((p) => p.label !== 'oz').map((p) => {
-  const plural = pluralOf(p.label);
-  return { label: p.label, ...(plural ? { plural } : {}), base_amount: p.grams };
-});
+export function portionsFrom(all: { label: string; grams: number }[], name: string): Candidate['portions'] {
+  const taken = new Set(all.map((p) => p.label));
+  return all.filter((p) => p.label !== 'oz').map((p) => {
+    const plain = plainLabel(p.label, name);
+    const label = taken.has(plain) ? p.label : plain;
+    taken.add(label);
+    const plural = pluralOf(label);
+    return { label, ...(plural ? { plural } : {}), base_amount: p.grams };
+  }).map((p, i) => ({ p, i })).sort((a, b) => portionRank(a.p.label, name) - portionRank(b.p.label, name) || a.i - b.i).map(({ p }) => p);
+}
 
 // ---- The list
 
@@ -179,15 +198,15 @@ export function buildCandidates(input: {
     const name = shortName(full);
     add(finish({
       source, name, aliases: aliasesFor(name, name === full ? f.extraNames : [full, ...f.extraNames], synonyms), category: f.category, diet_tag: dietTag(full, f.category),
-      calories: Math.round(f.kcal), protein: tenth(f.protein), carbs: tenth(f.carbs), fats: tenth(f.fat), portions: portionsFrom(f.portions),
+      calories: Math.round(f.kcal), protein: tenth(f.protein), carbs: tenth(f.carbs), fats: tenth(f.fat), portions: portionsFrom(f.portions, full),
     }, isUnclearStaple(full) ? ['needs_raw_or_cooked'] : []), f.description);
   }
 
   for (const d of input.indb) {
     add(finish({
-      source: `indb:${d.code}`, name: d.name, aliases: aliasesFor(d.name, [d.description], synonyms, true), category: 'Indian dishes',
+      source: `indb:${d.code}`, name: d.name, aliases: aliasesFor(d.name, [d.description], synonyms), category: 'Indian dishes',
       diet_tag: dietTag(`${d.name}, ${d.description}`, null),
-      calories: Math.round(d.kcal), protein: tenth(d.protein), carbs: tenth(d.carbs), fats: tenth(d.fat), portions: portionsFrom(d.portion ? [d.portion] : []),
+      calories: Math.round(d.kcal), protein: tenth(d.protein), carbs: tenth(d.carbs), fats: tenth(d.fat), portions: portionsFrom(d.portion ? [d.portion] : [], d.name),
     // The databank divides by the weight of the raw recipe. This much fat or carbohydrate means it counted all the frying
     // oil, or dry rice and flour: not the dish as eaten.
     }, d.fat > 35 || d.carbs > 50 ? ['check_recipe_weight'] : []));

@@ -212,7 +212,7 @@ test('synonyms add the other English names, never Hindi', () => {
   assert.ok(!aliases('Soybean curd').includes('yogurt'));
   assert.ok(!aliases('Biscuits, plain, baked').includes('cookie'));
   // USDA's other names come along, without the survey's notes, repeats or the name itself.
-  assert.deepEqual(aliases('Yogurt, plain', { extraNames: ['Yogurt, plain', 'curd', 'Curd', 'NS as to fat', 'from restaurant', 'fast food, restaurant, school, or other place', 'curd, NS as to fat', 'plain yoghurt, NFS'] }), ['curd', 'plain yoghurt']);
+  assert.deepEqual(aliases('Yogurt, plain', { extraNames: ['Yogurt, plain', 'curd', 'Curd', 'NS as to fat', 'from restaurant', 'fast food, restaurant, school, or other place', 'curd, NS as to fat', 'plain yoghurt, NFS'] }), ['curd', 'plain yoghurt', 'yoghurt']);
   const hindi = /\b(baingan|bhindi|aloo|gobhi|palak|matar|chana|channa|moong|urad|masoor|dahi|chawal|atta|suji|rava|poha|gur|doodh|murgh|machli|anda|pyaaz|jeera|haldi|dhania|methi|lauki|kela|aam|seb)\b/i;
   assert.deepEqual(SYNONYMS.flat().filter((w) => hindi.test(w)), []);
   assert.ok(SYNONYMS.length >= 75, `${SYNONYMS.length} groups`);
@@ -265,7 +265,7 @@ test('values are rounded per 100 g, and a tiny negative reads as 0', () => {
 test('portions become household units with a plural, and ounces are left to the builder', () => {
   const portions = ['cup, chopped', 'cup', 'tbsp', 'slice, thin', 'medium', 'large (3" dia)', 'leaf', 'berry', 'cup slices', 'oz'].map((label) => ({ label, grams: 10 }));
   assert.deepEqual(build([food({ description: 'Carrots, raw', portions })]).candidates[0].portions.map((p) => [p.label, p.plural, p.base_amount]), [
-    ['cup, chopped', 'cups, chopped', 10], ['cup', 'cups', 10], ['tbsp', undefined, 10], ['slice, thin', 'slices, thin', 10], ['medium', undefined, 10],
+    ['medium', undefined, 10], ['cup, chopped', 'cups, chopped', 10], ['cup', 'cups', 10], ['tbsp', undefined, 10], ['slice, thin', 'slices, thin', 10],
     ['large (3" dia)', undefined, 10], ['leaf', 'leaves', 10], ['berry', 'berries', 10], ['cup slices', 'cups slices', 10]]);
 });
 
@@ -488,4 +488,23 @@ test('the review sheet wins for the foods someone reviewed', () => {
   assert.throws(() => applyReview(all, sheet((r) => { if (r.name === 'Avial') Object.assign(r, { review: 'edit', protein: 'two' }); })), /Avial.*protein/);
   assert.throws(() => applyReview(all, sheet((r) => { if (r.name === 'Avial') Object.assign(r, { review: 'edit', diet_tag: 'chicken' }); })), /Avial.*chicken/);
   assert.throws(() => applyReview([row()], sheet(() => {})), /indb:A1|usda-fdc:5/, 'a food that is no longer in the list');
+});
+
+test('a food gets the other English words for its own name, not for what a description mentions', () => {
+  const aliases = (description: string, extraNames: string[]) =>
+    build([food({ description, extraNames })], { synonyms: [['eggplant', 'aubergine', 'brinjal']] }).candidates[0].aliases;
+  assert.deepEqual(aliases('Eggplant, raw', []), ['aubergine', 'brinjal']);
+  assert.deepEqual(aliases('Ratatouille', ['eggplant stew']), ['eggplant stew']);
+});
+test('portions read as people say them, and the one a bare "2" means comes first', () => {
+  const labels = (description: string, all: string[]) =>
+    build([food({ description, portions: all.map((label, i) => ({ label, grams: 10 + i })) })]).candidates[0].portions.map((p) => p.label);
+  assert.deepEqual(labels('Bread, white', ['cup', 'slice, crust not eaten', 'small or thin/very thin slice', 'medium or regular slice', 'large or thick slice']),
+    ['slice', 'cup', 'slice, crust not eaten', 'thin slice', 'thick slice']);
+  assert.deepEqual(labels('Apple, raw', ['cup', 'slice', 'small', 'medium', 'large']), ['medium', 'slice', 'cup', 'small', 'large'], '"2 apples" is not 2 cups');
+  assert.deepEqual(labels('Egg, whole, boiled or poached', ['cup', 'slice', 'egg']), ['egg', 'slice', 'cup']);
+  assert.deepEqual(labels('Rice, white, cooked', ['cup, cooked']), ['cup']);
+  assert.deepEqual(labels('Chicken breast, stewed', ['cup, cooked, diced', 'medium breast']), ['medium breast', 'cup, diced']);
+  assert.deepEqual(labels('Kale, raw', ['cup, cooked']), ['cup, cooked'], 'a cup of the cooked food is not a cup of the raw one');
+  assert.deepEqual(labels('Pizza, cheese', ['slice', 'slice, any size', 'medium or regular slice']), ['medium or regular slice', 'slice', 'slice, any size'], 'never two units of one name');
 });
