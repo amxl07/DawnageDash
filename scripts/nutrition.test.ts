@@ -449,7 +449,7 @@ test('in a long list the food itself comes before foods that only contain the wo
   assert.deepEqual(found('2 apples', [own('Apple, baked', 'apple'), own('Apple, raw', 'medium')]), ['Apple, raw', 'Apple, baked'], 'a unit called apple is no better than an apple');
   assert.deepEqual(found('roti', [own('Soy flour flatbread', 'roti', ['soya roti']), 'Bread, chappatti or roti']), ['Bread, chappatti or roti', 'Soy flour flatbread']);
   assert.deepEqual(found('chicken', [own('Chicken skin', 'chicken, skin only'), 'Chicken, ground, raw']), ['Chicken, ground, raw', 'Chicken skin']);
-  assert.deepEqual(found('oats', ['Oats, puffed', 'Oil, oat', { name: 'Oats', verified: false }]), ['Oats, puffed', 'Oats', 'Oil, oat'], 'unverified, but the food that was asked for');
+  assert.deepEqual(found('oats', ['Oats, puffed', 'Oil, oat', { name: 'Oats', verified: false }]), ['Oats', 'Oats, puffed', 'Oil, oat'], 'unverified, but the food that was asked for');
 });
 test('a measure finds the unit that starts with it', () => {
   const chicken = mk({ id: 'f-ch', name: 'Chicken breast, stewed', portions: [{ label: 'medium breast', base_amount: 170 }, { label: 'cup, diced', plural: 'cups, diced', base_amount: 135 }] });

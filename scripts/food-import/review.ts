@@ -1,8 +1,8 @@
 // Reads the core review sheet back: `ok` and `edit` approve a food, `drop` leaves it out, and an edited row wins.
 import { checkFood, type DietTag } from '../../client/src/lib/nutrition/food-checks';
-import { parseCsvObjects } from '../food-list/csv';
 import { formatPortions, parsePortions } from '../food-list/portions';
-import { formatAliases, parseAliases } from './candidate-csv';
+import { formatAliases, parseAliases, sheetRows } from './candidate-csv';
+import { REVIEW } from './map-old';
 import type { Candidate } from './select';
 import { MAX_NAME } from './sql';
 
@@ -43,8 +43,10 @@ export function applyReview(candidates: Candidate[], sheet: string): { rows: Can
   const notes: string[] = [];
   const dropped = new Set<string>();
   let reviewed = 0;
-  for (const r of parseCsvObjects(sheet)) {
+  const listed = new Set<string>();
+  for (const r of sheetRows('core-review.csv', sheet, REVIEW)) {
     const source = r.source.trim();
+    listed.add(source);
     const was = bySource.get(source);
     if (!was) throw new Error(`core-review.csv has "${r.name}" (${source}), which is no longer in candidates.csv: run map-old.ts again for a new sheet`);
     const answer = r.review.trim().toLowerCase();
@@ -70,6 +72,8 @@ export function applyReview(candidates: Candidate[], sheet: string): { rows: Can
       notes.push(`${was.name}: its recipe is still a draft, so it isn't verified. Set "status": "approved" in data/food-import/recipes, then build again.`);
     }
   }
+  const gone = candidates.filter((c) => c.core && !listed.has(c.source));
+  if (gone.length) notes.push(`${gone.map((c) => c.name).join(', ')}: no longer in core-review.csv, so imported as the list has them. To leave a food out, keep its row and write drop.`);
   const rows = candidates.filter((c) => !dropped.has(c.source)).map((c) => bySource.get(c.source)!);
   const names = new Set<string>();
   for (const { name } of rows) {

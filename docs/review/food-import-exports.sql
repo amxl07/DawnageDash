@@ -3,11 +3,12 @@
 --   1. data/food-import/out/old-foods.csv
 --   2. data/food-import/out/food-usage.csv
 -- Don't commit them: the out/ folder is ignored by git, and this repository is public.
--- The editor may show only the first rows; the CSV has to hold all of them (about 600 foods).
+-- Set the editor's row limit to "No limit" first. all_rows says how many rows there are, and the scripts refuse a file
+-- that has fewer.
 
 -- 1. The hand-typed foods. A coach's own custom foods have no source either, so they are left out here: the import
 --    never touches them.
-select *
+select *, count(*) over () as all_rows
 from public.food_items
 where source is null and coach_id is null
 order by lower(name), id;
@@ -30,7 +31,7 @@ with foods as (
   select saved_in, ' ' || regexp_replace(lower(written), '[^a-z0-9]+', ' ', 'g') || ' ' as written, items
   from saved
 )
-select f.id as food_id, count(distinct s.saved_in) as used_in
+select f.id as food_id, count(distinct s.saved_in) as used_in, count(*) over () as all_rows
 from foods f
 join readable s on position(f.id::text in s.items) > 0 or (btrim(f.words) <> '' and position(f.words in s.written) > 0)
 group by f.id

@@ -34,13 +34,14 @@ written permission is needed before the import goes live. USDA FoodData Central 
 
 1. `npx tsx scripts/food-import/build.ts` reads every source and writes `out/candidates.csv`, `out/excluded.csv` and `out/counts.md`.
 2. The owner runs the two read-only queries in `docs/review/food-import-exports.sql` and saves them as `out/old-foods.csv` and
-   `out/food-usage.csv`.
+   `out/food-usage.csv`, with the editor's row limit set to "No limit". A file with fewer rows than it says it has is refused.
 3. `npx tsx scripts/food-import/map-old.ts` writes two sheets to review:
    - `out/old-foods-mapping.csv`: each old food and the new one that replaces it. Foods used in plans come first. Correct
      `new_source`, or set `action` to `keep`.
    - `out/core-review.csv`: the foods to check by hand. Write `ok`, `edit` or `drop` in `review`, and correct the other
-     cells in place. It never writes over a sheet that has been started.
+     cells in place. Keep every row. It never writes over a sheet that has been started.
 4. `npx tsx scripts/food-import/make-sql.ts` writes `out/import-001.sql` and so on, `out/hide-old.sql`, `out/check.sql` and
-   `out/unhide-old.sql`. The owner applies them with `docs/review/food-import-runbook.md`. No script here touches a database.
+   `out/unhide-old.sql`. `--without-indb` leaves the Indian Nutrient Databank out, for as long as its authors haven't said
+   yes. The owner applies them with `docs/review/food-import-runbook.md`. No script here touches a database.
 
 The old list gives many foods the numbers of the food after it, so a big `kcal_diff_pct` often means the old value was wrong.

@@ -1,5 +1,6 @@
 import { readNumber } from './numbers';
 import type { Food } from './types';
+import { singular } from './words';
 
 export interface LegacyPart { text: string; name: string; quantity: number | null; unit: string | null }
 
@@ -51,28 +52,41 @@ export function searchWords(name: string): string {
   return name.replace(/\([^()]*\)/g, ' ').replace(AMOUNTS, ' ').replace(/[^a-z\s'&-]/gi, ' ').replace(/\s+/g, ' ').trim();
 }
 
-const key = (s: string) => {
-  const k = s.trim().toLowerCase();
-  return k.length > 3 && k.endsWith('s') ? k.slice(0, -1) : k;
-};
+const spelling = (s: string) => s.trim().toLowerCase();
+const key = (s: string) => singular(spelling(s));
+
+interface Names { spelled: Map<string, Food[]>; named: Map<string, Food[]>; also: Map<string, Food[]> }
+const lists = new WeakMap<Food[], Names>();
+/** The foods on offer by exact spelling, by name and by other name. Read once per list: a plan asks for every food written in it. */
+function namesIn(foods: Food[]): Names {
+  let names = lists.get(foods);
+  if (!names) {
+    names = { spelled: new Map(), named: new Map(), also: new Map() };
+    const put = (map: Map<string, Food[]>, k: string, food: Food) => { const at = map.get(k); if (at) at.push(food); else map.set(k, [food]); };
+    for (const food of foods) {
+      if (food.hidden) continue;
+      const { name, aliases } = food;
+      put(names.spelled, spelling(name), food);
+      put(names.named, key(name), food);
+      new Set(aliases.map(key)).forEach((k) => put(names!.also, k, food));
+    }
+    lists.set(foods, names);
+  }
+  return names;
+}
 
 const VALUES = ['serving_size', 'serving_unit', 'calories', 'protein', 'carbs', 'fats'] as const;
 
 /**
- * The foods a written name means: exact name or alias only (case-insensitive, trailing "s" tolerated), never a partial match.
+ * The foods a written name means: exact name or alias only (case-insensitive, singular or plural), never a partial match.
  * The same spelling comes before a plural, a food's own name before another food's alias, and a verified food before an
  * unverified one.
  */
 export function foodsNamed(name: string, foods: Food[]): Food[] {
   const k = key(name);
   if (!k) return [];
-  const offered = foods.filter((f) => !f.hidden);
-  const spelled = name.trim().toLowerCase();
-  const known = [
-    offered.filter((f) => f.name.trim().toLowerCase() === spelled),
-    offered.filter((f) => key(f.name) === k),
-    offered.filter((f) => f.aliases.some((a) => key(a) === k)),
-  ].find((found) => found.length > 0) ?? [];
+  const { spelled, named, also } = namesIn(foods);
+  const known = spelled.get(spelling(name)) ?? named.get(k) ?? also.get(k) ?? [];
   return known.some((f) => f.verified) ? known.filter((f) => f.verified) : known;
 }
 

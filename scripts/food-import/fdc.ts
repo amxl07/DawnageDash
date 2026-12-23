@@ -12,6 +12,8 @@ export interface FdcPortion { label: string; grams: number }
 export interface FdcFood {
   fdcId: number; set: FdcSet; description: string; category: string | null;
   kcal: number; protein: number; carbs: number; fat: number; portions: FdcPortion[]; extraNames: string[];
+  /** What the survey counts when someone names no amount, in grams. */
+  usual?: number;
 }
 export interface FdcExcluded { fdcId: number; description: string; reason: string }
 
@@ -83,24 +85,35 @@ export function portionLabel(raw: string): string | null {
   return !label || NOT_A_MEASURE.test(label) ? null : label;
 }
 
+/** `written` of a food weighs `weight` grams: the unit to store for one of them. FNDDS gives no amount but writes it in the label. */
+export function readPortion(label: string, written: number | null, weight: number): FdcPortion {
+  let amount = written ?? 1;
+  // "6 oz container" is one container, "1/2 bagel" is half of one.
+  const leading = /^(\d+)\/(\d+) (?=\S)/.exec(label) ?? /^(\d+(?:\.\d+)?) (?=(?:cups?|tbsp|tsp|slices?|pieces?)\b|[a-z]+s$)/.exec(label);
+  if (leading && written === null) {
+    amount = Number(leading[1]) / Number(leading[2] ?? 1);
+    label = label.slice(leading[0].length);
+  }
+  if (amount > 1 && !PREFERRED.slice(0, 3).some((u) => label.startsWith(u))) {
+    label = label.replace(/^[^,(]*[^,( ]/, (noun) => noun.replace(/\S+$/, singular));
+  }
+  // "0.5 container (4 oz)" weighs 113 g: some rows count what is in the label again, so the weight it states decides.
+  const says = /\((\d+(?:\.\d+)?) (oz|lb|g)\)/.exec(label);
+  if (says && amount !== 1) {
+    const stated = Number(says[1]) * { oz: 28.35, lb: 453.6, g: 1 }[says[2] as 'oz' | 'lb' | 'g'];
+    if (Math.abs(Math.log(weight / stated)) < Math.abs(Math.log(weight / amount / stated))) amount = 1;
+  }
+  return { label, grams: Math.round((weight / amount) * 100) / 100 };
+}
+
 function toPortion(row: Row, units: Map<string, string>): FdcPortion | null {
   const weight = Number(row.gram_weight);
   if (!(weight > 0)) return null;
   const known = row.measure_unit_id !== UNDETERMINED ? units.get(row.measure_unit_id) : undefined;
   // With an unknown unit, FNDDS says it in the description ("1 cup"; its modifier is a code), SR Legacy in the modifier.
-  let label = portionLabel(known ? [known, row.modifier].filter(Boolean).join(', ') : row.portion_description || row.modifier);
+  const label = portionLabel(known ? [known, row.modifier].filter(Boolean).join(', ') : row.portion_description || row.modifier);
   if (!label) return null;
-  let amount = Number(row.amount) > 0 ? Number(row.amount) : 1;
-  // FNDDS writes the amount in the description. "6 oz container" is one container, "1/2 bagel" is half of one.
-  const leading = /^(\d+)\/(\d+) (?=\S)/.exec(label) ?? /^(\d+(?:\.\d+)?) (?=(?:cups?|tbsp|tsp|slices?|pieces?)\b)/.exec(label);
-  if (leading && !row.amount) {
-    amount = Number(leading[1]) / Number(leading[2] ?? 1);
-    label = label.slice(leading[0].length);
-  }
-  if (amount > 1 && !PREFERRED.slice(0, 3).some((u) => label!.startsWith(u))) {
-    label = label.replace(/^[^,(]*[^,( ]/, (noun) => noun.replace(/\S+$/, singular));
-  }
-  return { label, grams: Math.round((weight / amount) * 100) / 100 };
+  return readPortion(label, Number(row.amount) > 0 ? Number(row.amount) : null, weight);
 }
 
 const rank = (label: string): number => {
@@ -125,7 +138,7 @@ export function readFdcFolder(dir: string): { foods: FdcFood[]; excluded: FdcExc
   const surveyCategories = new Map<string, string>();
   for (const r of optional('wweia_food_category.csv')) surveyCategories.set(r.wweia_food_category, r.wweia_food_category_description);
 
-  const foods = new Map<string, { set: FdcSet; description: string; category: string | null; found: Map<ValueName, { value: number; at: number }>; portions: FdcPortion[]; extraNames: string[] }>();
+  const foods = new Map<string, { set: FdcSet; description: string; category: string | null; found: Map<ValueName, { value: number; at: number }>; portions: FdcPortion[]; extraNames: string[]; usual?: number }>();
   for (const r of csvRows(file('food.csv'))) {
     const set = SETS[r.data_type];
     if (!set) continue;   // sample and sub-sample rows
@@ -156,6 +169,7 @@ export function readFdcFolder(dir: string): { foods: FdcFood[]; excluded: FdcExc
   for (const r of optional('food_portion.csv')) {
     const portion = foods.has(r.fdc_id) ? toPortion(r, units) : null;
     if (portion) foods.get(r.fdc_id)!.portions.push(portion);
+    if (r.portion_description === 'Quantity not specified' && Number(r.gram_weight) > 0) foods.get(r.fdc_id)!.usual = Number(r.gram_weight);
   }
 
   const extraTypes = new Set<string>();
@@ -173,7 +187,7 @@ export function readFdcFolder(dir: string): { foods: FdcFood[]; excluded: FdcExc
     out.foods.push({
       fdcId: Number(id), set: f.set, description: f.description, category: f.category,
       kcal: value('kcal'), protein: value('protein'), carbs: value('carbs'), fat: value('fat'),
-      portions: choosePortions(f.portions), extraNames: f.extraNames,
+      portions: choosePortions(f.portions), extraNames: f.extraNames, ...(f.usual ? { usual: f.usual } : {}),
     });
   }
   return out;

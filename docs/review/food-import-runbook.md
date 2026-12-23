@@ -11,13 +11,13 @@ Never commit anything from `data/food-import/out/`, and never paste a password o
 All of these have to be true. If one isn't, stop.
 
 - **The pull request "Food database: USDA and Indian Nutrient Databank import" is merged and live.** It has the credit line that the data needs.
-- **The authors of the Indian Nutrient Databank have said yes in writing.** Their files carry no licence. Without it, take the `indb:` rows out of `out/candidates.csv` first.
+- **You know which way to go with the Indian Nutrient Databank.** Its files carry no licence, so its foods need the authors' yes in writing. Without it, leave them out in step 1.
 - **Migration 18 is applied** (confirmed on 23 December 2026).
-- **The review sheets are filled in:** `out/core-review.csv` and `out/old-foods-mapping.csv`. In Excel, save them as **CSV UTF-8**.
+- **You have an hour or two for the review** in step 1. It is what decides which numbers go into plans.
 
 ## 1. Export the old foods and make the files
 
-1. In the Supabase SQL editor, run the two queries in [food-import-exports.sql](food-import-exports.sql), one at a time. They only read. Save the results as `data/food-import/out/old-foods.csv` and `data/food-import/out/food-usage.csv`.
+1. In the Supabase SQL editor, run the two queries in [food-import-exports.sql](food-import-exports.sql), one at a time. They only read. Set the editor's row limit to **No limit** first: a short export would leave foods out, so the scripts refuse one. Save the results as `data/food-import/out/old-foods.csv` and `data/food-import/out/food-usage.csv`.
 2. On a computer with this repository and the USDA files in `data/usda/raw/`:
 
    ```sh
@@ -25,11 +25,16 @@ All of these have to be true. If one isn't, stop.
    npx tsx scripts/food-import/map-old.ts
    ```
 
-3. Review the two sheets. Then make the SQL:
+   This writes the two sheets to review.
+
+3. Review `out/core-review.csv` (write `ok`, `edit` or `drop` in the `review` column) and `out/old-foods-mapping.csv` (which new food replaces each old one). Keep every row and column. In Excel or Google Sheets, save them as **CSV UTF-8** with commas.
+4. Make the SQL:
 
    ```sh
    npx tsx scripts/food-import/make-sql.ts
    ```
+
+   **Without the yes of the Indian Nutrient Databank's authors**, add `--without-indb`. Its dishes are then left out, and an old food that only one of them would replace stays in the search.
 
    It prints what it wrote and anything that needs a look. An error names the food to correct. Nothing is written until that is fixed.
 
@@ -54,7 +59,11 @@ This import touches one table, `food_items`. As an extra, export that table as C
 
 Coaches see the new foods as soon as they reload the page. Until step 4, old and new foods are both in the search.
 
+**Try one real plan before step 4.** Open a client's older plan, written as text, in the builder and look at what **Convert to items** suggests. Close it without saving. If a suggestion is a wrong food, stop and send its name. Nothing is hidden yet, and step 3 can still be undone.
+
 ## 4. Hide the old foods
+
+**Keep a copy of `out/unhide-old.sql` somewhere safe first.** It is the way back.
 
 Run `out/hide-old.sql` the same way. Old foods without a new one, such as "5 star", stay. So does every food a coach added.
 
@@ -81,7 +90,7 @@ Run `out/hide-old.sql` the same way. Old foods without a new one, such as "5 sta
 
 ## If something goes wrong
 
-**To bring the old foods back**, run `out/unhide-old.sql`. It shows again exactly what `hide-old.sql` hid. This is always safe.
+**To bring the old foods back**, run `out/unhide-old.sql`. It shows again exactly what `hide-old.sql` hid. This is always safe. If you made the files more than once, the newest one brings back everything the earlier ones hid.
 
 **To take the new foods out as well**, first check that no plan or template uses them. It only reads:
 

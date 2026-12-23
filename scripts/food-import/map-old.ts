@@ -10,7 +10,7 @@ import type { FoodRow } from '../../client/src/lib/nutrition/food-checks';
 import { parseCsvObjects, toCsv } from '../food-list/csv';
 import { formatPortions } from '../food-list/portions';
 import { DATA, OUT } from './build';
-import { candidatesFromCsv, candidatesToCsv, formatAliases } from './candidate-csv';
+import { candidatesFromCsv, candidatesToCsv, formatAliases, sheetRows } from './candidate-csv';
 import { readSynonyms, singular, wordsOf, type Candidate } from './select';
 
 export interface OldFoodMatch {
@@ -129,19 +129,28 @@ export const mappingToCsv = (matches: OldFoodMatch[]): string => toCsv([MAPPING,
   m.oldId, m.oldName, String(m.oldKcal), String(m.usedIn), m.match?.source ?? '', m.match?.name ?? '', String(m.match?.kcal ?? ''), String(m.kcalDiffPct ?? ''), m.action])]);
 
 export interface MappingRow { oldId: string; oldName: string; newSource: string | null; action: 'hide' | 'keep' }
-export const mappingFromCsv = (text: string): MappingRow[] => parseCsvObjects(text).map((r) => {
+export const mappingFromCsv = (text: string): MappingRow[] => sheetRows('old-foods-mapping.csv', text, ['old_id', 'old_name', 'new_source', 'action']).map((r) => {
   const action = r.action.trim().toLowerCase();
   if (action !== 'hide' && action !== 'keep') throw new Error(`"${r.old_name}": the action is "${r.action}"; it has to be hide or keep`);
   return { oldId: r.old_id.trim(), oldName: r.old_name, newSource: r.new_source.trim() || null, action };
 });
 
+export const REVIEW = ['source', 'name', 'aliases', 'category', 'diet_tag', 'calories', 'protein', 'carbs', 'fats', 'portions', 'flags', 'review'];
 export const coreToCsv = (core: Candidate[]): string => toCsv([
-  ['source', 'name', 'aliases', 'category', 'diet_tag', 'calories', 'protein', 'carbs', 'fats', 'portions', 'flags', 'review'],
+  REVIEW,
   ...core.map((c) => [c.source, c.name, formatAliases(c.aliases), c.category ?? '', c.diet_tag ?? '', String(c.calories), String(c.protein), String(c.carbs),
     String(c.fats), formatPortions(c.portions), c.flags.join(' '), '']),
 ]);
 
 // ---- Command line
+
+/** The rows of an export. The SQL editor can stop at a number of rows, so each row says how many there are in all. */
+export function wholeExport(name: string, text: string): Record<string, string>[] {
+  const rows = parseCsvObjects(text);
+  const all = Number(rows[0]?.all_rows ?? rows.length);
+  if (all !== rows.length) throw new Error(`${name} has ${rows.length} of ${all} rows. In the SQL editor, set the row limit to "No limit" and export it again.`);
+  return rows;
+}
 
 /** Excel opens a CSV as UTF-8 only when it starts with this mark. */
 const BOM = '\ufeff';
@@ -149,7 +158,7 @@ const BOM = '\ufeff';
 function main(): void {
   const read = (name: string, dir = OUT): Record<string, string>[] | null => {
     const file = path.join(dir, name);
-    return fs.existsSync(file) ? parseCsvObjects(fs.readFileSync(file, 'utf8')) : null;
+    return fs.existsSync(file) ? wholeExport(name, fs.readFileSync(file, 'utf8')) : null;
   };
   const candidatesFile = path.join(OUT, 'candidates.csv');
   if (!fs.existsSync(candidatesFile)) throw new Error('No out/candidates.csv yet: run scripts/food-import/build.ts first');

@@ -58,9 +58,9 @@ const foods = [
 ];
 save('candidates.csv', csv([HEAD, ...foods]));
 save('import-009.sql', 'left over from a bigger run');
-save('old-foods-mapping.csv', csv([['old_id', 'old_name', 'old_kcal', 'used_in', 'new_source', 'new_name', 'new_kcal', 'kcal_diff_pct', 'action'],
+const sheet = (...more) => save('old-foods-mapping.csv', csv([['old_id', 'old_name', 'old_kcal', 'used_in', 'new_source', 'new_name', 'new_kcal', 'kcal_diff_pct', 'action'],
   [id.rice, 'Rice (cooked)', 130, 1, 'usda-fdc:9', 'Rice, white, cooked', 130, 0, 'hide'], [id.hidden, 'Rice cooked', 130, 0, 'usda-fdc:9', 'Rice, white, cooked', 130, 0, 'hide'],
-  [id.star, '5 star', 449, 1, '', '', '', '', 'keep'], [id.custom, 'Rice cooked', 130, 0, 'usda-fdc:9', 'Rice, white, cooked', 130, 0, 'hide']]));
+  [id.star, '5 star', 449, 1, '', '', '', '', 'keep'], ...more]));
 
 // ---------------------------------------------------------------- the owner's two exports
 const [, exportFoods, exportUsage] = /^([\s\S]*?;)\s*\n([\s\S]*)$/.exec(read('docs/review/food-import-exports.sql'));
@@ -73,7 +73,16 @@ await step('the exports hold the old shared foods and how many plans and templat
 });
 
 // ---------------------------------------------------------------- the import
-const made = spawnSync('npx', ['tsx', 'scripts/food-import/make-sql.ts', dir, '--batch', '4'], { cwd: root, encoding: 'utf8' });
+const make = () => spawnSync('npx', ['tsx', 'scripts/food-import/make-sql.ts', dir, '--batch', '4'], { cwd: root, encoding: 'utf8' });
+await step("a coach's own food in the sheet is refused, and nothing is written", async () => {
+  sheet([id.custom, 'A coach\'s rice', 130, 0, 'usda-fdc:9', 'Rice, white, cooked', 130, 0, 'hide']);
+  const refused = make();
+  assert.notEqual(refused.status, 0);
+  assert.match(refused.stderr, /A coach's rice/);
+  assert.equal(fs.existsSync(path.join(dir, 'hide-old.sql')), false);
+});
+sheet();
+const made = make();
 if (made.status !== 0) { console.log(`not ok - make-sql.ts\n${made.stderr}`); process.exit(1); }
 const files = fs.readdirSync(dir).filter((f) => /^import-\d+\.sql$/.test(f)).sort();
 const sql = (name) => fs.readFileSync(path.join(dir, name), 'utf8');
@@ -102,7 +111,8 @@ await step('the import adds every food, word for word', async () => {
 await step('old foods are hidden, not deleted, and nothing else changes', async () => {
   const now = new Map((await everything()).map((r) => [r.id, r]));
   for (const row of before) assert.deepEqual(now.get(row.id), { ...row, hidden: row.id === id.rice ? true : row.hidden }, row.name);
-  assert.equal(now.get(id.custom).hidden, false, "a coach's own food stays, even when the sheet says hide");
+  await q(sql('hide-old.sql').replaceAll(id.rice, id.custom));
+  assert.deepEqual((await everything()).find((r) => r.id === id.custom), now.get(id.custom), "a coach's own food stays, even when the file names it");
 });
 
 await step('the check finds what was expected', async () => {

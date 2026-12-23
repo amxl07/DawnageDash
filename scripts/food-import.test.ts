@@ -7,12 +7,13 @@ import { test } from 'node:test';
 import { parseCsvObjects, toCsv } from './food-list/csv';
 import { formatPortions, parsePortions } from './food-list/portions';
 import { candidatesFromCsv, candidatesToCsv } from './food-import/candidate-csv';
-import { csvRows, portionLabel, readFdcFolder, type FdcFood } from './food-import/fdc';
+import { csvRows, portionLabel, readFdcFolder, readPortion, type FdcFood } from './food-import/fdc';
 import { englishDishName, readIndbDishes } from './food-import/indb';
 import type { FoodRow } from '../client/src/lib/nutrition/food-checks';
+import { makeSql } from './food-import/make-sql';
 import { applyReview } from './food-import/review';
 import { hideSql, importSql } from './food-import/sql';
-import { coreSources, coreToCsv, mappingFromCsv, mappingToCsv, matchOldFoods } from './food-import/map-old';
+import { coreSources, coreToCsv, mappingFromCsv, mappingToCsv, matchOldFoods, wholeExport } from './food-import/map-old';
 import { readRecipes, recipeCandidate, type Recipe } from './food-import/recipe';
 import { buildCandidates, readSelection, readSynonyms, type Candidate, type Selection } from './food-import/select';
 
@@ -94,6 +95,15 @@ test('portion labels read as plain household measures', () => {
     ['1 cookie (include Oreos)', 'cookie'],
   ];
   for (const [raw, expected] of cases) assert.equal(portionLabel(raw), expected, raw);
+});
+
+test('one of several is that part of the weight, unless the label already says what one weighs', () => {
+  assert.deepEqual(readPortion('cup', 0.5, 122), { label: 'cup', grams: 244 });
+  assert.deepEqual(readPortion('container (4 oz)', 0.5, 113), { label: 'container (4 oz)', grams: 113 }, 'not 226 g for a 4 oz yogurt');
+  assert.deepEqual(readPortion('package (5 oz)', 5, 142), { label: 'package (5 oz)', grams: 142 }, 'not 28 g for a 5 oz cheese');
+  assert.deepEqual(readPortion('slices (1 oz)', 2, 56.7), { label: 'slice (1 oz)', grams: 28.35 }, 'two of an ounce each');
+  assert.deepEqual(readPortion('10 chips', null, 20), { label: 'chip', grams: 2 });
+  assert.deepEqual(readPortion('6 oz container', null, 170), { label: '6 oz container', grams: 170 });
 });
 
 test('FNDDS additional descriptions become extraNames', () => {
@@ -199,12 +209,38 @@ test('one row per food, by source priority', () => {
     ['usda-fdc:203', 'same as usda-fdc:101'], ['usda-fdc:301', 'same as usda-fdc:101'], ['usda-fdc:302', 'same as usda-fdc:204']]);
 });
 
+test('a plural or a survey note is no other food, and the household portions of the row left out stay', () => {
+  const cup = [{ label: 'cup', grams: 144 }];
+  const r = build([
+    food({ fdcId: 101, set: 'foundation', description: 'Strawberries, raw', portions: [] }),
+    food({ fdcId: 201, set: 'fndds', description: 'Strawberry, raw', portions: cup, extraNames: ['garden strawberries'] }),
+    food({ fdcId: 202, set: 'fndds', description: 'Walnuts, excluding honey roasted' }),
+  ]);
+  assert.deepEqual(r.candidates.map((c) => [c.name, c.portions.map((p) => p.base_amount), c.aliases]), [['Strawberries, raw', [144], ['garden strawberries']], ['Walnuts', [], []]]);
+});
+
+test("a dish isn't called what it's made with, and a food with another word in its name isn't the food", () => {
+  const all = build([
+    food({ fdcId: 1, description: 'Burrito, with beans, no cheese', extraNames: ['rice', 'bean burrito'] }),
+    food({ fdcId: 2, description: 'Oatmeal, instant, maple flavored', extraNames: ['brown sugar', 'instant packet'] }),
+    food({ fdcId: 3, description: 'Pie, pineapple cream', extraNames: ['pineapple'] }),
+    food({ fdcId: 4, description: 'Cookie, chocolate sandwich', extraNames: ['Oreo'] }),
+    food({ fdcId: 5, description: 'Rice, cooked' }), food({ fdcId: 6, description: 'Sugar, brown' }), food({ fdcId: 7, description: 'Pineapple, raw', extraNames: ['pineapple'] }),
+    food({ fdcId: 8, description: 'Rice, fried, with shrimp' }), food({ fdcId: 9, description: 'Shrimp, grilled' }), food({ fdcId: 10, description: 'Crustaceans, shrimp, raw' }),
+  ], { synonyms: [['shrimp', 'prawns']] }).candidates;
+  assert.deepEqual(Object.fromEntries(all.map((c) => [c.name, c.aliases])), {
+    'Burrito, with beans, no cheese': ['bean burrito'], 'Oatmeal, instant, maple flavored': ['instant packet'], 'Pie, pineapple cream': [],
+    'Cookie, chocolate sandwich': ['Oreo'], 'Rice, cooked': [], 'Sugar, brown': [], 'Pineapple, raw': ['pineapple'],
+    'Rice, fried, with shrimp': ['Rice, fried, with shrimp (prawns)'], 'Shrimp, grilled': ['prawns'], 'Crustaceans, shrimp, raw': ['prawns'],
+  });
+});
+
 test('synonyms add the other English names, never Hindi', () => {
   const aliases = (description: string, over: Partial<FdcFood> = {}) => build([food({ description, ...over })], { synonyms: SYNONYMS }).candidates[0].aliases;
   assert.deepEqual(aliases('Eggplant, raw'), ['aubergine', 'brinjal']);
   assert.ok(aliases('Peppers, bell, green, raw').includes('capsicum'), 'USDA turns names round');
   assert.ok(aliases('Beef, ground, 80% lean, raw').includes('minced beef'));
-  assert.ok(aliases('Bread, whole-wheat').includes('wholemeal'));
+  assert.ok(aliases('Bread, whole-wheat').includes('Bread, whole-wheat (wholemeal)'));
   assert.ok(aliases('Cookies, oatmeal').includes('biscuit'), 'a plural is the same word');
   assert.ok(aliases('Bread, chappatti or roti').includes('chapati'));
   // Words that mean two things are added to the right food and never matched on.
@@ -265,8 +301,25 @@ test('values are rounded per 100 g, and a tiny negative reads as 0', () => {
 test('portions become household units with a plural, and ounces are left to the builder', () => {
   const portions = ['cup, chopped', 'cup', 'tbsp', 'slice, thin', 'medium', 'large (3" dia)', 'leaf', 'berry', 'cup slices', 'oz'].map((label) => ({ label, grams: 10 }));
   assert.deepEqual(build([food({ description: 'Carrots, raw', portions })]).candidates[0].portions.map((p) => [p.label, p.plural, p.base_amount]), [
-    ['medium', undefined, 10], ['cup, chopped', 'cups, chopped', 10], ['cup', 'cups', 10], ['tbsp', undefined, 10], ['slice, thin', 'slices, thin', 10],
-    ['large (3" dia)', undefined, 10], ['leaf', 'leaves', 10], ['berry', 'berries', 10], ['cup slices', 'cups slices', 10]]);
+    ['medium', undefined, 10], ['large (3" dia)', undefined, 10], ['leaf', 'leaves', 10], ['berry', 'berries', 10], ['cup, chopped', 'cups, chopped', 10],
+    ['cup', 'cups', 10], ['tbsp', undefined, 10], ['slice, thin', 'slices, thin', 10], ['cup slices', 'cups slices', 10]]);
+});
+
+test("USDA's usual amount of a food says which unit a bare number means", () => {
+  assert.deepEqual([byId('fndds', 201).usual, byId('fndds', 204).usual, byId('sr_legacy', 301).usual], [244, undefined, undefined]);
+  const labels = (description: string, usual: number, all: [string, number][]) =>
+    build([food({ description, usual, portions: all.map(([label, grams]) => ({ label, grams })) })]).candidates[0].portions.map((p) => p.label);
+  assert.deepEqual(labels('Pie, pumpkin', 150, [['pie', 1200], ['cup', 250], ['slice', 150]]), ['slice', 'cup', 'pie'], '"2 pie" is two slices');
+  assert.deepEqual(labels('Watermelon, raw', 78, [['medium melon', 5200], ['cup', 155]]), ['cup', 'medium melon']);
+  assert.deepEqual(labels('Avocado, raw', 30, [['slice', 15], ['cup', 150], ['fruit', 150]]), ['fruit', 'slice', 'cup']);
+  assert.deepEqual(labels('Onions, raw', 15, [['cup', 160], ['slice', 15], ['whole', 148]]), ['whole', 'slice', 'cup'], '"1 onion" is not a slice');
+  assert.deepEqual(labels('Strawberries, raw', 144, [['cup', 144], ['berry', 12]]), ['berry', 'cup'], 'never the cup because it is the usual amount');
+});
+
+test('plurals are words people know', () => {
+  const plural = (label: string) => build([food({ description: 'Food', portions: [{ label, grams: 10 }] })]).candidates[0].portions[0].plural;
+  assert.deepEqual(['tomato', 'baby potato', 'half', 'loaf (13" long)', 'tbsp chopped', 'cup sliced', 'mango', 'egg jumbo (4" x 2")'].map(plural),
+    ['tomatoes', 'baby potatoes', 'halves', 'loaves (13" long)', undefined, 'cups sliced', 'mangoes', undefined]);
 });
 
 test('meat, fish and eggs are tagged from the category when the name says nothing', () => {
@@ -488,6 +541,48 @@ test('the review sheet wins for the foods someone reviewed', () => {
   assert.throws(() => applyReview(all, sheet((r) => { if (r.name === 'Avial') Object.assign(r, { review: 'edit', protein: 'two' }); })), /Avial.*protein/);
   assert.throws(() => applyReview(all, sheet((r) => { if (r.name === 'Avial') Object.assign(r, { review: 'edit', diet_tag: 'chicken' }); })), /Avial.*chicken/);
   assert.throws(() => applyReview([row()], sheet(() => {})), /indb:A1|usda-fdc:5/, 'a food that is no longer in the list');
+
+  const core = all.map((c) => ({ ...c, core: true }));
+  assert.equal(applyReview(core, `${sheet(() => {})}\n,,,,,,,,,,,\n`).rows.length, 4, 'Excel leaves empty rows');
+  assert.throws(() => applyReview(core, sheet(() => {}).replace(/,/g, ';')), /core-review\.csv.*comma/, 'Excel in some languages saves with semicolons');
+  const cut = sheet(() => {}).split('\n').filter((line) => !line.includes('Avial')).join('\n');
+  assert.match(applyReview(core, cut).notes.join('\n'), /Avial.*drop/, 'a row someone deleted');
+});
+
+const OLD = (id: string, name: string, hidden = 'false', all = '2') => ({ id, name, hidden, coach_id: '', source: '', serving_size: '100', serving_unit: 'g', calories: '100', all_rows: all });
+const csv = (rows: Record<string, string>[]) => toCsv([Object.keys(rows[0]), ...rows.map((r) => Object.values(r))]);
+const MAPPING = [
+  { old_id: ID[0], old_name: 'Avial', new_source: 'indb:A1', action: 'hide' },
+  { old_id: ID[1], old_name: 'Apple', new_source: row().source, action: 'hide' },
+];
+const inputs = (over: Partial<Parameters<typeof makeSql>[0]> = {}) => ({
+  candidates: candidatesToCsv([row({ core: true }), row({ source: 'indb:A1', name: 'Avial', core: true })]),
+  core: coreToCsv([row(), row({ source: 'indb:A1', name: 'Avial' })]), mapping: csv(MAPPING), old: csv([OLD(ID[0], 'Avial'), OLD(ID[1], 'Apple')]), unhide: null, ...over,
+});
+
+test('the import can leave the databank out, whatever Excel did to the list', () => {
+  const all = makeSql(inputs());
+  assert.deepEqual([all.rows.length, all.toHide.length], [2, 2]);
+  const { rows, toHide, notes } = makeSql(inputs({ candidates: inputs().candidates.replaceAll('true', 'TRUE').replaceAll('false', 'FALSE') }), { withoutIndb: true });
+  assert.deepEqual(rows.map((r) => [r.source, r.verified]), [[row().source, true]], 'still verified');
+  assert.deepEqual(toHide.map((m) => m.oldName), ['Apple'], 'an old food whose new one is left out stays in the search');
+  assert.match(notes.join('\n'), /Avial/);
+  assert.throws(() => candidatesFromCsv(inputs().candidates.replace('true', 'maybe')), /maybe/);
+});
+
+test('an export that was cut short is refused', () => {
+  const rows = [OLD(ID[0], 'Avial'), OLD(ID[1], 'Apple')];
+  assert.equal(wholeExport('old-foods.csv', csv(rows)).length, 2);
+  assert.throws(() => wholeExport('old-foods.csv', csv(rows.slice(0, 1))), /old-foods\.csv.*1 of 2/);
+  assert.throws(() => makeSql(inputs({ old: csv([OLD(ID[0], 'Avial', 'false', '1')]) })), /Apple/, 'and a sheet with foods the export lacks');
+});
+
+test('making the files again after the import never loses the way back', () => {
+  const first = makeSql(inputs());
+  const later = makeSql(inputs({ old: csv([OLD(ID[0], 'Avial', 'true'), OLD(ID[1], 'Apple', 'true')]), unhide: first.files['unhide-old.sql'] }));
+  assert.ok(ID.every((id) => later.files['unhide-old.sql'].includes(id)));
+  const lost = makeSql(inputs({ old: csv([OLD(ID[0], 'Avial', 'true'), OLD(ID[1], 'Apple', 'true')]) }));
+  assert.match(lost.notes.join('\n'), /unhide-old\.sql/, 'without the first file it says so');
 });
 
 test('a food gets the other English words for its own name, not for what a description mentions', () => {
@@ -501,10 +596,17 @@ test('portions read as people say them, and the one a bare "2" means comes first
     build([food({ description, portions: all.map((label, i) => ({ label, grams: 10 + i })) })]).candidates[0].portions.map((p) => p.label);
   assert.deepEqual(labels('Bread, white', ['cup', 'slice, crust not eaten', 'small or thin/very thin slice', 'medium or regular slice', 'large or thick slice']),
     ['slice', 'cup', 'slice, crust not eaten', 'thin slice', 'thick slice']);
-  assert.deepEqual(labels('Apple, raw', ['cup', 'slice', 'small', 'medium', 'large']), ['medium', 'slice', 'cup', 'small', 'large'], '"2 apples" is not 2 cups');
+  assert.deepEqual(labels('Apple, raw', ['cup', 'slice', 'small', 'medium', 'large']), ['medium', 'large', 'small', 'slice', 'cup'], '"2 apples" is not 2 cups');
   assert.deepEqual(labels('Egg, whole, boiled or poached', ['cup', 'slice', 'egg']), ['egg', 'slice', 'cup']);
+  assert.deepEqual(labels('Almonds', ['cup', '100 calorie package', 'nut']), ['nut', 'cup', '100 calorie package'], '"10 almonds" is not 10 cups');
+  assert.deepEqual(labels('Tomatoes, raw', ['slice', 'cup', 'grape tomato', 'plum tomato', 'whole']), ['whole', 'grape tomato', 'plum tomato', 'slice', 'cup']);
+  assert.deepEqual(labels('Carrots, raw', ['cup', 'baby carrot', 'regular carrot'])[0], 'regular carrot');
+  assert.deepEqual(labels('Egg, white, raw', ['cup', 'egg white'])[0], 'egg white');
+  assert.deepEqual(labels('Egg, whole, raw, fresh', ['medium', 'cup', 'small', 'large'])[0], 'medium');
+  assert.deepEqual(labels('Bagel', ['small', 'large', 'miniature', 'regular'])[0], 'regular');
+  assert.deepEqual(labels('Rice cake', ['cup', 'small or medium single serving bag', 'cake'])[0], 'cake');
   assert.deepEqual(labels('Rice, white, cooked', ['cup, cooked']), ['cup']);
   assert.deepEqual(labels('Chicken breast, stewed', ['cup, cooked, diced', 'medium breast']), ['medium breast', 'cup, diced']);
   assert.deepEqual(labels('Kale, raw', ['cup, cooked']), ['cup, cooked'], 'a cup of the cooked food is not a cup of the raw one');
-  assert.deepEqual(labels('Pizza, cheese', ['slice', 'slice, any size', 'medium or regular slice']), ['medium or regular slice', 'slice', 'slice, any size'], 'never two units of one name');
+  assert.deepEqual(labels('Pizza, cheese', ['slice', 'slice, any size', 'medium or regular slice']), ['slice', 'slice, any size', 'medium or regular slice'], 'never two units of one name');
 });
