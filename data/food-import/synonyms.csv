@@ -14,7 +14,7 @@ potato chips,crisps*
 cornstarch,cornflour
 powdered sugar,icing sugar,confectioners sugar
 whole wheat,wholemeal
-all-purpose flour,plain flour
+all-purpose flour,plain flour,white flour*
 cassava,yuca,tapioca*
 jaggery,panela
 semolina,cream of wheat
@@ -94,3 +94,7 @@ applesauce,apple puree
 butternut squash,butternut pumpkin
 king mackerel,kingfish,seer fish
 pita,pitta bread
+ginger root,ginger*
+kiwi fruit,kiwi*
+green peas,peas*
+whole wheat bread,wholemeal bread,brown bread*

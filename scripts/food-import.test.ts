@@ -8,6 +8,8 @@ import { formatPortions, parsePortions } from './food-list/portions';
 import { candidatesFromCsv, candidatesToCsv } from './food-import/candidate-csv';
 import { csvRows, portionLabel, readFdcFolder, type FdcFood } from './food-import/fdc';
 import { englishDishName, readIndbDishes } from './food-import/indb';
+import type { FoodRow } from '../client/src/lib/nutrition/food-checks';
+import { coreSources, mappingFromCsv, mappingToCsv, matchOldFoods } from './food-import/map-old';
 import { readRecipes, recipeCandidate, type Recipe } from './food-import/recipe';
 import { buildCandidates, readSelection, readSynonyms, type Candidate, type Selection } from './food-import/select';
 
@@ -166,6 +168,7 @@ test('the dishes we keep have English names, descriptions and values of cooked f
 const food = (over: Partial<FdcFood> & { description: string }): FdcFood => ({
   fdcId: 1, set: 'sr_legacy', category: null, kcal: 100, protein: 5, carbs: 15, fat: 2.2, portions: [], extraNames: [], ...over,
 });
+const WORDS = [['eggplant', 'brinjal', 'aubergine'], ['yogurt', 'curd*']];
 const NOTHING: Selection = { excludeCategories: { foundation: [], fndds: [], sr_legacy: [] }, excludeKeywords: [] };
 const build = (fdcFoods: FdcFood[], over: Partial<Parameters<typeof buildCandidates>[0]> = {}) =>
   buildCandidates({ fdc: fdcFoods, indb: [], recipes: [], selection: NOTHING, synonyms: [], core: new Set(), ...over });
@@ -308,6 +311,16 @@ test('the diet of a recipe is the diet of its ingredients', () => {
   assert.deepEqual([made(1), made(1, 2), made(1, 2, 3)], [null, 'egg', 'non_veg']);
 });
 
+test("a dish isn't also called what's in it", () => {
+  const dish = { code: 'ASC219', name: 'Avial', description: 'mixed vegetables in coconut and yogurt', kcal: 125, protein: 2.5, carbs: 8.5, fat: 8.9, portion: null };
+  assert.deepEqual(build([], { indb: [dish], synonyms: WORDS }).candidates[0].aliases, ['mixed vegetables in coconut and yogurt']);
+});
+
+test('the egg of a duck is an egg', () => {
+  const tags = build(['Egg, duck, whole, fresh, raw', 'Egg, turkey, whole, fresh, raw', 'Egg, scrambled, with ham', 'Duck, raw'].map((description, i) => food({ fdcId: i + 1, description }))).candidates;
+  assert.deepEqual(tags.map((c) => c.diet_tag), ['egg', 'egg', 'non_veg', 'non_veg']);
+});
+
 test('a missing ingredient names the recipe', () => {
   const recipe = { ...riceAndWater, ingredients: [{ source: 'usda-fdc:404', grams: 100 }] };
   assert.throws(() => recipeCandidate(recipe, pantry), /Plain rice.*usda-fdc:404/);
@@ -331,4 +344,67 @@ test('every recipe file is complete: a real reference, plain grams, and no Hindi
     const raw = r.ingredients.reduce((sum, i) => sum + i.grams, 0);
     assert.ok(r.cookedWeightGrams > 0 && r.cookedWeightGrams <= raw, `${r.slug}: cooked ${r.cookedWeightGrams} g from ${raw} g`);
   }
+});
+
+// ---- Task 5: the old foods and the core list
+
+const list = build([
+  food({ fdcId: 1, description: 'Rice, white, long-grain, raw', kcal: 365 }),
+  food({ fdcId: 2, description: 'Rice, white, long-grain, cooked', kcal: 130 }),
+  food({ fdcId: 3, description: 'Rice, white, with vegetables and gravy, cooked', kcal: 130 }),
+  food({ fdcId: 4, description: 'Eggplant, raw', kcal: 25 }),
+  food({ fdcId: 5, description: 'Candy, chocolate with nougat', kcal: 450 }),
+  food({ fdcId: 6, description: 'Paneer', kcal: 300 }),
+], { synonyms: WORDS, indb: [{ code: 'BFP1', name: 'Fish in coconut milk', description: 'fish', kcal: 120, protein: 12, carbs: 3, fat: 6.5, portion: null }] }).candidates;
+const old = (id: string, name: string, calories: number, serving: [number, string] = [100, 'g']): FoodRow => ({ id, name, calories, protein: 0, carbs: 0, fats: 0, serving_size: serving[0], serving_unit: serving[1] });
+
+test('"Rice (cooked)" matches "Rice, white, long-grain, cooked" not the raw one', () => {
+  const [cooked, raw, brinjal] = matchOldFoods([old('a', 'Rice (cooked)', 130), old('b', 'Rice raw', 360), old('c', 'Brinjal', 30)], new Map([['a', 3]]), list, WORDS);
+  assert.deepEqual(cooked, { oldId: 'a', oldName: 'Rice (cooked)', oldKcal: 130, usedIn: 3, match: { source: 'usda-fdc:2', name: 'Rice, white, long-grain, cooked', kcal: 130 }, kcalDiffPct: 0, action: 'hide' });
+  assert.deepEqual([raw.match?.source, raw.usedIn, raw.kcalDiffPct], ['usda-fdc:1', 0, 1.4]);
+  assert.equal(brinjal.match?.source, 'usda-fdc:4', 'another name of the food counts');
+});
+
+test('an old value is compared for the same weight, and only when the weight is known', () => {
+  const rows = [old('a', 'Paneer', 150, [50, 'g']), old('b', 'Paneer', 90, [1, 'slice (30g)']), old('c', 'Paneer', 90, [1, 'pcs'])];
+  assert.deepEqual(matchOldFoods(rows, new Map(), list).map((m) => [m.oldKcal, m.kcalDiffPct]), [[150, 0], [90, 0], [90, null]]);
+});
+
+test('a branded old food is kept', () => {
+  const rows = matchOldFoods([old('a', '5 star', 449), old('b', 'Amul paneer', 300), old('c', 'Chocolate with nougat bar', 450)], new Map(), list);
+  assert.deepEqual(rows.map((m) => [m.match, m.kcalDiffPct, m.action]), [[null, null, 'keep'], [null, null, 'keep'], [null, null, 'keep']]);
+});
+
+test('a match is the same food, not one that is only near it', () => {
+  const shop = build([
+    food({ fdcId: 1, description: 'Cheese, Brick', extraNames: ['beer'] }), food({ fdcId: 2, description: 'Cookie, chocolate sandwich', extraNames: ['Oreo'] }),
+    food({ fdcId: 3, description: 'Chicken, canned, no broth' }), food({ fdcId: 4, description: 'Vermicelli upma' }), food({ fdcId: 5, description: 'Walnut oil' }),
+    food({ fdcId: 6, description: 'Nuts, walnuts, english' }), food({ fdcId: 7, description: 'Egg roll' }), food({ fdcId: 8, description: 'Egg, whole, raw' }),
+    food({ fdcId: 9, description: 'Chips, rice', extraNames: ['brown rice'] }), food({ fdcId: 10, description: 'Rice, brown, long-grain, raw' }),
+    food({ fdcId: 11, description: 'Yogurt, plain' }), food({ fdcId: 12, description: 'Water, bottled', extraNames: ['spring water'] }), food({ fdcId: 13, description: 'Curd rice' }),
+    food({ fdcId: 14, description: 'Bacon, meatless' }), food({ fdcId: 15, description: 'Pork, bacon, rendered fat, cooked' }), food({ fdcId: 16, description: 'Cookie, applesauce' }),
+    food({ fdcId: 17, description: 'Applesauce, canned, unsweetened' }), food({ fdcId: 18, description: 'Fish, fish sticks, frozen' }), food({ fdcId: 19, description: 'Vermicelli, made from soy' }),
+    food({ fdcId: 20, description: 'Egg, white, dried' }), food({ fdcId: 21, description: 'Egg, white, raw, fresh' }), food({ fdcId: 22, description: 'Yogurt, Greek, with oats' }),
+    food({ fdcId: 23, description: 'Yogurt, Greek, plain, whole milk' }), food({ fdcId: 24, description: 'Nuts, pistachio nuts, raw' }), food({ fdcId: 25, description: 'Crustaceans, crab, blue, raw' }),
+    food({ fdcId: 26, description: 'Blueberries, raw' }), food({ fdcId: 27, description: 'Bacon, lettuce, tomato sandwich' }), food({ fdcId: 28, description: 'Egg, deviled' }),
+    food({ fdcId: 29, description: 'Fish, cod' }), food({ fdcId: 30, description: 'Fish, cod, Atlantic, raw' }), food({ fdcId: 31, description: 'Walnuts, honey roasted' }), food({ fdcId: 33, description: 'Tofu, fried' }), food({ fdcId: 34, description: 'Tofu, extra firm, prepared with nigari' }), food({ fdcId: 32, description: 'Fish, tofu, and vegetables, tempura' }),
+  ], { synonyms: WORDS }).candidates;
+  const found = (name: string) => matchOldFoods([old('a', name, 100)], new Map(), shop, WORDS)[0].match?.name ?? null;
+  for (const name of ['Beer', 'Oreo', 'Chicken broth', 'Vermicelli', 'Sandwich', 'Bacon', 'Frozen fish']) assert.equal(found(name), null, name);
+  assert.deepEqual(['Walnuts', 'Eggs', 'Brown Rice', 'Curd', 'Spring water'].map(found), ['Nuts, walnuts, english', 'Egg, whole, raw', 'Rice, brown, long-grain, raw', 'Yogurt, plain', 'Water, bottled']);
+  assert.deepEqual(['Applesauce', 'Egg Whites', 'Greek Yogurt', 'Pistachios Raw', 'Fresh blueberries', 'Cod Fresh', 'Tofu'].map(found),
+    ['Applesauce, canned, unsweetened', 'Egg, white, raw, fresh', 'Yogurt, Greek, plain, whole milk', 'Nuts, pistachio nuts, raw', 'Blueberries, raw', 'Fish, cod, Atlantic, raw', 'Tofu, extra firm, prepared with nigari']);
+});
+
+test("the core list includes foods used in plans and the client's top names", () => {
+  const matches = matchOldFoods([old('a', 'Rice (cooked)', 130), old('b', 'Paneer', 300), old('c', '5 star', 449)], new Map([['a', 2], ['c', 9]]), list);
+  assert.deepEqual([...coreSources(matches, ['Aubergine', 'Unknown dish'], list, WORDS)].sort(), ['indb:BFP1', 'usda-fdc:2', 'usda-fdc:4']);
+});
+
+test('the owner can change a match, and the review sheets keep every value', () => {
+  const matches = matchOldFoods([old('a', 'Rice, "special" (cooked)', 130), old('b', 'Paneer', 300)], new Map(), list);
+  const text = mappingToCsv(matches);
+  assert.match(text, /^old_id,old_name,old_kcal,used_in,new_source,new_name,new_kcal,kcal_diff_pct,action/);
+  assert.deepEqual(mappingFromCsv(text).map((m) => [m.oldId, m.newSource, m.action]), matches.map((m) => [m.oldId, m.match?.source ?? null, m.action]));
+  assert.throws(() => mappingFromCsv(text.replace(/hide/, 'remove')), /Paneer.*remove/);
 });

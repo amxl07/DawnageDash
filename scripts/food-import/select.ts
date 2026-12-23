@@ -38,8 +38,8 @@ const plainName = (description: string): string => description
   .replace(/\s*\(Includes foods for USDA's Food Distribution Program\)/i, '').replace(/,? NFS\b/g, '').trim();
 
 /** One form for a word and its plural, for comparing only ("cookies" and "cookie" are both "cooky"). */
-const singular = (w: string): string => (w.length > 3 && !w.endsWith('ss') ? w.replace(/ies?$/, 'y').replace(/(tomato|potato)es$/, '$1').replace(/s$/, '') : w);
-const wordsOf = (text: string): string[] => (text.toLowerCase().replace(/['’]/g, '').match(/[a-z0-9.%]+/g) ?? []);
+export const singular = (w: string): string => (w.length > 3 && !w.endsWith('ss') ? w.replace(/ies?$/, 'y').replace(/(tomato|potato)es$/, '$1').replace(/s$/, '') : w);
+export const wordsOf = (text: string): string[] => (text.toLowerCase().replace(/['’]/g, '').match(/[a-z0-9.%]+/g) ?? []);
 const nameKey = (name: string): string => wordsOf(name).sort().join(' ');
 
 // ---- Aliases
@@ -67,9 +67,10 @@ function mentions({ words, parts }: Read, phrase: string[]): boolean {
 /** Survey notes ("NS as to fat", "from restaurant") that name no food. */
 const NOTE = /^(?:ns|nfs|from|any|all|with|without|made|home|homemade|include|restaurant|school|frozen|canned|fresh)\b|\bor other place\b/i;
 
-function aliasesFor(name: string, given: string[], synonyms: Synonym[][]): string[] {
+/** `about`: the given text says what's in the dish, so our other words are looked for in the name only. */
+function aliasesFor(name: string, given: string[], synonyms: Synonym[][], about = false): string[] {
   const own = given.map((a) => plainName(a).replace(/,? NS as to .*$/i, '').replace(/;/g, ',')).filter((a) => a && !NOTE.test(a));
-  const texts = [name, ...own].map(readText);
+  const texts = [name, ...(about ? [] : own)].map(readText);
   const added = synonyms.flatMap((group) => {
     const hit = new Set(group.filter(({ match }) => match && texts.some((t) => mentions(t, match))));
     return hit.size ? group.filter((s) => !hit.has(s)).map((s) => s.word) : [];
@@ -85,7 +86,7 @@ const MEAT_CATEGORY = /\b(beef|pork|poultry|lamb|fish|finfish|shellfish|seafood|
 const NOT_MEAT_CATEGORY = /\b(alternative|vegetable)/i;
 
 export function dietTag(text: string, category: string | null): DietTag | null {
-  const guess = guessDietTag(text);
+  const guess = guessDietTag(text.replace(/^(eggs?,) (?:duck|goose|quail|turkey)\b/i, '$1'));
   if (MEATLESS.test(text)) return guess === 'egg' ? guess : null;
   if (guess || !category) return guess;
   if (/^eggs and omelets$/i.test(category)) return 'egg';
@@ -172,7 +173,7 @@ export function buildCandidates(input: {
 
   for (const d of input.indb) {
     add(finish({
-      source: `indb:${d.code}`, name: d.name, aliases: aliasesFor(d.name, [d.description], synonyms), category: 'Indian dishes',
+      source: `indb:${d.code}`, name: d.name, aliases: aliasesFor(d.name, [d.description], synonyms, true), category: 'Indian dishes',
       diet_tag: dietTag(`${d.name}, ${d.description}`, null),
       calories: Math.round(d.kcal), protein: tenth(d.protein), carbs: tenth(d.carbs), fats: tenth(d.fat), portions: portionsFrom(d.portion ? [d.portion] : []),
     // The databank divides by the weight of the raw recipe. This much fat or carbohydrate means it counted all the frying
