@@ -335,6 +335,26 @@ test.describe('as the coach', () => {
     expect(userRow('Vikram').coach_id).toBe(ADMIN_ID);
   });
 
+  test('unassign of a client who moves away between the read and the write: no history row', async ({ page }) => {
+    coach.allow('users', 'coach_client_history');
+    let prefer = '';
+    await page.route('**/rest/v1/users?*', (route) => {
+      if (route.request().method() !== 'PATCH') return route.fallback();
+      prefer = route.request().headers().prefer ?? '';
+      coach.tables.users = coach.tables.users.map((u) => (u.id === id('Priya') ? { ...u, coach_id: ADMIN_ID } : u));
+      return route.fallback();
+    });
+    await open(page);
+    await choose(page, 'Priya Nair', 'Unassign');
+    await page.getByRole('alertdialog').getByRole('button', { name: 'Unassign' }).click();
+    await expect(notices(page)).toContainText('Priya Nair is no longer on your list');
+    await expect(row(page, 'Priya Nair')).toHaveCount(0);
+    await expect(page.getByRole('alertdialog')).toHaveCount(0);
+    expect(coach.writes.map((w) => w.table)).toEqual(['users']);
+    // Only the count is asked for: the row is not read back, which row security might refuse.
+    expect(prefer).toBe('count=exact');
+  });
+
   test('unassign that fails says so, and the question stays', async ({ page }) => {
     await page.route(`${FAKE_SUPABASE}/rest/v1/users*`, (route) => (route.request().method() === 'PATCH' ? route.abort('failed') : route.fallback()));
     await open(page);

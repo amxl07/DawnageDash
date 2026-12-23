@@ -191,8 +191,11 @@ export async function fakeSupabase(page: Page, role: 'coach' | 'admin' | 'client
             return changed;
           });
         }
-        const wantsRows = (request.headers().prefer ?? '').includes('return=representation');
-        return wantsRows ? reply(route, method === 'POST' ? 201 : 200, (request.headers().accept ?? '').includes('vnd.pgrst.object') ? echoed[0] : echoed) : reply(route, method === 'POST' ? 201 : 204, undefined);
+        const prefer = request.headers().prefer ?? '';
+        const wantsRows = prefer.includes('return=representation');
+        // As the API does when a count is asked for: how many rows the change matched.
+        const counted: Record<string, string> = prefer.includes('count=exact') ? { 'content-range': echoed.length ? `0-${echoed.length - 1}/${echoed.length}` : '*/0' } : {};
+        return wantsRows ? reply(route, method === 'POST' ? 201 : 200, (request.headers().accept ?? '').includes('vnd.pgrst.object') ? echoed[0] : echoed, counted) : reply(route, method === 'POST' ? 201 : 204, undefined, counted);
       }
       const rows = select(tables, table, url).slice(0, MAX_ROWS);
       const total = rows.length;

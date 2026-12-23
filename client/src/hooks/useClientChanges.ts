@@ -42,15 +42,18 @@ export function useClientChanges() {
       // Read now: whose client they still are, and the package for the history row.
       const { data: current, error: readError } = await supabase.from("users").select("coach_id, package_type, package_duration").eq("id", client.id).maybeSingle();
       if (readError) throw readError;
-      if (current?.coach_id !== effectiveCoachId) {
+      const gone = () => {
         toast({ title: `${client.name} is no longer on your list` });
         rereadRoster(queryClient);
         reread(["unassigned-clients"], ["shell-clients"]);
         return true;
-      }
+      };
+      if (current?.coach_id !== effectiveCoachId) return gone();
 
-      const { error } = await supabase.from("users").update({ coach_id: null }).eq("id", client.id).eq("coach_id", effectiveCoachId);
+      // Only while they are still this coach's. The count alone is asked for: row security need not show the changed row.
+      const { error, count } = await supabase.from("users").update({ coach_id: null }, { count: "exact" }).eq("id", client.id).eq("coach_id", effectiveCoachId);
       if (error) throw error;
+      if (count === 0) return gone();
 
       // Log unassignment in history for retention tracking
       await supabase.from("coach_client_history").insert({
