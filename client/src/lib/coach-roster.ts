@@ -3,7 +3,7 @@
  * and every day is a calendar day where the coach is. Relative imports only, so tsx can test it.
  */
 import { addDays, addMonths, differenceInCalendarDays, format, parseISO, startOfDay, startOfWeek } from 'date-fns';
-import { factText, initialsOf, weightsUpTo } from './client-facts';
+import { factText, initialsOf, weightsUpTo, weightSummary } from './client-facts';
 import {
   calculateAttentionScore, calculateAverageNutrition, calculateOverallConsistency, calculateWorkoutActivity, mapLegacyPackage,
 } from './coach-utils';
@@ -180,8 +180,7 @@ function weekOf(checkIns: CheckInRow[], start: Date | null, today: Date) {
 
 function weightOf(checkIns: CheckInRow[], today: Date): RosterEntry['weight'] {
   const points = weightsUpTo(checkIns, isoDay(today)).filter((p) => p.age <= 30).map(({ date, kg }) => ({ date, kg }));
-  const change30d = points.length < 2 ? null : Number((points[points.length - 1].kg - points[0].kg).toFixed(1));
-  return { points, change30d };
+  return { points, change30d: weightSummary(checkIns, isoDay(today)).change };
 }
 
 /**

@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
-import { format } from "date-fns";
+import { format, parseISO } from "date-fns";
 import { Link } from "wouter";
 import { MessageCircle, Pencil, Save, Loader2 } from "lucide-react";
 import { supabase } from "@/lib/supabase";
@@ -19,7 +19,9 @@ import { useClientChanges } from "@/hooks/useClientChanges";
 import { DIET_LABELS } from "@/lib/nutrition/summary";
 import { weightText } from "@/lib/roster-view";
 import { answerText, parseAnswers } from "@/lib/questionnaire-data";
-import { initialsOf, packageWeek, weightWithChange, whatsappUrl } from "@/lib/client-facts";
+import { initialsOf, oldWeightDay, packageWeek, weightSummary, whatsappUrl } from "@/lib/client-facts";
+import { useClientWeights } from "@/hooks/useClientWeights";
+import { useToday } from "@/hooks/useToday";
 
 const ATTENTION: Record<"high" | "medium" | "low", { tone: StatusTone; label: string }> = {
   high: { tone: "danger", label: "Needs attention" },
@@ -84,7 +86,9 @@ export function ClientHeader({ clientId }: { clientId: string }) {
   const { savePackage, saveNote: writeNote } = useClientChanges();
   const { user } = useAuth();
   const isAdmin = userRole(user) === "admin";
-  const today = format(new Date(), "yyyy-MM-dd");
+  const now = useToday();
+  const today = format(now, "yyyy-MM-dd");
+  const { data: weights } = useClientWeights(clientId, now);
 
   const { data: client, unread, isFetching, refetch } = useClientRow(clientId);
 
@@ -172,7 +176,8 @@ export function ClientHeader({ clientId }: { clientId: string }) {
   const height = answerText(a, "q3");
   const allergies = answerText(a, "q64", profile.allergies as string | undefined).trim();
   const activityLevel = answerText(a, "q69").trim();
-  const { latest, change } = weightWithChange(activity?.checkIns ?? [], today);
+  const { latest, latestDate, change } = weightSummary(weights ?? [], today);
+  const oldWeight = oldWeightDay(latestDate, today);
   let dietType = "Not set";
   try {
     const plan = client.active_meal_plan ? JSON.parse(client.active_meal_plan) : null;
@@ -281,6 +286,7 @@ export function ClientHeader({ clientId }: { clientId: string }) {
               {latest} kg{" "}
               <span className="block text-xs font-medium text-muted-foreground">
                 {change === null ? weightText(change) : `${weightText(change)} in 30 days`}
+                {oldWeight ? <span className="block">Last weighed {format(parseISO(oldWeight), "d MMM")}</span> : null}
               </span>
             </>
           )}

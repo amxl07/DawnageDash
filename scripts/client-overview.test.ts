@@ -5,7 +5,7 @@ import {
   adherence, checkInValues, energyWord, frontPhotos, latestFirst, mealTotals, photoWeek, scoreOutOfTen, sentBy, stepsText, stressWord, supplementsLine,
   trainingWords, updatedWords, waistSummary, weekTitle, weightChart, workoutWord,
 } from '../client/src/lib/client-overview';
-import { weightSummary, weightWithChange } from '../client/src/lib/client-facts';
+import { packageWeek, weightSummary, weightWithChange } from '../client/src/lib/client-facts';
 import { buildRosterEntry, checkInReview, startedOn, type ClientRow } from '../client/src/lib/coach-roster';
 import type { Meal, MealPlanDraft } from '../client/src/lib/nutrition/types';
 import type { MealPointer } from '../client/src/lib/nutrition/plan-io';
@@ -81,6 +81,21 @@ test('started: the later of joined and package start, but no later than the firs
   assert.equal(format(startedOn(c, [])!, 'yyyy-MM-dd'), day(10));
   assert.equal(format(startedOn(c, [daily(15), daily(2)])!, 'yyyy-MM-dd'), day(15));
   assert.equal(startedOn(client({ created_at: null, package_start_date: null }), []), null);
+});
+
+test('adherence: a cardio day is a workout, as on the Clients page (B52)', () => {
+  const monday = client({ created_at: `${day(5)}T09:00:00`, package_start_date: day(5) });   // this week is all of their time
+  const rows = [daily(0, { workout_status: 'cardio_day' }), daily(1, { workout_status: 'done' }), daily(2, { workout_status: 'Cardio' }), daily(3, { workout_status: 'rest_day' }), daily(4, { workout_status: 'done' })];
+  const roster = buildRosterEntry({ client: monday, checkIns: rows, weekly: [], measurements: [], photos: [], reviewedIds: new Set(), note: null, today });
+  assert.equal(roster.week.workouts, 4);
+  assert.equal(adherence(monday, rows, today).workouts, roster.week.workouts);
+});
+
+test('adherence: someone whose start is still to come has no numbers yet', () => {
+  const later = client({ created_at: `${day(3)}T09:00:00`, package_start_date: day(-10) });
+  const a = adherence(later, [], today);
+  assert.deepEqual([a.checkIns, a.workouts, a.nutrition, a.since, format(a.starts!, 'd MMM')], [null, null, null, null, '29 Dec']);
+  assert.equal(adherence(client({ package_start_date: day(0), created_at: `${day(0)}T09:00:00` }), [], today).starts, undefined);
 });
 
 // ------------------------------------------------------------------------------------------------- the review state
@@ -173,10 +188,12 @@ test('front photos: the first and the latest, one only once', () => {
   assert.deepEqual(frontPhotos([p(1, 'c'), p(30, 'a'), p(9, 'b')]).map((x) => x.id), ['p30', 'p1']);
 });
 
-test('photo weeks are counted as the header counts them', () => {
-  const start = new Date(2026, 9, 21);
-  assert.deepEqual(['2026-10-20', '2026-10-21', '2026-10-27', '2026-10-28', '2026-12-14'].map((d) => photoWeek(d, start)), [0, 1, 1, 2, 8]);
-  assert.equal(photoWeek('2026-12-14', null), null);
+test('photo weeks are the header’s weeks, also for a renewed client; none without a package start or before it', () => {
+  const renewed = day(14);   // renewed 14 days ago: "Week 3 of 26", however long they have been checking in
+  assert.equal(packageWeek(renewed, 6, day(0))!.week, 3);
+  assert.deepEqual([day(0), day(7), day(14), day(15), day(90)].map((d) => photoWeek(d, renewed, 6)), [3, 2, 1, null, null]);
+  for (const d of [day(0), day(5), day(13)]) assert.equal(photoWeek(d, renewed, 6), packageWeek(renewed, 6, d)!.week, d);
+  assert.deepEqual([photoWeek(day(0), null, 6), photoWeek(day(0), renewed, null)], [null, null]);
 });
 
 // ------------------------------------------------------------------------------------------------- plans
@@ -191,15 +208,15 @@ test('the training plan in the words of the Plans page', () => {
   assert.equal(updatedWords(null, today), null);
 });
 
-test('supplements in one line', () => {
-  const list = (...rows: [string, string][]) => JSON.stringify(rows.map(([name, serving]) => ({ name, serving, timing: 'Morning' })));
-  assert.equal(supplementsLine(list(['Creatine', '5 g'])), 'Creatine 5 g daily');
-  assert.equal(supplementsLine(list(['Creatine', '5 g'], ['Whey', '1 scoop'], ['D3', ''])), 'Creatine 5 g daily + 2 more');
-  assert.equal(supplementsLine(list(['Vitamin D3', ''])), 'Vitamin D3 daily');
-  assert.equal(supplementsLine(list(['Vitamin D3', '1 tablet weekly'])), 'Vitamin D3 1 tablet weekly');
+test('supplements in one line: only what the coach entered, nothing about how often (B53)', () => {
+  const list = (...rows: [string, string, string?][]) => JSON.stringify(rows.map(([name, serving, timing]) => ({ name, serving, timing })));
+  assert.equal(supplementsLine(list(['Creatine', '5 g daily', ''])), 'Creatine 5 g daily');
+  assert.equal(supplementsLine(list(['Vitamin D3', '60,000 IU'])), 'Vitamin D3 60,000 IU');
+  assert.equal(supplementsLine(list(['Creatine', '5 g', 'Morning'], ['Whey', '1 scoop'], ['D3', ''])), 'Creatine 5 g, Morning + 2 more');
+  assert.equal(supplementsLine(list(['Vitamin D3', '', 'With breakfast'])), 'Vitamin D3, With breakfast');
   assert.equal(supplementsLine(list(['', '5 g'])), 'None set');
   for (const none of [null, '', '[]', 'not json', '{}']) assert.equal(supplementsLine(none), 'None set', String(none));
-  assert.equal(supplementsLine([{ name: 'Creatine', serving: '5 g' }]), 'Creatine 5 g daily');   // a jsonb column answers with the list itself
+  assert.equal(supplementsLine([{ name: 'Creatine', serving: '5 g' }]), 'Creatine 5 g');   // a jsonb column answers with the list itself
 });
 
 test('meal plan totals: against the targets, and no total while a meal lists no calories (B47)', () => {
@@ -211,4 +228,6 @@ test('meal plan totals: against the targets, and no total while a meal lists no 
   const gaps = mealTotals(draft(written('breakfast', null, null), written('lunch', 400, 20), written('dinner', null, 10)), pointer(null));
   assert.deepEqual(gaps.kcal, { planned: null, target: 1750, missing: 'Breakfast and dinner list no calories, so there’s no total.' });
   assert.deepEqual(gaps.protein, { planned: null, target: null, missing: 'Breakfast lists no protein, so there’s no total.' });
+  const snacks = mealTotals(draft(written('mid_morning_snack', null, 1), written('evening_snack', null, 1)), pointer(null));
+  assert.equal(snacks.kcal.missing, 'Mid-morning snack and evening snack list no calories, so there’s no total.');
 });

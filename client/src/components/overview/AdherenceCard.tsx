@@ -32,7 +32,7 @@ export function AdherenceCard({ clientId, today, className }: { clientId: string
 
   const a = adherence(row.data, activity.data.checkIns, today);
   return (
-    <OverviewCard title="Adherence" note={a.since ? `Since ${format(a.since, "d MMM")}` : "Average per week, last 4 weeks"} className={className}>
+    <OverviewCard title="Adherence" note={a.starts ? `Starts ${format(a.starts, "d MMM")}` : a.since ? `Since ${format(a.since, "d MMM")}` : "Average per week, last 4 weeks"} className={className}>
       <dl className="space-y-4">
         <Measure label="Daily check-ins" value={a.checkIns} of={7} />
         <Measure label="Workouts" value={a.workouts} of={a.target || undefined} />

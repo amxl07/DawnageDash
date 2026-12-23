@@ -1,9 +1,10 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 import { Accordion, AccordionContent, AccordionItem, AccordionTrigger } from "@/components/ui/accordion";
 import { Button } from "@/components/ui/button";
 import { ReviewChip } from "@/components/weekly/ReviewChip";
 import { WeeklyAnswers } from "@/components/weekly/WeeklyAnswers";
 import { sentWords } from "@/components/weekly/sent";
+import { takeBack } from "@/components/weekly/focus";
 import { CardError, CardSkeleton, OverviewCard } from "@/components/overview/OverviewCard";
 import { useClientRow } from "@/components/client/ClientHeader";
 import { useWeeklyCheckIns, type WeeklyCheckIn } from "@/hooks/useWeeklyCheckIns";
@@ -27,13 +28,15 @@ export default function FeedbackTab({ clientId }: { clientId: string }) {
       </OverviewCard>
     );
   }
-  return <List title={title} checkIns={checkIns} weekly={weekly} />;
+  return <List title={title} name={name} checkIns={checkIns} weekly={weekly} />;
 }
 
-function List({ title, checkIns, weekly }: { title: string; checkIns: WeeklyCheckIn[]; weekly: ReturnType<typeof useWeeklyCheckIns> }) {
+function List({ title, name, checkIns, weekly }: { title: string; name: string | null; checkIns: WeeklyCheckIn[]; weekly: ReturnType<typeof useWeeklyCheckIns> }) {
   const today = useToday();
   const [open, setOpen] = useState<string[]>([checkIns[0].id]);
   const { reviewed } = weekly;
+  // One main action: the newest one still to be marked.
+  const next = reviewed && checkIns.find((c) => !reviewed.has(c.id))?.id;
 
   return (
     <div className="space-y-4">
@@ -50,8 +53,9 @@ function List({ title, checkIns, weekly }: { title: string; checkIns: WeeklyChec
             today={today}
             reviewed={reviewed?.has(checkIn.id)}
             olderToo={!!reviewed && checkIns.slice(index + 1).some((c) => !reviewed.has(c.id))}
+            main={checkIn.id === next}
             marking={weekly.marking}
-            onMark={() => weekly.mark(checkIn.created_at)}
+            onMark={() => weekly.mark(checkIn.created_at, name)}
           />
         ))}
       </Accordion>
@@ -59,14 +63,15 @@ function List({ title, checkIns, weekly }: { title: string; checkIns: WeeklyChec
   );
 }
 
-function Row({ checkIn, today, reviewed, olderToo, marking, onMark }: {
-  checkIn: WeeklyCheckIn; today: Date; reviewed: boolean | undefined; olderToo: boolean; marking: boolean; onMark: () => Promise<boolean>;
+function Row({ checkIn, today, reviewed, olderToo, main, marking, onMark }: {
+  checkIn: WeeklyCheckIn; today: Date; reviewed: boolean | undefined; olderToo: boolean; main: boolean; marking: boolean; onMark: () => Promise<boolean>;
 }) {
   const trigger = useRef<HTMLButtonElement>(null);
   const button = useRef<HTMLButtonElement>(null);
+  const heading = useId();
   const [failed, setFailed] = useState(0);
   // The button is gone while it is marked; when it comes back after a failure it takes the focus again.
-  useEffect(() => { if (failed) button.current?.focus(); }, [failed]);
+  useEffect(() => { if (failed) takeBack(button.current, trigger.current); }, [failed]);
   const week = weekTitle(checkIn.week_start_date, today);
   const sent = `Sent ${sentWords(checkIn.created_at)}`;
 
@@ -80,7 +85,7 @@ function Row({ checkIn, today, reviewed, olderToo, marking, onMark }: {
       <AccordionTrigger ref={trigger} className="gap-3 py-3 text-left hover:no-underline">
         <span className="flex min-w-0 flex-1 flex-wrap items-center justify-between gap-x-4 gap-y-1">
           <span className="min-w-0">
-            <span className="block font-display text-base font-medium text-foreground">{week ?? sent}</span>
+            <span id={heading} className="block font-display text-base font-medium text-foreground">{week ?? sent}</span>
             {week ? <span className="block text-xs font-normal text-muted-foreground">{sent}</span> : null}
           </span>
           {reviewed === undefined ? null : <ReviewChip createdAt={checkIn.created_at} reviewed={reviewed} today={today} />}
@@ -88,7 +93,7 @@ function Row({ checkIn, today, reviewed, olderToo, marking, onMark }: {
       </AccordionTrigger>
       {reviewed === false ? (
         <div className="flex flex-wrap items-center gap-x-3 gap-y-1 pb-3">
-          <Button ref={button} type="button" size="sm" disabled={marking} onClick={() => void mark()}>Mark reviewed</Button>
+          <Button ref={button} type="button" size="sm" variant={main ? "default" : "secondary"} aria-describedby={heading} disabled={marking} onClick={() => void mark()}>Mark reviewed</Button>
           {olderToo ? <span className="text-xs text-muted-foreground">Also marks the older ones.</span> : null}
         </div>
       ) : null}

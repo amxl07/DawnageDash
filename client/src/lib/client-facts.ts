@@ -37,6 +37,11 @@ export function weightSummary(checkIns: WeightPoint[], today: string): { latest:
   };
 }
 
+/** The day of the latest weight, when it is over a week old and has to be said. */
+export function oldWeightDay(latestDate: string | null, today: string): string | null {
+  return latestDate !== null && dayNumber(today) - dayNumber(latestDate) > 7 ? latestDate : null;
+}
+
 export function weightWithChange(checkIns: WeightPoint[], today: string): { latest: number | null; change: number | null } {
   const { latest, change } = weightSummary(checkIns, today);
   return { latest, change };

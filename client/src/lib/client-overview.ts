@@ -3,13 +3,14 @@
  * coach is. Relative imports only, so tsx can test it.
  */
 import { differenceInCalendarDays, format, parseISO, subDays } from 'date-fns';
-import { isStrengthDone } from './checkin-utils';
-import { weightsUpTo, type WeightPoint } from './client-facts';
+import { isWorkoutDay } from './checkin-utils';
+import { packageWeek, weightsUpTo, type WeightPoint } from './client-facts';
 import { startedOn, workoutPlanOf, type ClientRow } from './coach-roster';
 import { calculateAverageNutrition } from './coach-utils';
 import { dayNutrients, roundNutrients } from './nutrition/compute';
 import type { MealPointer } from './nutrition/plan-io';
-import { MEAL_TYPES, type Meal, type MealPlanDraft } from './nutrition/types';
+import { MEAL_LABELS } from './nutrition/summary';
+import type { Meal, MealPlanDraft } from './nutrition/types';
 import { WORKOUT_TYPE_LABELS } from './workout-constants';
 
 export const EMPTY = '—';
@@ -99,13 +100,16 @@ export const ADHERENCE_DAYS = 28;
 
 export interface Adherence {
   /** Per week, over the last 4 weeks, or over the weeks since someone started. */
-  checkIns: number;
-  workouts: number;
+  checkIns: number | null;
+  /** Days with strength or cardio, as the Clients page counts them. */
+  workouts: number | null;
   /** The plan's days per week; 0 without a plan. */
   target: number;
   nutrition: number | null;
   /** The day they started, when that is less than 4 weeks ago. */
   since: Date | null;
+  /** The day they start, when that is still to come: there are no numbers yet. */
+  starts?: Date;
 }
 
 export function adherence(
@@ -117,13 +121,15 @@ export function adherence(
   const recent = checkIns.filter((c) => age(c.date) >= 0 && age(c.date) < ADHERENCE_DAYS);
   const start = startedOn(client, checkIns);
   const days = start ? differenceInCalendarDays(today, start) : null;
+  const target = workoutPlanOf(client.active_workout_plan).target;
+  if (days !== null && days < 0) return { checkIns: null, workouts: null, target, nutrition: null, since: null, starts: start! };
   const since = days !== null && days < ADHERENCE_DAYS ? start : null;
   const weeks = since ? Math.max(1, (days! + 1) / 7) : ADHERENCE_DAYS / 7;
   const perWeek = (rows: DailyRow[]) => Math.round((new Set(rows.map((r) => r.date)).size / weeks) * 100) / 100;
   return {
     checkIns: perWeek(recent),
-    workouts: perWeek(recent.filter((c) => isStrengthDone(c.workout_status))),
-    target: workoutPlanOf(client.active_workout_plan).target,
+    workouts: perWeek(recent.filter((c) => isWorkoutDay(c.workout_status))),
+    target,
     nutrition: calculateAverageNutrition(recent),
     since,
   };
@@ -172,11 +178,12 @@ export function frontPhotos<T extends { date: string; front_url?: string | null 
   return fronts.length > 1 ? [fronts[0], fronts[fronts.length - 1]] : fronts;
 }
 
-/** The week of their programme a day falls in, counted as the client header counts it; 0 before the start. */
-export function photoWeek(date: string, start: Date | null): number | null {
-  if (!start) return null;
-  const days = differenceInCalendarDays(parseISO(date), start);
-  return days < 0 ? 0 : Math.floor(days / 7) + 1;
+/**
+ * The week of the package a photo was taken in, by the client header's own count. null without a package, and for a photo from
+ * before it started (an earlier package): then only its date is true.
+ */
+export function photoWeek(date: string, packageStart: string | null | undefined, months: number | null | undefined): number | null {
+  return packageStart && date >= packageStart ? packageWeek(packageStart, months, date)?.week ?? null : null;
 }
 
 // ------------------------------------------------------------------------------------------------ plans
@@ -201,21 +208,18 @@ export function updatedWords(iso: string | null | undefined, today: Date): strin
   return days === 1 ? 'Updated yesterday' : `Updated ${days} days ago`;
 }
 
-/** users.supplements_data in one line: "Creatine 5 g daily + 2 more". */
+/** users.supplements_data in one line: only what the coach entered. "Creatine 5 g, Morning + 2 more". */
 export function supplementsLine(raw: unknown): string {
   let list = raw;
   if (typeof raw === 'string') { try { list = JSON.parse(raw); } catch { return 'None set'; } }
   const named = Array.isArray(list)
     ? list.flatMap((s) => {
-      const name = String(s?.name ?? '').trim();
-      return name ? [{ name, serving: String(s?.serving ?? '').trim() }] : [];
+      const [name, serving, timing] = [s?.name, s?.serving, s?.timing].map((v) => String(v ?? '').trim());
+      return name ? [[[name, serving].filter(Boolean).join(' '), timing].filter(Boolean).join(', ')] : [];
     })
     : [];
   if (!named.length) return 'None set';
-  const { name, serving } = named[0];
-  const often = /daily|day|week|month/i.test(serving) ? '' : 'daily';
-  const first = [name, serving, often].filter(Boolean).join(' ');
-  return named.length > 1 ? `${first} + ${named.length - 1} more` : first;
+  return named.length > 1 ? `${named[0]} + ${named.length - 1} more` : named[0];
 }
 
 export interface MealTotal {
@@ -231,7 +235,7 @@ const list = (words: string[]) => (words.length > 1 ? `${words.slice(0, -1).join
 function total(meals: Meal[], key: 'calories' | 'protein', word: string, target: number | null): MealTotal {
   const without = meals.filter((m) => m.legacy && m.legacy[key] === null);
   if (!without.length) return { planned: roundNutrients(dayNutrients(meals))[key], target, missing: null };
-  const names = list(without.map((m, i) => (i ? MEAL_TYPES[m.key].toLowerCase() : MEAL_TYPES[m.key])));
+  const names = list(without.map((m, i) => (i ? MEAL_LABELS[m.key].toLowerCase() : MEAL_LABELS[m.key])));
   return { planned: null, target, missing: `${names} ${without.length > 1 ? 'list' : 'lists'} no ${word}, so there’s no total.` };
 }
 

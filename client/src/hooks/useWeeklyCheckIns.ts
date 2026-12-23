@@ -1,5 +1,4 @@
-import { useRef, useState } from "react";
-import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { useMutation, useMutationState, useQuery, useQueryClient } from "@tanstack/react-query";
 import { supabase } from "@/lib/supabase";
 import { useMarkReviewed } from "@/hooks/useWeeklyReviews";
 import { useToast } from "@/hooks/use-toast";
@@ -15,6 +14,7 @@ export interface WeeklyCheckIn {
 }
 
 type Review = { weekly_check_in_id: string };
+type Mark = { upTo: string; name: string | null };
 
 const FRESH = { staleTime: 0, refetchOnMount: "always" } as const;
 
@@ -26,8 +26,7 @@ export function useWeeklyCheckIns(clientId: string) {
   const queryClient = useQueryClient();
   const markReviewed = useMarkReviewed();
   const { toast } = useToast();
-  const [marking, setMarking] = useState(false);
-  const running = useRef(false);
+  const markKey = ["mark-weekly-reviewed", clientId];
   const checkInsKey = ["clientWeeklyCheckIns", clientId];
   const reviewsKey = ["client-weekly-reviews", clientId];
 
@@ -50,34 +49,39 @@ export function useWeeklyCheckIns(clientId: string) {
     },
   });
 
-  const reviewed = reviews.data ? new Set(reviews.data.map((r) => r.weekly_check_in_id)) : undefined;
   const rows = checkIns.data;
+  // A mark on its way, from whichever view started it: each open one shows it as made, and none starts another.
+  const pending = useMutationState({ filters: { mutationKey: markKey, status: "pending" }, select: (m) => (m.state.variables as Mark).upTo });
+  const covered = (upTo: string) => (queryClient.getQueryData<WeeklyCheckIn[]>(checkInsKey) ?? rows ?? []).filter((c) => sentBy(c.created_at, upTo));
+  const reviewed = reviews.data
+    ? new Set([...reviews.data.map((r) => r.weekly_check_in_id), ...pending.flatMap((upTo) => covered(upTo).map((c) => c.id))])
+    : undefined;
 
-  /** Marks this check-in and every older one. The chips change at once and go back if it fails. Resolves to whether it worked. */
-  const mark = async (upTo: string): Promise<boolean> => {
-    if (running.current) return false;
-    running.current = true;
-    setMarking(true);
-    const covered = (rows ?? []).filter((c) => sentBy(c.created_at, upTo)).map((c) => ({ weekly_check_in_id: c.id }));
-    await queryClient.cancelQueries({ queryKey: reviewsKey });
-    const before = queryClient.getQueryData<Review[]>(reviewsKey);
-    queryClient.setQueryData<Review[]>(reviewsKey, [...(before ?? []), ...covered]);
-    try {
-      await markReviewed(clientId, upTo);
+  // The handlers are the mutation's own, so they run also when the view that started it has gone.
+  const mutation = useMutation({
+    mutationKey: markKey,
+    mutationFn: ({ upTo }: Mark) => markReviewed(clientId, upTo),
+    onSuccess: async (_count, { upTo }) => {
+      const marked = covered(upTo).map((c) => ({ weekly_check_in_id: c.id }));
+      // Kept here before the mark stops being "on its way", so the chips don't step back while the rows are read.
+      await queryClient.cancelQueries({ queryKey: reviewsKey });
+      queryClient.setQueryData<Review[]>(reviewsKey, (old) => [...(old ?? []), ...marked]);
       // Today and Clients show what they last read while they read again.
       queryClient.setQueriesData<unknown>({ queryKey: ["coach-client-reviews"] }, (old: unknown) =>
-        Array.isArray(old) ? [...old, ...covered.map((r) => ({ ...r, client_id: clientId }))] : old);
-      queryClient.invalidateQueries({ queryKey: checkInsKey });
-      return true;
-    } catch {
-      queryClient.setQueryData(reviewsKey, before);
-      queryClient.invalidateQueries({ queryKey: reviewsKey });
-      toast({ title: "Couldn't mark it reviewed", description: "Try again in a moment.", variant: "destructive" });
-      return false;
-    } finally {
-      running.current = false;
-      setMarking(false);
-    }
+        Array.isArray(old) ? [...old, ...marked.map((r) => ({ ...r, client_id: clientId }))] : old);
+      void queryClient.invalidateQueries({ queryKey: reviewsKey });
+      void queryClient.invalidateQueries({ queryKey: checkInsKey });
+    },
+    onError: (_error, { name }) => {
+      toast({ title: `Couldn't mark ${name ? `${name}'s` : "the"} check-in reviewed`, description: "Try again in a moment.", variant: "destructive" });
+      void queryClient.invalidateQueries({ queryKey: reviewsKey });
+    },
+  });
+
+  /** Marks this check-in and every older one. Resolves to whether it worked; `name` is the client's, for the message if it didn't. */
+  const mark = async (upTo: string, name: string | null): Promise<boolean> => {
+    if (queryClient.isMutating({ mutationKey: markKey })) return false;
+    return mutation.mutateAsync({ upTo, name }).then(() => true, () => false);
   };
 
   return {
@@ -89,7 +93,7 @@ export function useWeeklyCheckIns(clientId: string) {
     retryReviews: () => { void reviews.refetch(); },
     /** A check-in that is still to be reviewed: the dot on the tab. */
     toReview: !!rows && !!reviewed && rows.some((c) => checkInReview(c.created_at, reviewed.has(c.id), new Date()) === "to_review"),
-    marking,
+    marking: pending.length > 0,
     mark,
   };
 }

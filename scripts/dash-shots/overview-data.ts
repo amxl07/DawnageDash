@@ -17,7 +17,7 @@ export function overviewDesign(tables: Record<string, Row[]>) {
   }));
   change(tables, 'users', (r) => r.id === ASHA_ID, () => ({
     active_meal_plan: JSON.stringify({ calories: 1600, dietType: 'Eggetarian', protein: 150 }),
-    supplements_data: JSON.stringify([{ id: 's1', name: 'Creatine', serving: '5 g', timing: 'Morning' }]),
+    supplements_data: JSON.stringify([{ id: 's1', name: 'Creatine', serving: '5 g daily', timing: '' }]),
   }));
   change(tables, 'workout_plans', (r) => r.user_id === ASHA_ID, () => ({ created_at: stamp(3) }));
   change(tables, 'weekly_progress_photos', (r) => r.user_id === ASHA_ID, (r, n) => ({ front_url: `${ASHA_ID}/${r.date}/front_${n + 1}.jpg` }));

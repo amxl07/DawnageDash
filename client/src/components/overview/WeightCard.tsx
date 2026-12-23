@@ -1,9 +1,8 @@
-import { useQuery } from "@tanstack/react-query";
-import { differenceInCalendarDays, format, parseISO } from "date-fns";
+import { format, parseISO } from "date-fns";
 import { CartesianGrid, Line, LineChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
-import { supabase } from "@/lib/supabase";
+import { useClientWeights } from "@/hooks/useClientWeights";
 import { StatusChip } from "@/components/dash/StatusChip";
-import { weightSummary, type WeightPoint } from "@/lib/client-facts";
+import { oldWeightDay, weightSummary } from "@/lib/client-facts";
 import { chartDate, weightChart } from "@/lib/client-overview";
 import { weightText } from "@/lib/roster-view";
 import { CardError, CardSkeleton, OverviewCard } from "./OverviewCard";
@@ -52,25 +51,14 @@ function Chart({ chart }: { chart: ReturnType<typeof weightChart> }) {
 
 export function WeightCard({ clientId, today, className }: { clientId: string; today: Date; className?: string }) {
   const day = format(today, "yyyy-MM-dd");
-  const { data, isError, refetch } = useQuery({
-    queryKey: ["client-overview-weights", clientId, day],
-    staleTime: 0,
-    refetchOnMount: "always",
-    queryFn: async () => {
-      // The newest weights, not only those of 8 weeks: the latest one is shown however old it is.
-      const { data, error } = await supabase.from("daily_check_ins").select("date, morning_weight").eq("user_id", clientId).lte("date", day)
-        .order("date", { ascending: false }).limit(200);
-      if (error) throw error;
-      return (data ?? []) as WeightPoint[];
-    },
-  });
+  const { data, isError, refetch } = useClientWeights(clientId, today);
 
   if (isError && !data) return <CardError what="the weight" onRetry={() => void refetch()} className={className} />;
   if (!data) return <CardSkeleton label="Loading the weight" lines={4} className={className} />;
 
   const { latest, latestDate, change } = weightSummary(data, day);
   const chart = weightChart(data, day);
-  const old = latestDate !== null && differenceInCalendarDays(today, parseISO(latestDate)) > 7;
+  const old = oldWeightDay(latestDate, day);
   return (
     <OverviewCard title="Weight" aside={<p className="text-xs text-muted-foreground">Morning weight from daily check-ins · 8 weeks</p>} className={className}>
       {latest === null ? <p className="text-sm text-muted-foreground">No weights yet</p> : (
@@ -79,7 +67,7 @@ export function WeightCard({ clientId, today, className }: { clientId: string; t
             <span className="font-display text-[34px] font-medium leading-10 text-foreground">{latest}</span>
             <span className="text-muted-foreground">kg</span>
             <StatusChip tone="neutral" dot={false} className="ml-2" label={change === null ? weightText(change) : `${weightText(change)} in 30 days`} />
-            {old ? <span className="text-xs text-muted-foreground">Last weighed {format(parseISO(latestDate!), "d MMM")}</span> : null}
+            {old ? <span className="text-xs text-muted-foreground">Last weighed {format(parseISO(old), "d MMM")}</span> : null}
           </p>
           {chart.points.length ? <Chart chart={chart} /> : <p className="text-sm text-muted-foreground">No weights in the last 8 weeks</p>}
         </>

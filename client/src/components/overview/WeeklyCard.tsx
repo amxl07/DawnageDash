@@ -3,7 +3,10 @@ import { Link } from "wouter";
 import { Button } from "@/components/ui/button";
 import { ReviewChip } from "@/components/weekly/ReviewChip";
 import { sentWords } from "@/components/weekly/sent";
+import { useClientRow } from "@/components/client/ClientHeader";
 import { useWeeklyCheckIns } from "@/hooks/useWeeklyCheckIns";
+import { firstName } from "@/lib/client-facts";
+import { takeBack } from "@/components/weekly/focus";
 import { clientPath } from "@/lib/client-routes";
 import { EMPTY, scoreOutOfTen, weekTitle } from "@/lib/client-overview";
 import { CardError, CardSkeleton, OverviewCard, Pair, PartError } from "./OverviewCard";
@@ -14,11 +17,12 @@ const said = (value: string | null | undefined) => value?.trim() || EMPTY;
 
 export function WeeklyCard({ clientId, today, className }: { clientId: string; today: Date; className?: string }) {
   const weekly = useWeeklyCheckIns(clientId);
+  const name = firstName(useClientRow(clientId).data?.full_name);
   const heading = useRef<HTMLHeadingElement>(null);
   const button = useRef<HTMLButtonElement>(null);
   const [failed, setFailed] = useState(0);
   // The button is gone while it is marked; when it comes back after a failure it takes the focus again.
-  useEffect(() => { if (failed) button.current?.focus(); }, [failed]);
+  useEffect(() => { if (failed) takeBack(button.current, heading.current); }, [failed]);
 
   if (weekly.checkInsFailed) return <CardError what="the weekly check-in" onRetry={weekly.retryCheckIns} className={className} />;
   if (!weekly.checkIns) return <CardSkeleton label="Loading the weekly check-in" lines={4} className={className} />;
@@ -36,7 +40,7 @@ export function WeeklyCard({ clientId, today, className }: { clientId: string; t
   const reviewed = weekly.reviewed?.has(latest.id);
   const mark = async () => {
     heading.current?.focus();
-    if (!(await weekly.mark(latest.created_at))) setFailed((n) => n + 1);
+    if (!(await weekly.mark(latest.created_at, name))) setFailed((n) => n + 1);
   };
   return (
     <OverviewCard
