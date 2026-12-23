@@ -562,7 +562,7 @@ test('leaving by the sidebar, the search and an alert asks too, and then does al
 
   await page.getByTestId('button-notifications').click();
   coach.allow('notifications');                                        // opening the list marks the alerts as read
-  await page.getByRole('button', { name: /Vikram Shah has not checked in/ }).click();
+  await page.getByRole('button', { name: /clients haven't checked in/ }).click();
   await expect(prompt(page)).toBeVisible();
   await prompt(page).getByRole('button', { name: 'Close' }).click();
 

@@ -18,9 +18,8 @@ type Item = {
   activeFor?: string[];
 };
 
-// Today links to Clients until the Today page ships; it only lights up on its own path.
 const coachItems: Item[] = [
-  { title: "Today", url: "/coach/clients", icon: CalendarDays, activeFor: ["/coach/today"] },
+  { title: "Today", url: "/coach/today", icon: CalendarDays },
   { title: "Clients", url: "/coach/clients", icon: Users, activeFor: ["/coach/clients", "/clients"] },
   { title: "Templates", url: "/coach/templates", icon: LayoutTemplate },
   // TODO(plan C card C11): show once /foods is routed
@@ -70,8 +69,8 @@ export function AppSidebar2({ role }: { role: ShellRole }) {
                 <Link
                   href={item.url}
                   onClick={() => {
-                    // Back to the roster: no client is being viewed any more.
-                    if (item.title === "Clients") setViewedUserId(null);
+                    // Back to Today or the roster: no client is being viewed any more.
+                    if (item.title === "Today" || item.title === "Clients") setViewedUserId(null);
                     if (isMobile) setOpenMobile(false);
                   }}
                   aria-current={active ? "page" : undefined}

@@ -5,6 +5,7 @@ import { fakeSupabase } from './fake-supabase';
 import { ADMIN_ID, ASHA_ID, COACH_ID, ITEM_PLAN, NOW, PRIYA_ID, SANA_ID, authSession, clientId, type Row } from './fixtures';
 import { draftKey } from './meal-page';
 import { pageErrors } from './page-errors';
+import { designClient, designRoster } from './today-data';
 import { toTemplateContent } from '../../client/src/lib/nutrition/plan-io';
 
 /** Themes to shoot. The app picks one from localStorage `dawnage-dash-theme` (next-themes). */
@@ -57,6 +58,17 @@ export const ROUTES: Route[] = [
   // The client app has moved: a client who signs in here sees this page (the shots build sets VITE_CLIENT_APP_URL).
   { name: '20-client-app-moved', path: '/', role: 'client', waitFor: /Dawnage/ },
   { name: '01-coach-clients', path: '/coach/clients', role: 'coach', waitFor: 'Vikram Shah' },
+  // Today: the design's roster, the harness's own, a coach with no clients, and one whom nobody needs.
+  { name: '29-coach-today-design', path: '/coach/today', role: 'coach', waitFor: 'Show 1 more', data: designRoster },
+  { name: '30-coach-today', path: '/coach/today', role: 'coach', waitFor: /Show \d+ more/ },
+  {
+    name: '31-coach-today-empty', path: '/coach/today', role: 'coach', waitFor: 'No clients yet',
+    data: (tables) => { tables.users = tables.users.filter((u) => u.role !== 'client'); tables.notifications = []; },
+  },
+  {
+    name: '32-coach-today-on-track', path: '/coach/today', role: 'coach', waitFor: 'Everyone\'s on track. Nice work.',
+    data: (tables) => { designRoster(tables); tables.users = tables.users.filter((u) => u.role !== 'client' || u.id === designClient('Priya').id); },
+  },
   { name: '02-coach-templates', path: '/coach/templates', role: 'coach', waitFor: /templates/i },
   { name: '03-dashboard', path: '/', role: 'coach', viewedUserId: ASHA_ID, waitFor: 'Weight Trend', settleMs: 1800 },
   { name: '04-check-ins', path: '/check-ins', role: 'coach', viewedUserId: ASHA_ID, waitFor: /check-in/i },

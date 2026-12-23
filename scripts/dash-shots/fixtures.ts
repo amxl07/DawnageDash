@@ -369,9 +369,14 @@ const coachPayouts: Row[] = [COACH_ID, ...OTHER_COACH_IDS].flatMap((id, n) => [[
   payment_date: status === 'paid' ? isoDate(50) : null, notes: null, created_at: stamp(20), updated_at: stamp(20),
 })));
 
+/** As the database's triggers and daily job write them (sqlmigrationfiles/2026-11-29_16_notifications_and_jobs.sql). */
+const alert = (n: number, kind: string, title: string, data: Row, created_at: string): Row =>
+  ({ id: uuid(18, n), user_id: COACH_ID, kind, title, body: '', data: { ...data, url: '/coach/clients' }, created_at, read_at: null });
+const idOf = (name: string) => clientId(RIYA_CLIENTS.findIndex((c) => c.name === name) + 1);
 const notifications: Row[] = [
-  { id: uuid(18, 1), user_id: COACH_ID, title: 'Vikram Shah has not checked in for 9 days', body: '', data: { url: '/coach/clients' }, created_at: stamp(0, '06:00:00'), read_at: null },
-  { id: uuid(18, 2), user_id: COACH_ID, title: 'Priya Nair’s package ends in 2 days', body: '', data: { url: '/coach/clients' }, created_at: stamp(0, '06:00:00'), read_at: null },
+  alert(1, 'clients_silent', '3 clients haven\'t checked in for 3+ days', { client_ids: ['Vikram Shah', 'Karan Malhotra', 'Arjun Mehta'].map(idOf) }, stamp(0, '06:00:00')),
+  alert(2, 'packages_ending', '1 client package ends within 7 days', { client_ids: [PRIYA_ID] }, stamp(0, '06:00:00')),
+  alert(3, 'weekly_check_in', 'Asha Rao sent their weekly check-in', { client_id: ASHA_ID }, stamp(2, '19:40:00')),
 ];
 
 export const TABLES: Record<string, Row[]> = {

@@ -75,7 +75,7 @@ export default function AdminCoachesPage() {
 
   const handleViewCoach = useCallback((coachId: string) => {
     setViewedCoachId(coachId);
-    setLocation("/coach/clients");
+    setLocation("/coach/today");
   }, [setViewedCoachId, setLocation]);
 
   const handleToggleTemplatePermission = useCallback(async (coachId: string, currentValue: boolean) => {
