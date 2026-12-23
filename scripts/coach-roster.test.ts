@@ -458,3 +458,13 @@ test('a new client with a later start and no check-ins stays before the start', 
   assert.deepEqual(e.week.days, Array(7).fill('before_start'));
   assert.equal(e.review.state, 'none');
 });
+
+test('rosterWeek compares workouts with targets over the same clients: those who have one', () => {
+  const done = (...gaps: number[]) => daily(...gaps).map((r) => ({ ...r, workout_status: 'done' }));
+  const planned = { active_workout_plan: JSON.stringify({ daysPerWeek: 3 }) };
+  const week = rosterWeek([input({ client: planned, checkIns: done(0, 1) }), input({ checkIns: done(0, 1, 2, 3) })]);
+  assert.deepEqual([week.workouts, week.workoutTarget], [2, 3]);
+  // With nobody on a target there is only the total to say.
+  const none = rosterWeek([input({ checkIns: done(0, 1) }), input({ checkIns: done(2) })]);
+  assert.deepEqual([none.workouts, none.workoutTarget], [3, 0]);
+});

@@ -132,7 +132,7 @@ export default function CoachClientsPage() {
   ) => {
     if (!editClientId) return;
     setIsUpdating(true);
-    if (await savePackage(editClientId, { package: packageType, duration, startDate })) setIsEditDialogOpen(false);
+    if (await savePackage({ id: editClientId, name: editClientName }, { package: packageType, duration, startDate })) setIsEditDialogOpen(false);
     setIsUpdating(false);
   };
 

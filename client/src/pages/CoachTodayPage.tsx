@@ -21,7 +21,7 @@ export default function CoachTodayPage() {
   const viewing = userRole(user) === "admin" && !!viewedCoachId;
   const me = useShellUser();
   const { data: viewed } = useViewedCoach();
-  const name = firstName(viewing ? viewed?.full_name : me.name);
+  const name = firstName(viewing ? viewed?.full_name : me.fullName);
   const { entries, counts, week, today, isLoading, error, refetch } = useCoachRoster(coachId);
   // The clock, not the roster's `today`, which only moves on with the day.
   const hello = greeting(new Date(), name ?? "");

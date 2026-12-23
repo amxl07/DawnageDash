@@ -1,5 +1,5 @@
 /** The coach's Today page: who needs them, what each card does, and what it says when there is nothing to show. */
-import { expect, test, type Page } from '@playwright/test';
+import { expect, test, type Locator, type Page } from '@playwright/test';
 import { FAKE_SUPABASE, fakeSupabase } from './fake-supabase';
 import { ADMIN_ID, COACH_ID, NOW, authSession } from './fixtures';
 import { coachPage } from './meal-page';
@@ -143,7 +143,7 @@ test.describe('as the coach', () => {
     await button.click();
     const notices = page.getByRole('region', { name: /^Notifications/ });
     await expect(notices).toContainText("Couldn't mark it reviewed");
-    await expect(notices).toContainText('Check your connection and try again.');
+    await expect(notices).toContainText('Try again in a moment.');
     await expect(card(page, 'Karan Malhotra')).toContainText('Weekly check-in to review');
     await expect(button).toBeEnabled();
   });
@@ -153,7 +153,7 @@ test.describe('as the coach', () => {
     await open(page);
     await card(page, 'Neha Kapoor').getByRole('button', { name: 'Renew package' }).click();
     const dialog = page.getByRole('dialog', { name: 'Renew package: Neha Kapoor' });
-    await expect(dialog).toContainText('The new term starts when the current one ends, on 24 December.');
+    await expect(dialog).toHaveAccessibleDescription('The current package ends on 24 December.');
     await expect(dialog.getByRole('radio', { name: /Student Package/ })).toBeChecked();
     await expect(dialog.getByRole('radio', { name: '3 Months' })).toBeChecked();
     await expect(dialog.getByRole('textbox')).toHaveValue('24-12-2026');
@@ -179,7 +179,201 @@ test.describe('as the coach', () => {
     await dialog.getByRole('button', { name: 'Renew package' }).click();
     await expect(dialog).toHaveCount(0);
     expect(coach.writes.at(-1)).toMatchObject({ body: { package_duration: 1, package_start_date: '2026-12-24' } });
+    const notices = page.getByRole('region', { name: /^Notifications/ });
+    await expect(notices).toContainText('Package updated');
+    await expect(notices).toContainText('Neha Kapoor: Student Package, 1 month.');
   });
+
+  /** A client of the design whose card leaves the queue once reviewed, like Asha's and Sana's. */
+  const awaitingReview = (first: string) => {
+    const id = designClient(first).id;
+    coach.tables.weekly_check_in_reviews = coach.tables.weekly_check_in_reviews.filter((r) => r.client_id !== id);
+  };
+  const newTerm = (page: Page) => page.getByRole('dialog', { name: 'Renew package: Neha Kapoor' });
+  const openRenewal = async (page: Page) => { await card(page, 'Neha Kapoor').getByRole('button', { name: 'Renew package' }).click(); };
+  const notices = (page: Page) => page.getByRole('region', { name: /^Notifications/ });
+  const hold = () => {
+    let release = () => {};
+    const held = new Promise<void>((resolve) => { release = resolve; });
+    return { held, release: () => release() };
+  };
+
+  for (const size of [{ width: 1280, height: 640 }, { width: 390, height: 660 }]) {
+    test(`on a ${size.width}×${size.height} window every part of the renewal dialog can be reached`, async ({ page }) => {
+      coach.allow('users');
+      coach.tables.users = coach.tables.users.map((u) => (u.id === designClient('Neha').id ? { ...u, package_duration: 1, package_start_date: '2026-11-24' } : u));
+      await page.setViewportSize(size);
+      await open(page);
+      await openRenewal(page);
+      const dialog = newTerm(page);
+      const reach = async (part: Locator) => {
+        await part.scrollIntoViewIfNeeded();
+        await expect(part).toBeInViewport({ ratio: 1 });
+        return part;
+      };
+      await reach(dialog.getByRole('heading', { name: 'Renew package: Neha Kapoor' }));
+      expect(await dialog.evaluate((el) => el.scrollWidth - el.clientWidth)).toBe(0);
+      await (await reach(dialog.getByRole('button', { name: 'Close' }))).click();
+      await expect(dialog).toHaveCount(0);
+      await openRenewal(page);
+      await (await reach(dialog.getByRole('button', { name: 'Cancel' }))).click();
+      await expect(dialog).toHaveCount(0);
+      await openRenewal(page);
+      await (await reach(dialog.getByRole('button', { name: 'Renew package' }))).click();
+      await expect(dialog).toHaveCount(0);
+      expect(coach.writes).toHaveLength(1);
+    });
+  }
+
+  test('an edited start date is what is saved, and the dialog’s sentence stays true', async ({ page }) => {
+    coach.allow('users');
+    await open(page);
+    await openRenewal(page);
+    const date = newTerm(page).getByRole('textbox');
+    await date.fill('02-01-2027');
+    await date.blur();
+    await expect(newTerm(page)).toHaveAccessibleDescription('The current package ends on 24 December.');
+    await newTerm(page).getByRole('button', { name: 'Renew package' }).click();
+    await expect(newTerm(page)).toHaveCount(0);
+    expect(coach.writes.at(-1)).toMatchObject({ body: { package_start_date: '2027-01-02' } });
+  });
+
+  test('a package that has ended by the time the dialog opens says so', async ({ page }) => {
+    await open(page);
+    await page.clock.setFixedTime(new Date('2026-12-30T04:45:00Z'));
+    await openRenewal(page);
+    await expect(newTerm(page)).toHaveAccessibleDescription('The current package ended on 24 December.');
+  });
+
+  test('a renewal for a client who has moved to another coach is not reported as saved', async ({ page }) => {
+    coach.allow('users');
+    await open(page);
+    await openRenewal(page);
+    const neha = designClient('Neha').id;
+    coach.tables.users = coach.tables.users.map((u) => (u.id === neha ? { ...u, coach_id: ADMIN_ID } : u));
+    await newTerm(page).getByRole('button', { name: 'Renew package' }).click();
+    // The open dialog hides the rest of the page from roles, the toast with it.
+    const said = page.getByRole('region', { name: /^Notifications/, includeHidden: true });
+    await expect(said).toContainText("Couldn't update the package");
+    await expect(said).toContainText('Check your connection and try again.');
+    await expect(said).not.toContainText('Package updated');
+    await expect(newTerm(page)).toBeVisible();
+  });
+
+  test('the dialog stays while the renewal is being saved', async ({ page }) => {
+    coach.allow('users');
+    const save = hold();
+    await page.route(`${FAKE_SUPABASE}/rest/v1/users*`, async (route) => { if (route.request().method() === 'PATCH') await save.held; await route.fallback(); });
+    await open(page);
+    await openRenewal(page);
+    await newTerm(page).getByRole('button', { name: 'Renew package' }).click();
+    await expect(newTerm(page).getByRole('button', { name: 'Renewing…' })).toBeDisabled();
+    await page.keyboard.press('Escape');
+    await newTerm(page).getByRole('button', { name: 'Close' }).click();
+    await newTerm(page).getByRole('button', { name: 'Cancel' }).click();
+    await page.waitForTimeout(500);
+    await expect(newTerm(page)).toBeVisible();
+    save.release();
+    await expect(newTerm(page)).toHaveCount(0);
+  });
+
+  for (const order of [['Asha', 'Priya'], ['Priya', 'Asha']]) {
+    test(`two quick marks, ${order[0]}’s answered first: focus goes to the card after the second`, async ({ page }) => {
+      coach.allow('rpc/mark_weekly_reviewed');
+      awaitingReview('Priya');
+      const answers = { Asha: hold(), Priya: hold() } as Record<string, ReturnType<typeof hold>>;
+      await page.route(`${FAKE_SUPABASE}/rest/v1/rpc/mark_weekly_reviewed`, async (route) => {
+        if (route.request().method() === 'POST') await answers[route.request().postData()!.includes(designClient('Asha').id) ? 'Asha' : 'Priya'].held;
+        await route.fallback();
+      });
+      await open(page);
+      await page.getByRole('button', { name: /^Show / }).click();
+      await card(page, 'Asha Rao').getByRole('button', { name: 'Mark reviewed' }).press('Enter');
+      await card(page, 'Priya Nair').getByRole('button', { name: 'Mark reviewed' }).press('Enter');
+      const full = { Asha: 'Asha Rao', Priya: 'Priya Nair' } as Record<string, string>;
+      for (const who of order) {
+        answers[who].release();
+        await expect(card(page, full[who])).toHaveCount(0);
+      }
+      await expect(card(page, 'Sana Qureshi').getByRole('link', { name: 'Message' })).toBeFocused();
+    });
+  }
+
+  test('after a mark that failed, a later change of that card leaves the focus alone', async ({ page }) => {
+    await open(page);
+    await page.route(`${FAKE_SUPABASE}/rest/v1/rpc/mark_weekly_reviewed`, (route) => (route.request().method() === 'OPTIONS' ? route.fallback() : route.abort('failed')));
+    const reread = hold();
+    await page.route(`${FAKE_SUPABASE}/rest/v1/weekly_check_in_reviews*`, async (route) => { await reread.held; await route.fallback(); });
+    await card(page, 'Asha Rao').getByRole('button', { name: 'Mark reviewed' }).press('Enter');
+    await expect(notices(page)).toContainText("Couldn't mark it reviewed");
+    await page.evaluate(() => (document.activeElement as HTMLElement).blur());
+    // Meanwhile it was reviewed somewhere else, as the roster that is being read again will say.
+    const asha = designClient('Asha').id;
+    coach.tables.weekly_check_in_reviews.push(...coach.tables.weekly_check_ins.filter((w) => w.user_id === asha).map((w) => ({ weekly_check_in_id: w.id, client_id: asha })));
+    reread.release();
+    await expect(card(page, 'Asha Rao')).toHaveCount(0);
+    expect(await page.evaluate(() => document.activeElement === document.body)).toBe(true);
+  });
+
+  test('a mark for a client who has moved away: the roster is read again and they leave', async ({ page }) => {
+    await open(page);
+    const karan = designClient('Karan').id;
+    coach.tables.users = coach.tables.users.map((u) => (u.id === karan ? { ...u, coach_id: ADMIN_ID } : u));
+    await card(page, 'Karan Malhotra').getByRole('button', { name: 'Mark reviewed' }).click();
+    await expect(notices(page)).toContainText("Couldn't mark it reviewed");
+    await expect(notices(page)).toContainText('Try again in a moment.');
+    await expect(card(page, 'Karan Malhotra')).toHaveCount(0);
+  });
+
+  test('no name in the greeting until the profile’s name is read', async ({ page }) => {
+    const read = hold();
+    await page.route(/\/rest\/v1\/users\?select=full_name&id=eq\./, async (route) => { await read.held; await route.fallback(); });
+    await page.goto('/coach/today');
+    await expect(card(page, 'Vikram Shah')).toBeVisible();
+    await expect(page.getByRole('heading', { level: 1 })).toHaveText('Good morning');
+    read.release();
+    await expect(page.getByRole('heading', { level: 1 })).toHaveText('Good morning, Riya');
+  });
+
+  test('no name in the greeting when reading it fails', async ({ page }) => {
+    await page.route(/\/rest\/v1\/users\?select=full_name&id=eq\./, (route) => (route.request().method() === 'OPTIONS' ? route.fallback() : route.abort('failed')));
+    await page.goto('/coach/today');
+    await expect(card(page, 'Vikram Shah')).toBeVisible();
+    await expect(page.getByRole('heading', { level: 1 })).toHaveText('Good morning');
+  });
+
+  test('at 390 wide a long e-mail stays inside its tile', async ({ page }) => {
+    const email = `${'averylongclientaddress'.repeat(3)}@example.invalid`;
+    const vikram = designClient('Vikram').id;
+    coach.tables.users = coach.tables.users.map((u) => (u.id === vikram ? { ...u, full_name: null, email } : u));
+    await page.setViewportSize({ width: 390, height: 844 });
+    await open(page);
+    const box = tile(page, 'Needs attention');
+    await expect(box).toContainText(email);
+    expect(await box.evaluate((el) => el.scrollWidth - el.clientWidth)).toBe(0);
+    expect(await page.getByRole('main').evaluate((el) => el.scrollWidth - el.clientWidth)).toBe(0);
+  });
+
+  test('each card’s controls are described by the client’s name', async ({ page }) => {
+    await open(page);
+    for (const [name, controls] of [['Vikram Shah', ['Message', 'Open client']], ['Karan Malhotra', ['Message', 'Review check-in', 'Mark reviewed']], ['Neha Kapoor', ['Renew package']]] as const) {
+      for (const control of controls) await expect(card(page, name).getByText(control, { exact: true })).toHaveAccessibleDescription(name);
+    }
+  });
+
+  for (const [who, sentence] of [[['Priya'], '1 client hasn\'t checked in for 3+ days.'], [['Priya', 'Neha'], '2 clients haven\'t checked in for 3+ days.']] as const) {
+    test(`nobody in the queue but ${who.length} silent: said, with no praise`, async ({ page }) => {
+      const ids = who.map((first) => designClient(first).id as string);
+      coach.tables.users = coach.tables.users.filter((u) => u.role !== 'client' || ids.includes(u.id as string))
+        .map((u) => (u.role === 'client' ? { ...u, package_duration: 12 } : u));
+      coach.tables.daily_check_ins = coach.tables.daily_check_ins.filter((c) => String(c.date) <= '2026-12-16');
+      await open(page);
+      await expect(queue(page)).toContainText("Everyone's on track.");
+      await expect(queue(page)).toContainText(sentence);
+      await expect(queue(page)).not.toContainText('Nice work');
+      await expect(queue(page).getByRole('link', { name: 'See who' })).toHaveAttribute('href', '/coach/clients?view=silent');
+    });
+  }
 
   test('this week and recent activity', async ({ page }) => {
     await open(page);

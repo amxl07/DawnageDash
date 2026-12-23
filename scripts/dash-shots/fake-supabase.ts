@@ -178,7 +178,11 @@ export async function fakeSupabase(page: Page, role: 'coach' | 'admin' | 'client
           tables[table] = [...all, ...echoed];
         } else {
           // Like the real one: the rows the filters match are changed or removed, and those are what comes back.
-          const found = new Set(select(tables, table, url));
+          // Row security, as for updates of users (migration 2026-11-29_15): a row the caller may not change is simply not matched,
+          // and nothing is an error.
+          const mayChange = (row: Row) => table !== 'users' || role === 'admin' || row.id === session.user.id
+            || (role === 'coach' && row.role === 'client' && (row.coach_id === session.user.id || row.coach_id == null));
+          const found = new Set(select(tables, table, url).filter(mayChange));
           echoed = method === 'DELETE' ? Array.from(found) : [];
           tables[table] = method === 'DELETE' ? all.filter((row) => !found.has(row)) : all.map((row) => {
             if (!found.has(row)) return row;

@@ -2,6 +2,8 @@ import { useId, useState } from "react";
 import { Link } from "wouter";
 import { StatusChip, type StatusTone } from "@/components/dash/StatusChip";
 import { Button } from "@/components/ui/button";
+import { useQueryClient } from "@tanstack/react-query";
+import { rereadRoster } from "@/hooks/useCoachRoster";
 import { useMarkReviewed } from "@/hooks/useWeeklyReviews";
 import { useToast } from "@/hooks/use-toast";
 import { whatsappUrl } from "@/lib/client-facts";
@@ -39,11 +41,13 @@ export interface ClientCardProps {
   onRenew: () => void;
   /** The coach pressed "Mark reviewed": the list decides where focus goes once the card has followed. */
   onReviewing: () => void;
+  onReviewFailed: () => void;
 }
 
-export function ClientCard({ entry, today, onRenew, onReviewing }: ClientCardProps) {
+export function ClientCard({ entry, today, onRenew, onReviewing, onReviewFailed }: ClientCardProps) {
   const heading = useId();
   const markReviewed = useMarkReviewed();
+  const queryClient = useQueryClient();
   const { toast } = useToast();
   // The check-in being marked, until the roster that is read again no longer asks for its review.
   const [marked, setMarked] = useState<string | null>(null);
@@ -58,7 +62,10 @@ export function ClientCard({ entry, today, onRenew, onReviewing }: ClientCardPro
       await markReviewed(entry.id, review.latestAt);
     } catch {
       setMarked(null);
-      toast({ title: "Couldn't mark it reviewed", description: "Check your connection and try again.", variant: "destructive" });
+      onReviewFailed();
+      toast({ title: "Couldn't mark it reviewed", description: "Try again in a moment.", variant: "destructive" });
+      // It may be refused because the client has moved on to another coach: the roster says.
+      rereadRoster(queryClient);
     }
   };
 
@@ -100,20 +107,20 @@ export function ClientCard({ entry, today, onRenew, onReviewing }: ClientCardPro
         <div className="flex gap-2">
           {message ? (
             <Button asChild variant="secondary" className="flex-1 sm:flex-none">
-              <a href={message} target="_blank" rel="noopener noreferrer">Message</a>
+              <a aria-describedby={heading} href={message} target="_blank" rel="noopener noreferrer">Message</a>
             </Button>
           ) : null}
           {action.kind === "renew" ? (
-            <Button type="button" data-primary className="flex-1 sm:flex-none" onClick={onRenew}>{action.label}</Button>
+            <Button type="button" data-primary aria-describedby={heading} className="flex-1 sm:flex-none" onClick={onRenew}>{action.label}</Button>
           ) : (
             <Button asChild className="flex-1 sm:flex-none">
-              <Link data-primary href={clientPath(entry.id, action.kind === "review" ? "feedback" : "overview")}>{action.label}</Link>
+              <Link data-primary aria-describedby={heading} href={clientPath(entry.id, action.kind === "review" ? "feedback" : "overview")}>{action.label}</Link>
             </Button>
           )}
         </div>
         {review.state === "to_review" ? (
           // aria-disabled, not disabled: a disabled button would drop the keyboard focus while the save runs.
-          <Button type="button" variant="ghost" className={cn("px-3 text-muted-foreground", busy && "opacity-50")} aria-disabled={busy} onClick={mark}>
+          <Button type="button" variant="ghost" className={cn("px-3 text-muted-foreground", busy && "opacity-50")} aria-disabled={busy} aria-describedby={heading} onClick={mark}>
             Mark reviewed
           </Button>
         ) : null}

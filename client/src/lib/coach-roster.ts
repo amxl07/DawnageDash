@@ -89,7 +89,7 @@ const NEW_DAYS = 14;
 const REVIEW_DAYS = 14;
 const OVERDUE_AFTER_DAYS = 10;
 /** How far back the coach pages load daily check-ins: with none, "never" is only known for someone who joined since. */
-const LOADED_DAYS = 60;
+export const LOADED_DAYS = 60;
 /** The window of calculateCompliance, which is shorter for someone whose first check-in in it is more recent. */
 const COMPLIANCE_DAYS = 30;
 
@@ -342,11 +342,13 @@ export function rosterWeek(inputs: RosterInput[]): {
     return age >= 0 && age < 7;
   }));
   const sum = (values: number[]) => values.reduce((a, b) => a + b, 0);
+  // Workouts against planned ones are only a comparison over the same clients; with no plans at all, just the total.
+  const planned = weeks.filter((w) => w.target > 0);
   return {
     clients: inputs.length,
     checkedInToday: inputs.filter((i) => i.checkIns.some((c) => c.date === isoDay(i.today))).length,
-    workouts: sum(weeks.map((w) => w.workouts)),
-    workoutTarget: sum(weeks.map((w) => w.target)),
+    workouts: sum((planned.length ? planned : weeks).map((w) => w.workouts)),
+    workoutTarget: sum(planned.map((w) => w.target)),
     nutrition: calculateAverageNutrition(lastSevenDays),
     consistency: inputs.length
       ? Math.round(sum(inputs.map((i) => calculateOverallConsistency(i.checkIns, i.today))) / inputs.length)

@@ -3,7 +3,7 @@ import { useQueryClient } from "@tanstack/react-query";
 import { supabase } from "@/lib/supabase";
 import { useAuth } from "@/contexts/AuthContext";
 import { useToast } from "@/hooks/use-toast";
-import type { PackageType } from "@/components/PackageSelectDialog";
+import { PACKAGE_LABEL, type PackageType } from "@/components/PackageSelectDialog";
 
 export function useClientChanges() {
   const { user, viewedCoachId } = useAuth();
@@ -12,17 +12,19 @@ export function useClientChanges() {
   const queryClient = useQueryClient();
   const reread = (...keys: string[][]) => keys.forEach((queryKey) => { queryClient.invalidateQueries({ queryKey }); });
 
-  const savePackage = async (clientId: string, { package: packageType, duration, startDate }: { package: PackageType; duration: number; startDate?: string }): Promise<boolean> => {
+  const savePackage = async (client: { id: string; name: string }, { package: packageType, duration, startDate }: { package: PackageType; duration: number; startDate?: string }): Promise<boolean> => {
     try {
       const updatePayload: Record<string, unknown> = { package_type: packageType, package_duration: duration };
       if (startDate) updatePayload.package_start_date = startDate;
-      const { error } = await supabase.from("users").update(updatePayload).eq("id", clientId);
+      // Row security leaves out a row the coach may no longer change, and calls that no error: ask for the row back.
+      const { data, error } = await supabase.from("users").update(updatePayload).eq("id", client.id).select("id");
       if (error) throw error;
-      toast({ title: "Package Updated", description: `Client package updated to ${packageType} (${duration} months).` });
+      if (!data?.length) throw new Error("No client was updated");
+      toast({ title: "Package updated", description: `${client.name}: ${PACKAGE_LABEL[packageType]}, ${duration} ${duration === 1 ? "month" : "months"}.` });
       reread(["coach-clients"], ["client-header"], ["userProfile"], ["shell-clients"], ["admin-all-clients"]);
       return true;
     } catch {
-      toast({ title: "Error", description: "Failed to update package", variant: "destructive" });
+      toast({ title: "Couldn't update the package", description: "Check your connection and try again.", variant: "destructive" });
       return false;
     }
   };

@@ -1,6 +1,6 @@
 /** A coach's whole roster: the reads, kept up to date over realtime, and the model of each client built from them. */
 import { useEffect, useMemo, useRef } from "react";
-import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { useQuery, useQueryClient, type QueryClient } from "@tanstack/react-query";
 import { format, subDays } from "date-fns";
 import { supabase } from "@/lib/supabase";
 import { readAll } from "@/lib/read-all";
@@ -16,6 +16,11 @@ const TABLES = [
   ["weekly_progress_photos", "coach-client-photos"],
 ] as const;
 const REVIEWS = "coach-client-reviews";
+
+/** Has every list of the roster read again. */
+export function rereadRoster(queryClient: QueryClient) {
+  [...TABLES.map(([, key]) => key), REVIEWS].forEach((key) => { queryClient.invalidateQueries({ queryKey: [key] }); });
+}
 
 /** The app keeps what it read for good, and a roster goes stale: every visit reads it again. */
 const FRESH = { staleTime: 0, refetchOnMount: "always" } as const;

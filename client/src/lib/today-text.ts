@@ -2,10 +2,8 @@
 import { differenceInCalendarDays, format, parseISO } from 'date-fns';
 import { firstName } from './client-facts';
 import { clientPath } from './client-routes';
-import { filterView, type RosterEntry } from './coach-roster';
+import { filterView, LOADED_DAYS, type RosterEntry } from './coach-roster';
 
-/** The roster's check-ins are read this far back: with none in it, "never" is only known for someone who joined since. */
-const LOADED_DAYS = 60;
 const NAMES_SHOWN = 2;
 
 const ageOf = (iso: string, today: Date) => differenceInCalendarDays(today, parseISO(iso));

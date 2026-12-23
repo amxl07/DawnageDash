@@ -20,7 +20,8 @@ export function useShellUser() {
   });
   const email = user?.email ?? "";
   const name = data?.full_name || (user?.user_metadata?.full_name as string | undefined) || email.split("@")[0] || "Account";
-  return { name, email, role: userRole(user) };
+  // `fullName` is the profile's own, with nothing standing in for it: null until it is read, and when it cannot be.
+  return { name, fullName: data?.full_name || null, email, role: userRole(user) };
 }
 
 /** Name of the coach an admin is viewing (same query as the old CoachSidebar). */

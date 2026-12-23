@@ -9,8 +9,8 @@ import { ClientCard } from "./ClientCard";
 
 const SHOWN = 5;
 
-/** A card the coach has acted on: who, where it stood, and what says that it has followed. */
-interface Acted { id: string; index: number; done: (entry: RosterEntry) => boolean }
+/** A card the coach has acted on: who, who stood before it, and what says that it has followed. */
+interface Acted { id: string; before: string[]; done: (entry: RosterEntry) => boolean }
 
 const EMPTY = "rounded-[22px] bg-card p-6 text-sm shadow-raised";
 const LINK = "inline-flex min-h-11 items-center font-semibold text-brand-ink underline underline-offset-2";
@@ -20,6 +20,7 @@ export function NeedsYou({ entries, today }: { entries: RosterEntry[]; today: Da
   const [all, setAll] = useState(false);
   const shown = all ? queue : queue.slice(0, SHOWN);
   const more = queue.length - shown.length;
+  const silent = entries.filter((e) => e.silent).length;
 
   const list = useRef<HTMLDivElement>(null);
   const heading = useRef<HTMLHeadingElement>(null);
@@ -29,6 +30,12 @@ export function NeedsYou({ entries, today }: { entries: RosterEntry[]; today: Da
   const cards = () => Array.from(list.current?.querySelectorAll<HTMLElement>("[data-client]") ?? []);
   const cardOf = (id: string) => cards().find((card) => card.dataset.client === id);
   const first = (card: HTMLElement | undefined) => card?.querySelector<HTMLElement>("a, button");
+
+  const acting = (id: string, done: Acted["done"]) => {
+    acted.current = { id, before: queue.slice(0, queue.findIndex((e) => e.id === id)).map((e) => e.id), done };
+  };
+  /** Where the card stands now: after those before it that are still in the queue, however many have left meanwhile. */
+  const placeOf = (was: Acted) => was.before.filter((id) => queue.some((e) => e.id === id)).length;
 
   /** Once the card that was acted on has left or changed: focus what there is to do next, unless the coach has moved on. */
   const settle = () => {
@@ -41,7 +48,7 @@ export function NeedsYou({ entries, today }: { entries: RosterEntry[]; today: Da
     if (focused?.closest('[role="dialog"]')) return;
     acted.current = null;
     if (focused && focused !== document.body) return;
-    const next = entry ? cardOf(entry.id)?.querySelector<HTMLElement>("[data-primary]") : first(cards()[was.index]);
+    const next = entry ? cardOf(entry.id)?.querySelector<HTMLElement>("[data-primary]") : first(cards()[placeOf(was)]);
     (next ?? heading.current)?.focus();
   };
 
@@ -62,9 +69,8 @@ export function NeedsYou({ entries, today }: { entries: RosterEntry[]; today: Da
   const renew = async (packageType: PackageType, duration: number, startDate?: string) => {
     if (!renewing) return;
     setSaving(true);
-    const index = queue.findIndex((e) => e.id === renewing.id);
-    acted.current = { id: renewing.id, index, done: (e) => !e.pkg.endingSoon };
-    if (await savePackage(renewing.id, { package: packageType, duration, startDate })) setOpen(false);
+    acting(renewing.id, (e) => !e.pkg.endingSoon);
+    if (await savePackage(renewing, { package: packageType, duration, startDate })) setOpen(false);
     else acted.current = null;
     setSaving(false);
   };
@@ -76,7 +82,7 @@ export function NeedsYou({ entries, today }: { entries: RosterEntry[]; today: Da
     const focused = document.activeElement;
     if (focused && focused !== document.body && !focused.closest('[role="dialog"]')) return;
     const card = renewing ? cardOf(renewing.id) : undefined;
-    const target = card?.querySelector<HTMLElement>("[data-primary]") ?? first(cards()[acted.current?.index ?? 0]) ?? heading.current;
+    const target = card?.querySelector<HTMLElement>("[data-primary]") ?? first(cards()[acted.current ? placeOf(acted.current) : 0]) ?? heading.current;
     target?.focus();
     if (!card) acted.current = null;
   };
@@ -96,6 +102,12 @@ export function NeedsYou({ entries, today }: { entries: RosterEntry[]; today: Da
           <p className="mt-1 text-muted-foreground">Claim a client and they show up here when they need you.</p>
           <Link href="/coach/claim" className={`mt-2 ${LINK}`}>Claim clients</Link>
         </div>
+      ) : !queue.length && silent ? (
+        <div className={EMPTY}>
+          <p className="font-display text-base font-semibold">Everyone's on track.</p>
+          <p className="mt-1 tabular-nums text-muted-foreground">{silent === 1 ? "1 client hasn't" : `${silent} clients haven't`} checked in for 3+ days.</p>
+          <Link href="/coach/clients?view=silent" className={`mt-2 ${LINK}`}>See who</Link>
+        </div>
       ) : !queue.length ? (
         <div className={EMPTY}>
           <p className="font-display text-base font-semibold">Everyone's on track. Nice work.</p>
@@ -104,13 +116,14 @@ export function NeedsYou({ entries, today }: { entries: RosterEntry[]; today: Da
       ) : null}
 
       <div ref={list} className="space-y-3">
-        {shown.map((entry, index) => (
+        {shown.map((entry) => (
           <ClientCard
             key={entry.id}
             entry={entry}
             today={today}
             onRenew={() => { setRenewing(entry); setOpen(true); }}
-            onReviewing={() => { acted.current = { id: entry.id, index, done: (e) => e.review.state !== "to_review" }; }}
+            onReviewing={() => acting(entry.id, (e) => e.review.state !== "to_review")}
+            onReviewFailed={() => { if (acted.current?.id === entry.id) acted.current = null; }}
           />
         ))}
       </div>
@@ -125,7 +138,8 @@ export function NeedsYou({ entries, today }: { entries: RosterEntry[]; today: Da
         <PackageSelectDialog
           mode="renew"
           open={open}
-          onOpenChange={setOpen}
+          // Not while it saves: another client's dialog would take over the save that is running.
+          onOpenChange={(next) => { if (!saving) setOpen(next); }}
           onConfirm={renew}
           isLoading={saving}
           clientName={renewing.name}

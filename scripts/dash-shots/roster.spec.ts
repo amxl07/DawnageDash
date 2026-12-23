@@ -99,7 +99,8 @@ test('a coach’s changes from the list: the package, the note, and unassigning 
 
   await menu('Edit Package');
   await page.getByRole('dialog').getByRole('button', { name: 'Update Package' }).click();
-  await expect(notices).toContainText('Client package updated to standard (3 months).');
+  await expect(notices).toContainText('Package updated');
+  await expect(notices).toContainText('Vikram Shah: Standard Package, 3 months.');
   await expect(page.getByRole('dialog')).toHaveCount(0);
   expect(coach.writes.at(-1)).toMatchObject({ table: 'users', method: 'PATCH', body: { package_type: 'standard', package_duration: 3 } });
 

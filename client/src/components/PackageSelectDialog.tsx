@@ -19,6 +19,9 @@ import { formatDisplayDate } from "@/lib/date-utils";
 
 export type PackageType = 'elite' | 'standard' | 'beginner';
 
+/** The packages by the names the dialog gives them. */
+export const PACKAGE_LABEL: Record<PackageType, string> = { elite: 'Elite Package', standard: 'Standard Package', beginner: 'Student Package' };
+
 interface PackageSelectDialogProps {
     open: boolean;
     onOpenChange: (open: boolean) => void;
@@ -115,7 +118,7 @@ export function PackageSelectDialog({
 
     return (
         <Dialog open={open} onOpenChange={onOpenChange}>
-            <DialogContent className="sm:max-w-md" onCloseAutoFocus={onCloseAutoFocus}>
+            <DialogContent className="max-h-[90vh] overflow-y-auto sm:max-w-md" onCloseAutoFocus={onCloseAutoFocus}>
                 <DialogHeader>
                     <DialogTitle>
                         {mode === 'claim' ? `Claim Client: ${clientName}` : mode === 'renew' ? `Renew package: ${clientName}` : `Edit Package: ${clientName}`}
@@ -124,7 +127,7 @@ export function PackageSelectDialog({
                         {mode === 'claim'
                             ? "Select a coaching package and duration for this client."
                             : renewal
-                                ? `The new term starts when the current one ${differenceInCalendarDays(renewal, new Date()) < 0 ? 'ended' : 'ends'}, on ${format(renewal, 'd MMMM')}.`
+                                ? `The current package ${differenceInCalendarDays(renewal, new Date()) < 0 ? 'ended' : 'ends'} on ${format(renewal, 'd MMMM')}.`
                                 : "Update the coaching package and duration."}
                     </DialogDescription>
                 </DialogHeader>
@@ -155,7 +158,7 @@ export function PackageSelectDialog({
                                         <Crown className="w-5 h-5" />
                                     </div>
                                     <div>
-                                        <div className="font-bold text-base">Elite Package</div>
+                                        <div className="font-bold text-base">{PACKAGE_LABEL.elite}</div>
                                         <div className="text-xs text-muted-foreground">Full coaching suite + priority support</div>
                                     </div>
                                 </div>
@@ -180,7 +183,7 @@ export function PackageSelectDialog({
                                         <Star className="w-5 h-5" />
                                     </div>
                                     <div>
-                                        <div className="font-bold text-base">Standard Package</div>
+                                        <div className="font-bold text-base">{PACKAGE_LABEL.standard}</div>
                                         <div className="text-xs text-muted-foreground">Standard coaching + weekly check-ins</div>
                                     </div>
                                 </div>
@@ -205,7 +208,7 @@ export function PackageSelectDialog({
                                         <Shield className="w-5 h-5" />
                                     </div>
                                     <div>
-                                        <div className="font-bold text-base">Student Package</div>
+                                        <div className="font-bold text-base">{PACKAGE_LABEL.beginner}</div>
                                         <div className="text-xs text-muted-foreground">Access to plans + monthly review</div>
                                     </div>
                                 </div>

@@ -32,7 +32,7 @@ export function StatTile({ label, value, caption, tone, href, oneLine, className
       </span>
       <span className="mt-1.5 block font-display text-4xl font-medium leading-[42px] tabular-nums text-foreground">{value}</span>
       {caption ? (
-        <span className={cn("mt-1.5 block text-xs tabular-nums text-muted-foreground", oneLine && "truncate")} title={oneLine ? caption : undefined}>{caption}</span>
+        <span className={cn("mt-1.5 block text-xs tabular-nums text-muted-foreground", oneLine ? "truncate" : "[overflow-wrap:anywhere]")} title={oneLine ? caption : undefined}>{caption}</span>
       ) : null}
     </>
   )
