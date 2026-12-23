@@ -78,8 +78,8 @@ function mentions(name: string, phrase: string[]): 'is' | 'has' | null {
   return rest.length > 0 && parts.some((p, i) => p[p.length - 1] === noun && parts.some((q, j) => i !== j && rest.every((w, k) => q[k] === w))) ? 'has' : null;
 }
 
-/** Survey notes ("NS as to fat", "from restaurant") that name no food. */
-const NOTE = /^(?:ns|nfs|from|any|all|with|without|made|home|homemade|include|restaurant|school|frozen|canned|fresh)\b|\bor other place\b/i;
+/** Survey notes ("NS as to fat", "from restaurant") that name no food. "With nuts" doesn't either, but an allergy needs it. */
+const NOTE = /^(?:ns|nfs|from|any|all|without|made|home|homemade|include|restaurant|school|frozen|canned|fresh)\b|\bor other place\b/i;
 
 /** The given descriptions that name something. */
 const givenNames = (given: string[]): string[] =>
@@ -107,6 +107,7 @@ function withoutOtherFoods(all: { name: string; given: string[] }[]): string[][]
     return { own, called: calledBy(name), head: readText(name).parts[0] ?? [] };
   });
   return all.map(({ given }, i) => given.filter((alias) => {
+    if (/^with /i.test(alias)) return true;
     const words = wordsOf(alias).map(singular);
     const { own, called, head } = tellers[i];
     if (called.has(words.join(' ')) || (head.length > 0 && head.every((w) => words.includes(w)))) return true;

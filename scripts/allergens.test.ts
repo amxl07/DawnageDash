@@ -156,11 +156,11 @@ test('a long answer is shortened at a word', () => {
 test('the foods of the USDA list that don’t say what is in them', () => {
   const list = (answer: string, names: string[]) => assert.deepEqual(warns(answer, names), names, `all of these for "${answer}"`);
   list('gluten', ['Burrito, with beans, no cheese', 'Quesadilla', 'Ravioli, meat-filled, no sauce', 'Tortellini, spinach-filled, no sauce', 'Chicken patty, breaded', 'Fish, cod, baked or broiled, coated', 'Crepe, plain',
-    'Wonton, dumpling or pot sticker, steamed', 'Triticale', 'Kamut, puffed', 'Farro, pearled, dry, raw', 'Brioche', 'Breadsticks, soft', 'Cobbler, apple', 'Gnocchi, potato', 'Beef with gravy', 'Shrimp teriyaki', 'Empanada', 'Corn dog', 'Baklava']);
+    'Wonton, dumpling or pot sticker, steamed', 'Triticale', 'Kamut, puffed', 'Farro, pearled, dry, raw', 'Brioche', 'Breadsticks, soft', 'Cobbler, apple', 'Gnocchi, potato', 'Beef with gravy', 'Shrimp teriyaki', 'Empanada', 'Corn dog', 'Baklava', 'Fish, stick']);
   list('fish', ['Halibut, frozen, wild caught', 'Swordfish, frozen, wild caught', 'Snapper, frozen, wild caught', 'Sea bass, Chilean', 'Alaska Pollock, raw', 'Mahi mahi', 'Caviar', 'Sushi roll, eel', 'Paella', 'Worcestershire sauce', 'Caesar dressing']);
   list('shellfish', ['Abalone', 'Paella', 'Mollusks, whelk, unspecified, raw', 'Mollusks, cuttlefish, mixed species, raw', 'Mollusks, conch, baked or broiled', 'Escargot']);
   list('egg', ['Eggnog', 'Cheese quiche, meatless', 'Spinach souffle', 'Meringues', 'Flan', 'Creme brulee', 'Hollandaise sauce', 'Tartar sauce', 'Dressing, Ranch', 'Popover', 'Brioche', 'Chicken patty, breaded', 'Coleslaw']);
-  list('milk', ['Lasagna with meat', 'Tzatziki dip', 'Quesadilla', 'Kefir', 'Eggnog', 'Flan', 'Gelato, vanilla', 'Sherbet, all flavors', 'White sauce or gravy', 'Welsh rarebit', 'Beef stroganoff', 'Potato, scalloped', 'Nachos', 'Soup, New England clam chowder', 'Spinach souffle']);
+  list('milk', ['Fajita, chicken', 'Turnover or hot pocket, beef', 'Lasagna with meat', 'Tzatziki dip', 'Quesadilla', 'Kefir', 'Eggnog', 'Flan', 'Gelato, vanilla', 'Sherbet, all flavors', 'White sauce or gravy', 'Welsh rarebit', 'Beef stroganoff', 'Potato, scalloped', 'Nachos', 'Soup, New England clam chowder', 'Spinach souffle']);
   none('gluten', 'Peanuts coated in chocolate|Chocolate coated almonds|Bread gluten free|Rice puffed|Chicken curry|Corn sweet'.split('|').join(', '));
   none('fish', 'Oyster mushroom, Chicken breast, Egg yolk');
   none('egg', 'Eggless mayonnaise, Eggplant raw, Vegan meringue, Cream Of Tartar');

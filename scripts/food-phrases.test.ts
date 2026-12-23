@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import { itemNutrients } from '../client/src/lib/nutrition/compute';
-import { writtenWarnings } from '../client/src/lib/nutrition/guards';
+import { allergyWarning, writtenWarnings } from '../client/src/lib/nutrition/guards';
 import { suggestFood } from '../client/src/lib/nutrition/legacy';
 import { searchFoods } from '../client/src/lib/nutrition/search';
 import type { Food } from '../client/src/lib/nutrition/types';
@@ -115,6 +115,16 @@ test('a written plan gets no diet or allergy warning from a dish it never named'
   assert.deepEqual(writtenWarnings('Mushroom (50 g)', foods, 'Vegetarian', null), []);
   assert.deepEqual(writtenWarnings('Rice (50 g), Garlic (5 g)', foods, 'Vegetarian', 'gluten'), []);
   assert.deepEqual(writtenWarnings('Banana (100 g), Strawberry (20 g)', foods, 'Vegetarian', 'milk'), []);
+});
+
+test('what USDA says a food is made with still warns of an allergy, without being the food', () => {
+  const cookie = { fdcId: 1, set: 'fndds', description: 'Cookie, chocolate chip', category: 'Cookies and brownies', kcal: 480, protein: 5, carbs: 64, fat: 23, portions: [], extraNames: ['with nuts', 'nuts'] } as FdcFood;
+  const nuts = { ...cookie, fdcId: 2, description: 'Nuts', extraNames: [] };
+  const { candidates: [baked] } = buildCandidates({ fdc: [cookie, nuts], indb: [], recipes: [], core: new Set(), selection: readSelection('data/food-import/selection.json'), synonyms: [] });
+  assert.deepEqual(baked.aliases, ['with nuts']);
+  const list = [{ ...baked, id: 'cookie', serving_size: 100, serving_unit: 'g', coach_id: null, hidden: false } as unknown as Food];
+  assert.equal(allergyWarning(list[0], 'nuts'), 'Check allergy: nuts');
+  assert.equal(suggestFood({ name: 'Nuts' }, list), null);
 });
 
 test('a written plan with many foods reads the list once, not once for each food', () => {
