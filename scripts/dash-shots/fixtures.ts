@@ -23,7 +23,7 @@ export const daysAgo = (n: number): string => {
   const [y, m, d] = TODAY.split('-').map(Number);
   return new Date(Date.UTC(y, m - 1, d - n)).toISOString().slice(0, 10);
 };
-const stamp = (n: number, time = '07:30:00') => `${daysAgo(n)}T${time}+05:30`;
+export const stamp = (n: number, time = '07:30:00') => `${daysAgo(n)}T${time}+05:30`;
 /** Deterministic pseudo-random in [0, 1) so the data never changes between runs. */
 const noise = (a: number, b: number) => ((Math.sin(a * 12.9898 + b * 78.233) * 43758.5453) % 1 + 1) % 1;
 
@@ -62,7 +62,7 @@ const OTHER_CLIENTS: ClientSpec[] = [
 const ALL_CLIENTS = [...RIYA_CLIENTS, ...OTHER_CLIENTS];
 const specOf = (i: number) => ALL_CLIENTS[i - 1];
 const emailOf = (name: string) => `${name.toLowerCase().replace(/[^a-z]+/g, '.')}@example.invalid`;
-const isoDate = (n: number) => daysAgo(n);
+export const isoDate = (n: number) => daysAgo(n);
 const addMonths = (date: string, months: number) => {
   const d = new Date(`${date}T00:00:00Z`);
   d.setUTCMonth(d.getUTCMonth() + months);

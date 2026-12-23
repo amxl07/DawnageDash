@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { useQuery } from "@tanstack/react-query";
 import { format } from "date-fns";
 import { Link } from "wouter";
 import { MessageCircle, Pencil, Save, Loader2 } from "lucide-react";
@@ -14,9 +14,12 @@ import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip
 import { StatusChip, type StatusTone } from "@/components/dash/StatusChip";
 import { PackageSelectDialog, type PackageType } from "@/components/PackageSelectDialog";
 import { calculateAttentionScore, mapLegacyPackage } from "@/lib/coach-utils";
+import { attentionReasons } from "@/lib/coach-roster";
+import { useClientChanges } from "@/hooks/useClientChanges";
+import { DIET_LABELS } from "@/lib/nutrition/summary";
+import { weightText } from "@/lib/roster-view";
 import { answerText, parseAnswers } from "@/lib/questionnaire-data";
-import { packageWeek, weightWithChange, whatsappUrl } from "@/lib/client-facts";
-import { initialsOf } from "@/components/shell/AppSidebar2";
+import { initialsOf, packageWeek, weightWithChange, whatsappUrl } from "@/lib/client-facts";
 
 const ATTENTION: Record<"high" | "medium" | "low", { tone: StatusTone; label: string }> = {
   high: { tone: "danger", label: "Needs attention" },
@@ -78,7 +81,7 @@ export function useClientActivity(clientId: string) {
 /** The client page header card (spec §9): who the client is, how they are doing, and the quick actions. */
 export function ClientHeader({ clientId }: { clientId: string }) {
   const { toast } = useToast();
-  const queryClient = useQueryClient();
+  const { savePackage, saveNote: writeNote } = useClientChanges();
   const { user } = useAuth();
   const isAdmin = userRole(user) === "admin";
   const today = format(new Date(), "yyyy-MM-dd");
@@ -158,7 +161,10 @@ export function ClientHeader({ clientId }: { clientId: string }) {
   const week = packageWeek(client.package_start_date, client.package_duration, today);
   const attentionResult = activity ? calculateAttentionScore(activity.checkIns, activity.weekly, activity.measurements, activity.photos) : null;
   const attention = attentionResult?.level ?? null;
-  const reasons = attention && attention !== "low" ? attentionResult?.reasons ?? [] : [];
+  // The same words as on Today and Clients.
+  const reasons = attention && attention !== "low" && activity
+    ? attentionReasons({ ...activity, today: new Date(), joined: client.created_at })
+    : [];
   const profile = (client.profile_data ?? {}) as Record<string, unknown>;
   const a = answers ?? {};
   const goal = answerText(a, "q14", profile.goal as string | undefined);
@@ -170,7 +176,7 @@ export function ClientHeader({ clientId }: { clientId: string }) {
   let dietType = "Not set";
   try {
     const plan = client.active_meal_plan ? JSON.parse(client.active_meal_plan) : null;
-    if (plan?.dietType) dietType = plan.dietType;
+    if (plan?.dietType) dietType = DIET_LABELS[plan.dietType as keyof typeof DIET_LABELS] ?? plan.dietType;
   } catch {
     /* an unreadable plan reads as not set */
   }
@@ -202,41 +208,14 @@ export function ClientHeader({ clientId }: { clientId: string }) {
 
   const saveNote = async () => {
     setSavingNote(true);
-    try {
-      const { error } = await supabase
-        .from("coach_notes")
-        .upsert({ client_id: clientId, note: noteText, updated_at: new Date().toISOString() }, { onConflict: "client_id" });
-      if (error) throw error;
-      toast({ title: "Note saved" });
-      queryClient.invalidateQueries({ queryKey: ["client-header-note", clientId] });
-      queryClient.invalidateQueries({ queryKey: ["coach-clients"] });
-      setEditingNote(false);
-    } catch {
-      toast({ title: "Error", description: "Failed to save note", variant: "destructive" });
-    } finally {
-      setSavingNote(false);
-    }
+    if (await writeNote({ id: clientId, name }, noteText)) setEditingNote(false);
+    setSavingNote(false);
   };
 
   const confirmPackage = async (packageType: PackageType, duration: number, startDate?: string) => {
     setUpdatingPackage(true);
-    try {
-      const payload: Record<string, unknown> = { package_type: packageType, package_duration: duration };
-      if (startDate) payload.package_start_date = startDate;
-      const { error } = await supabase.from("users").update(payload).eq("id", clientId);
-      if (error) throw error;
-      toast({ title: "Package Updated", description: `Client package updated to ${packageType} (${duration} months).` });
-      setPackageOpen(false);
-      queryClient.invalidateQueries({ queryKey: ["client-header", clientId] });
-      queryClient.invalidateQueries({ queryKey: ["coach-clients"] });
-      queryClient.invalidateQueries({ queryKey: ["userProfile"] });
-      queryClient.invalidateQueries({ queryKey: ["shell-clients"] });
-      queryClient.invalidateQueries({ queryKey: ["admin-all-clients"] });
-    } catch {
-      toast({ title: "Error", description: "Failed to update package", variant: "destructive" });
-    } finally {
-      setUpdatingPackage(false);
-    }
+    if (await savePackage({ id: clientId, name }, { package: packageType, duration, startDate })) setPackageOpen(false);
+    setUpdatingPackage(false);
   };
 
   return (
@@ -301,7 +280,7 @@ export function ClientHeader({ clientId }: { clientId: string }) {
             <>
               {latest} kg{" "}
               <span className="block text-xs font-medium text-muted-foreground">
-                {change === null ? "Not enough data" : `${change > 0 ? "+" : ""}${change} kg in 30 days`}
+                {change === null ? weightText(change) : `${weightText(change)} in 30 days`}
               </span>
             </>
           )}

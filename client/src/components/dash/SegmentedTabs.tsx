@@ -6,6 +6,8 @@ export interface SegmentedTabItem {
   id: string
   label: string
   count?: number
+  /** A brand dot beside the label, saying this to screen readers. */
+  dot?: string
 }
 
 export interface SegmentedTabsProps {
@@ -53,11 +55,13 @@ export function SegmentedTabs({ items, value, onChange, ariaLabel, hrefFor, clas
             {item.count !== undefined ? (
               <span className="text-xs font-medium text-muted-foreground">{item.count}</span>
             ) : null}
+            {item.dot ? <span aria-hidden className="h-2 w-2 rounded-full bg-brand" /> : null}
           </>
         )
         const common = {
           role: "tab",
           "aria-selected": active,
+          "aria-label": item.dot ? `${item.label}, ${item.dot}` : undefined,
           tabIndex: active ? 0 : -1,
           onKeyDown: (e: KeyboardEvent<HTMLElement>) => onKeyDown(e, i),
           className,

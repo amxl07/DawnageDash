@@ -131,6 +131,12 @@ export async function fakeSupabase(page: Page, role: 'coach' | 'admin' | 'client
       if (url.pathname.endsWith('/logout')) return reply(route, 204, undefined);
       return reply(route, 200, url.pathname.endsWith('/user') ? authUser(role) : session);
     }
+    // Progress photos: a signed address for a reference a fixture names, and a plain picture behind it. Nothing else is stored.
+    if (url.pathname.startsWith('/storage/v1/object/sign/progress_photos/')) {
+      const path = url.pathname.slice('/storage/v1'.length);
+      if (request.method() === 'POST') return reply(route, 200, { signedURL: `${path}?token=fictional` });
+      return route.fulfill({ status: 200, contentType: 'image/svg+xml', headers: CORS, body: '<svg xmlns="http://www.w3.org/2000/svg" width="300" height="400"><rect width="300" height="400" fill="#b9b9b9"/><circle cx="150" cy="120" r="44" fill="#7a7a7a"/><path d="M70 400c0-130 30-200 80-200s80 70 80 200z" fill="#7a7a7a"/></svg>' });
+    }
     if (url.pathname.startsWith('/storage/v1/')) return reply(route, 404, { message: 'Not found' });
 
     if (url.pathname === '/rest/v1/rpc/save_meal_plan') {

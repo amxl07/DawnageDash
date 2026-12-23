@@ -7,13 +7,13 @@ import { PageBoundary } from "@/components/shell/PageBoundary";
 import { lazyPage } from "@/lib/page-code";
 import { clientPath, isClientTab, type ClientTab } from "@/lib/client-routes";
 
-const Dashboard = lazyPage(() => import("@/pages/Dashboard"));
+const OverviewTab = lazyPage(() => import("@/pages/client/OverviewTab"));
 const CheckIns = lazyPage(() => import("@/pages/CheckIns"));
 const Measurements = lazyPage(() => import("@/pages/Measurements"));
 const Media = lazyPage(() => import("@/pages/Media"));
 const Plans = lazyPage(() => import("@/pages/Plans"));
 const WorkoutLogs = lazyPage(() => import("@/pages/WorkoutLogs"));
-const WeeklyFeedback = lazyPage(() => import("@/pages/WeeklyFeedback"));
+const FeedbackTab = lazyPage(() => import("@/pages/client/FeedbackTab"));
 const Profile = lazyPage(() => import("@/pages/Profile"));
 const NutritionTab = lazyPage(() => import("@/pages/client/NutritionTab"));
 
@@ -23,15 +23,15 @@ const Stack = ({ parts }: { parts: ComponentType[] }) => (
 const TrainingPlan = () => <Plans section="training" />;
 
 /**
- * The tab → body mapping. Later plans replace one line each (overview and feedback: new pages).
+ * The tab → body mapping. The pages shared with a client's own routes read the client from context and ignore the prop.
  */
-const TAB_BODIES: Record<ClientTab, ComponentType> = {
-  overview: Dashboard,
+const TAB_BODIES: Record<ClientTab, ComponentType<{ clientId: string }>> = {
+  overview: OverviewTab,
   "check-ins": CheckIns,
   progress: () => <Stack parts={[Measurements, Media]} />,
   training: () => <Stack parts={[TrainingPlan, WorkoutLogs]} />,
   nutrition: NutritionTab,
-  feedback: WeeklyFeedback,
+  feedback: FeedbackTab,
   profile: Profile,
 };
 
@@ -58,7 +58,7 @@ export default function ClientWorkspace({ id, tab }: { id: string; tab?: string 
       <PageBoundary>
         <Suspense fallback={<div className="h-40" aria-hidden />}>
           <div key={tab}>
-            <Body />
+            <Body clientId={id} />
           </div>
         </Suspense>
       </PageBoundary>

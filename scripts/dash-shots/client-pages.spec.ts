@@ -405,3 +405,13 @@ test('Detailed Assessment for a client with two assessments: it opens with the l
   expect(answers(second.id).q1).toBe('Priya, corrected');
   expect(answers(mine.id).q1).toBeUndefined();
 });
+
+test('the client header: reasons in the words of Today and Clients, and the diet as the builder says it', async ({ page }) => {
+  coach.tables.users = coach.tables.users.map((u) => (u.id === PRIYA_ID ? { ...u, active_meal_plan: JSON.stringify({ calories: 1750, dietType: 'Non-Vegetarian' }) } : u));
+  coach.tables.daily_check_ins = coach.tables.daily_check_ins.filter((r) => r.user_id !== PRIYA_ID || String(r.date) < '2026-12-12');
+  await page.goto(`/clients/${PRIYA_ID}/profile`);
+  await expect(summary(page)).toContainText('Non-vegetarian');
+  await expect(summary(page)).not.toContainText('Non-Vegetarian');
+  await expect(summary(page).getByTestId('attention-reasons')).toContainText(/No check-in in \d+ days/);
+  await expect(summary(page)).not.toContainText('No check-in in 5+ days');
+});

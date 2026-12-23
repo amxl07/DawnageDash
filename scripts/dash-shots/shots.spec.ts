@@ -6,6 +6,7 @@ import { ADMIN_ID, ASHA_ID, COACH_ID, ITEM_PLAN, NOW, PRIYA_ID, SANA_ID, authSes
 import { draftKey } from './meal-page';
 import { pageErrors } from './page-errors';
 import { designClient, designRoster } from './today-data';
+import { allReviewed, nothingYet, overviewDesign } from './overview-data';
 import { toTemplateContent } from '../../client/src/lib/nutrition/plan-io';
 
 /** Themes to shoot. The app picks one from localStorage `dawnage-dash-theme` (next-themes). */
@@ -94,7 +95,7 @@ export const ROUTES: Route[] = [
     data: (tables) => { designRoster(tables); tables.users = tables.users.filter((u) => u.role !== 'client' || u.id === designClient('Priya').id); },
   },
   { name: '02-coach-templates', path: '/coach/templates', role: 'coach', waitFor: /templates/i },
-  { name: '03-dashboard', path: '/', role: 'coach', viewedUserId: ASHA_ID, waitFor: 'Weight Trend', settleMs: 1800 },
+  { name: '03-dashboard', path: '/', role: 'coach', viewedUserId: ASHA_ID, waitFor: 'Latest weekly check-in', settleMs: 1800 },   // redirects to the client Overview
   { name: '04-check-ins', path: '/check-ins', role: 'coach', viewedUserId: ASHA_ID, waitFor: /check-in/i },
   { name: '05-measurements', path: '/measurements', role: 'coach', viewedUserId: ASHA_ID, waitFor: /measurement/i, settleMs: 1800 },
   { name: '06-media', path: '/media', role: 'coach', viewedUserId: ASHA_ID, waitFor: /photo/i },
@@ -113,7 +114,13 @@ export const ROUTES: Route[] = [
   { name: '13-admin-clients', path: '/admin/clients', role: 'admin', waitFor: 'Vikram Shah' },
   { name: '14-admin-business', path: '/admin/business', role: 'admin', waitFor: /Business|Revenue/i },
   { name: '15-admin-payouts', path: '/admin/payouts', role: 'admin', waitFor: /Payout/i },
-  { name: '17-client-overview', path: `/clients/${ASHA_ID}/overview`, role: 'coach', waitFor: 'Week 9 of 26', settleMs: 1800 },
+  { name: '17-client-overview', path: `/clients/${ASHA_ID}/overview`, role: 'coach', waitFor: 'Week 9 of 26', data: overviewDesign, settleMs: 1800 },
+  { name: '38-client-feedback', path: `/clients/${ASHA_ID}/feedback`, role: 'coach', waitFor: 'weekly check-ins', data: overviewDesign },
+  { name: '39-client-overview-nothing', path: `/clients/${ASHA_ID}/overview`, role: 'coach', waitFor: 'No weights yet', data: nothingYet },
+  {
+    name: '40-client-overview-reviewed', path: `/clients/${ASHA_ID}/overview`, role: 'coach', waitFor: 'Reviewed', settleMs: 1800,
+    data: (tables) => { overviewDesign(tables); allReviewed(tables); },
+  },
   // A plan written before the builder: its text and 1,564 kcal must show exactly as saved.
   { name: '18-client-nutrition', path: `/clients/${ASHA_ID}/nutrition`, role: 'coach', waitFor: '1,564' },
   // The plan on the design canvas, saved as items.
