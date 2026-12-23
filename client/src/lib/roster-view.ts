@@ -14,8 +14,6 @@ export function parseView(search: string): View {
   return VIEWS.find((view) => view === asked) ?? 'all';
 }
 
-export const viewPath = (view: View) => (view === 'all' ? '/coach/clients' : `/coach/clients?view=${view}`);
-
 /** Name or e-mail, case and outer spaces ignored. */
 export function searchEntries(entries: RosterEntry[], query: string): RosterEntry[] {
   const wanted = query.trim().toLowerCase();
@@ -30,6 +28,20 @@ export const SORTS = [
   { id: 'ending', label: 'Package end' },
 ] as const;
 export type Sort = typeof SORTS[number]['id'];
+
+/** The sort the URL's search asks for; anything that isn't one means by attention. */
+export function parseSort(search: string): Sort {
+  const asked = new URLSearchParams(search).get('sort');
+  return SORTS.find(({ id }) => id === asked)?.id ?? 'attention';
+}
+
+/** The address of the Clients page with this view and order; what is the default is left out. */
+export function viewPath(view: View, sort: Sort = 'attention'): string {
+  const asked = new URLSearchParams();
+  if (view !== 'all') asked.set('view', view);
+  if (sort !== 'attention') asked.set('sort', sort);
+  return `/coach/clients${asked.size ? `?${asked}` : ''}`;
+}
 
 /** '' before any date: who never checked in comes first. */
 const lastCheckIn = (e: RosterEntry) => e.lastCheckIn ?? '';

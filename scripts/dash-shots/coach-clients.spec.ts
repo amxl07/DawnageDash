@@ -107,25 +107,60 @@ test.describe('as the coach', () => {
     await expect(row(page, 'Vikram Shah').locator('th')).toContainText('VS');
   });
 
-  test('the view comes from the address: from Today’s tiles, an unknown one, and Back', async ({ page }) => {
+  const sortBox = (page: Page) => page.getByRole('combobox', { name: 'Sort' });
+  const popTo = (page: Page, path: string) => page.evaluate((to) => window.history.pushState({}, '', to), path);
+
+  test('the view comes from the address: from Today’s tiles, and Back walks through the views', async ({ page }) => {
     await page.goto('/coach/today');
     await main(page).getByRole('link', { name: /^Silent 3\+ days/ }).click();
     await expect(names(page)).toHaveText(['Vikram Shah', 'Karan Malhotra', 'Sana Qureshi']);
     await view(page, 'Watch').click();
     await view(page, 'Ending soon').click();
-    await page.goBack();   // changing views didn't add to the history
-    await expect(page).toHaveURL(/\/coach\/today$/);
-
-    await open(page, '/coach/clients?view=nonsense');
-    await expect(view(page, 'All')).toHaveAttribute('aria-selected', 'true');
-    await expect(names(page)).toHaveText(ALL);
-
-    await open(page, '/coach/clients?view=to_review');
-    await names(page).first().click();
-    await expect(page).toHaveURL(`/clients/${id('Karan')}/overview`);
+    await view(page, 'Ending soon').click();   // the same view again adds nothing
     await page.goBack();
-    await expect(page).toHaveURL(/\/coach\/clients\?view=to_review$/);
+    await expect(page).toHaveURL(/\/coach\/clients\?view=watch$/);
+    await expect(view(page, 'Watch')).toHaveAttribute('aria-selected', 'true');
+    await expect(view(page, 'Watch')).toBeFocused();   // the focus goes with the chosen view
+    await expect(names(page)).toHaveText(['Rahul Iyer']);
+    await page.goBack();
+    await expect(view(page, 'Silent 3+ days')).toBeFocused();
+    await page.goBack();
+    await expect(page).toHaveURL(/\/coach\/today$/);
+  });
+
+  test('the sort is in the address: defaults left out, the view kept, and Back from a client has both', async ({ page }) => {
+    await page.goto('/coach/today');
+    await popTo(page, '/coach/clients');
+    await expect(names(page)).toHaveText(ALL);
+    await sortBox(page).selectOption({ label: 'Package end' });
+    await expect(page).toHaveURL(/\/coach\/clients\?sort=ending$/);
+    await view(page, 'To review').click();
+    await expect(page).toHaveURL(/\/coach\/clients\?view=to_review&sort=ending$/);
+    await sortBox(page).selectOption({ label: 'Name A–Z' });   // replaces: no step of its own
+    await expect(page).toHaveURL(/\?view=to_review&sort=name$/);
+    await search(page).fill('a');
+    await expect(page).toHaveURL(/\?view=to_review&sort=name$/);   // what was searched for is never in the address
+    await search(page).fill('');
+    await names(page).first().click();
+    await expect(page).toHaveURL(/\/clients\/[^/]+\/overview$/);
+    await page.goBack();
+    await expect(page).toHaveURL(/\/coach\/clients\?view=to_review&sort=name$/);
+    await expect(sortBox(page)).toHaveValue('name');
     await expect(view(page, 'To review')).toHaveAttribute('aria-selected', 'true');
+    await expect(names(page)).toHaveText(['Asha Rao', 'Karan Malhotra', 'Rahul Iyer', 'Sana Qureshi']);
+    await page.goBack();   // to All, with the sort it had then
+    await expect(page).toHaveURL(/\/coach\/clients\?sort=ending$/);
+    await sortBox(page).selectOption({ label: 'Attention' });
+    await expect(page).toHaveURL(/\/coach\/clients$/);
+    await page.goBack();
+    await expect(page).toHaveURL(/\/coach\/today$/);
+  });
+
+  test('a view or sort the address doesn’t know means all, by attention', async ({ page }) => {
+    await open(page, '/coach/clients?view=nonsense&sort=nonsense');
+    await expect(view(page, 'All')).toHaveAttribute('aria-selected', 'true');
+    await expect(sortBox(page)).toHaveValue('attention');
+    await expect(names(page)).toHaveText(ALL);
   });
 
   test('search by name and email, within the view', async ({ page }) => {
@@ -940,6 +975,22 @@ test.describe('as an admin viewing a coach', () => {
     }, [JSON.stringify(authSession('admin')), COACH_ID] as const);
   });
   test.afterEach(() => { expect(errors, 'page errors').toEqual([]); });
+
+  test('unassigning is seen in the admin’s own list of clients', async ({ page }) => {
+    const fake = await fakeSupabase(page, 'admin');
+    designRoster(fake.tables);
+    const goTo = (path: string) => page.evaluate((to) => window.history.pushState({}, '', to), path);
+    const priya = page.getByRole('row').filter({ hasText: 'Priya Nair' });
+    await open(page);
+    await goTo('/admin/clients');
+    await expect(priya).toContainText('Riya Menon');
+    await goTo('/coach/clients');
+    await choose(page, 'Priya Nair', 'Unassign');
+    await page.getByRole('alertdialog').getByRole('button', { name: 'Unassign' }).click();
+    await expect(row(page, 'Priya Nair')).toHaveCount(0);
+    await goTo('/admin/clients');
+    await expect(priya).toContainText('Unassigned');
+  });
 
   test('the coach’s list, and unassigning writes the coach’s history', async ({ page }) => {
     const fake = await fakeSupabase(page, 'admin');

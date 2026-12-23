@@ -18,7 +18,7 @@ import { useCoachRoster } from "@/hooks/useCoachRoster";
 import { useMediaQuery } from "@/hooks/useMediaQuery";
 import { useUnassignedClients } from "@/hooks/useUnassignedClients";
 import { filterView, type RosterEntry } from "@/lib/coach-roster";
-import { parseView, searchEntries, sortEntries, VIEW_LABELS, viewPath, type Sort, type View } from "@/lib/roster-view";
+import { parseSort, parseView, searchEntries, sortEntries, VIEW_LABELS, viewPath, type Sort, type View } from "@/lib/roster-view";
 
 const EMPTY = "rounded-[22px] bg-card p-6 text-sm shadow-raised";
 
@@ -41,12 +41,15 @@ export default function CoachClientsPage() {
   const { entries, counts, today, isLoading, error, refetch } = useCoachRoster(coachId, { showPendingMarks: true });
   const { savePackage, unassign, saveNote } = useClientChanges();
 
-  const view = parseView(useSearch());
+  // The view and the order are in the address, so they are kept, and Back goes through the views. A new order replaces the
+  // entry. What was searched for is never put there: it holds names.
+  const search = useSearch();
+  const view = parseView(search);
+  const sort = parseSort(search);
   const [, setLocation] = useLocation();
-  // Views replace the history entry, so Back leaves the page, and coming back to it keeps the view.
-  const setView = (next: View) => setLocation(viewPath(next), { replace: true });
+  const setView = (next: View) => { if (next !== view) setLocation(viewPath(next, sort)); };
+  const setSort = (next: Sort) => setLocation(viewPath(view, next), { replace: true });
   const [query, setQuery] = useState("");
-  const [sort, setSort] = useState<Sort>("attention");
   const wide = useMediaQuery("(min-width: 1024px)");
 
   const inView = filterView(entries, view);

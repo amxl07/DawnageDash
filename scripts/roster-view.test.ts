@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { buildRosterEntry, type RosterEntry } from '../client/src/lib/coach-roster';
 import {
-  clientLine, packageLine, parseView, searchEntries, sortEntries, viewPath, weekLabel, weightText, workoutLine,
+  clientLine, packageLine, parseSort, parseView, searchEntries, sortEntries, viewPath, weekLabel, weightText, workoutLine,
 } from '../client/src/lib/roster-view';
 import { EMPTY_CLIENT, rosterInputs, USERS } from './fixtures/roster';
 
@@ -21,6 +21,14 @@ test('the view is the URL’s, and anything else means all', () => {
   for (const search of ['', 'view=', 'view=nonsense', 'view=ALL', 'other=silent', 'view=toString']) assert.equal(parseView(search), 'all');
   assert.equal(viewPath('all'), '/coach/clients');
   assert.equal(viewPath('ending'), '/coach/clients?view=ending');
+});
+
+test('the sort is in the address too; defaults are left out, and each keeps the other', () => {
+  assert.equal(parseSort('view=silent&sort=ending'), 'ending');
+  for (const search of ['', 'sort=', 'sort=nonsense', 'sort=NAME', 'sort=toString']) assert.equal(parseSort(search), 'attention', search);
+  assert.equal(viewPath('all', 'attention'), '/coach/clients');
+  assert.equal(viewPath('all', 'name'), '/coach/clients?sort=name');
+  assert.equal(viewPath('silent', 'ending'), '/coach/clients?view=silent&sort=ending');
 });
 
 test('search: name or e-mail, case and outer spaces ignored', () => {

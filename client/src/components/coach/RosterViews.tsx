@@ -18,13 +18,10 @@ interface Props {
 
 export function RosterViews({ view, onView, sort, onSort, counts }: Props) {
   const box = useRef<HTMLDivElement>(null);
-  // On a narrow screen the views scroll sideways in their own box: the chosen one is brought into sight.
+  // Back and forward change the view under the focus: it goes with the chosen one. (SegmentedTabs brings that one into sight.)
   useEffect(() => {
     const list = box.current?.querySelector('[role="tablist"]');
-    const chosen = list?.querySelector('[aria-selected="true"]');
-    if (!list || !chosen) return;
-    const [outer, inner] = [list.getBoundingClientRect(), chosen.getBoundingClientRect()];
-    if (inner.left < outer.left || inner.right > outer.right) list.scrollLeft += inner.left - outer.left - (outer.width - inner.width) / 2;
+    if (list?.contains(document.activeElement)) list.querySelector<HTMLElement>('[aria-selected="true"]')?.focus();
   }, [view]);
 
   return (
