@@ -1,3 +1,5 @@
+Superseded by 2026-12-23-dashboard-phase-3-today-and-clients.md.
+
 # Dashboard Plan B: Coach Today, Clients and the Client Overview — Implementation Plan
 
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
