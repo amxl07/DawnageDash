@@ -42,12 +42,20 @@ export function ClientNotePopover({ target, save, onClosed }: Props) {
   const unsaved = editing && (draft !== fresh || saving);
 
   // Beside the button that opened it, or the client's menu button once that has gone (table and cards are different
-  // elements), else where it was. Kept within the window's height; the sides are Radix's to keep.
+  // elements), else where it was. Kept within the window's height; the sides are Radix's to keep. While the note is edited it
+  // holds its place, also when a live change moves the row: only a gone button or a changed window moves it.
   const rect = useRef(target.anchor.getBoundingClientRect());
+  const placed = useRef<{ at: Element | null; window: string }>({ at: target.anchor, window: "" });
+  const held = useRef(editing);
+  held.current = editing;
   const anchor = useRef({
     getBoundingClientRect: () => {
       const at = target.anchor.isConnected ? target.anchor : document.querySelector(`[data-menu-for="${id}"]`);
-      if (at) rect.current = at.getBoundingClientRect();
+      const size = `${window.innerWidth}x${window.innerHeight}`;
+      if (at && !(held.current && placed.current.at === at && placed.current.window === size)) {
+        rect.current = at.getBoundingClientRect();
+        placed.current = { at, window: size };
+      }
       const { x, y, width, height } = rect.current;
       return new DOMRect(x, Math.max(EDGE, Math.min(y, window.innerHeight - height - EDGE)), width, height);
     },
@@ -58,6 +66,8 @@ export function ClientNotePopover({ target, save, onClosed }: Props) {
   const going = useRef<(() => void) | null>(null);
   const chosen = useRef<(() => void) | null>(null);
   const [asking, setAsking] = useState(false);
+  const askingNow = useRef(false);
+  askingNow.current = asking;
   useLeaveGuard(unsaved, (go) => { going.current = go; setAsking(true); });
   // Back leaves at once. While the page it goes to loads, this one is no longer updated, so it has to be gone before that.
   useEffect(() => onBack(() => flushSync(() => { setAsking(false); onClosed(); })), []);
@@ -84,8 +94,9 @@ export function ClientNotePopover({ target, save, onClosed }: Props) {
   }, [draft, fresh]);
 
   const cancel = () => { dropNoteDraft(userId, id); close(); };
+  /** Leaving while the note is on its way keeps what was typed: should the save fail, it is here to come back to. */
   const leave = () => {
-    dropNoteDraft(userId, id);
+    if (!saving) dropNoteDraft(userId, id);
     chosen.current = going.current;
     setAsking(false);
   };
@@ -120,7 +131,10 @@ export function ClientNotePopover({ target, save, onClosed }: Props) {
     if (!saved) return;
     dropNoteDraft(userId, id);
     setFresh(draft);
-    close();
+    // Asked about leaving meanwhile: it is saved, so go there.
+    if (!askingNow.current) return close();
+    chosen.current = going.current;
+    setAsking(false);
   };
 
   /** A click outside or Escape never drops what was typed: only Cancel does. */
@@ -141,7 +155,7 @@ export function ClientNotePopover({ target, save, onClosed }: Props) {
         onCloseAutoFocus={(event) => { event.preventDefault(); onClosed(); }}
       >
         <p className="font-display text-sm font-semibold [overflow-wrap:anywhere]">Private note about {name}</p>
-        {kept ? <p className="text-sm font-semibold text-warning">You haven't saved this yet.</p> : null}
+        {kept && (editing ? draft !== fresh : kept.draft !== (note ?? "")) ? <p className="text-sm font-semibold text-warning">You haven't saved this yet.</p> : null}
         {editing && kept && fresh !== kept.base && fresh !== draft ? (
           <div className="text-sm">
             <p className="font-semibold">The saved note has changed since:</p>
@@ -166,7 +180,7 @@ export function ClientNotePopover({ target, save, onClosed }: Props) {
           </>
         )}
       </PopoverContent>
-      <UnsavedNoteQuestion open={asking} name={name} onStay={() => setAsking(false)} onLeave={leave} onClosed={questionClosed} />
+      <UnsavedNoteQuestion open={asking} saving={saving} name={name} onStay={() => setAsking(false)} onLeave={leave} onClosed={questionClosed} />
     </Popover>
   );
 }

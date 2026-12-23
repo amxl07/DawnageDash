@@ -35,6 +35,7 @@ export default function Profile() {
   const inView = useInView();
   const [isEditing, setIsEditing] = useState(false);
   const [tab, setTab] = useState("details");
+  const assessmentTab = useRef<HTMLButtonElement>(null);
   /** Which of those are answered. Only shown: the answers are read on the Detailed Assessment tab. */
   const [healthAnswered, setHealthAnswered] = useState<string[]>([]);
   const [isLoading, setIsLoading] = useState(false);
@@ -183,7 +184,7 @@ export default function Profile() {
       <Tabs value={tab} onValueChange={setTab} className="w-full">
         <TabsList className="grid w-full grid-cols-2 mb-8 rounded-xl p-1 h-auto bg-muted/50">
           <TabsTrigger value="details" className="rounded-lg py-3 text-base">Basic Details</TabsTrigger>
-          <TabsTrigger value="questionnaire" className="rounded-lg py-3 text-base">Detailed Assessment</TabsTrigger>
+          <TabsTrigger ref={assessmentTab} value="questionnaire" className="rounded-lg py-3 text-base">Detailed Assessment</TabsTrigger>
         </TabsList>
 
         <TabsContent value="details" className="space-y-8">
@@ -339,7 +340,7 @@ export default function Profile() {
                     {healthAnswered.length ? (
                       <div className="pl-8 text-sm">
                         <p className="text-muted-foreground">The assessment also answers: {healthAnswered.join(", ")}.</p>
-                        <Button type="button" variant="ghost" className="-ml-3 min-h-11 px-3 text-brand-ink underline underline-offset-2" onClick={() => setTab("questionnaire")}>Open Detailed Assessment</Button>
+                        <Button type="button" variant="ghost" className="-ml-3 min-h-11 px-3 text-brand-ink underline underline-offset-2" onClick={() => { setTab("questionnaire"); assessmentTab.current?.focus(); }}>Open Detailed Assessment</Button>
                       </div>
                     ) : null}
                   </div>

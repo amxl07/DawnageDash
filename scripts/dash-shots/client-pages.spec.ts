@@ -137,6 +137,7 @@ test('medical conditions not filled in, but the assessment has a health issue: t
   await expect(pointer(page)).toHaveText('The assessment also answers: Current health issues.');
   await page.getByRole('button', { name: 'Open Detailed Assessment' }).click();
   await expect(page.getByRole('tab', { name: 'Detailed Assessment' })).toHaveAttribute('aria-selected', 'true');
+  await expect(page.getByRole('tab', { name: 'Detailed Assessment' })).toBeFocused();
   await expect(page.getByRole('main')).toContainText('Underactive thyroid');
 });
 

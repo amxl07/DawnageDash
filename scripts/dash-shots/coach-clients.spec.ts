@@ -580,6 +580,91 @@ test.describe('as the coach', () => {
     await expect(noteField(page)).toHaveValue('Half a thought');
   });
 
+  /** Holds the save of a note back, as a slow connection does, and then lets it through or fails it. */
+  const slowNoteSave = async (page: Page) => {
+    const save = hold();
+    let fail = false;
+    await page.route(NOTES, async (route) => {
+      if (route.request().method() !== 'POST') return route.fallback();
+      await save.held;
+      return fail ? route.abort('failed') : route.fallback();
+    });
+    return { succeed: () => save.release(), fail: () => { fail = true; save.release(); } };
+  };
+  const stillSaving = (page: Page) => page.getByRole('alertdialog', { name: 'Still saving' });
+  const saveThenLeave = async (page: Page, text: string) => {
+    await open(page);
+    await startNote(page, text);
+    await notePanel(page, 'Vikram Shah').getByRole('button', { name: 'Save' }).click();
+    await page.locator('nav a[href="/coach/templates"]').first().dispatchEvent('click');
+    await expect(stillSaving(page)).toBeVisible();
+    await expect(stillSaving(page)).not.toContainText(/lost/i);
+  };
+
+  test('leaving while the note is being saved: nothing is called lost, and the coach goes on once it is saved', async ({ page }) => {
+    coach.allow('coach_notes');
+    const save = await slowNoteSave(page);
+    await saveThenLeave(page, 'Back on Monday');
+    await onList(page);
+    save.succeed();
+    await expect(page).toHaveURL(/\/coach\/templates/);
+    await expect(page.getByRole('alertdialog')).toHaveCount(0);
+    expect(coach.writes.at(-1)).toMatchObject({ table: 'coach_notes', body: { client_id: id('Vikram'), note: 'Back on Monday' } });
+  });
+
+  test('leaving while the note is being saved, and the save fails: the question is back, and the text', async ({ page }) => {
+    coach.allow('coach_notes');
+    const save = await slowNoteSave(page);
+    await saveThenLeave(page, 'Back on Monday');
+    save.fail();
+    await expect(question(page)).toBeVisible();
+    await onList(page);
+    await question(page).getByRole('button', { name: 'Keep writing' }).click();
+    await expect(noteField(page)).toHaveValue('Back on Monday');
+    await expect(noteField(page)).toBeFocused();
+  });
+
+  test('“Leave now” while the note is being saved: a save that then fails leaves the text to come back to', async ({ page }) => {
+    coach.allow('coach_notes');
+    const save = await slowNoteSave(page);
+    await saveThenLeave(page, 'Back on Monday');
+    await stillSaving(page).getByRole('button', { name: 'Leave now' }).click();
+    await expect(page).toHaveURL(/\/coach\/templates/);
+    save.fail();
+    await expect(page.getByRole('region', { name: /^Notifications/ })).toContainText("Couldn't save the note about Vikram Shah");
+    await sidebar(page, 'Clients').click();
+    await reopen(page);
+    await expect(noteField(page)).toHaveValue('Back on Monday');
+  });
+
+  test('the open editor stays where it is when a live change re-sorts the list', async ({ page }) => {
+    await open(page);
+    await startNote(page, 'Still being written');
+    const panel = notePanel(page, 'Vikram Shah');
+    const before = await panel.boundingBox();
+    const order = page.locator('table tbody th a');   // by tag: the open note hides them from roles
+    await expect(order.first()).toHaveText('Vikram Shah');
+    coach.tables.daily_check_ins = [...coach.tables.daily_check_ins, { id: 'new-today', user_id: id('Vikram'), date: '2026-12-19', created_at: NOW.toISOString() }];
+    await page.evaluate(() => { window.dispatchEvent(new Event('offline')); window.dispatchEvent(new Event('online')); });
+    await expect(order.first()).not.toHaveText('Vikram Shah');
+    await page.waitForTimeout(300);
+    expect(await panel.boundingBox()).toEqual(before);
+    await expect(noteField(page)).toHaveValue('Still being written');
+  });
+
+  test('“You haven\'t saved this yet” is not said when the text is the saved note', async ({ page }) => {
+    await leaveByBack(page, 'Half a thought');
+    coach.tables.coach_notes = coach.tables.coach_notes.map((n) => (n.client_id === id('Vikram') ? { ...n, note: 'Half a thought' } : n));
+    await reopen(page);
+    const panel = notePanel(page, 'Vikram Shah');
+    await expect(noteField(page)).toHaveValue('Half a thought');
+    await expect(panel).not.toContainText("You haven't saved this yet.");
+    await noteField(page).fill('Half a thought and more');
+    await expect(panel).toContainText("You haven't saved this yet.");
+    await noteField(page).fill('Half a thought');
+    await expect(panel).not.toContainText("You haven't saved this yet.");
+  });
+
   test('a note saved empty: the focus goes to the client’s menu button when the icon leaves', async ({ page }) => {
     coach.allow('coach_notes');
     await open(page);
