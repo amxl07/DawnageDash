@@ -135,9 +135,9 @@ function attention({ checkIns, weekly, measurements, photos, today, joined }: Sc
   const age = (iso: string) => daysSince(toDay(iso)!, today);
   const reasons: string[] = [];
 
-  // An answer of only spaces scores too, and has no text to show.
+  // An answer that scores is one saysNo doesn't take for a denial. It is read as text, whatever the row holds.
   const answered = (reason: string, label: string, text: string | null | undefined) => {
-    if (given.has(reason)) reasons.push(text?.trim() ? `${label}: ${text.trim()}` : reason);
+    if (given.has(reason)) reasons.push(`${label}: ${String(text).trim()}`);
   };
   answered('Joint pain reported', 'Joint pain', latest?.joint_pain);
   answered('Missed training sessions', 'Missed sessions', latest?.missed_sessions);

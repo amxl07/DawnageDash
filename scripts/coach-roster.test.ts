@@ -395,12 +395,11 @@ test('the score and level are the other pages\', for the same rows, padded answe
   }
 });
 
-test('a reason shows the answer trimmed, or says it was reported when there is nothing to show', () => {
+test('a reason shows the answer trimmed, and an answer of only spaces or a padded denial is none', () => {
   const fine = { checkIns: daily(0), measurements: daily(1), photos: daily(1) };
   const why = (extra: object) => entry({ ...fine, weekly: [weeklyRow('a', 1, extra)] }).reasons;
-  assert.deepEqual(why({ joint_pain: ' none ', missed_sessions: ' 2 ' }), ['Joint pain: none', 'Missed sessions: 2']);
-  assert.deepEqual(why({ joint_pain: ' ', missed_sessions: ' ', recovery_issues: ' ' }),
-    ['Joint pain reported', 'Missed training sessions', 'Recovery issues']);
+  assert.deepEqual(why({ joint_pain: ' none ', missed_sessions: ' 2 ' }), ['Missed sessions: 2']);
+  assert.deepEqual(why({ joint_pain: ' ', missed_sessions: ' ', recovery_issues: ' ' }), []);
 });
 
 test('no "0 of the last 10 days" line beside "No check-in in n days"', () => {

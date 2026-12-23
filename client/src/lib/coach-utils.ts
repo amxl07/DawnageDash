@@ -184,6 +184,22 @@ export function calculateWorkoutActivity(
 }
 
 // Calculate attention score — higher means needs more attention
+/** Answers that only say no, as they read once lowercased and freed of punctuation. */
+const DENIALS = new Set(['no', 'none', 'nil', 'nill', 'nothing', 'nope', 'nah', 'na', 'n/a', '0', 'zero', 'no pain', 'no issue', 'no issues', 'no problem', 'no problems',
+  'not really', 'all good', 'nahi', 'nahin', 'nhi', 'koi nahi']);
+
+// Written as a string: the compiler's target predates the "u" flag, which the browsers have.
+const PUNCTUATION_AT_ENDS = new RegExp('^[^\\p{L}\\p{M}\\p{N}/]+|[^\\p{L}\\p{M}\\p{N}/]+$', 'gu');
+
+/**
+ * Whether a weekly answer reports nothing: empty, or only a denial ("Nil.", "No pain"). More than a denial ("No, but my back
+ * hurts") is a report. Letters of every script stay, so an answer in Hindi or Malayalam is never stripped to nothing.
+ */
+export function saysNo(answer: string | null | undefined): boolean {
+  const text = String(answer ?? '').toLowerCase().replace(/\s+/g, ' ').replace(PUNCTUATION_AT_ENDS, '');
+  return text === '' || DENIALS.has(text);
+}
+
 export function calculateAttentionScore(
   checkIns: any[],
   weeklyCheckIns: any[],
@@ -208,15 +224,15 @@ export function calculateAttentionScore(
     );
     const latest = sorted[0];
 
-    if (latest.missed_sessions && latest.missed_sessions.toLowerCase() !== "no" && latest.missed_sessions.toLowerCase() !== "none" && latest.missed_sessions !== "0") {
+    if (!saysNo(latest.missed_sessions)) {
       score += 15;
       reasons.push("Missed training sessions");
     }
-    if (latest.joint_pain && latest.joint_pain.toLowerCase() !== "no" && latest.joint_pain.toLowerCase() !== "none") {
+    if (!saysNo(latest.joint_pain)) {
       score += 20;
       reasons.push("Joint pain reported");
     }
-    if (latest.recovery_issues && latest.recovery_issues.toLowerCase() !== "no" && latest.recovery_issues.toLowerCase() !== "none") {
+    if (!saysNo(latest.recovery_issues)) {
       score += 10;
       reasons.push("Recovery issues");
     }
