@@ -43,19 +43,15 @@ function useRosterRealtime(coachId: string | null) {
     // A name of its own for every mount: supabase.channel() hands back a channel of that name that is still leaving, and
     // subscribing that one again does nothing.
     const mount = Math.random().toString(36).slice(2);
+    // The reviews table isn't published for realtime, so nothing subscribes to it: a rejoin reads it again, as does coming
+    // back to the tab (below).
     const main = TABLES.reduce(
       (channel, [table, key]) => channel.on("postgres_changes", { event: "*", schema: "public", table }, () => reread(key)),
       supabase.channel(`coach-roster-${mount}`),
     ).subscribe(onRejoin([...TABLES.map(([, key]) => key), REVIEWS]));
-    // On its own channel: the reviews table may not be published for realtime, and then the whole channel is refused.
-    const reviews = supabase
-      .channel(`coach-roster-reviews-${mount}`)
-      .on("postgres_changes", { event: "*", schema: "public", table: "weekly_check_in_reviews" }, () => reread(REVIEWS))
-      .subscribe(onRejoin([REVIEWS]));
 
     return () => {
       supabase.removeChannel(main);
-      supabase.removeChannel(reviews);
     };
   }, [coachId, queryClient]);
 }
@@ -82,9 +78,10 @@ function useCoachRosterData(coachId: string | null) {
 
   const ids = useMemo(() => (clients.data ?? []).map((c) => c.id), [clients.data]);
   /** One list of rows about these clients. With no clients there is nothing to ask for, and the list is empty. */
-  const useList = <K extends keyof RosterRows>(key: string, page: (from: number, to: number) => ReturnType<Parameters<typeof readAll>[0]>) =>
+  const useList = <K extends keyof RosterRows>(key: string, page: (from: number, to: number) => ReturnType<Parameters<typeof readAll>[0]>, options?: { staleTime: number; refetchOnWindowFocus: boolean }) =>
     useQuery({
       ...FRESH,
+      ...options,
       queryKey: [key, ids],
       enabled: !!clients.data,
       queryFn: async () => (ids.length ? await readAll(page) : []) as unknown as RosterRows[K],
@@ -102,7 +99,8 @@ function useCoachRosterData(coachId: string | null) {
   const photos = useList<"photos">("coach-client-photos", (from, to) =>
     supabase.from("weekly_progress_photos").select("id, user_id, date").in("user_id", ids).order("date", { ascending: false }).order("id").range(from, to));
   const reviews = useList<"reviews">(REVIEWS, (from, to) =>
-    supabase.from("weekly_check_in_reviews").select("weekly_check_in_id, client_id").in("client_id", ids).order("weekly_check_in_id").range(from, to));
+    supabase.from("weekly_check_in_reviews").select("weekly_check_in_id, client_id").in("client_id", ids).order("weekly_check_in_id").range(from, to),
+    { staleTime: 60_000, refetchOnWindowFocus: true });
 
   return { clients, checkIns, weekly, measurements, photos, reviews };
 }

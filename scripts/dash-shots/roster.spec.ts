@@ -50,12 +50,12 @@ async function listen(page: Page) {
   return joins;
 }
 
-test('coming back to the page listens again, with the reviews on a channel of their own', async ({ page }) => {
+test('coming back to the page listens again, and no channel asks for the reviews', async ({ page }) => {
   const joins = await listen(page);
   const five = ['body_measurements', 'daily_check_ins', 'users', 'weekly_check_ins', 'weekly_progress_photos'];
   const roster = () => joins.filter((j) => j.tables.includes('daily_check_ins') || j.tables.includes('weekly_check_in_reviews'));
   const tables = () => roster().map((j) => j.tables.join()).sort();
-  const once = [five.join(), 'weekly_check_in_reviews'];
+  const once = [five.join()];
 
   await page.goto('/coach/clients');
   await expect.poll(tables).toEqual(once);
@@ -63,7 +63,8 @@ test('coming back to the page listens again, with the reviews on a channel of th
   await expect(page.getByRole('tab', { name: 'Meal Plan' })).toBeVisible();
   await nav(page, 'Clients').click();
   await expect.poll(tables).toEqual([...once, ...once].sort());
-  expect(new Set(roster().map((j) => j.topic)).size).toBe(4);
+  expect(new Set(roster().map((j) => j.topic)).size).toBe(2);
+  expect(joins.flatMap((j) => j.tables)).not.toContain('weekly_check_in_reviews');
 });
 
 test('the fake marks check-ins reviewed as the database function does', async ({ page }) => {
