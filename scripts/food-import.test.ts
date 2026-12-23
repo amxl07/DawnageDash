@@ -8,6 +8,7 @@ import { formatPortions, parsePortions } from './food-list/portions';
 import { candidatesFromCsv, candidatesToCsv } from './food-import/candidate-csv';
 import { csvRows, portionLabel, readFdcFolder, type FdcFood } from './food-import/fdc';
 import { englishDishName, readIndbDishes } from './food-import/indb';
+import { readRecipes, recipeCandidate, type Recipe } from './food-import/recipe';
 import { buildCandidates, readSelection, readSynonyms, type Candidate, type Selection } from './food-import/select';
 
 const FIXTURES = path.join(import.meta.dirname, 'fixtures/food-import');
@@ -280,4 +281,54 @@ test('candidates survive the CSV, whatever is in their text', () => {
   assert.equal(c.core, true);
   assert.deepEqual(candidatesFromCsv(candidatesToCsv([c])), [c]);
   assert.deepEqual(parsePortions(formatPortions(c.portions)), c.portions);
+});
+
+// ---- Task 4: recipes
+
+const riceAndWater: Recipe = {
+  slug: 'plain-rice', name: 'Plain rice', description: 'rice boiled in water', status: 'draft', reference: 'test', cookedWeightGrams: 300,
+  ingredients: [{ source: 'usda-fdc:1', grams: 100 }, { source: 'usda-fdc:2', grams: 300 }], portion: { label: 'cup', grams: 158 },
+};
+const pantry = new Map(build([
+  food({ description: 'Rice, white, raw', kcal: 360, protein: 6.6, carbs: 79.2, fat: 0.6 }),
+  food({ fdcId: 2, description: 'Water, tap', kcal: 0, protein: 0, carbs: 0, fat: 0 }),
+]).candidates.map((c) => [c.source, c]));
+
+test("a recipe's values follow its cooked weight", () => {
+  const c = recipeCandidate(riceAndWater, pantry);
+  assert.deepEqual([c.calories, c.protein, c.carbs, c.fats], [120, 2.2, 26.4, 0.2]);
+  assert.deepEqual([c.source, c.name, c.category], ['dawnage-recipe:plain-rice', 'Plain rice', 'Indian dishes']);
+  assert.deepEqual(c.aliases, ['rice boiled in water']);
+  assert.deepEqual(c.portions, [{ label: 'cup', plural: 'cups', base_amount: 158 }]);
+});
+
+test('the diet of a recipe is the diet of its ingredients', () => {
+  const shop = new Map(build([food({ description: 'Nuts, coconut meat, raw' }), food({ fdcId: 2, description: 'Egg, whole, boiled' }), food({ fdcId: 3, description: 'Fish, mackerel, raw' })]).candidates.map((c) => [c.source, c]));
+  const made = (...ids: number[]) => recipeCandidate({ ...riceAndWater, ingredients: ids.map((id) => ({ source: `usda-fdc:${id}`, grams: 100 })) }, shop).diet_tag;
+  assert.deepEqual([made(1), made(1, 2), made(1, 2, 3)], [null, 'egg', 'non_veg']);
+});
+
+test('a missing ingredient names the recipe', () => {
+  const recipe = { ...riceAndWater, ingredients: [{ source: 'usda-fdc:404', grams: 100 }] };
+  assert.throws(() => recipeCandidate(recipe, pantry), /Plain rice.*usda-fdc:404/);
+});
+
+test('draft recipes are never verified', () => {
+  const draft = recipeCandidate(riceAndWater, pantry);
+  assert.deepEqual([draft.verified, draft.flags.includes('draft_recipe')], [false, true]);
+  const approved = recipeCandidate({ ...riceAndWater, status: 'approved' }, pantry);
+  assert.deepEqual([approved.verified, approved.flags.includes('draft_recipe')], [false, false], 'an approved recipe still waits for the review sheet');
+  assert.equal(build([food({ fdcId: 3, description: 'Milk, whole' })], { recipes: [approved] }).candidates[1].verified, false);
+});
+
+test('every recipe file is complete: a real reference, plain grams, and no Hindi', () => {
+  const recipes = readRecipes('data/food-import/recipes');
+  assert.ok(recipes.length >= 9);
+  for (const r of recipes) {
+    assert.match(r.reference, /https:\/\/\S+/, r.slug);
+    assert.match(r.slug, /^[a-z0-9]+(-[a-z0-9]+)*$/, r.slug);
+    assert.equal(r.status, 'draft', `${r.slug}: only the client approves a recipe`);
+    const raw = r.ingredients.reduce((sum, i) => sum + i.grams, 0);
+    assert.ok(r.cookedWeightGrams > 0 && r.cookedWeightGrams <= raw, `${r.slug}: cooked ${r.cookedWeightGrams} g from ${raw} g`);
+  }
 });

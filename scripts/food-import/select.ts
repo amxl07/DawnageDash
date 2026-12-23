@@ -80,13 +80,13 @@ function aliasesFor(name: string, given: string[], synonyms: Synonym[][]): strin
 
 // ---- Diet, flags, values, portions
 
-const MEATLESS = /\b(meatless|vegetarian|veggie|vegan|plant-based)\b/i;
+const MEATLESS = /\b(vegetarian|veggie|vegan|plant-based|meatless(?! or meat))\b/i;
 const MEAT_CATEGORY = /\b(beef|pork|poultry|lamb|fish|finfish|shellfish|seafood|sausages?|meats?|chicken|turkey|frankfurters?|bacon|burgers|cold cuts)\b/i;
 const NOT_MEAT_CATEGORY = /\b(alternative|vegetable)/i;
 
-function dietTag(text: string, category: string | null): DietTag | null {
-  if (MEATLESS.test(text)) return null;
+export function dietTag(text: string, category: string | null): DietTag | null {
   const guess = guessDietTag(text);
+  if (MEATLESS.test(text)) return guess === 'egg' ? guess : null;
   if (guess || !category) return guess;
   if (/^eggs and omelets$/i.test(category)) return 'egg';
   return MEAT_CATEGORY.test(category) && !NOT_MEAT_CATEGORY.test(category) ? 'non_veg' : null;
@@ -108,7 +108,7 @@ const STATE = new RegExp(`\\b(?:${[
 const isUnclearStaple = (name: string): boolean =>
   STAPLE.test(wordsOf(name.split(/[,(]/)[0]).map(singular).join(' ')) && !STATE.test(name);
 
-const tenth = (n: number): number => Math.round(Math.max(0, n) * 10) / 10;
+export const tenth = (n: number): number => Math.round(Math.max(0, n) * 10) / 10;
 
 const FIRST_NOUNS = new Set(['cup', 'slice', 'piece', 'can', 'jar', 'package', 'container', 'serving', 'bowl', 'fillet', 'steak', 'leaf']);
 const NO_PLURAL = new Set(['tbsp', 'tsp', 'oz', 'lb', 'small', 'medium', 'large', 'regular', 'whole', 'miniature', 'fish', 'size', 'raw', 'cooked', 'prepared', 'dry', 'removed', 'big', 'thin', 'thick', 'ml', 'g']);
@@ -125,7 +125,7 @@ function pluralOf(label: string): string | undefined {
 }
 
 /** Ounces are a unit the builder offers for every food in grams, so they aren't stored per food. */
-const portionsFrom = (all: { label: string; grams: number }[]): Candidate['portions'] => all.filter((p) => p.label !== 'oz').map((p) => {
+export const portionsFrom = (all: { label: string; grams: number }[]): Candidate['portions'] => all.filter((p) => p.label !== 'oz').map((p) => {
   const plural = pluralOf(p.label);
   return { label: p.label, ...(plural ? { plural } : {}), base_amount: p.grams };
 });

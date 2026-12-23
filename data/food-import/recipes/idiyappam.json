@@ -1,0 +1,34 @@
+{
+  "slug": "idiyappam",
+  "name": "Idiyappam",
+  "description": "string hoppers; steamed rice noodles",
+  "status": "draft",
+  "reference": "Idiyappam, Gulf News: https://gulfnews.com/food/guide-cooking/a-traditional-suhoor-kerala-recipe-for-ramadan---idiyappam-1.1647502044515",
+  "cookedWeightGrams": 480,
+  "ingredients": [
+    {
+      "source": "usda-fdc:790214",
+      "grams": 200,
+      "note": "roasted rice flour"
+    },
+    {
+      "source": "usda-fdc:2710707",
+      "grams": 250,
+      "note": "water"
+    },
+    {
+      "source": "usda-fdc:170169",
+      "grams": 40,
+      "note": "half a cup of grated coconut"
+    },
+    {
+      "source": "usda-fdc:330458",
+      "grams": 5,
+      "note": "1 teaspoon of oil"
+    }
+  ],
+  "portion": {
+    "label": "piece",
+    "grams": 50
+  }
+}

@@ -1,0 +1,34 @@
+{
+  "slug": "kerala-parotta",
+  "name": "Kerala parotta",
+  "description": "layered flatbread; Malabar parotta",
+  "status": "draft",
+  "reference": "Malabar paratha, Dassana's Veg Recipes: https://www.vegrecipesofindia.com/kerala-paratha-kerala-parotta/",
+  "cookedWeightGrams": 420,
+  "ingredients": [
+    {
+      "source": "usda-fdc:789951",
+      "grams": 250,
+      "note": "2 cups of plain flour"
+    },
+    {
+      "source": "usda-fdc:2710707",
+      "grams": 160,
+      "note": "water"
+    },
+    {
+      "source": "usda-fdc:334247",
+      "grams": 8,
+      "note": "2 teaspoons of sugar"
+    },
+    {
+      "source": "usda-fdc:2710180",
+      "grams": 60,
+      "note": "the recipe uses about 80 g of oil in the dough and pan; we count 60 g as eaten"
+    }
+  ],
+  "portion": {
+    "label": "piece",
+    "grams": 52
+  }
+}

@@ -1,0 +1,34 @@
+{
+  "slug": "curd-rice",
+  "name": "Curd rice",
+  "description": "yogurt rice",
+  "status": "draft",
+  "reference": "Curd rice, Indian Veggie Delight: https://www.indianveggiedelight.com/curd-rice/",
+  "cookedWeightGrams": 685,
+  "ingredients": [
+    {
+      "source": "usda-fdc:2708408",
+      "grams": 320,
+      "note": "2 cups of cooked rice"
+    },
+    {
+      "source": "usda-fdc:2259793",
+      "grams": 250,
+      "note": "1 cup of whole milk yogurt"
+    },
+    {
+      "source": "usda-fdc:2705385",
+      "grams": 120,
+      "note": "half a cup of whole milk"
+    },
+    {
+      "source": "usda-fdc:2710180",
+      "grams": 5,
+      "note": "1 teaspoon of oil (our estimate)"
+    }
+  ],
+  "portion": {
+    "label": "cup",
+    "grams": 240
+  }
+}

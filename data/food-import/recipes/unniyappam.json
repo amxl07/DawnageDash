@@ -1,0 +1,44 @@
+{
+  "slug": "unniyappam",
+  "name": "Unniyappam",
+  "description": "sweet rice and banana fritters",
+  "status": "draft",
+  "reference": "Unniyappam, Dassana's Veg Recipes: https://www.vegrecipesofindia.com/unniyappam-recipe/",
+  "cookedWeightGrams": 540,
+  "ingredients": [
+    {
+      "source": "usda-fdc:2512381",
+      "grams": 200,
+      "note": "1 cup of rice"
+    },
+    {
+      "source": "usda-fdc:2709224",
+      "grams": 175,
+      "note": "2 medium bananas"
+    },
+    {
+      "source": "usda-fdc:2710260",
+      "grams": 80,
+      "note": "half a cup of jaggery; brown sugar stands in for it"
+    },
+    {
+      "source": "usda-fdc:170169",
+      "grams": 20,
+      "note": "3 tablespoons of coconut pieces"
+    },
+    {
+      "source": "usda-fdc:2710707",
+      "grams": 150,
+      "note": "soaking water that stays in the batter (our estimate)"
+    },
+    {
+      "source": "usda-fdc:330458",
+      "grams": 55,
+      "note": "about what the 28 fritters take up in the pan (our estimate)"
+    }
+  ],
+  "portion": {
+    "label": "piece",
+    "grams": 19
+  }
+}

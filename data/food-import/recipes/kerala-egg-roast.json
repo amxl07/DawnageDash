@@ -1,0 +1,44 @@
+{
+  "slug": "kerala-egg-roast",
+  "name": "Kerala egg roast",
+  "description": "eggs in a thick onion and tomato masala",
+  "status": "draft",
+  "reference": "Kerala egg roast, My Food Story: https://myfoodstory.com/kerala-egg-roast/",
+  "cookedWeightGrams": 480,
+  "ingredients": [
+    {
+      "source": "usda-fdc:2707154",
+      "grams": 250,
+      "note": "5 boiled eggs"
+    },
+    {
+      "source": "usda-fdc:330458",
+      "grams": 41,
+      "note": "3 tablespoons of coconut oil"
+    },
+    {
+      "source": "usda-fdc:2709795",
+      "grams": 170,
+      "note": "one and a half cups of sliced onions"
+    },
+    {
+      "source": "usda-fdc:2709719",
+      "grams": 135,
+      "note": "three quarters of a cup of chopped tomatoes"
+    },
+    {
+      "source": "usda-fdc:170932",
+      "grams": 4,
+      "note": "chilli powder (our estimate)"
+    },
+    {
+      "source": "usda-fdc:170922",
+      "grams": 4,
+      "note": "ground coriander (our estimate)"
+    }
+  ],
+  "portion": {
+    "label": "serving",
+    "grams": 96
+  }
+}

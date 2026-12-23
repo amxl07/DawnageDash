@@ -48,11 +48,15 @@ const NON_VEG = new Set([
   'fish', 'tuna', 'salmon', 'cod', 'sardine', 'mackerel', 'trout', 'anchovy', 'anchovies', 'prawn', 'shrimp', 'crab', 'lobster', 'squid', 'mussel', 'cockle', 'oyster', 'clam',
 ]);
 const EGG = new Set(['egg', 'omelette', 'omelet']);
+/** Plant foods named after meat: coconut meat (and the milk pressed from it), oyster mushrooms, soy "meat extender". */
+const PLANT = /\bcoconut meat\b|\bgrated meat\b|\boyster mushrooms?\b|\bmushrooms?, (?:king )?oyster\b|\bmeat extender\b/g;
 
 /** Whole-word guess; null means "needs a human". Non-veg words win over egg. */
 export function guessDietTag(name: string): DietTag | null {
-  const text = name.toLowerCase();
+  const text = name.toLowerCase().replace(PLANT, ' ');
   const words = (text.match(/[a-z]+/g) ?? []).flatMap((w) => (w.endsWith('s') ? [w, w.slice(0, -1)] : [w]));
-  if (/\bnon[- ]?veg/.test(text) || words.some((w) => NON_VEG.has(w))) return 'non_veg';
+  // "Chicken, meatless", but not "meatless or meat".
+  const meatless = /\bmeatless\b(?! .*\bor\b)/.test(text);
+  if (/\bnon[- ]?veg/.test(text) || (!meatless && words.some((w) => NON_VEG.has(w)))) return 'non_veg';
   return words.some((w) => EGG.has(w)) ? 'egg' : null;
 }

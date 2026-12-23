@@ -7,6 +7,7 @@ import { toCsv } from '../food-list/csv';
 import { candidatesToCsv } from './candidate-csv';
 import { readFdcFolder, type FdcFood, type FdcSet } from './fdc';
 import { readIndbDishes } from './indb';
+import { readRecipes, recipeCandidate } from './recipe';
 import { buildCandidates, readSelection, readSynonyms, type Candidate, type Excluded } from './select';
 
 export const DATA = 'data/food-import';
@@ -56,10 +57,14 @@ export function runBuild(): { candidates: Candidate[]; excluded: Excluded[]; rep
     const unknown = names.filter((n) => !known.has(n));
     if (unknown.length) console.warn(`selection.json: no ${set} food has the category ${unknown.join(', ')}`);
   }
-  const { candidates, excluded } = buildCandidates({
-    fdc, indb: readIndbDishes(path.join(DATA, 'indb-dishes.csv'), path.join(DATA, 'indb-keep.csv')), recipes: [],
-    selection, synonyms: readSynonyms(path.join(DATA, 'synonyms.csv')), core: new Set(),
-  });
+  const sources = {
+    fdc, indb: readIndbDishes(path.join(DATA, 'indb-dishes.csv'), path.join(DATA, 'indb-keep.csv')),
+    selection, synonyms: readSynonyms(path.join(DATA, 'synonyms.csv')), core: new Set<string>(),
+  };
+  // Recipes are worked out from the foods of the first pass.
+  const pantry = new Map(buildCandidates({ ...sources, recipes: [] }).candidates.map((c) => [c.source, c]));
+  const recipes = readRecipes(path.join(DATA, 'recipes')).map((r) => recipeCandidate(r, pantry));
+  const { candidates, excluded } = buildCandidates({ ...sources, recipes });
   const noValues = read.flatMap((r) => r.excluded).map((e) => ({ source: `usda-fdc:${e.fdcId}`, name: e.description, reason: e.reason }));
   const left = [...noValues, ...excluded];
   return { candidates, excluded: left, report: countsReport(fdc, candidates, left) };
