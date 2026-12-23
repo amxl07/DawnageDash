@@ -323,6 +323,37 @@ test.describe('as the coach', () => {
     expect(coach.writes.at(-1)).toMatchObject({ table: 'coach_client_history', body: { coach_id: COACH_ID, client_id: id('Karan'), event_type: 'unassigned', package_type: 'beginner', package_duration: 6 } });
   });
 
+  test('unassign: focus moves to the next row also when the list is read just as the question leaves the page', async ({ page }) => {
+    coach.allow('users', 'coach_client_history');
+    // The focus is given back one tick after the dialog is gone. That tick is held, so the list's last read lands in between.
+    await page.addInitScript(() => {
+      const real = window.setTimeout.bind(window);
+      const held: (() => void)[] = [];
+      (window as unknown as { heldFocus: (() => void)[] }).heldFocus = held;
+      window.setTimeout = ((run: TimerHandler, ms?: number, ...args: unknown[]) => {
+        if (typeof run === 'function' && !ms && String(run).includes('CustomEvent') && document.body.dataset.holdFocus && !document.querySelector('[role="alertdialog"]')) {
+          held.push(() => run(...args));
+          return 0;
+        }
+        return real(run, ms, ...args);
+      }) as typeof window.setTimeout;
+    });
+    await open(page);
+    const photos = hold();
+    await page.route('**/rest/v1/weekly_progress_photos?*', async (route) => { await photos.held; await route.fallback(); });
+    await choose(page, 'Karan Malhotra', 'Unassign');
+    const question = page.getByRole('alertdialog');
+    await expect(question.getByRole('button', { name: 'Cancel' })).toBeFocused();   // the menu is gone and its own focus work done
+    await page.evaluate(() => { document.body.dataset.holdFocus = 'yes'; });
+    await question.getByRole('button', { name: 'Unassign' }).click();
+    await expect.poll(() => page.evaluate(() => (window as unknown as { heldFocus: unknown[] }).heldFocus.length)).toBeGreaterThan(0);
+    await expect(row(page, 'Karan Malhotra')).toHaveCount(1);   // the old list still stands
+    photos.release();
+    await expect(row(page, 'Karan Malhotra')).toHaveCount(0);
+    await page.evaluate(() => (window as unknown as { heldFocus: (() => void)[] }).heldFocus.forEach((run) => run()));
+    await expect(actions(page, 'Rahul Iyer')).toBeFocused();
+  });
+
   test('unassign of a client who has moved away meanwhile: nothing is written', async ({ page }) => {
     await open(page);
     await choose(page, 'Vikram Shah', 'Unassign');

@@ -1,5 +1,5 @@
 /** Where the keyboard goes after a menu, a note or a dialog, also when the client has left the list meanwhile. */
-import { useEffect, useRef } from "react";
+import { useEffect, useLayoutEffect, useRef } from "react";
 
 interface Owner { id: string; opener: HTMLElement; index: number }
 
@@ -9,8 +9,15 @@ export function useReturnFocus(ids: string[], fallback: () => HTMLElement | null
   /** What the focus was given back to. */
   const given = useRef<HTMLElement | null>(null);
 
+  // restore() is often an older render's: a dialog keeps the one it had when it closed. The list is read from here, as it is now.
+  const list = useRef(ids);
+  useLayoutEffect(() => { list.current = ids; });
+
   const menuOf = (id: string | undefined) => (id ? document.querySelector<HTMLElement>(`[data-menu-for="${id}"]`) : null);
-  const neighbour = (was: Owner) => menuOf(ids[Math.min(Math.max(was.index, 0), ids.length - 1)]) ?? fallback();
+  const neighbour = (was: Owner) => {
+    const now = list.current;
+    return menuOf(now[Math.min(Math.max(was.index, 0), now.length - 1)]) ?? fallback();
+  };
 
   useEffect(() => {
     const note = (event: FocusEvent) => { last.current = event.target as Element; };
