@@ -40,7 +40,9 @@ export function viewPath(view: View, sort: Sort = 'attention'): string {
   const asked = new URLSearchParams();
   if (view !== 'all') asked.set('view', view);
   if (sort !== 'attention') asked.set('sort', sort);
-  return `/coach/clients${asked.size ? `?${asked}` : ''}`;
+  // Read as text: iOS 16 has no URLSearchParams.size.
+  const query = asked.toString();
+  return query ? `/coach/clients?${query}` : '/coach/clients';
 }
 
 /** '' before any date: who never checked in comes first. */

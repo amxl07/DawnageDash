@@ -31,6 +31,18 @@ test('the sort is in the address too; defaults are left out, and each keeps the 
   assert.equal(viewPath('silent', 'ending'), '/coach/clients?view=silent&sort=ending');
 });
 
+test('the address is built without URLSearchParams.size, which iOS 16 does not have', () => {
+  const size = Object.getOwnPropertyDescriptor(URLSearchParams.prototype, 'size')!;
+  delete (URLSearchParams.prototype as { size?: number }).size;
+  try {
+    assert.equal(viewPath('all'), '/coach/clients');
+    assert.equal(viewPath('silent'), '/coach/clients?view=silent');
+    assert.equal(viewPath('silent', 'ending'), '/coach/clients?view=silent&sort=ending');
+  } finally {
+    Object.defineProperty(URLSearchParams.prototype, 'size', size);
+  }
+});
+
 test('search: name or e-mail, case and outer spaces ignored', () => {
   assert.deepEqual(names(searchEntries(ENTRIES, '  VIKRAM ')), ['Vikram']);
   assert.deepEqual(names(searchEntries(ENTRIES, 'sana.qureshi@')), ['Sana']);

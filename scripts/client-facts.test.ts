@@ -59,7 +59,7 @@ for (const zone of ['Asia/Kolkata', 'America/New_York']) {
       assert.deepEqual(packageDates('2026-08-31', null), { start: '31-08-2026', end: '' });
       assert.deepEqual(packageDates(null, 6), { start: '', end: '' });
     } finally {
-      process.env.TZ = before;
+      if (before === undefined) delete process.env.TZ; else process.env.TZ = before;
     }
   });
 }

@@ -660,4 +660,37 @@ test.describe('the message of a failed mark on a phone', () => {
       await page.getByRole('button', { name }).first().click({ trial: true, timeout: 3000 });
     }
   });
+
+  test('lies under the open menu, and works again once the menu is closed', async ({ page }) => {
+    await page.setViewportSize({ width: 390, height: 844 });
+    await open(page);
+    coach.faults.markReviewed = 'drop';
+    await card(page, 'Karan Malhotra').getByRole('button', { name: 'Mark reviewed' }).click();
+    const retry = page.getByRole('region', { name: /^Notifications/ }).getByRole('button', { name: 'Retry' });
+    await expect(retry).toBeVisible();
+    await page.waitForTimeout(500);   // it has slid in
+    await page.getByRole('button', { name: 'Open menu' }).click();
+    const menu = page.getByRole('dialog');
+    await page.waitForTimeout(700);   // the menu has slid in
+    // What is painted on top. While the menu is open the message ignores taps, so a plain hit test would look through it.
+    const paintedOver = await page.evaluate(() => {
+      const messages = [...document.querySelectorAll<HTMLElement>('[aria-label^="Notifications"] li')];
+      messages.forEach((m) => { m.style.pointerEvents = 'auto'; });
+      const drawer = document.querySelector('[role="dialog"]')!;
+      const { left, right, top, bottom } = messages[0].getBoundingClientRect();
+      const on = (x: number) => [top + 4, (top + bottom) / 2, bottom - 4].some((y) => messages[0].contains(document.elementFromPoint(x, y)));
+      const found = { drawer: on((left + drawer.getBoundingClientRect().right) / 2), beside: on((drawer.getBoundingClientRect().right + right) / 2) };
+      messages.forEach((m) => { m.style.pointerEvents = ''; });
+      return found;
+    });
+    expect(paintedOver).toEqual({ drawer: false, beside: false });
+    await menu.getByRole('link', { name: 'Clients', exact: true }).click({ timeout: 3000 });
+    await expect(page).toHaveURL(/\/coach\/clients$/);
+    await expect(menu).toHaveCount(0);
+    coach.faults.markReviewed = undefined;
+    coach.allow('rpc/mark_weekly_reviewed');
+    const sent = page.waitForResponse((r) => r.url().includes('/rpc/mark_weekly_reviewed') && r.ok());
+    await retry.click({ timeout: 3000 });
+    await sent;
+  });
 });

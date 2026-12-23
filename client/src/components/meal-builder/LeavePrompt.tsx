@@ -116,7 +116,9 @@ export function LeavePrompt({ words, dirty, publishing, sending, kept, failure, 
       <DialogContent
         ref={body}
         tabIndex={-1}
-        className="outline-none"
+        // On a phone it is asked from the open menu too, which lies at z-[110].
+        className="outline-none max-md:z-[120]"
+        overlayClassName="max-md:z-[120]"
         onOpenAutoFocus={(e) => { e.preventDefault(); body.current?.focus(); }}
         onCloseAutoFocus={(e) => {
           e.preventDefault();

@@ -183,7 +183,6 @@ export function calculateWorkoutActivity(
   return { completed, target: targetDays };
 }
 
-// Calculate attention score — higher means needs more attention
 /** Answers that only say no, as they read once lowercased and freed of punctuation. */
 const DENIALS = new Set(['no', 'none', 'nil', 'nill', 'nothing', 'nope', 'nah', 'na', 'n/a', '0', 'zero', 'no pain', 'no issue', 'no issues', 'no problem', 'no problems',
   'not really', 'all good', 'nahi', 'nahin', 'nhi', 'koi nahi']);
@@ -200,6 +199,7 @@ export function saysNo(answer: string | null | undefined): boolean {
   return text === '' || DENIALS.has(text);
 }
 
+// Calculate attention score — higher means needs more attention
 export function calculateAttentionScore(
   checkIns: any[],
   weeklyCheckIns: any[],
