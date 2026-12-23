@@ -122,20 +122,76 @@ test.describe('as the coach', () => {
     await expect(queue(page).getByRole('heading', { name: 'Needs you' })).toBeFocused();
   });
 
-  test('Mark reviewed stays off until the roster is read again', async ({ page }) => {
+  for (const reread of ['held', 'lost'] as const) {
+    test(`after the answer the card follows at once, also while reading the roster again is ${reread}`, async ({ page }) => {
+      coach.allow('rpc/mark_weekly_reviewed');
+      await open(page);
+      await page.route(/\/rest\/v1\/(weekly_check_in_reviews|weekly_check_ins)\b/, (route) => (reread === 'lost' ? route.abort('failed') : new Promise<void>(() => {})));
+      const karan = card(page, 'Karan Malhotra');
+      await karan.getByRole('button', { name: 'Mark reviewed' }).click();
+      await expect.poll(() => coach.writes.length).toBe(1);
+      await expect(karan.getByRole('button', { name: /^(Mark reviewed|Marking…)$/ })).toHaveCount(0);
+      await expect(karan).not.toContainText('Weekly check-in to review');
+      expect(coach.writes).toHaveLength(1);
+    });
+  }
+
+  test('after a Retry that works the button doesn’t come back while the roster is read again', async ({ page }) => {
     coach.allow('rpc/mark_weekly_reviewed');
     await open(page);
+    const karan = card(page, 'Karan Malhotra');
+    const retry = page.getByRole('region', { name: /^Notifications/ }).getByRole('button', { name: 'Retry' });
+    coach.faults.markReviewed = 'drop';
+    await karan.getByRole('button', { name: 'Mark reviewed' }).click();
+    await expect(retry).toBeVisible();
+    expect((await retry.boundingBox())!.height).toBeGreaterThanOrEqual(44);
+    await page.waitForLoadState('networkidle');   // the reads that follow a failure are in
+    await page.route(/\/rest\/v1\/(weekly_check_in_reviews|weekly_check_ins)\b/, () => new Promise<void>(() => {}));
+    coach.faults.markReviewed = undefined;
+    await retry.click();
+    await expect.poll(() => coach.writes.length).toBe(1);
+    await expect(karan.getByRole('button', { name: /^(Mark reviewed|Marking…)$/ })).toHaveCount(0);
+    await expect(karan).not.toContainText('Weekly check-in to review');
+  });
+
+  test('two clients called Asha: each failure keeps its own Retry', async ({ page }) => {
+    coach.allow('rpc/mark_weekly_reviewed');
+    const karan = designClient('Karan').id;
+    coach.tables.users = coach.tables.users.map((u) => (u.id === karan ? { ...u, full_name: 'Asha Menon' } : u));
+    await open(page);
+    const notices = page.getByRole('region', { name: /^Notifications/ });
+    const retries = notices.getByRole('button', { name: 'Retry' });
+    coach.faults.markReviewed = 'drop';
+    for (const [n, name] of ['Asha Rao', 'Asha Menon'].entries()) {
+      await card(page, name).getByRole('button', { name: 'Mark reviewed' }).click();
+      await expect(retries).toHaveCount(n + 1);
+    }
+    await expect(notices).toContainText("Asha Rao's weekly check-in");
+    await expect(notices).toContainText("Asha Menon's weekly check-in");
+    coach.faults.markReviewed = undefined;
+    await notices.locator('li').filter({ hasText: "Asha Rao's" }).getByRole('button', { name: 'Retry' }).click();
+    await notices.locator('li').filter({ hasText: "Asha Menon's" }).getByRole('button', { name: 'Retry' }).click();
+    await expect.poll(() => coach.writes.map((w) => (w.body as { p_client: string }).p_client).sort()).toEqual([designClient('Asha').id, karan].sort());
+    await expect(retries).toHaveCount(0);
+  });
+
+  test('a mark on its way shows on the Clients page at once, and goes back when it fails', async ({ page }) => {
     let release = () => {};
     const held = new Promise<void>((resolve) => { release = resolve; });
-    await page.route(`${FAKE_SUPABASE}/rest/v1/weekly_check_in_reviews*`, async (route) => { await held; await route.fallback(); });
-    const button = card(page, 'Karan Malhotra').getByRole('button', { name: /^(Mark reviewed|Marking…)$/ });
-    await button.click();
-    await expect.poll(() => coach.writes.length).toBe(1);
-    await expect(button).toBeDisabled();
-    await button.click({ force: true });
+    await page.route(`${FAKE_SUPABASE}/rest/v1/rpc/mark_weekly_reviewed`, async (route) => {
+      if (route.request().method() !== 'POST') return route.fallback();
+      await held;
+      await route.abort('failed');
+    });
+    await open(page);
+    await card(page, 'Karan Malhotra').getByRole('button', { name: 'Mark reviewed' }).click();
+    await nav(page, 'Clients').click();
+    const row = page.getByRole('row', { name: /Karan Malhotra/ });
+    await expect(row.getByText('Reviewed', { exact: true })).toBeVisible();
+    await expect(page.getByRole('tab', { name: /^To review/ })).toHaveText('To review3');
     release();
-    await expect(button).toHaveCount(0);
-    expect(coach.writes).toHaveLength(1);
+    await expect(row.getByText('To review', { exact: true })).toBeVisible();
+    await expect(page.getByRole('tab', { name: /^To review/ })).toHaveText('To review4');
   });
 
   test('a refused or offline Mark reviewed: the card and its chip stay, the message, and Retry', async ({ page, context }) => {
@@ -151,7 +207,7 @@ test.describe('as the coach', () => {
       if (way === 'offline') await context.setOffline(true);
       const button = karan.getByRole('button', { name: 'Mark reviewed' });
       await button.click();
-      await expect(notices, way).toContainText("Karan's weekly check-in");
+      await expect(notices, way).toContainText("Karan Malhotra's weekly check-in");
       await expect(notices, way).toContainText(way === 'refused' ? "Only Karan's coach or an admin can mark this reviewed." : "Couldn't mark it reviewed. Check your connection and try again.");
       await expect(karan, way).toContainText('Weekly check-in to review');
       await expect(button).toBeEnabled();
@@ -584,5 +640,24 @@ test.describe('as an admin viewing a coach', () => {
     await expect(page).toHaveURL(/\/coach\/today$/);
     await expect(page.getByRole('heading', { level: 1, name: 'Good morning, Riya' })).toBeVisible();
     expect(await page.evaluate(() => sessionStorage.getItem('dawnage_viewed_coach_id'))).toBe(COACH_ID);
+  });
+});
+
+test.describe('the message of a failed mark on a phone', () => {
+  const coach = coachPage();
+  test.beforeEach(() => { designRoster(coach.tables); });
+
+  test('leaves the top bar in reach', async ({ page }) => {
+    await page.setViewportSize({ width: 390, height: 844 });
+    await open(page);
+    coach.faults.markReviewed = 'drop';
+    await card(page, 'Karan Malhotra').getByRole('button', { name: 'Mark reviewed' }).click();
+    await expect(page.getByRole('region', { name: /^Notifications/ }).getByRole('button', { name: 'Retry' })).toBeVisible();
+    await page.evaluate(() => { window.scrollTo(0, 0); document.querySelector('main')!.scrollTop = 0; });
+    await page.waitForTimeout(500);   // it has slid in
+    for (const name of ['Open menu', 'Search clients', /unread alerts/, 'Account menu']) {
+      // trial: only asks whether a tap would reach it.
+      await page.getByRole('button', { name }).first().click({ trial: true, timeout: 3000 });
+    }
   });
 });

@@ -4,8 +4,7 @@ import { useMutationState, useQueryClient, type QueryClient } from "@tanstack/re
 import { ToastAction } from "@/components/ui/toast";
 import { dismissAbout, toast } from "@/hooks/use-toast";
 import { rereadRoster } from "@/hooks/useCoachRoster";
-import { sentBy } from "@/lib/client-overview";
-import { keepMarked, markFailureWords } from "@/lib/review-marks";
+import { keepMarked, markedIds, markFailureWords } from "@/lib/review-marks";
 import { sameSignIn } from "@/lib/signed-in";
 import { supabase } from "@/lib/supabase";
 
@@ -21,7 +20,8 @@ const markKey = (clientId: string) => ["mark-weekly-reviewed", clientId];
 
 /**
  * Marks the client's weekly check-ins sent at or before `upTo` as reviewed, and resolves to whether that worked. Never a second
- * mark for a client while one runs: then nothing is started, and it resolves to undefined. It needs no view: the message of a failure can start it again from anywhere.
+ * mark for a client while one runs: then nothing is started, and it resolves to undefined. It needs no view: the message of a
+ * failure can start it again from anywhere.
  */
 async function markReviewed(queryClient: QueryClient, mark: Mark): Promise<boolean | undefined> {
   const { clientId, upTo, fullName } = mark;
@@ -38,10 +38,9 @@ async function markReviewed(queryClient: QueryClient, mark: Mark): Promise<boole
       return data as number;
     },
     onSuccess: async () => {
-      const checkIns = queryClient.getQueryData<{ id: string; created_at: string }[]>(["clientWeeklyCheckIns", clientId]) ?? [];
-      // Kept before the mark stops being "on its way", so the chips don't step back.
-      await queryClient.cancelQueries({ queryKey: ["client-weekly-reviews", clientId] });
-      keepMarked(queryClient, clientId, checkIns.filter((c) => sentBy(c.created_at, upTo)).map((c) => c.id));
+      // Kept before the mark stops being "on its way", so nothing steps back while the reviews are read again.
+      await Promise.all([["client-weekly-reviews", clientId], ["coach-client-reviews"]].map((queryKey) => queryClient.cancelQueries({ queryKey })));
+      keepMarked(queryClient, clientId, markedIds(queryClient, clientId, upTo));
       dismissAbout(about);
       for (const queryKey of [["coach-client-reviews"], ["client-weekly-reviews"], ["clientWeeklyCheckIns", clientId]]) void queryClient.invalidateQueries({ queryKey });
     },
@@ -55,7 +54,7 @@ async function markReviewed(queryClient: QueryClient, mark: Mark): Promise<boole
         about,
         variant: "destructive",
         duration: Infinity,   // until it is used or closed
-        action: <ToastAction altText="Retry marking it reviewed" onClick={() => { void markReviewed(queryClient, mark); }}>Retry</ToastAction>,
+        action: <ToastAction className="h-11 min-w-16" altText="Retry marking it reviewed" onClick={() => { void markReviewed(queryClient, mark); }}>Retry</ToastAction>,
       });
     },
   });
@@ -65,6 +64,11 @@ async function markReviewed(queryClient: QueryClient, mark: Mark): Promise<boole
 export function useMarkReviewed() {
   const queryClient = useQueryClient();
   return useCallback((clientId: string, upTo: string, fullName: string | null) => markReviewed(queryClient, { clientId, upTo, fullName }), [queryClient]);
+}
+
+/** Every mark on its way. */
+export function useAllPendingMarks(): { clientId: string; upTo: string }[] {
+  return useMutationState({ filters: { mutationKey: ["mark-weekly-reviewed"], status: "pending" }, select: (m) => m.state.variables as Mark });
 }
 
 /** The marks on their way for this client, from whichever view started them: the `upTo` of each. */

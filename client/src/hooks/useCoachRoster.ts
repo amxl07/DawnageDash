@@ -5,8 +5,9 @@ import { format, subDays } from "date-fns";
 import { supabase } from "@/lib/supabase";
 import { readAll } from "@/lib/read-all";
 import { buildRosterEntry, rosterCounts, rosterWeek, type RosterEntry } from "@/lib/coach-roster";
-import { rosterInputs, rosterState, type RosterRows, type Shown } from "@/lib/roster-reads";
+import { rosterInputs, rosterState, withPending, type RosterRows, type Shown } from "@/lib/roster-reads";
 import { useToday } from "@/hooks/useToday";
+import { useAllPendingMarks } from "@/hooks/useWeeklyReviews";
 
 const TABLES = [
   ["daily_check_ins", "coach-client-checkins"],
@@ -107,7 +108,11 @@ function useCoachRosterData(coachId: string | null) {
 
 const NOTHING: RosterRows = { clients: [], checkIns: [], weekly: [], measurements: [], photos: [], reviews: [] };
 
-export function useCoachRoster(coachId: string | null): {
+export function useCoachRoster(
+  coachId: string | null,
+  /** The Clients page counts a mark on its way as made. Today doesn't: its card says "Marking…" until the answer. */
+  { showPendingMarks = false }: { showPendingMarks?: boolean } = {},
+): {
   entries: RosterEntry[];
   counts: ReturnType<typeof rosterCounts>;
   week: ReturnType<typeof rosterWeek>;
@@ -124,7 +129,9 @@ export function useCoachRoster(coachId: string | null): {
   const state = rosterState(coachId, reads, last.current);
   if (state.shown) last.current = state.shown;
   // rosterState makes a new object each time; the rows in it change only when a read brings something new.
-  const rows = state.shown?.rows ?? NOTHING;
+  const read = state.shown?.rows ?? NOTHING;
+  const pending = useAllPendingMarks();
+  const rows = showPendingMarks ? withPending(read, pending) : read;
   const built = useMemo(() => {
     const inputs = rosterInputs(rows, today);
     const entries = inputs.map(buildRosterEntry);

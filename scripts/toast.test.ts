@@ -28,3 +28,11 @@ test('a closed message makes room', () => {
   const s = add({ toasts: [] }, '1', "Couldn't publish Asha's plan.", Infinity);
   assert.deepEqual(ids(add({ toasts: s.toasts.map((t) => ({ ...t, open: false })) }, '2', 'Copied')), ['2']);
 });
+
+test('two messages about different things both wait, even with the same words in the title', () => {
+  const about = (id: string, what: string) => ({ type: 'ADD_TOAST' as const, toast: { id, title: "Asha Rao's weekly check-in", about: what, duration: Infinity, open: true } });
+  let s = reducer(reducer({ toasts: [] }, about('1', 'mark:one')), about('2', 'mark:two'));
+  assert.deepEqual(ids(s), ['2', '1']);
+  s = reducer(s, about('3', 'mark:one'));
+  assert.deepEqual(ids(s), ['3', '2']);
+});

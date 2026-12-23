@@ -77,10 +77,12 @@ const addToRemoveQueue = (toastId: string) => {
 export const reducer = (state: State, action: Action): State => {
   switch (action.type) {
     case "ADD_TOAST":
-      // One at a time. Only a message that waits to be closed stays under the new one, unless that says the same again.
+      // One at a time. Only a message that waits to be closed stays under the new one, unless that says the same again: the
+      // same `about` where both have one, else the same title.
+      const same = (t: ToasterToast) => (t.about !== undefined && action.toast.about !== undefined ? t.about === action.toast.about : t.title === action.toast.title)
       return {
         ...state,
-        toasts: [action.toast, ...state.toasts.filter((t) => t.open && t.duration === Infinity && t.title !== action.toast.title && (t.about === undefined || t.about !== action.toast.about))],
+        toasts: [action.toast, ...state.toasts.filter((t) => t.open && t.duration === Infinity && !same(t))],
       }
 
     case "UPDATE_TOAST":

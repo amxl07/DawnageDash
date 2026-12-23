@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { rosterInputs, rosterState, type RosterRows } from '../client/src/lib/roster-reads';
+import { rosterInputs, rosterState, withPending, type RosterRows } from '../client/src/lib/roster-reads';
 
 const client = (id: string, full_name: string, extra = {}) => ({
   id, full_name, email: null, phone_number: null, avatar_url: null, created_at: '2026-12-01T10:00:00Z', package_type: null,
@@ -67,4 +67,16 @@ test('each client gets their own rows, the note and the reviews, in order of nam
     ['Zoya', null, ['2026-12-18'], 0, 1, 1],
   ]);
   assert.ok(inputs.every((i) => i.today === today && i.reviewedIds.has('w1')));
+});
+
+test('a mark on its way counts as made: that client’s check-ins up to it, and nothing once it is gone', () => {
+  const week = (id: string, user_id: string, created_at: string) => ({ id, user_id, created_at, joint_pain: null, missed_sessions: null, recovery_issues: null, training_progress: null });
+  const before = rows({
+    weekly: [week('a', 'c1', '2026-12-01T10:00:00.000100+00:00'), week('b', 'c1', '2026-12-08T10:00:00+00:00'), week('x', 'c2', '2026-12-01T10:00:00+00:00')],
+    reviews: [{ weekly_check_in_id: 'old', client_id: 'c2' }],
+  });
+  assert.equal(withPending(before, []), before);
+  const during = withPending(before, [{ clientId: 'c1', upTo: '2026-12-01T10:00:00.000100+00:00' }]);
+  assert.deepEqual(during.reviews.map((r) => r.weekly_check_in_id), ['old', 'a']);
+  assert.equal(during.weekly, before.weekly);
 });

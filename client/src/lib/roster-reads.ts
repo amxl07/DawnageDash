@@ -1,5 +1,6 @@
 /** From the roster's reads to what the model takes, and when there is something to show. Relative imports only, so tsx can test it. */
 import type { CheckInRow, ClientRow, DatedRow, RosterInput, WeeklyRow } from './coach-roster';
+import { sentBy } from './client-overview';
 
 export interface RosterRows {
   /** Each with its private note, which is read along with the list. */
@@ -25,6 +26,15 @@ export function rosterState(coachId: string | null, reads: Reads, last: Shown | 
     : last && last.coachId === coachId ? last : null;
   const error = shown ? null : all.find((r) => r.data === undefined && r.error)?.error ?? null;
   return { shown, isLoading: !shown && !error, error };
+}
+
+/** The rows with the marks that are on their way counted as made: that client's check-ins sent up to the time each was made for. */
+export function withPending(rows: RosterRows, marks: { clientId: string; upTo: string }[]): RosterRows {
+  if (!marks.length) return rows;
+  const covered = marks.flatMap(({ clientId, upTo }) => rows.weekly
+    .filter((w) => w.user_id === clientId && sentBy(w.created_at, upTo))
+    .map((w) => ({ weekly_check_in_id: (w as WeeklyRow & { id: string }).id, client_id: clientId })));
+  return { ...rows, reviews: [...rows.reviews, ...covered] };
 }
 
 const byClient = <T extends { user_id: string }>(rows: T[]) => {

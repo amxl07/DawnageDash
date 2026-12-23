@@ -38,7 +38,7 @@ function ClaimButton() {
 export default function CoachClientsPage() {
   const { user, viewedCoachId } = useAuth();
   const coachId = viewedCoachId || user?.id || null;
-  const { entries, counts, today, isLoading, error, refetch } = useCoachRoster(coachId);
+  const { entries, counts, today, isLoading, error, refetch } = useCoachRoster(coachId, { showPendingMarks: true });
   const { savePackage, unassign, saveNote } = useClientChanges();
 
   const view = parseView(useSearch());

@@ -35,6 +35,8 @@ type Route = {
   data?: (tables: Record<string, Row[]>) => void;
   /** Runs once the page is ready, e.g. to open a tab. */
   before?: (page: Page) => Promise<void>;
+  /** The writes this page's `before` makes; without it, none. */
+  writes?: string[];
   /** Extra time for charts that animate in. */
   settleMs?: number;
 };
@@ -86,6 +88,26 @@ export const ROUTES: Route[] = [
   // Today: the design's roster, the harness's own, a coach with no clients, and one whom nobody needs.
   { name: '29-coach-today-design', path: '/coach/today', role: 'coach', waitFor: 'Show 1 more', data: designRoster },
   { name: '30-coach-today', path: '/coach/today', role: 'coach', waitFor: /Show \d+ more/ },
+  // Mark reviewed on Today: one that failed, with its message, and one that worked.
+  {
+    name: '41-coach-today-mark-failed', path: '/coach/today', role: 'coach', waitFor: 'Show 1 more', data: designRoster,
+    before: async (page) => {
+      await page.route('**/rest/v1/rpc/mark_weekly_reviewed', (route) => (route.request().method() === 'OPTIONS' ? route.fallback() : route.abort('failed')));
+      await page.getByRole('article', { name: 'Karan Malhotra' }).getByRole('button', { name: 'Mark reviewed' }).click();
+      await expect(page.getByRole('button', { name: 'Retry' })).toBeVisible();
+    },
+  },
+  {
+    name: '42-coach-today-marked', path: '/coach/today', role: 'coach', waitFor: 'Show 1 more', data: designRoster, writes: ['rpc/mark_weekly_reviewed'],
+    before: async (page) => {
+      const rahul = page.getByRole('article', { name: 'Rahul Iyer' });
+      await rahul.getByRole('button', { name: 'Mark reviewed' }).click();
+      await expect(rahul).not.toContainText('Weekly check-in to review');
+      await expect(rahul.getByRole('button', { name: 'Mark reviewed' })).toHaveCount(0);
+      await expect(rahul).toContainText('Missed sessions: 2 (travel)');   // they stay for this
+      await page.evaluate(() => (document.activeElement as HTMLElement).blur());
+    },
+  },
   {
     name: '31-coach-today-empty', path: '/coach/today', role: 'coach', waitFor: 'No clients yet',
     data: (tables) => { tables.users = tables.users.filter((u) => u.role !== 'client'); tables.notifications = []; },
@@ -236,7 +258,7 @@ for (const theme of THEMES) {
         await page.screenshot({ path: join(OUT, `${route.name}-${viewport.name}-${theme}.png`), fullPage: true });
 
         expect(errors, 'page errors').toEqual([]);
-        expect(fake.writes, 'the harness never writes').toEqual([]);
+        expect(fake.writes.map((w) => w.table), 'the harness writes only what the route says').toEqual(route.writes ?? []);
       });
     }
   }

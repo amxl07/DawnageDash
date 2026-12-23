@@ -273,7 +273,7 @@ test('a refused or offline Mark reviewed puts the chip back', async ({ page, con
     coach.faults.markReviewed = way === 'refused' ? 'refuse' : 'drop';
     if (way === 'offline') await context.setOffline(true);
     await markButtons(page).click();
-    await expect(notices(page), way).toContainText("Asha's weekly check-in");
+    await expect(notices(page), way).toContainText("Asha Rao's weekly check-in");
     await expect(notices(page), way).toContainText(way === 'refused' ? REFUSED : DROPPED);
     await expect(weeklyCard(page).getByText('To review', { exact: true }), way).toBeVisible();
     await expect(retry(page)).toBeVisible();
@@ -304,7 +304,7 @@ test('Retry marks the same check-in for the same client, also after the coach ha
   await nav(page, '/coach/clients');
   await page.getByRole('row').getByRole('link', { name: 'Priya Nair', exact: true }).click();
   await expect(page.getByTestId('client-header')).toContainText('Priya Nair');
-  await expect(notices(page)).toContainText("Asha's weekly check-in");
+  await expect(notices(page)).toContainText("Asha Rao's weekly check-in");
   await retry(page).click();
   await expect.poll(marks).toEqual([{ p_client: ASHA_ID, p_up_to: upTo }]);
 });
@@ -333,7 +333,7 @@ test('signing out takes the message with it, and a mark that fails afterwards sa
   await expect(retry(page)).toBeVisible();
   await signOut();
   await expect(retry(page)).toHaveCount(0);
-  await expect(page.getByText("Asha's weekly check-in")).toHaveCount(0);
+  await expect(page.getByText("Asha Rao's weekly check-in")).toHaveCount(0);
 
   coach.faults.markReviewed = undefined;
   await open(page);
@@ -344,7 +344,7 @@ test('signing out takes the message with it, and a mark that fails afterwards sa
   release();
   await failed;
   await page.waitForTimeout(300);
-  await expect(page.getByText("Asha's weekly check-in")).toHaveCount(0);
+  await expect(page.getByText("Asha Rao's weekly check-in")).toHaveCount(0);
 });
 
 test('without a name: “their”, and “Weekly check-in”', async ({ page }) => {
@@ -443,7 +443,7 @@ test('a mark that fails goes back, with a message, and the button takes the focu
   await holdReads(page, 'weekly_check_in_reviews');
   release();
   await expect(notices(page)).toContainText(DROPPED);
-  await expect(notices(page)).toContainText("Asha's weekly check-in");
+  await expect(notices(page)).toContainText("Asha Rao's weekly check-in");
   await expect(weeklyCard(page)).toContainText('To review');
   await expect(markButtons(page)).toBeFocused();
   await expect(page.getByRole('tab', { name: 'Weekly feedback, a check-in to review' })).toBeVisible();

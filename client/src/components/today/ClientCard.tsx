@@ -30,7 +30,7 @@ export function ClientCard({ entry, today, onRenew, onReviewing, onReviewFailed 
   const heading = useId();
   const markReviewed = useMarkReviewed();
   const pending = usePendingMarks(entry.id);
-  // The check-in being marked, until the roster that is read again no longer asks for its review.
+  // The check-in this card is marking: it stays busy from the press on, also before the running mark is drawn.
   const [marked, setMarked] = useState<string | null>(null);
   const { review } = entry;
   const busy = pending.length > 0 || (marked !== null && marked === review.latestAt);
