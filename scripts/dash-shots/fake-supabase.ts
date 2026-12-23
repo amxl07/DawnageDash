@@ -97,13 +97,16 @@ function select(tables: Record<string, Row[]>, table: string, url: URL): Row[] {
 }
 
 export interface FakeWrite { table: string; method: string; body: unknown }
+/** What a test can tell the fake to get wrong: mark_weekly_reviewed refused (42501), or its connection dropped. */
+export interface FakeFaults { markReviewed?: 'refuse' | 'drop' }
 
 /**
  * Signs in as the given role; every request is answered from the fixtures. Returns the writes the page made.
  * Published meal plans and inserted, changed or deleted rows are kept for this page only, so a later read returns them; the fixtures never change.
  * `tables` is this page's copy: a test may replace a table before it opens the page.
  */
-export async function fakeSupabase(page: Page, role: 'coach' | 'admin' | 'client'): Promise<{ writes: FakeWrite[]; external: string[]; tables: Record<string, Row[]> }> {
+export async function fakeSupabase(page: Page, role: 'coach' | 'admin' | 'client'): Promise<{ writes: FakeWrite[]; external: string[]; tables: Record<string, Row[]>; faults: FakeFaults }> {
+  const faults: FakeFaults = {};
   const writes: FakeWrite[] = [];
   const tables: Record<string, Row[]> = { ...TABLES };
   const external: string[] = [];
@@ -159,6 +162,8 @@ export async function fakeSupabase(page: Page, role: 'coach' | 'admin' | 'client
       // As the function of migration 18: the client's coach or an admin marks every unreviewed check-in up to a time.
       const args = JSON.parse(request.postData() ?? '{}') as Row;
       const client = tables.users.find((row) => row.id === args.p_client);
+      if (faults.markReviewed === 'drop') return route.abort('failed');
+      if (faults.markReviewed === 'refuse') return reply(route, 403, { code: '42501', message: 'Only this client\'s coach or an admin can mark their check-ins reviewed' });
       if (role !== 'admin' && !(role === 'coach' && client?.coach_id === session.user.id)) return reply(route, 403, { code: '42501', message: 'Only this client\'s coach or an admin can mark their check-ins reviewed' });
       if (!args.p_up_to) return reply(route, 400, { code: '22023', message: 'p_up_to is required' });
       writes.push({ table: 'rpc/mark_weekly_reviewed', method: 'POST', body: args });
@@ -215,5 +220,5 @@ export async function fakeSupabase(page: Page, role: 'coach' | 'admin' | 'client
     return reply(route, 404, { message: 'Unknown fake Supabase path' });
   });
 
-  return { writes, external, tables };
+  return { writes, external, tables, faults };
 }

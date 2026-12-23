@@ -5,7 +5,6 @@ import { ReviewChip } from "@/components/weekly/ReviewChip";
 import { sentWords } from "@/components/weekly/sent";
 import { useClientRow } from "@/components/client/ClientHeader";
 import { useWeeklyCheckIns } from "@/hooks/useWeeklyCheckIns";
-import { firstName } from "@/lib/client-facts";
 import { takeBack } from "@/components/weekly/focus";
 import { clientPath } from "@/lib/client-routes";
 import { EMPTY, scoreOutOfTen, weekTitle } from "@/lib/client-overview";
@@ -17,12 +16,18 @@ const said = (value: string | null | undefined) => value?.trim() || EMPTY;
 
 export function WeeklyCard({ clientId, today, className }: { clientId: string; today: Date; className?: string }) {
   const weekly = useWeeklyCheckIns(clientId);
-  const name = firstName(useClientRow(clientId).data?.full_name);
+  const fullName = useClientRow(clientId).data?.full_name ?? null;
   const heading = useRef<HTMLHeadingElement>(null);
   const button = useRef<HTMLButtonElement>(null);
-  const [failed, setFailed] = useState(0);
+  const [, setFailed] = useState(0);
+  const owed = useRef(false);
   // The button is gone while it is marked; when it comes back after a failure it takes the focus again.
-  useEffect(() => { if (failed) takeBack(button.current, heading.current); }, [failed]);
+  // It may be drawn a little after the failure is known, so it is looked for after every draw until it is there.
+  useEffect(() => {
+    if (!owed.current || !button.current || button.current.disabled) return;
+    owed.current = false;
+    takeBack(button.current, heading.current);
+  });
 
   if (weekly.checkInsFailed) return <CardError what="the weekly check-in" onRetry={weekly.retryCheckIns} className={className} />;
   if (!weekly.checkIns) return <CardSkeleton label="Loading the weekly check-in" lines={4} className={className} />;
@@ -40,7 +45,10 @@ export function WeeklyCard({ clientId, today, className }: { clientId: string; t
   const reviewed = weekly.reviewed?.has(latest.id);
   const mark = async () => {
     heading.current?.focus();
-    if (!(await weekly.mark(latest.created_at, name))) setFailed((n) => n + 1);
+    if ((await weekly.mark(latest.created_at, fullName)) === false) {
+      owed.current = true;
+      setFailed((n) => n + 1);
+    }
   };
   return (
     <OverviewCard

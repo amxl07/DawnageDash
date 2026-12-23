@@ -94,10 +94,12 @@ test.describe('as the coach', () => {
     await page.route(`${FAKE_SUPABASE}/rest/v1/rpc/mark_weekly_reviewed`, async (route) => { if (route.request().method() === 'POST') await held; await route.fallback(); });
     await open(page);
     const karan = card(page, 'Karan Malhotra');
-    const button = karan.getByRole('button', { name: 'Mark reviewed' });
-    await button.click();
+    const button = karan.getByRole('button', { name: /^(Mark reviewed|Marking…)$/ });
+    // Two activations before the page draws again: one request.
+    await button.evaluate((b: HTMLElement) => { b.focus(); b.click(); b.click(); });
+    await expect(button).toHaveText('Marking…');
     await expect(button).toBeDisabled();
-    await button.click({ force: true });
+    await expect(button).toBeFocused();
     release();
     await expect(karan).not.toContainText('Weekly check-in to review');
     await expect(button).toHaveCount(0);
@@ -126,7 +128,7 @@ test.describe('as the coach', () => {
     let release = () => {};
     const held = new Promise<void>((resolve) => { release = resolve; });
     await page.route(`${FAKE_SUPABASE}/rest/v1/weekly_check_in_reviews*`, async (route) => { await held; await route.fallback(); });
-    const button = card(page, 'Karan Malhotra').getByRole('button', { name: 'Mark reviewed' });
+    const button = card(page, 'Karan Malhotra').getByRole('button', { name: /^(Mark reviewed|Marking…)$/ });
     await button.click();
     await expect.poll(() => coach.writes.length).toBe(1);
     await expect(button).toBeDisabled();
@@ -136,16 +138,30 @@ test.describe('as the coach', () => {
     expect(coach.writes).toHaveLength(1);
   });
 
-  test('a Mark reviewed that fails says so, and the card stays', async ({ page }) => {
-    await page.route(`${FAKE_SUPABASE}/rest/v1/rpc/mark_weekly_reviewed`, (route) => (route.request().method() === 'OPTIONS' ? route.fallback() : route.abort('failed')));
-    await open(page);
-    const button = card(page, 'Karan Malhotra').getByRole('button', { name: 'Mark reviewed' });
-    await button.click();
+  test('a refused or offline Mark reviewed: the card and its chip stay, the message, and Retry', async ({ page, context }) => {
+    coach.allow('rpc/mark_weekly_reviewed');
+    const before = coach.tables.weekly_check_in_reviews;
+    const karan = card(page, 'Karan Malhotra');
     const notices = page.getByRole('region', { name: /^Notifications/ });
-    await expect(notices).toContainText("Couldn't mark it reviewed");
-    await expect(notices).toContainText('Try again in a moment.');
-    await expect(card(page, 'Karan Malhotra')).toContainText('Weekly check-in to review');
-    await expect(button).toBeEnabled();
+    const retry = notices.getByRole('button', { name: 'Retry' });
+    for (const [n, way] of (['refused', 'dropped', 'offline'] as const).entries()) {
+      coach.tables.weekly_check_in_reviews = before;
+      await open(page);
+      coach.faults.markReviewed = way === 'refused' ? 'refuse' : 'drop';
+      if (way === 'offline') await context.setOffline(true);
+      const button = karan.getByRole('button', { name: 'Mark reviewed' });
+      await button.click();
+      await expect(notices, way).toContainText("Karan's weekly check-in");
+      await expect(notices, way).toContainText(way === 'refused' ? "Only Karan's coach or an admin can mark this reviewed." : "Couldn't mark it reviewed. Check your connection and try again.");
+      await expect(karan, way).toContainText('Weekly check-in to review');
+      await expect(button).toBeEnabled();
+      coach.faults.markReviewed = undefined;
+      await context.setOffline(false);
+      await retry.click();
+      await expect(karan, way).not.toContainText('Weekly check-in to review');
+      await expect(retry).toHaveCount(0);
+      expect(coach.writes.map((w) => w.body)).toEqual(Array.from({ length: n + 1 }, () => ({ p_client: designClient('Karan').id, p_up_to: STAMP })));
+    }
   });
 
   test('Renew package starts the new term where the current one ends', async ({ page }) => {
@@ -350,8 +366,7 @@ test.describe('as the coach', () => {
     const karan = designClient('Karan').id;
     coach.tables.users = coach.tables.users.map((u) => (u.id === karan ? { ...u, coach_id: ADMIN_ID } : u));
     await card(page, 'Karan Malhotra').getByRole('button', { name: 'Mark reviewed' }).click();
-    await expect(notices(page)).toContainText("Couldn't mark it reviewed");
-    await expect(notices(page)).toContainText('Try again in a moment.');
+    await expect(notices(page)).toContainText("Only Karan's coach or an admin can mark this reviewed.");
     await expect(card(page, 'Karan Malhotra')).toHaveCount(0);
   });
 

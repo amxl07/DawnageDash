@@ -28,10 +28,10 @@ export default function FeedbackTab({ clientId }: { clientId: string }) {
       </OverviewCard>
     );
   }
-  return <List title={title} name={name} checkIns={checkIns} weekly={weekly} />;
+  return <List title={title} fullName={client?.full_name ?? null} checkIns={checkIns} weekly={weekly} />;
 }
 
-function List({ title, name, checkIns, weekly }: { title: string; name: string | null; checkIns: WeeklyCheckIn[]; weekly: ReturnType<typeof useWeeklyCheckIns> }) {
+function List({ title, fullName, checkIns, weekly }: { title: string; fullName: string | null; checkIns: WeeklyCheckIn[]; weekly: ReturnType<typeof useWeeklyCheckIns> }) {
   const today = useToday();
   const [open, setOpen] = useState<string[]>([checkIns[0].id]);
   const { reviewed } = weekly;
@@ -55,7 +55,7 @@ function List({ title, name, checkIns, weekly }: { title: string; name: string |
             olderToo={!!reviewed && checkIns.slice(index + 1).some((c) => !reviewed.has(c.id))}
             main={checkIn.id === next}
             marking={weekly.marking}
-            onMark={() => weekly.mark(checkIn.created_at, name)}
+            onMark={() => weekly.mark(checkIn.created_at, fullName)}
           />
         ))}
       </Accordion>
@@ -64,20 +64,29 @@ function List({ title, name, checkIns, weekly }: { title: string; name: string |
 }
 
 function Row({ checkIn, today, reviewed, olderToo, main, marking, onMark }: {
-  checkIn: WeeklyCheckIn; today: Date; reviewed: boolean | undefined; olderToo: boolean; main: boolean; marking: boolean; onMark: () => Promise<boolean>;
+  checkIn: WeeklyCheckIn; today: Date; reviewed: boolean | undefined; olderToo: boolean; main: boolean; marking: boolean; onMark: () => Promise<boolean | undefined>;
 }) {
   const trigger = useRef<HTMLButtonElement>(null);
   const button = useRef<HTMLButtonElement>(null);
   const heading = useId();
-  const [failed, setFailed] = useState(0);
+  const [, setFailed] = useState(0);
+  const owed = useRef(false);
   // The button is gone while it is marked; when it comes back after a failure it takes the focus again.
-  useEffect(() => { if (failed) takeBack(button.current, trigger.current); }, [failed]);
+  // It may be drawn a little after the failure is known, so it is looked for after every draw until it is there.
+  useEffect(() => {
+    if (!owed.current || !button.current || button.current.disabled) return;
+    owed.current = false;
+    takeBack(button.current, trigger.current);
+  });
   const week = weekTitle(checkIn.week_start_date, today);
   const sent = `Sent ${sentWords(checkIn.created_at)}`;
 
   const mark = async () => {
     trigger.current?.focus();
-    if (!(await onMark())) setFailed((n) => n + 1);
+    if ((await onMark()) === false) {
+      owed.current = true;
+      setFailed((n) => n + 1);
+    }
   };
 
   return (

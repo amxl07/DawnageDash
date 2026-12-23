@@ -60,6 +60,8 @@ export interface RosterInput {
 export interface RosterEntry {
   id: string;
   name: string;
+  /** As they wrote it, or null: `name` falls back to the email. */
+  fullName: string | null;
   initials: string;
   email: string | null;
   phone: string | null;
@@ -260,6 +262,7 @@ export function buildRosterEntry(input: RosterInput): RosterEntry {
   return {
     id: client.id,
     name,
+    fullName: client.full_name?.trim() || null,
     initials: initialsOf(name),
     email: client.email,
     // As text whatever the row holds: one odd value must not take the whole list down.

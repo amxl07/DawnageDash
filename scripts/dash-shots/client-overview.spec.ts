@@ -1,7 +1,7 @@
 /** The client page's Overview and Weekly feedback tabs. */
 import { expect, test, type Locator, type Page } from '@playwright/test';
 import { FAKE_SUPABASE } from './fake-supabase';
-import { ASHA_ID, authSession, isoDate } from './fixtures';
+import { ASHA_ID, authSession, isoDate, NOW } from './fixtures';
 import { coachPage } from './meal-page';
 import { allReviewed, latestWeekly, nothingYet, overviewDesign } from './overview-data';
 
@@ -225,24 +225,150 @@ test('a slow mark that fails after the coach changed tabs: the chips go back the
   await expect(page.getByText('in total')).toBeVisible();
   await expect(markButtons(page)).toHaveCount(0);
   release();
-  await expect(notices(page)).toContainText("Couldn't mark Asha's check-in reviewed");
+  await expect(notices(page)).toContainText(DROPPED);
   await expect(markButtons(page)).toHaveCount(latestWeekly(coach.tables).length);
   await expect(rows(page).first()).toContainText('To review');
 });
 
-test('while a mark runs, the other buttons wait: no second click', async ({ page }) => {
+test('two activations before the page draws again send one mark, and the other buttons wait', async ({ page }) => {
   coach.allow('rpc/mark_weekly_reviewed');
   const release = await holdMark(page);
   await open(page, feedback);
-  await markButtons(page).nth(1).click();
+  // Both clicks in one go: no button is disabled yet, so only the guard in `mark` stands between them.
+  await markButtons(page).nth(1).evaluate((button: HTMLElement) => { button.click(); button.click(); });
   await expect(markButtons(page)).toHaveCount(1);
   await expect(markButtons(page)).toBeDisabled();
-  await markButtons(page).click({ force: true });
   release();
-  await expect.poll(marks).toHaveLength(1);
   await expect(markButtons(page)).toBeEnabled();
   expect(marks()).toHaveLength(1);
 });
+
+const REFUSED = "Only Asha's coach or an admin can mark this reviewed.";
+const DROPPED = "Couldn't mark it reviewed. Check your connection and try again.";
+const retry = (page: Page) => notices(page).getByRole('button', { name: 'Retry' });
+const reviewsNow = () => coach.tables.weekly_check_in_reviews;
+
+test('mark reviewed clears this and older check-ins', async ({ page }) => {
+  coach.allow('rpc/mark_weekly_reviewed');
+  const older = latestWeekly(coach.tables).slice(2);
+  coach.tables.weekly_check_in_reviews = [...reviewsNow(), ...older.map((c) => ({ weekly_check_in_id: c.id, client_id: ASHA_ID }))];
+  await open(page, feedback);
+  for (const n of [0, 1]) await expect(rows(page).nth(n)).toContainText('To review');
+  const answer = page.waitForResponse((r) => r.url() === RPC && r.request().method() === 'POST');
+  await markButtons(page).first().click();
+  expect(await (await answer).json()).toBe(2);
+  for (const n of [0, 1]) await expect(rows(page).nth(n).getByText('Reviewed', { exact: true })).toBeVisible();
+  await page.reload();
+  for (const n of [0, 1]) await expect(rows(page).nth(n).getByText('Reviewed', { exact: true })).toBeVisible();
+});
+
+test('a refused or offline Mark reviewed puts the chip back', async ({ page, context }) => {
+  coach.allow('rpc/mark_weekly_reviewed');
+  const before = reviewsNow();
+  const upTo = latestWeekly(coach.tables)[0].created_at;
+  for (const [n, way] of (['refused', 'dropped', 'offline'] as const).entries()) {
+    coach.tables.weekly_check_in_reviews = before;
+    await open(page);
+    await expect(markButtons(page)).toBeVisible();
+    coach.faults.markReviewed = way === 'refused' ? 'refuse' : 'drop';
+    if (way === 'offline') await context.setOffline(true);
+    await markButtons(page).click();
+    await expect(notices(page), way).toContainText("Asha's weekly check-in");
+    await expect(notices(page), way).toContainText(way === 'refused' ? REFUSED : DROPPED);
+    await expect(weeklyCard(page).getByText('To review', { exact: true }), way).toBeVisible();
+    await expect(retry(page)).toBeVisible();
+    coach.faults.markReviewed = undefined;
+    await context.setOffline(false);
+    if (n === 0) {
+      await page.waitForTimeout(6000);   // longer than a passing message stays
+      await page.keyboard.press('F8');
+      for (let tab = 0; tab < 3 && !(await retry(page).evaluate((b) => b === document.activeElement)); tab++) await page.keyboard.press('Tab');
+      await expect(retry(page)).toBeFocused();
+      await page.keyboard.press('Enter');
+    } else await retry(page).click();
+    await expect(weeklyCard(page).getByText('Reviewed', { exact: true }), way).toBeVisible();
+    await expect(retry(page)).toHaveCount(0);
+    await expect.poll(marks).toHaveLength(n + 1);
+    expect(marks()[n]).toEqual({ p_client: ASHA_ID, p_up_to: upTo });
+  }
+});
+
+test('Retry marks the same check-in for the same client, also after the coach has opened another one', async ({ page }) => {
+  coach.allow('rpc/mark_weekly_reviewed');
+  const upTo = latestWeekly(coach.tables)[0].created_at;
+  await open(page);
+  coach.faults.markReviewed = 'drop';
+  await markButtons(page).click();
+  await expect(retry(page)).toBeVisible();
+  coach.faults.markReviewed = undefined;
+  await nav(page, '/coach/clients');
+  await page.getByRole('row').getByRole('link', { name: 'Priya Nair', exact: true }).click();
+  await expect(page.getByTestId('client-header')).toContainText('Priya Nair');
+  await expect(notices(page)).toContainText("Asha's weekly check-in");
+  await retry(page).click();
+  await expect.poll(marks).toEqual([{ p_client: ASHA_ID, p_up_to: upTo }]);
+});
+
+test('Retry goes away once a mark works, whichever button made it', async ({ page }) => {
+  coach.allow('rpc/mark_weekly_reviewed');
+  await open(page, feedback);
+  coach.faults.markReviewed = 'drop';
+  await markButtons(page).first().click();
+  await expect(retry(page)).toBeVisible();
+  coach.faults.markReviewed = undefined;
+  await markButtons(page).first().click();
+  await expect.poll(marks).toHaveLength(1);
+  await expect(retry(page)).toHaveCount(0);
+});
+
+test('signing out takes the message with it, and a mark that fails afterwards says nothing', async ({ page }) => {
+  const signOut = async () => {
+    await page.getByRole('button', { name: 'Account menu' }).click();
+    await page.getByRole('menuitem', { name: 'Sign out' }).click();
+    await expect(page).toHaveURL(/\/login/);
+  };
+  await open(page);
+  coach.faults.markReviewed = 'drop';
+  await markButtons(page).click();
+  await expect(retry(page)).toBeVisible();
+  await signOut();
+  await expect(retry(page)).toHaveCount(0);
+  await expect(page.getByText("Asha's weekly check-in")).toHaveCount(0);
+
+  coach.faults.markReviewed = undefined;
+  await open(page);
+  const release = await holdMark(page, true);
+  await markButtons(page).click();
+  await signOut();
+  const failed = page.waitForResponse((r) => r.url() === RPC && r.status() === 500);
+  release();
+  await failed;
+  await page.waitForTimeout(300);
+  await expect(page.getByText("Asha's weekly check-in")).toHaveCount(0);
+});
+
+test('without a name: “their”, and “Weekly check-in”', async ({ page }) => {
+  changeAsha({ full_name: null });
+  await open(page, feedback);
+  coach.faults.markReviewed = 'refuse';
+  await markButtons(page).first().click();
+  await expect(notices(page)).toContainText('Only their coach or an admin can mark this reviewed.');
+  await expect(notices(page).getByText('Weekly check-in', { exact: true })).toBeVisible();
+});
+
+for (const [where, path] of [['the Overview', overview], ['the Clients page', '/coach/clients']]) {
+  test(`a review made elsewhere shows on ${where} when the coach comes back to the tab`, async ({ page }) => {
+    await page.goto(path);
+    const chip = path === overview ? weeklyCard(page) : ashaRow(page);
+    await expect(chip).toContainText('To review');
+    await page.waitForLoadState('networkidle');
+    coach.tables.weekly_check_in_reviews = [...reviewsNow(), ...latestWeekly(coach.tables).map((c) => ({ weekly_check_in_id: c.id, client_id: ASHA_ID }))];
+    await page.clock.setFixedTime(new Date(NOW.getTime() + 61_000));
+    await page.evaluate(() => window.dispatchEvent(new Event('visibilitychange')));
+    await expect(chip).toContainText('Reviewed');
+    await expect(chip).not.toContainText('To review');
+  });
+}
 
 test('a failed mark in the Weekly feedback tab: the message, the chip and the button are back, with the focus', async ({ page }) => {
   const release = await holdMark(page, true);
@@ -251,7 +377,7 @@ test('a failed mark in the Weekly feedback tab: the message, the chip and the bu
   await expect(rows(page).nth(1)).toContainText('Reviewed');
   await holdReads(page, 'weekly_check_in_reviews');
   release();
-  await expect(notices(page)).toContainText("Couldn't mark Asha's check-in reviewed");
+  await expect(notices(page)).toContainText(DROPPED);
   await expect(rows(page).nth(1)).toContainText('To review');
   await expect(markButtons(page)).toHaveCount(latestWeekly(coach.tables).length);
   await expect(markButtons(page).nth(1)).toBeFocused();
@@ -265,7 +391,7 @@ for (const [where, path] of [['the Overview', overview], ['the Weekly feedback t
     const elsewhere = page.getByRole('link', { name: 'Message on WhatsApp' });
     await elsewhere.focus();
     release();
-    await expect(notices(page)).toContainText("Couldn't mark Asha's check-in reviewed");
+    await expect(notices(page)).toContainText(DROPPED);
     await expect(markButtons(page).first()).toBeVisible();
     await page.waitForTimeout(200);
     await expect(elsewhere).toBeFocused();
@@ -316,8 +442,8 @@ test('a mark that fails goes back, with a message, and the button takes the focu
   // Nothing is read again: the chip comes back by itself.
   await holdReads(page, 'weekly_check_in_reviews');
   release();
-  await expect(notices(page)).toContainText("Couldn't mark Asha's check-in reviewed");
-  await expect(notices(page)).toContainText('Try again in a moment.');
+  await expect(notices(page)).toContainText(DROPPED);
+  await expect(notices(page)).toContainText("Asha's weekly check-in");
   await expect(weeklyCard(page)).toContainText('To review');
   await expect(markButtons(page)).toBeFocused();
   await expect(page.getByRole('tab', { name: 'Weekly feedback, a check-in to review' })).toBeVisible();

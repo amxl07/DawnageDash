@@ -4,10 +4,7 @@ import { ClientAvatar } from "@/components/coach/ClientAvatar";
 import { STATUS } from "@/components/coach/status";
 import { StatusChip } from "@/components/dash/StatusChip";
 import { Button } from "@/components/ui/button";
-import { useQueryClient } from "@tanstack/react-query";
-import { rereadRoster } from "@/hooks/useCoachRoster";
-import { useMarkReviewed } from "@/hooks/useWeeklyReviews";
-import { useToast } from "@/hooks/use-toast";
+import { useMarkReviewed, usePendingMarks } from "@/hooks/useWeeklyReviews";
 import { whatsappUrl } from "@/lib/client-facts";
 import { clientPath } from "@/lib/client-routes";
 import { primaryAction, type RosterEntry } from "@/lib/coach-roster";
@@ -32,26 +29,20 @@ export interface ClientCardProps {
 export function ClientCard({ entry, today, onRenew, onReviewing, onReviewFailed }: ClientCardProps) {
   const heading = useId();
   const markReviewed = useMarkReviewed();
-  const queryClient = useQueryClient();
-  const { toast } = useToast();
+  const pending = usePendingMarks(entry.id);
   // The check-in being marked, until the roster that is read again no longer asks for its review.
   const [marked, setMarked] = useState<string | null>(null);
   const { review } = entry;
-  const busy = marked !== null && marked === review.latestAt;
+  const busy = pending.length > 0 || (marked !== null && marked === review.latestAt);
 
   const mark = async () => {
     if (busy || !review.latestAt) return;
     setMarked(review.latestAt);
     onReviewing();
-    try {
-      await markReviewed(entry.id, review.latestAt);
-    } catch {
-      setMarked(null);
-      onReviewFailed();
-      toast({ title: "Couldn't mark it reviewed", description: "Try again in a moment.", variant: "destructive" });
-      // It may be refused because the client has moved on to another coach: the roster says.
-      rereadRoster(queryClient);
-    }
+    // The message of a failure is the shared one.
+    if ((await markReviewed(entry.id, review.latestAt, entry.fullName)) !== false) return;
+    setMarked(null);
+    onReviewFailed();
   };
 
   const chips: { tone: keyof typeof CHIP; label: string; typed?: boolean }[] = entry.reasons.map((label) => ({ tone: "neutral", label, typed: true }));
@@ -106,7 +97,7 @@ export function ClientCard({ entry, today, onRenew, onReviewing, onReviewFailed 
         {review.state === "to_review" ? (
           // aria-disabled, not disabled: a disabled button would drop the keyboard focus while the save runs.
           <Button type="button" variant="ghost" className={cn("px-3 text-muted-foreground", busy && "opacity-50")} aria-disabled={busy} aria-describedby={heading} onClick={mark}>
-            Mark reviewed
+            {busy ? "Marking…" : "Mark reviewed"}
           </Button>
         ) : null}
       </div>
