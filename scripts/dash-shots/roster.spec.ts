@@ -6,8 +6,8 @@ import { coachPage } from './meal-page';
 
 const coach = coachPage();
 const nav = (page: Page, name: string) => page.getByRole('navigation').getByRole('link', { name, exact: true });
-/** 2026-12-19 as the table shows it: 19-12-2026. */
-const shown = (date: string) => date.split('-').reverse().join('-');
+/** How the list says a last check-in that many days ago. */
+const shown = (ago: number) => (ago === 0 ? 'Today' : ago === 1 ? 'Yesterday' : `${ago} days ago`);
 
 test('a roster with more than 1000 check-ins shows every client’s last check-in', async ({ page }) => {
   const extra = Array.from({ length: 12 }, (_, n): Row => ({
@@ -28,8 +28,8 @@ test('a roster with more than 1000 check-ins shows every client’s last check-i
 
   await page.goto('/coach/clients');
   for (const [n, user] of mine.entries()) {
-    const row = page.getByRole('row').filter({ has: page.getByText(user.full_name as string, { exact: true }) });
-    await expect(row, String(user.full_name)).toContainText(shown(daysAgo(lastGap(n))));
+    const row = page.getByRole('row').filter({ has: page.getByRole('link', { name: user.full_name as string, exact: true }) });
+    await expect(row, String(user.full_name)).toContainText(shown(lastGap(n)));
   }
 });
 
@@ -89,31 +89,31 @@ test('the fake marks check-ins reviewed as the database function does', async ({
 test('a coach’s changes from the list: the package, the note, and unassigning with its history', async ({ page }) => {
   coach.allow('users', 'coach_notes', 'coach_client_history');
   await page.goto('/coach/clients');
-  const row = page.getByRole('row').filter({ has: page.getByText('Vikram Shah', { exact: true }) });
+  const row = page.getByRole('row').filter({ has: page.getByRole('link', { name: 'Vikram Shah', exact: true }) });
   const notices = page.getByRole('region', { name: /^Notifications/ });
   const menu = async (item: string) => {
-    await row.getByRole('button').last().click();
+    await row.getByRole('button', { name: 'Actions for Vikram Shah' }).click();
     await page.getByRole('menuitem', { name: item }).click();
   };
   const vikram = () => coach.tables.users.find((u) => u.id === clientId(1))!;
 
-  await menu('Edit Package');
+  await menu('Edit package');
   await page.getByRole('dialog').getByRole('button', { name: 'Update Package' }).click();
   await expect(notices).toContainText('Package updated');
   await expect(notices).toContainText('Vikram Shah: Standard Package, 3 months.');
   await expect(page.getByRole('dialog')).toHaveCount(0);
   expect(coach.writes.at(-1)).toMatchObject({ table: 'users', method: 'PATCH', body: { package_type: 'standard', package_duration: 3 } });
 
-  await row.locator('td').nth(-2).getByRole('button').click();
-  await page.getByPlaceholder('Add a note about this client...').fill('Back on Monday');
-  await page.getByRole('button', { name: /save/i }).click();
+  await row.getByRole('button', { name: 'Note about Vikram Shah' }).click();
+  await page.getByRole('dialog').getByRole('button', { name: 'Edit' }).click();
+  await page.getByRole('textbox', { name: 'Private note' }).fill('Back on Monday');
+  await page.getByRole('button', { name: 'Save' }).click();
   await expect(notices).toContainText('Note saved');
   expect(coach.writes.at(-1)).toMatchObject({ table: 'coach_notes', body: { client_id: clientId(1), note: 'Back on Monday' } });
-  await page.keyboard.press('Escape');
 
-  await menu('Unassign Client');
-  await page.getByRole('alertdialog').getByRole('button', { name: 'Unassign Client' }).click();
-  await expect(notices).toContainText('Vikram Shah has been removed from your roster.');
+  await menu('Unassign');
+  await page.getByRole('alertdialog').getByRole('button', { name: 'Unassign' }).click();
+  await expect(notices).toContainText('Vikram Shah unassigned');
   await expect(row).toHaveCount(0);
   expect(vikram().coach_id).toBeNull();
   expect(coach.writes.at(-1)).toMatchObject({ table: 'coach_client_history', body: { coach_id: COACH_ID, client_id: clientId(1), event_type: 'unassigned', package_type: 'standard', package_duration: 3 } });

@@ -1,6 +1,8 @@
 import { useId, useState } from "react";
 import { Link } from "wouter";
-import { StatusChip, type StatusTone } from "@/components/dash/StatusChip";
+import { ClientAvatar } from "@/components/coach/ClientAvatar";
+import { STATUS } from "@/components/coach/status";
+import { StatusChip } from "@/components/dash/StatusChip";
 import { Button } from "@/components/ui/button";
 import { useQueryClient } from "@tanstack/react-query";
 import { rereadRoster } from "@/hooks/useCoachRoster";
@@ -8,32 +10,15 @@ import { useMarkReviewed } from "@/hooks/useWeeklyReviews";
 import { useToast } from "@/hooks/use-toast";
 import { whatsappUrl } from "@/lib/client-facts";
 import { clientPath } from "@/lib/client-routes";
-import { primaryAction, type ClientStatus, type RosterEntry } from "@/lib/coach-roster";
+import { primaryAction, type RosterEntry } from "@/lib/coach-roster";
 import { packageEndsChip, reviewChip } from "@/lib/today-text";
 import { cn } from "@/lib/utils";
-
-const STATUS: Record<ClientStatus, { tone: StatusTone; label: string }> = {
-  attention: { tone: "danger", label: "Needs attention" },
-  watch: { tone: "warning", label: "Watch" },
-  on_track: { tone: "success", label: "On track" },
-};
 
 const CHIP = {
   neutral: "bg-secondary text-foreground",
   brand: "bg-brand-soft font-medium text-brand-ink",
   warning: "bg-warning-soft font-medium text-warning",
 };
-
-function Avatar({ entry, className }: { entry: RosterEntry; className?: string }) {
-  const [broken, setBroken] = useState<string | null>(null);
-  return (
-    <span aria-hidden="true" className={cn("col-start-1 row-start-1 flex h-12 w-12 shrink-0 items-center justify-center overflow-hidden rounded-full bg-sunken font-display text-sm font-semibold", className)}>
-      {entry.avatarUrl && entry.avatarUrl !== broken
-        ? <img src={entry.avatarUrl} alt="" className="h-full w-full object-cover" onError={() => setBroken(entry.avatarUrl)} />
-        : entry.initials}
-    </span>
-  );
-}
 
 export interface ClientCardProps {
   entry: RosterEntry;
@@ -84,7 +69,7 @@ export function ClientCard({ entry, today, onRenew, onReviewing, onReviewFailed 
     <article aria-labelledby={heading} data-client={entry.id} className="flex flex-wrap items-center gap-4 rounded-[22px] bg-card p-4 shadow-raised sm:px-5 sm:py-[18px]">
       {/* On a phone the reasons take the card's whole width; from there up they sit beside the avatar, under the name. */}
       <div className="grid min-w-0 flex-1 basis-full grid-cols-[48px_minmax(0,1fr)] items-center gap-x-4 gap-y-2 min-[1360px]:basis-[280px]">
-        <Avatar entry={entry} className={chips.length ? "sm:row-span-2" : undefined} />
+        <ClientAvatar entry={entry} className={cn("col-start-1 row-start-1 h-12 w-12", chips.length && "sm:row-span-2")} />
         <div className="col-start-2 row-start-1 flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1">
           <h3 id={heading} className="min-w-0 max-w-full break-words font-display text-base font-semibold">{entry.name}</h3>
           <span className="max-w-full truncate text-xs text-muted-foreground" title={about}>{about}</span>

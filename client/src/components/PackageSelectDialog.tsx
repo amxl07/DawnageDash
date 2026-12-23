@@ -117,7 +117,8 @@ export function PackageSelectDialog({
     const otherDuration = mode === 'renew' && initialDuration && initialDuration !== 3 && initialDuration !== 6 ? initialDuration : null;
 
     return (
-        <Dialog open={open} onOpenChange={onOpenChange}>
+        // Not closed while it saves: another client's dialog could take over the save that is running.
+        <Dialog open={open} onOpenChange={(next) => { if (next || !isLoading) onOpenChange(next); }}>
             <DialogContent className="max-h-[90vh] overflow-y-auto sm:max-w-md" onCloseAutoFocus={onCloseAutoFocus}>
                 <DialogHeader>
                     <DialogTitle>
@@ -312,7 +313,7 @@ export function PackageSelectDialog({
                 </div>
 
                 <DialogFooter>
-                    <Button variant="outline" onClick={() => onOpenChange(false)}>Cancel</Button>
+                    <Button variant="outline" onClick={() => onOpenChange(false)} disabled={isLoading}>Cancel</Button>
                     <Button onClick={handleConfirm} disabled={isLoading}>
                         {isLoading
                             ? (mode === 'claim' ? "Claiming..." : mode === 'renew' ? "Renewing…" : "Updating...")

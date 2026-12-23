@@ -468,3 +468,10 @@ test('rosterWeek compares workouts with targets over the same clients: those who
   const none = rosterWeek([input({ checkIns: done(0, 1) }), input({ checkIns: done(2) })]);
   assert.deepEqual([none.workouts, none.workoutTarget], [3, 0]);
 });
+
+test('a phone number that did not come as text is read as text, so a list of clients can still be drawn', () => {
+  const base = rosterInputs(TODAY)[0];
+  const odd = buildRosterEntry({ ...base, client: { ...base.client, phone_number: 9198000 as unknown as string } });
+  assert.equal(odd.phone, '9198000');
+  assert.equal(buildRosterEntry({ ...base, client: { ...base.client, phone_number: null } }).phone, null);
+});

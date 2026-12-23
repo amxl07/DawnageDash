@@ -60,8 +60,8 @@ function useRosterRealtime(coachId: string | null) {
   }, [coachId, queryClient]);
 }
 
-/** The rows as they were read, each list on its own, for the page that still works from them. */
-export function useCoachRosterData(coachId: string | null) {
+/** The rows as they were read, each list on its own. */
+function useCoachRosterData(coachId: string | null) {
   useRosterRealtime(coachId);
 
   const clients = useQuery({

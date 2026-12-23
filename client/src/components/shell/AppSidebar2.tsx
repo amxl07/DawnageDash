@@ -1,5 +1,5 @@
 import type { LucideIcon } from "lucide-react";
-import { CalendarDays, IndianRupee, LayoutDashboard, LayoutTemplate, UserCheck, UserPlus, Users, Wallet } from "lucide-react";
+import { CalendarDays, IndianRupee, LayoutDashboard, LayoutTemplate, UserCheck, Users, Wallet } from "lucide-react";
 import { Link, useLocation } from "wouter";
 import logoUrl from "@assets/logo.png";
 import { useAuth } from "@/contexts/AuthContext";
@@ -20,12 +20,10 @@ type Item = {
 
 const coachItems: Item[] = [
   { title: "Today", url: "/coach/today", icon: CalendarDays },
-  { title: "Clients", url: "/coach/clients", icon: Users, activeFor: ["/coach/clients", "/clients"] },
+  { title: "Clients", url: "/coach/clients", icon: Users, activeFor: ["/coach/clients", "/coach/claim", "/clients"] },
   { title: "Templates", url: "/coach/templates", icon: LayoutTemplate },
   // TODO(plan C card C11): show once /foods is routed
   // { title: "Food list", url: "/foods", icon: Utensils },
-  // TODO(plan B task 4): move to a button on Clients
-  { title: "Claim clients", url: "/coach/claim", icon: UserPlus },
 ];
 
 const adminItems: Item[] = [

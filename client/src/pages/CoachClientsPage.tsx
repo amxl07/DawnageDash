@@ -1,252 +1,145 @@
+/** The coach's clients: views, search and order, and what can be done with each. */
+import { useRef, useState } from "react";
+import { Search } from "lucide-react";
+import { Link, useLocation, useSearch } from "wouter";
+import type { ClientAction } from "@/components/coach/ClientActions";
+import { ClientNotePopover, type NoteTarget } from "@/components/coach/ClientNotePopover";
+import { RosterCard } from "@/components/coach/RosterCard";
+import { EditPackage, Unassign } from "@/components/coach/RosterDialogs";
+import { RosterError } from "@/components/coach/RosterError";
+import { RosterSkeleton } from "@/components/coach/RosterSkeleton";
+import { RosterTable } from "@/components/coach/RosterTable";
+import { RosterViews } from "@/components/coach/RosterViews";
+import { useReturnFocus } from "@/components/coach/useReturnFocus";
+import { Button } from "@/components/ui/button";
 import { useAuth } from "@/contexts/AuthContext";
-import { useCoachRosterData } from "@/hooks/useCoachRoster";
 import { useClientChanges } from "@/hooks/useClientChanges";
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
-import { Users } from "lucide-react";
-import { useState, useMemo } from "react";
-import { useLocation } from "wouter";
-import { PackageSelectDialog, PackageType } from "@/components/PackageSelectDialog";
-import { CoachClientTable } from "@/components/CoachClientTable";
-import { ClientDetailsSheet } from "@/components/ClientDetailsSheet";
-import { mapLegacyPackage } from "@/lib/coach-utils";
-import { clientPath } from "@/lib/client-routes";
-import {
-  AlertDialog,
-  AlertDialogAction,
-  AlertDialogCancel,
-  AlertDialogContent,
-  AlertDialogDescription,
-  AlertDialogFooter,
-  AlertDialogHeader,
-  AlertDialogTitle,
-} from "@/components/ui/alert-dialog";
+import { useCoachRoster } from "@/hooks/useCoachRoster";
+import { useMediaQuery } from "@/hooks/useMediaQuery";
+import { useUnassignedClients } from "@/hooks/useUnassignedClients";
+import { filterView, type RosterEntry } from "@/lib/coach-roster";
+import { parseView, searchEntries, sortEntries, VIEW_LABELS, viewPath, type Sort, type View } from "@/lib/roster-view";
+
+const EMPTY = "rounded-[22px] bg-card p-6 text-sm shadow-raised";
+
+function ClaimButton() {
+  const { data, isError } = useUnassignedClients();
+  const waiting = isError ? 0 : data?.length ?? 0;
+  return (
+    <Button asChild variant="outline">
+      <Link href="/coach/claim" aria-label={waiting ? `Claim clients, ${waiting} without a coach` : undefined}>
+        Claim clients
+        {waiting ? <span className="flex h-[22px] min-w-[22px] items-center justify-center rounded-full bg-brand-soft px-1.5 text-xs tabular-nums text-brand-ink">{waiting}</span> : null}
+      </Link>
+    </Button>
+  );
+}
 
 export default function CoachClientsPage() {
   const { user, viewedCoachId } = useAuth();
-  const effectiveCoachId = viewedCoachId || user?.id || null;
+  const coachId = viewedCoachId || user?.id || null;
+  const { entries, counts, today, isLoading, error, refetch } = useCoachRoster(coachId);
   const { savePackage, unassign, saveNote } = useClientChanges();
+
+  const view = parseView(useSearch());
   const [, setLocation] = useLocation();
+  // Views replace the history entry, so Back leaves the page, and coming back to it keeps the view.
+  const setView = (next: View) => setLocation(viewPath(next), { replace: true });
+  const [query, setQuery] = useState("");
+  const [sort, setSort] = useState<Sort>("attention");
+  const wide = useMediaQuery("(min-width: 1024px)");
 
-  // Sheet state
-  const [sheetClient, setSheetClient] = useState<any>(null);
-  const [isSheetOpen, setIsSheetOpen] = useState(false);
+  const inView = filterView(entries, view);
+  const shown = sortEntries(searchEntries(inView, query), sort);
+  const searched = query.trim();
+  const elsewhere = !shown.length && !!searched && view !== "all" && searchEntries(entries, query).length > 0;
 
-  // Edit package state
-  const [isEditDialogOpen, setIsEditDialogOpen] = useState(false);
-  const [editClientId, setEditClientId] = useState<string | null>(null);
-  const [editClientName, setEditClientName] = useState("");
-  const [editInitialValues, setEditInitialValues] = useState<{
-    package: PackageType;
-    duration: number;
-    startDate?: string | null;
-  } | null>(null);
-  const [isUpdating, setIsUpdating] = useState(false);
+  const heading = useRef<HTMLHeadingElement>(null);
+  const searchBox = useRef<HTMLInputElement>(null);
+  const focus = useReturnFocus(shown.map((e) => e.id), () => heading.current);
 
-  // Unassign state
-  const [clientToUnassign, setClientToUnassign] = useState<{
-    id: string;
-    name: string;
-  } | null>(null);
-  const [isUnassignDialogOpen, setIsUnassignDialogOpen] = useState(false);
-  const [isUnassigning, setIsUnassigning] = useState(false);
-
-  const roster = useCoachRosterData(effectiveCoachId);
-  const { data: clients, isLoading: clientsLoading } = roster.clients;
-  const checkInsData = roster.checkIns.data;
-  const weeklyData = roster.weekly.data;
-  const measurementsData = roster.measurements.data;
-  const progressPhotosData = roster.photos.data;
-
-  // Coach notes state
-  const [savingNoteFor, setSavingNoteFor] = useState<string | null>(null);
-
-  const handleSaveNote = async (clientId: string, note: string) => {
-    setSavingNoteFor(clientId);
-    await saveNote(clientId, note);
-    setSavingNoteFor(null);
+  // What the menu or the note icon opened. A new one each time, so it starts from the client's values.
+  const [opened, setOpened] = useState<{ action: ClientAction; entry: RosterEntry; anchor: HTMLElement; n: number } | null>(null);
+  const opening = useRef(0);
+  const onAction = (action: ClientAction, entry: RosterEntry, anchor: HTMLElement) => {
+    focus.remember(entry.id, anchor);
+    setOpened({ action, entry, anchor, n: ++opening.current });
   };
+  const note: NoteTarget | null = opened?.action === "note"
+    ? { id: opened.entry.id, name: opened.entry.name, note: opened.entry.note, anchor: opened.anchor }
+    : null;
 
-  // Group check-ins by user_id
-  const checkInsByClient = useMemo(() => {
-    const map: Record<string, any[]> = {};
-    (checkInsData || []).forEach((c: any) => {
-      if (!map[c.user_id]) map[c.user_id] = [];
-      map[c.user_id].push(c);
-    });
-    return map;
-  }, [checkInsData]);
-
-  const weeklyByClient = useMemo(() => {
-    const map: Record<string, any[]> = {};
-    (weeklyData || []).forEach((w: any) => {
-      if (!map[w.user_id]) map[w.user_id] = [];
-      map[w.user_id].push(w);
-    });
-    return map;
-  }, [weeklyData]);
-
-  const measurementsByClient = useMemo(() => {
-    const map: Record<string, any[]> = {};
-    (measurementsData || []).forEach((m: any) => {
-      if (!map[m.user_id]) map[m.user_id] = [];
-      map[m.user_id].push(m);
-    });
-    return map;
-  }, [measurementsData]);
-
-  const photosByClient = useMemo(() => {
-    const map: Record<string, any[]> = {};
-    (progressPhotosData || []).forEach((p: any) => {
-      if (!map[p.user_id]) map[p.user_id] = [];
-      map[p.user_id].push(p);
-    });
-    return map;
-  }, [progressPhotosData]);
-
-  // Handlers
-  const handleRowClick = (client: any) => {
-    setSheetClient(client);
-    setIsSheetOpen(true);
+  const showAll = () => {
+    setView("all");
+    document.querySelector<HTMLElement>('[role="tablist"] [role="tab"]')?.focus();
   };
-
-  const handleViewDashboard = (clientId: string) => {
-    setLocation(clientPath(clientId));
-  };
-
-  const handleEditPackage = (client: any) => {
-    setEditClientId(client.id);
-    setEditClientName(client.full_name || "Client");
-    const mapped = mapLegacyPackage(client.package_type);
-    setEditInitialValues({
-      package: mapped,
-      duration: client.package_duration || 3,
-      startDate: client.package_start_date || null,
-    });
-    setIsEditDialogOpen(true);
-  };
-
-  const handleEditConfirmation = async (
-    packageType: PackageType,
-    duration: number,
-    startDate?: string
-  ) => {
-    if (!editClientId) return;
-    setIsUpdating(true);
-    if (await savePackage({ id: editClientId, name: editClientName }, { package: packageType, duration, startDate })) setIsEditDialogOpen(false);
-    setIsUpdating(false);
-  };
-
-  const handleUnassignClick = (client: any) => {
-    setClientToUnassign({
-      id: client.id,
-      name: client.full_name || "Client",
-    });
-    setIsUnassignDialogOpen(true);
-  };
-
-  const handleUnassign = async () => {
-    if (!clientToUnassign || !effectiveCoachId) return;
-    setIsUnassigning(true);
-    if (await unassign(clientToUnassign)) {
-      setIsUnassignDialogOpen(false);
-      setClientToUnassign(null);
-    }
-    setIsUnassigning(false);
-  };
-
-  if (clientsLoading) {
-    return (
-      <div className="flex items-center justify-center h-64">
-        <div className="text-center">
-          <div className="w-12 h-12 border-4 border-primary border-t-transparent rounded-full animate-spin mx-auto mb-4"></div>
-          <p className="text-muted-foreground">Loading clients...</p>
-        </div>
-      </div>
-    );
-  }
 
   return (
-    <div className="space-y-6 max-w-7xl mx-auto">
-      <div>
-        <h1 className="text-2xl md:text-3xl font-bold">My Clients</h1>
-        <p className="text-muted-foreground mt-1">
-          Manage and monitor your assigned clients
-        </p>
-      </div>
+    <div className="space-y-5">
+      <header className="flex flex-wrap items-center justify-between gap-3">
+        <div className="flex min-w-0 items-baseline gap-3">
+          <h1 ref={heading} tabIndex={-1} className="rounded-sm font-display text-[28px] font-medium leading-[34px] tracking-[-0.5px] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
+            Clients
+          </h1>
+          {isLoading || error ? null : <span className="text-sm tabular-nums text-muted-foreground">{entries.length} active</span>}
+        </div>
+        <div className="flex w-full flex-col gap-3 sm:w-auto sm:flex-row sm:items-center">
+          <div className="relative min-w-0 sm:w-[280px]">
+            <Search aria-hidden className="pointer-events-none absolute left-4 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
+            <input
+              ref={searchBox}
+              type="search"
+              value={query}
+              onChange={(e) => setQuery(e.target.value)}
+              aria-label="Search by name or email"
+              placeholder="Search by name or email"
+              className="h-11 w-full rounded-full border-0 bg-sunken pl-11 pr-4 text-sm shadow-sunken placeholder:text-muted-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+            />
+          </div>
+          <ClaimButton />
+        </div>
+      </header>
 
-      {/* Stats */}
-      <Card className="rounded-2xl w-fit">
-        <CardHeader className="flex flex-row items-center justify-between pb-2 space-y-0">
-          <CardTitle className="text-sm font-medium">Active Clients</CardTitle>
-          <Users className="w-4 h-4 text-muted-foreground" />
-        </CardHeader>
-        <CardContent>
-          <div className="text-2xl font-bold">{clients?.length || 0}</div>
-          <p className="text-xs text-muted-foreground">In your roster</p>
-        </CardContent>
-      </Card>
+      {isLoading ? <RosterSkeleton />
+        : error ? <RosterError onRetry={refetch} />
+        : !entries.length ? (
+          <div className={EMPTY}>
+            <p className="font-display text-base font-semibold">No clients yet</p>
+            <p className="mt-1 text-muted-foreground">Claim a client and they show up here.</p>
+            <Link href="/coach/claim" className="mt-2 inline-flex min-h-11 items-center font-semibold text-brand-ink underline underline-offset-2">Claim clients</Link>
+          </div>
+        ) : (
+          <>
+            <RosterViews view={view} onView={setView} sort={sort} onSort={setSort} counts={counts} />
+            {!inView.length && !searched ? (
+              <div className={EMPTY}>
+                <p>No clients in “{VIEW_LABELS[view]}” right now.</p>
+                <Button type="button" variant="secondary" className="mt-3" onClick={showAll}>Show all clients</Button>
+              </div>
+            ) : !shown.length ? (
+              <div className={EMPTY}>
+                <p className="[overflow-wrap:anywhere]">No client matches “{searched}”</p>
+                <div className="mt-3 flex flex-wrap gap-2">
+                  <Button type="button" variant="secondary" onClick={() => { setQuery(""); searchBox.current?.focus(); }}>Clear search</Button>
+                  {elsewhere ? <Button type="button" variant="secondary" onClick={() => { setView("all"); searchBox.current?.focus(); }}>Search all clients</Button> : null}
+                </div>
+              </div>
+            ) : wide ? (
+              <>
+                <RosterTable entries={shown} today={today} onAction={onAction} />
+                <p className="text-xs text-muted-foreground">Dots show daily check-ins Monday to Sunday. Click a client to open their page.</p>
+              </>
+            ) : (
+              <div className="space-y-3">
+                {shown.map((entry) => <RosterCard key={entry.id} entry={entry} today={today} onAction={onAction} />)}
+              </div>
+            )}
+          </>
+        )}
 
-      {/* Client Table */}
-      <CoachClientTable
-        clients={clients || []}
-        checkIns={checkInsByClient}
-        weeklyCheckIns={weeklyByClient}
-        bodyMeasurements={measurementsByClient}
-        progressPhotos={photosByClient}
-        onRowClick={handleRowClick}
-        onViewDashboard={handleViewDashboard}
-        onEditPackage={handleEditPackage}
-        onUnassign={handleUnassignClick}
-        onSaveNote={handleSaveNote}
-        savingNoteFor={savingNoteFor}
-      />
-
-      {/* Client Details Sheet */}
-      <ClientDetailsSheet
-        client={sheetClient}
-        open={isSheetOpen}
-        onOpenChange={setIsSheetOpen}
-        onOpenDashboard={handleViewDashboard}
-      />
-
-      {/* Edit Package Dialog */}
-      <PackageSelectDialog
-        open={isEditDialogOpen}
-        onOpenChange={setIsEditDialogOpen}
-        onConfirm={handleEditConfirmation}
-        isLoading={isUpdating}
-        clientName={editClientName}
-        mode="edit"
-        initialPackage={editInitialValues?.package}
-        initialDuration={editInitialValues?.duration}
-        initialStartDate={editInitialValues?.startDate}
-      />
-
-      {/* Unassign Confirmation */}
-      <AlertDialog
-        open={isUnassignDialogOpen}
-        onOpenChange={setIsUnassignDialogOpen}
-      >
-        <AlertDialogContent>
-          <AlertDialogHeader>
-            <AlertDialogTitle>Unassign Client</AlertDialogTitle>
-            <AlertDialogDescription>
-              Are you sure you want to remove{" "}
-              <strong>{clientToUnassign?.name}</strong> from your roster? They
-              will become available for other coaches to claim.
-            </AlertDialogDescription>
-          </AlertDialogHeader>
-          <AlertDialogFooter>
-            <AlertDialogCancel>Cancel</AlertDialogCancel>
-            <AlertDialogAction
-              onClick={handleUnassign}
-              className="bg-destructive hover:bg-destructive/90"
-            >
-              {isUnassigning ? "Unassigning..." : "Unassign Client"}
-            </AlertDialogAction>
-          </AlertDialogFooter>
-        </AlertDialogContent>
-      </AlertDialog>
+      {note ? <ClientNotePopover key={opened!.n} target={note} save={saveNote} onClosed={() => { focus.restore(); setOpened(null); }} /> : null}
+      {opened?.action === "package" ? <EditPackage key={opened.n} entry={opened.entry} save={savePackage} onClosed={focus.restore} /> : null}
+      {opened?.action === "unassign" ? <Unassign key={opened.n} entry={opened.entry} unassign={unassign} onClosed={focus.restore} /> : null}
     </div>
   );
 }

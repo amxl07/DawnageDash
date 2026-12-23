@@ -1,5 +1,5 @@
 /** The coach's home page: who needs them today. */
-import { Button } from "@/components/ui/button";
+import { RosterError } from "@/components/coach/RosterError";
 import { Skeleton } from "@/components/ui/skeleton";
 import { useShellUser, useViewedCoach } from "@/components/shell/useShellData";
 import { NeedsYou } from "@/components/today/NeedsYou";
@@ -38,13 +38,8 @@ export default function CoachTodayPage() {
       </header>
 
       {isLoading ? <TodaySkeleton />
-        : error ? (
-          <div role="alert" className="max-w-xl rounded-lg bg-card p-6 text-sm shadow-raised">
-            <p className="font-display text-lg font-medium">Couldn't load your clients</p>
-            <p className="mt-1 text-muted-foreground">Check your connection and try again.</p>
-            <Button type="button" className="mt-3" onClick={refetch}>Retry</Button>
-          </div>
-        ) : (
+        : error ? <RosterError onRetry={refetch} />
+        : (
           <>
             <TodayTiles entries={entries} counts={counts} today={today} />
             <div className="flex flex-col gap-5 lg:flex-row lg:items-start">

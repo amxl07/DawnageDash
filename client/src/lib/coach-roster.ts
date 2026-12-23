@@ -252,7 +252,8 @@ export function buildRosterEntry(input: RosterInput): RosterEntry {
     name,
     initials: initialsOf(name),
     email: client.email,
-    phone: client.phone_number,
+    // As text whatever the row holds: one odd value must not take the whole list down.
+    phone: client.phone_number == null ? null : String(client.phone_number),
     avatarUrl: client.avatar_url,
     joined: joined ? isoDay(joined) : null,
     joinedDaysAgo,

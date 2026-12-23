@@ -9,8 +9,11 @@ import { ClientCard } from "./ClientCard";
 
 const SHOWN = 5;
 
-/** A card the coach has acted on: who, who stood before it, and what says that it has followed. */
-interface Acted { id: string; before: string[]; done: (entry: RosterEntry) => boolean }
+/**
+ * A card the coach has acted on: who, who stood before it (null when it had already left), and what says that it has
+ * followed. `held`: the focus moves only if the card takes it along.
+ */
+interface Acted { id: string; before: string[] | null; done: (entry: RosterEntry) => boolean; held?: boolean }
 
 const EMPTY = "rounded-[22px] bg-card p-6 text-sm shadow-raised";
 const LINK = "inline-flex min-h-11 items-center font-semibold text-brand-ink underline underline-offset-2";
@@ -30,12 +33,16 @@ export function NeedsYou({ entries, today }: { entries: RosterEntry[]; today: Da
   const cards = () => Array.from(list.current?.querySelectorAll<HTMLElement>("[data-client]") ?? []);
   const cardOf = (id: string) => cards().find((card) => card.dataset.client === id);
   const first = (card: HTMLElement | undefined) => card?.querySelector<HTMLElement>("a, button");
+  // Read while rendering: the cards on the page are still those from before this change.
+  const holding = useRef<string>();
+  holding.current = document.activeElement?.closest<HTMLElement>("[data-client]")?.dataset.client;
 
   const acting = (id: string, done: Acted["done"]) => {
-    acted.current = { id, before: queue.slice(0, queue.findIndex((e) => e.id === id)).map((e) => e.id), done };
+    const at = queue.findIndex((e) => e.id === id);
+    acted.current = { id, before: at < 0 ? null : queue.slice(0, at).map((e) => e.id), done };
   };
   /** Where the card stands now: after those before it that are still in the queue, however many have left meanwhile. */
-  const placeOf = (was: Acted) => was.before.filter((id) => queue.some((e) => e.id === id)).length;
+  const placeOf = (before: string[]) => before.filter((id) => queue.some((e) => e.id === id)).length;
 
   /** Once the card that was acted on has left or changed: focus what there is to do next, unless the coach has moved on. */
   const settle = () => {
@@ -43,12 +50,13 @@ export function NeedsYou({ entries, today }: { entries: RosterEntry[]; today: Da
     if (!was) return;
     const entry = queue.find((e) => e.id === was.id);
     if (entry && !was.done(entry)) return;
+    if (was.held && holding.current !== was.id) { acted.current = null; return; }
     const focused = document.activeElement;
     // While a dialog has the focus, its closing settles this.
     if (focused?.closest('[role="dialog"]')) return;
     acted.current = null;
     if (focused && focused !== document.body) return;
-    const next = entry ? cardOf(entry.id)?.querySelector<HTMLElement>("[data-primary]") : first(cards()[placeOf(was)]);
+    const next = entry ? cardOf(entry.id)?.querySelector<HTMLElement>("[data-primary]") : was.before && first(cards()[placeOf(was.before)]);
     (next ?? heading.current)?.focus();
   };
 
@@ -82,7 +90,8 @@ export function NeedsYou({ entries, today }: { entries: RosterEntry[]; today: Da
     const focused = document.activeElement;
     if (focused && focused !== document.body && !focused.closest('[role="dialog"]')) return;
     const card = renewing ? cardOf(renewing.id) : undefined;
-    const target = card?.querySelector<HTMLElement>("[data-primary]") ?? first(cards()[acted.current ? placeOf(acted.current) : 0]) ?? heading.current;
+    const before = acted.current?.before;
+    const target = card?.querySelector<HTMLElement>("[data-primary]") ?? (before ? first(cards()[placeOf(before)]) : null) ?? heading.current;
     target?.focus();
     if (!card) acted.current = null;
   };
@@ -123,7 +132,8 @@ export function NeedsYou({ entries, today }: { entries: RosterEntry[]; today: Da
             today={today}
             onRenew={() => { setRenewing(entry); setOpen(true); }}
             onReviewing={() => acting(entry.id, (e) => e.review.state !== "to_review")}
-            onReviewFailed={() => { if (acted.current?.id === entry.id) acted.current = null; }}
+            // The card stays. Should the roster, read again, drop it, the focus it holds is not lost with it.
+            onReviewFailed={() => { if (acted.current?.id === entry.id) acted.current = { ...acted.current, done: () => false, held: true }; }}
           />
         ))}
       </div>
@@ -138,8 +148,7 @@ export function NeedsYou({ entries, today }: { entries: RosterEntry[]; today: Da
         <PackageSelectDialog
           mode="renew"
           open={open}
-          // Not while it saves: another client's dialog would take over the save that is running.
-          onOpenChange={(next) => { if (!saving) setOpen(next); }}
+          onOpenChange={setOpen}
           onConfirm={renew}
           isLoading={saving}
           clientName={renewing.name}

@@ -52,12 +52,36 @@ const openItemTemplate = async (page: Page) => {
   await expect(page.getByText('124 kcal under')).toBeVisible();
 };
 
+/** The design's roster, with three clients still to claim. */
+const clientsRoster = (tables: Record<string, Row[]>) => {
+  designRoster(tables);
+  tables.users = [...tables.users, ...[1, 2, 3].map((n): Row => ({ id: `waiting-${n}`, role: 'client', coach_id: null, full_name: `Waiting Client ${n}` }))];
+};
+
 /** Later tasks add routes here. */
 export const ROUTES: Route[] = [
   { name: '00-login', path: '/login', role: null, waitFor: /sign in/i },
   // The client app has moved: a client who signs in here sees this page (the shots build sets VITE_CLIENT_APP_URL).
   { name: '20-client-app-moved', path: '/', role: 'client', waitFor: /Dawnage/ },
   { name: '01-coach-clients', path: '/coach/clients', role: 'coach', waitFor: 'Vikram Shah' },
+  // Clients: the design's roster with three clients still to claim, a coach with none, an empty view, and the note and menu open.
+  { name: '33-coach-clients-design', path: '/coach/clients', role: 'coach', waitFor: 'Vikram Shah', data: clientsRoster },
+  {
+    name: '34-coach-clients-empty', path: '/coach/clients', role: 'coach', waitFor: 'No clients yet',
+    data: (tables) => { tables.users = tables.users.filter((u) => u.role !== 'client'); },
+  },
+  {
+    name: '35-coach-clients-empty-view', path: '/coach/clients?view=watch', role: 'coach', waitFor: 'No clients in “Watch” right now.',
+    data: (tables) => { designRoster(tables); tables.users = tables.users.filter((u) => u.role !== 'client' || u.id === designClient('Priya').id); },
+  },
+  {
+    name: '36-coach-clients-note', path: '/coach/clients', role: 'coach', waitFor: 'Vikram Shah', data: clientsRoster,
+    before: async (page) => { await page.getByRole('button', { name: 'Note about Vikram Shah' }).click(); await expect(page.getByRole('dialog')).toBeVisible(); },
+  },
+  {
+    name: '37-coach-clients-menu', path: '/coach/clients', role: 'coach', waitFor: 'Vikram Shah', data: clientsRoster,
+    before: async (page) => { await page.getByRole('button', { name: 'Actions for Vikram Shah' }).click(); await expect(page.getByRole('menu')).toBeVisible(); },
+  },
   // Today: the design's roster, the harness's own, a coach with no clients, and one whom nobody needs.
   { name: '29-coach-today-design', path: '/coach/today', role: 'coach', waitFor: 'Show 1 more', data: designRoster },
   { name: '30-coach-today', path: '/coach/today', role: 'coach', waitFor: /Show \d+ more/ },

@@ -255,9 +255,39 @@ test.describe('as the coach', () => {
     // The open dialog hides the rest of the page from roles, the toast with it.
     const said = page.getByRole('region', { name: /^Notifications/, includeHidden: true });
     await expect(said).toContainText("Couldn't update the package");
-    await expect(said).toContainText('Check your connection and try again.');
+    await expect(said).toContainText('Try again in a moment.');
     await expect(said).not.toContainText('Package updated');
     await expect(newTerm(page)).toBeVisible();
+    // The roster is read again: Neha has left the queue behind the dialog.
+    await expect(page.getByRole('region', { name: 'Needs you', includeHidden: true }).getByRole('article', { name: 'Neha Kapoor', includeHidden: true })).toHaveCount(0);
+    await newTerm(page).getByRole('button', { name: 'Cancel' }).click();
+    await expect(queue(page).getByRole('heading', { name: 'Needs you' })).toBeFocused();
+  });
+
+  test('a renewal saved for a client who had already left the queue: focus goes to the heading', async ({ page }) => {
+    coach.allow('users');
+    await open(page);
+    await openRenewal(page);
+    const neha = designClient('Neha').id;
+    const move = (to: string) => { coach.tables.users = coach.tables.users.map((u) => (u.id === neha ? { ...u, coach_id: to } : u)); };
+    move(ADMIN_ID);
+    await newTerm(page).getByRole('button', { name: 'Renew package' }).click();
+    await expect(page.getByRole('region', { name: 'Needs you', includeHidden: true }).getByRole('article', { name: 'Neha Kapoor', includeHidden: true })).toHaveCount(0);
+    move(COACH_ID);   // the save works this time, and the new term takes Neha out of the queue for good
+    coach.tables.daily_check_ins = coach.tables.daily_check_ins.filter((c) => c.user_id !== neha);
+    coach.tables.users = coach.tables.users.map((u) => (u.id === neha ? { ...u, package_start_date: null } : u));
+    await newTerm(page).getByRole('button', { name: 'Renew package' }).click();
+    await expect(newTerm(page)).toHaveCount(0);
+    await expect(queue(page).getByRole('heading', { name: 'Needs you' })).toBeFocused();
+  });
+
+  test('a refused mark whose card then leaves: the focus it held goes to the next card', async ({ page }) => {
+    await open(page);
+    const karan = designClient('Karan').id;
+    coach.tables.users = coach.tables.users.map((u) => (u.id === karan ? { ...u, coach_id: ADMIN_ID } : u));
+    await card(page, 'Karan Malhotra').getByRole('button', { name: 'Mark reviewed' }).press('Enter');
+    await expect(card(page, 'Karan Malhotra')).toHaveCount(0);
+    await expect(card(page, 'Rahul Iyer').locator('a, button').first()).toBeFocused();
   });
 
   test('the dialog stays while the renewal is being saved', async ({ page }) => {
@@ -270,7 +300,7 @@ test.describe('as the coach', () => {
     await expect(newTerm(page).getByRole('button', { name: 'Renewing…' })).toBeDisabled();
     await page.keyboard.press('Escape');
     await newTerm(page).getByRole('button', { name: 'Close' }).click();
-    await newTerm(page).getByRole('button', { name: 'Cancel' }).click();
+    await expect(newTerm(page).getByRole('button', { name: 'Cancel' })).toBeDisabled();
     await page.waitForTimeout(500);
     await expect(newTerm(page)).toBeVisible();
     save.release();
@@ -496,7 +526,7 @@ test.describe('as the coach', () => {
     await page.reload();
     await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
     await expect.poll(viewed).toBeNull();
-    await expect(nav(page, 'Claim clients')).toBeVisible();
+    await expect(nav(page, 'Claim clients')).toHaveCount(0);   // it is a button on Clients now
     await nav(page, 'Clients').click();
     await nav(page, 'Today').click();
     await expect(page).toHaveURL(/\/coach\/today$/);
