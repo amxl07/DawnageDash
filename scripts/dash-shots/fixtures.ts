@@ -35,7 +35,7 @@ type ClientSpec = {
   name: string; pkg: 'elite' | 'standard' | 'beginner'; months: number; startedDaysAgo: number;
   lastCheckInGap: number; adherence: number; weeklyGap: number | null; measurementGap: number | null; photoGap: number | null;
   weight: number; weeklyChange: number; note?: string; coachId?: string;
-  goal: string; injuries?: string; allergies?: string;
+  goal: string; injuries?: string; allergies?: string; medical?: string;
   weekly?: Partial<Record<'joint_pain' | 'missed_sessions' | 'recovery_issues' | 'feedback', string>>;
 };
 
@@ -44,7 +44,7 @@ const RIYA_CLIENTS: ClientSpec[] = [
   { name: 'Karan Malhotra', pkg: 'elite', months: 6, startedDaysAgo: 120, lastCheckInGap: 6, adherence: 0.7, weeklyGap: 8, measurementGap: 9, photoGap: 12, weight: 79.2, weeklyChange: -0.3, goal: 'Build muscle', injuries: 'Left knee', weekly: { joint_pain: 'Left knee hurts on deep squats', feedback: 'Strength is up, knee still sore.' } },
   { name: 'Rahul Iyer', pkg: 'beginner', months: 3, startedDaysAgo: 25, lastCheckInGap: 0, adherence: 0.95, weeklyGap: 4, measurementGap: 5, photoGap: 5, weight: 94.6, weeklyChange: -0.7, goal: 'Lose fat', note: 'Very keen. Keep the plan simple for the first month.' },
   { name: 'Sana Qureshi', pkg: 'standard', months: 3, startedDaysAgo: 45, lastCheckInGap: 1, adherence: 0.8, weeklyGap: 3, measurementGap: 3, photoGap: 10, weight: 63.1, weeklyChange: -0.4, goal: 'Tone up', weekly: { missed_sessions: '2', feedback: 'Missed two sessions after exams.' } },
-  { name: 'Asha Rao', pkg: 'elite', months: 6, startedDaysAgo: 60, lastCheckInGap: 0, adherence: 0.92, weeklyGap: 2, measurementGap: 2, photoGap: 2, weight: 68.3, weeklyChange: -0.5, goal: 'Lose fat', allergies: 'Allergic to peanuts and prawns', note: 'Eggetarian. Allergic to peanuts and prawns. Prefers a light dinner.', weekly: { feedback: 'Feeling stronger. Dinner portions are filling.' } },
+  { name: 'Asha Rao', pkg: 'elite', months: 6, startedDaysAgo: 60, lastCheckInGap: 0, adherence: 0.92, weeklyGap: 2, measurementGap: 2, photoGap: 2, weight: 68.3, weeklyChange: -0.5, goal: 'Lose fat', allergies: 'Allergic to peanuts and prawns', medical: 'Mild asthma, carries an inhaler', note: 'Eggetarian. Allergic to peanuts and prawns. Prefers a light dinner.', weekly: { feedback: 'Feeling stronger. Dinner portions are filling.' } },
   { name: 'Neha Kapoor', pkg: 'standard', months: 6, startedDaysAgo: 150, lastCheckInGap: 3, adherence: 0.75, weeklyGap: 6, measurementGap: 14, photoGap: 21, weight: 71.8, weeklyChange: -0.2, goal: 'Tone up' },
   { name: 'Priya Nair', pkg: 'beginner', months: 1, startedDaysAgo: 28, lastCheckInGap: 0, adherence: 0.88, weeklyGap: 5, measurementGap: 7, photoGap: 7, weight: 59.4, weeklyChange: -0.3, goal: 'Lose fat', note: 'Package ends in two days. Ask about renewing.' },
   { name: 'Arjun Mehta', pkg: 'elite', months: 3, startedDaysAgo: 80, lastCheckInGap: 12, adherence: 0.3, weeklyGap: 25, measurementGap: 35, photoGap: 50, weight: 101.5, weeklyChange: 0.1, goal: 'Lose fat', injuries: 'Lower back', weekly: { recovery_issues: 'Poor sleep, back stiff', feedback: 'Busy quarter-end at work.' } },
@@ -98,7 +98,7 @@ const clientRows: Row[] = ALL_CLIENTS.map((spec, index) => {
     id, email: emailOf(spec.name), full_name: spec.name, role: 'client', coach_id: spec.coachId ?? COACH_ID,
     phone_number: `+9198${String(10000000 + index * 137).slice(0, 8)}`, avatar_url: null, created_at: stamp(spec.startedDaysAgo + 3),
     package_type: spec.pkg, package_duration: spec.months, package_start_date: startDate,
-    profile_data: { goal: spec.goal, injuries: spec.injuries ?? null, medicalCondition: null, allergies: spec.allergies ?? null },
+    profile_data: { goal: spec.goal, injuries: spec.injuries ?? null, medicalCondition: spec.medical ?? null, allergies: spec.allergies ?? null },
     active_meal_plan: ACTIVE_MEAL_PLANS[id] ?? null, active_workout_plan: id === ASHA_ID ? WORKOUT_PLAN_ASHA : null,
     training_note: id === ASHA_ID ? 'Start with machines for the first two weeks. Add 2.5 kg only when every set is clean.' : null,
     nutrition_note: id === ASHA_ID ? 'Two litres of water before 4 pm. Keep dinner light and finish by 8:30 pm.' : null,

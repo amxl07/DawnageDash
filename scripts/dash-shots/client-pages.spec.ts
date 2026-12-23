@@ -80,6 +80,61 @@ test('a client with two assessments: the Profile tab opens with the latest, and 
   expect([answers(second.id).q64, answers(second.id).q14, answers(mine.id).q64]).toEqual(['Cashews and milk', 'Run 10 km', 'Allergic to peanuts and prawns']);
 });
 
+/** One labelled fact of the Profile tab. */
+const fact = (page: Page, label: string) => page.getByRole('main').locator('div.space-y-2').filter({ has: page.getByText(label, { exact: true }) });
+const userRow = (id: string) => coach.tables.users.find((r) => r.id === id)!;
+const setUser = (id: string, over: Record<string, unknown>) => { coach.tables.users = coach.tables.users.map((r) => (r.id === id ? { ...r, ...over } : r)); };
+const save = async (page: Page) => {
+  await page.getByTestId('button-edit-profile').click();
+  await expect(notices(page)).toContainText('Profile saved to your account.');
+};
+
+test('the Profile tab shows the medical conditions, and the day the client joined beside the start date', async ({ page }) => {
+  setUser(ASHA_ID, { created_at: '2026-10-20T09:00:00Z' });
+  setUser(PRIYA_ID, { created_at: null });
+  await page.goto(`/clients/${ASHA_ID}/profile`);
+  await expect(fact(page, 'Medical conditions')).toContainText('Mild asthma, carries an inhaler');
+  await expect(fact(page, 'Joined')).toContainText('20 October 2026');
+  const [joined, start] = await Promise.all([fact(page, 'Joined').boundingBox(), fact(page, 'Start Date').boundingBox()]);
+  expect(joined!.y).toBe(start!.y);
+  await page.goto(`/clients/${PRIYA_ID}/profile`);
+  await expect(fact(page, 'Medical conditions')).toContainText('None reported');
+  await expect(fact(page, 'Joined')).toContainText('—');
+  // Joined is only read.
+  await page.getByTestId('button-edit-profile').click();
+  await expect(fact(page, 'Joined').getByRole('textbox')).toHaveCount(0);
+  await expect(page.getByTestId('input-medicalCondition')).toHaveValue('');
+});
+
+test('an edited medical condition is saved in the profile data, and nothing else changes', async ({ page }) => {
+  coach.allow('users', 'onboarding_questionnaire');
+  const before = structuredClone(userRow(ASHA_ID));
+  const assessment = () => coach.tables.onboarding_questionnaire.find((r) => r.user_id === ASHA_ID)!;
+  const answersBefore = JSON.parse(assessment().answers as string);
+  await page.goto(`/clients/${ASHA_ID}/profile`);
+  await page.getByTestId('button-edit-profile').click();
+  await expect(page.getByLabel('Medical conditions')).toHaveValue('Mild asthma, carries an inhaler');
+  await page.getByLabel('Medical conditions').fill('Asthma and low blood pressure');
+  await save(page);
+  const data = { ...(before.profile_data as object), medicalCondition: 'Asthma and low blood pressure' };
+  expect(coach.writes.filter((w) => w.table === 'users').map((w) => w.body)).toEqual([{ profile_data: data }]);
+  expect(userRow(ASHA_ID)).toEqual({ ...before, profile_data: data });
+  expect(JSON.parse(assessment().answers as string)).toEqual(answersBefore);
+  await expect(fact(page, 'Medical conditions')).toContainText('Asthma and low blood pressure');
+});
+
+test('a save that doesn’t touch the medical conditions leaves them as they were', async ({ page }) => {
+  coach.allow('users', 'onboarding_questionnaire');
+  for (const [id, stored] of [[ASHA_ID, 'Mild asthma, carries an inhaler'], [PRIYA_ID, null]] as const) {
+    const before = structuredClone(userRow(id).profile_data);
+    await page.goto(`/clients/${id}/profile`);
+    await page.getByTestId('button-edit-profile').click();
+    await save(page);
+    expect(userRow(id).profile_data).toEqual(before);
+    expect((userRow(id).profile_data as { medicalCondition: unknown }).medicalCondition).toBe(stored);
+  }
+});
+
 test('a publish that fails because the connection is gone: the client’s page stays, with the changes and Retry', async ({ page }) => {
   coach.allow('rpc/save_meal_plan');
   // The browser can't keep the changes, so they are only on the screen.

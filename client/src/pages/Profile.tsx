@@ -8,11 +8,12 @@ import { Textarea } from "@/components/ui/textarea";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Separator } from "@/components/ui/separator";
 import { Badge } from "@/components/ui/badge";
-import { User, Mail, Phone, MapPin, Target, Calendar, Activity, Loader2, AlertCircle, Dumbbell } from "lucide-react";
+import { User, Mail, Phone, MapPin, Target, Calendar, Activity, Loader2, AlertCircle, Dumbbell, HeartPulse } from "lucide-react";
 import { useAuth } from "@/contexts/AuthContext";
 import { supabase } from "@/lib/supabase";
 import { dismissAbout, useToast } from "@/hooks/use-toast";
 import { formatDisplayDate } from "@/lib/date-utils";
+import { format } from "date-fns";
 
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { QuestionnaireWizard } from "@/components/QuestionnaireWizard";
@@ -44,6 +45,7 @@ export default function Profile() {
     allergies: "",
     workoutDays: "",
     medicalCondition: "",
+    joined: "",
     startDate: "",
     packageEndDate: "", // Calculated
   });
@@ -115,6 +117,7 @@ export default function Profile() {
             allergies: answerText(questionnaireAnswers,'q64',profileData.allergies),
             workoutDays: answerText(questionnaireAnswers,'q33',profileData.workoutDays),
             medicalCondition: profileData.medicalCondition || "",
+            joined: data.created_at ? format(new Date(data.created_at), "d MMMM yyyy") : "",
             startDate: formatDisplayDate(pkgStart),
             packageEndDate: endDateStr,
           };
@@ -311,6 +314,24 @@ export default function Profile() {
                   </div>
 
                   <div className="space-y-2">
+                    <Label htmlFor="medicalCondition">Medical conditions</Label>
+                    <div className="flex items-center gap-3">
+                      <HeartPulse className="w-5 h-5 text-muted-foreground" />
+                      {isEditing ? (
+                        <Textarea
+                          id="medicalCondition"
+                          value={formData.medicalCondition}
+                          onChange={(e) => setFormData({ ...formData, medicalCondition: e.target.value })}
+                          className="rounded-xl flex-1"
+                          data-testid="input-medicalCondition"
+                        />
+                      ) : (
+                        <span className="text-foreground">{formData.medicalCondition || "None reported"}</span>
+                      )}
+                    </div>
+                  </div>
+
+                  <div className="space-y-2">
                     <Label htmlFor="allergies">Food Allergies</Label>
                     <div className="flex items-center gap-3">
                       <AlertCircle className="w-5 h-5 text-muted-foreground" />
@@ -357,6 +378,14 @@ export default function Profile() {
               <div>
                 <h3 className="text-lg font-semibold mb-4 uppercase text-xs tracking-wide text-muted-foreground">Program Details</h3>
                 <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+                  <div className="space-y-2">
+                    <Label htmlFor="joined">Joined</Label>
+                    <div className="flex items-center gap-3">
+                      <Calendar className="w-5 h-5 text-muted-foreground" />
+                      <span className="text-foreground">{formData.joined || "—"}</span>
+                    </div>
+                  </div>
+
                   <div className="space-y-2">
                     <Label htmlFor="startDate">Start Date</Label>
                     <div className="flex items-center gap-3">

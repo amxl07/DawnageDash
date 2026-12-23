@@ -1,4 +1,3 @@
-import { formatDisplayDate } from "@/lib/date-utils";
 import { differenceInDays, subDays, isAfter, parseISO, startOfWeek, endOfWeek } from "date-fns";
 import { isWorkoutDay } from "@/lib/checkin-utils";
 
@@ -32,34 +31,6 @@ export function getPackageBadgeColor(pkg: PackageName | string | null): string {
     default:
       return "bg-gray-500/15 text-gray-600 border-gray-200";
   }
-}
-
-// Calculate end date from start + duration in months
-export function calculateEndDate(
-  startDate: string | null,
-  duration: number | null
-): string | null {
-  if (!startDate || !duration) return null;
-  const start = new Date(startDate);
-  const end = new Date(start);
-  end.setMonth(end.getMonth() + duration);
-  return formatDisplayDate(end);
-}
-
-// Calculate package progress as a percentage
-export function calculatePackageProgress(
-  startDate: string | null,
-  duration: number | null
-): number {
-  if (!startDate || !duration) return 0;
-  const start = new Date(startDate);
-  const end = new Date(start);
-  end.setMonth(end.getMonth() + duration);
-  const now = new Date();
-  const totalDays = differenceInDays(end, start);
-  const elapsedDays = differenceInDays(now, start);
-  if (totalDays <= 0) return 0;
-  return Math.min(100, Math.max(0, Math.round((elapsedDays / totalDays) * 100)));
 }
 
 // Extract date from a record that may use `date` (daily_check_ins) or `created_at` (weekly_check_ins)
@@ -107,22 +78,6 @@ export function checkRedFlag(
   return differenceInDays(new Date(), parseISO(latest)) > thresholdDays;
 }
 
-// Check weekly review status (has a weekly check-in in last 10 days)
-export function checkWeeklyReviewStatus(weeklyCheckIns: any[]): {
-  status: "done" | "pending" | "overdue";
-  label: string;
-} {
-  if (!weeklyCheckIns || weeklyCheckIns.length === 0) {
-    return { status: "overdue", label: "No reviews" };
-  }
-  const latest = getLatestDate(weeklyCheckIns.map((w) => w.created_at));
-  if (!latest) return { status: "overdue", label: "No reviews" };
-  const daysSince = differenceInDays(new Date(), parseISO(latest));
-  if (daysSince <= 7) return { status: "done", label: "Up to date" };
-  if (daysSince <= 10) return { status: "pending", label: `${daysSince}d ago` };
-  return { status: "overdue", label: `${daysSince}d ago` };
-}
-
 // Calculate overall consistency from check-ins (% of weeks with at least 1 check-in over 60 days)
 export function calculateOverallConsistency(checkIns: any[], now: Date = new Date()): number {
   if (!checkIns || checkIns.length === 0) return 0;
@@ -154,25 +109,6 @@ export function calculateAverageNutrition(checkIns: any[]): number | null {
     0
   );
   return Math.round((sum / withNutrition.length) * 10) / 10;
-}
-
-// Check body measurement status (has a measurement in last 7 days = done, 7-14 = pending, else overdue)
-export function checkBodyMeasurementStatus(measurements: any[]): {
-  status: "done" | "pending" | "overdue";
-  label: string;
-} {
-  if (!measurements || measurements.length === 0) {
-    return { status: "overdue", label: "Never" };
-  }
-  // body_measurements use a `date` column (DATE type), not created_at
-  const latest = getLatestDate(
-    measurements.map((m) => m.date || m.created_at)
-  );
-  if (!latest) return { status: "overdue", label: "Never" };
-  const daysSince = differenceInDays(new Date(), parseISO(latest));
-  if (daysSince <= 7) return { status: "done", label: "This week" };
-  if (daysSince <= 14) return { status: "pending", label: `${daysSince}d ago` };
-  return { status: "overdue", label: `${daysSince}d ago` };
 }
 
 // Get the latest date string from an array of date strings
@@ -220,56 +156,6 @@ export function calculateWeightTrend(checkIns: any[]): {
   }
 
   return { direction, delta, latest: latestWeight };
-}
-
-// Get weekly alerts from latest weekly check-in
-export function getWeeklyAlerts(weeklyCheckIns: any[]): {
-  alerts: string[];
-  hasAlerts: boolean;
-  progress: string | null;
-} {
-  if (!weeklyCheckIns || weeklyCheckIns.length === 0) {
-    return { alerts: [], hasAlerts: false, progress: null };
-  }
-
-  // Sort by created_at desc to get latest
-  const sorted = [...weeklyCheckIns].sort((a, b) =>
-    (b.created_at || "").localeCompare(a.created_at || "")
-  );
-  const latest = sorted[0];
-  const alerts: string[] = [];
-
-  if (latest.joint_pain && latest.joint_pain.toLowerCase() !== "no" && latest.joint_pain.toLowerCase() !== "none") {
-    alerts.push(`Joint pain: ${latest.joint_pain}`);
-  }
-  if (latest.missed_sessions && latest.missed_sessions.toLowerCase() !== "no" && latest.missed_sessions.toLowerCase() !== "none" && latest.missed_sessions !== "0") {
-    alerts.push(`Missed sessions: ${latest.missed_sessions}`);
-  }
-  if (latest.recovery_issues && latest.recovery_issues.toLowerCase() !== "no" && latest.recovery_issues.toLowerCase() !== "none") {
-    alerts.push(`Recovery: ${latest.recovery_issues}`);
-  }
-
-  return {
-    alerts,
-    hasAlerts: alerts.length > 0,
-    progress: latest.training_progress || null,
-  };
-}
-
-// Check progress photo status (similar to body measurement status)
-export function checkProgressPhotoStatus(photos: any[]): {
-  status: "done" | "pending" | "overdue";
-  label: string;
-} {
-  if (!photos || photos.length === 0) {
-    return { status: "overdue", label: "Never" };
-  }
-  const latest = getLatestDate(photos.map((p) => p.date || p.created_at));
-  if (!latest) return { status: "overdue", label: "Never" };
-  const daysSince = differenceInDays(new Date(), parseISO(latest));
-  if (daysSince <= 7) return { status: "done", label: "This week" };
-  if (daysSince <= 14) return { status: "pending", label: `${daysSince}d ago` };
-  return { status: "overdue", label: `${daysSince}d ago` };
 }
 
 // Calculate workout activity for current week
@@ -363,39 +249,4 @@ export function calculateAttentionScore(
   else level = "low";
 
   return { score, level, reasons };
-}
-
-// Parse assigned plan names from JSON strings
-export function parseAssignedPlan(
-  workoutPlanJson: string | null,
-  mealPlanJson: string | null
-): { workout: string | null; meal: string | null } {
-  let workout: string | null = null;
-  let meal: string | null = null;
-
-  if (workoutPlanJson) {
-    try {
-      const parsed = JSON.parse(workoutPlanJson);
-      const parts: string[] = [];
-      if (parsed.level) parts.push(parsed.level);
-      if (parsed.workoutType) parts.push(parsed.workoutType.replace(/_/g, " "));
-      workout = parts.length > 0 ? parts.join(" - ") : null;
-    } catch {
-      workout = null;
-    }
-  }
-
-  if (mealPlanJson) {
-    try {
-      const parsed = JSON.parse(mealPlanJson);
-      const parts: string[] = [];
-      if (parsed.calories) parts.push(`${parsed.calories} cal`);
-      if (parsed.dietType) parts.push(parsed.dietType);
-      meal = parts.length > 0 ? parts.join(" / ") : null;
-    } catch {
-      meal = null;
-    }
-  }
-
-  return { workout, meal };
 }
