@@ -51,6 +51,10 @@ test('guesses diet tags', () => {
     assert.equal(guessDietTag(meat), 'non_veg', meat);
   }
   assert.equal(guessDietTag('Egg roll, meatless'), 'egg');
+  for (const meat of ['Lard', 'Animal fat or drippings', 'Fat, goose', 'Gravy, poultry', 'Sushi roll, eel', 'Steak teriyaki', 'Macaroni or noodles with cheese and frankfurters or hot dogs', 'Halibut, raw', 'Seafood dip', 'Caviar',
+    'Mollusks, snail, raw', 'Mollusks, cuttlefish, raw', 'Gelatin dessert', 'Worcestershire sauce', 'Liver pate']) assert.equal(guessDietTag(meat), 'non_veg', meat);
+  for (const plant of ['Roll, white, hot dog bun', 'Hot dog, vegetarian', 'Vegetarian stroganoff with steak strips', 'Steak sauce', 'Kidney beans', 'Cookie, animal']) assert.equal(guessDietTag(plant), null, plant);
+  for (const egg of ['Eggnog', 'Cheese quiche, meatless', 'Lime souffle', 'Meringues']) assert.equal(guessDietTag(egg), 'egg', egg);
 });
 
 test('csv reads quotes, commas, newlines and writes them back', () => {

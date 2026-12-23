@@ -44,19 +44,20 @@ export function checkFood(row: FoodRow, all?: FoodRow[]): FoodFlag[] {
 // One form of each word: a plural "s" is taken off before looking it up.
 const NON_VEG = new Set([
   'chicken', 'murgh', 'mutton', 'lamb', 'gosht', 'beef', 'veal', 'pork', 'ham', 'bacon', 'gammon', 'salami', 'pepperoni', 'sausage', 'turkey', 'duck',
-  'meat', 'meatloaf', 'meatball', 'keema', 'kheema',
+  'meat', 'meatloaf', 'meatball', 'keema', 'kheema', 'poultry', 'goose', 'quail', 'steak', 'frankfurter', 'liver', 'lard', 'dripping', 'suet', 'tallow', 'frog', 'gelatin', 'gelatine', 'marshmallow',
   'fish', 'tuna', 'salmon', 'cod', 'sardine', 'mackerel', 'trout', 'anchovy', 'anchovies', 'prawn', 'shrimp', 'crab', 'lobster', 'squid', 'mussel', 'cockle', 'oyster', 'clam',
+  'seafood', 'shellfish', 'halibut', 'swordfish', 'snapper', 'pollock', 'mahi', 'eel', 'caviar', 'worcestershire', 'abalone', 'conch', 'whelk', 'snail', 'escargot', 'cuttlefish', 'octopus', 'scallop', 'crayfish', 'jellyfish',
 ]);
-const EGG = new Set(['egg', 'omelette', 'omelet']);
-/** Plant foods named after meat: coconut meat (and the milk pressed from it), oyster mushrooms, soy "meat extender". */
-const PLANT = /\bcoconut meat\b|\bgrated meat\b|\boyster mushrooms?\b|\bmushrooms?, (?:king )?oyster\b|\bmeat extender\b/g;
+const EGG = new Set(['egg', 'omelette', 'omelet', 'eggnog', 'quiche', 'souffle', 'meringue']);
+/** Plant foods named after meat: coconut meat (and the milk pressed from it), oyster mushrooms, soy "meat extender", what goes with it. */
+const PLANT = /\bcoconut meat\b|\bgrated meat\b|\boyster mushrooms?\b|\bmushrooms?, (?:king )?oyster\b|\bmeat extender\b|\bsteak sauce\b/g;
 
 /** Whole-word guess; null means "needs a human". Non-veg words win over egg. */
 export function guessDietTag(name: string): DietTag | null {
   const text = name.toLowerCase().replace(PLANT, ' ');
   const words = (text.match(/[a-z]+/g) ?? []).flatMap((w) => (w.endsWith('s') ? [w, w.slice(0, -1)] : [w]));
   // "Chicken, meatless", but not "meatless or meat".
-  const meatless = /\bmeatless\b(?! .*\bor\b)/.test(text);
+  const meatless = /\b(?:meatless|vegetarian|veggie|vegan|plant-based)\b(?! .*\bor\b)/.test(text);
   if (/\bnon[- ]?veg/.test(text) || (!meatless && words.some((w) => NON_VEG.has(w)))) return 'non_veg';
   return words.some((w) => EGG.has(w)) ? 'egg' : null;
 }
