@@ -112,22 +112,20 @@ type ScoreInput = Pick<RosterInput, 'checkIns' | 'weekly' | 'measurements' | 'ph
 
 /** The score of calculateAttentionScore, with each of its reasons reworded with this client's specifics. */
 function attention({ checkIns, weekly, measurements, photos, today, joined }: ScoreInput) {
-  const latest = newestWeekly(weekly);
-  // Trimmed, so that a padded " none " counts as nothing too.
-  const answers = latest && {
-    ...latest,
-    joint_pain: latest.joint_pain?.trim(),
-    missed_sessions: latest.missed_sessions?.trim(),
-    recovery_issues: latest.recovery_issues?.trim(),
-  };
-  const result = calculateAttentionScore(checkIns, answers ? [answers] : [], measurements, photos, today);
+  // The rows go in untouched, so the score is the one the other pages show. `latest` is the row the score reads.
+  const result = calculateAttentionScore(checkIns, weekly, measurements, photos, today);
+  const latest = [...weekly].sort((a, b) => b.created_at.localeCompare(a.created_at))[0];
   const given = new Set(result.reasons);
   const age = (iso: string) => daysSince(toDay(iso)!, today);
   const reasons: string[] = [];
 
-  if (given.has('Joint pain reported')) reasons.push(`Joint pain: ${answers!.joint_pain}`);
-  if (given.has('Missed training sessions')) reasons.push(`Missed sessions: ${answers!.missed_sessions}`);
-  if (given.has('Recovery issues')) reasons.push(`Recovery: ${answers!.recovery_issues}`);
+  // An answer of only spaces scores too, and has no text to show.
+  const answered = (reason: string, label: string, text: string | null | undefined) => {
+    if (given.has(reason)) reasons.push(text?.trim() ? `${label}: ${text.trim()}` : reason);
+  };
+  answered('Joint pain reported', 'Joint pain', latest?.joint_pain);
+  answered('Missed training sessions', 'Missed sessions', latest?.missed_sessions);
+  answered('Recovery issues', 'Recovery', latest?.recovery_issues);
   if (given.has('No check-in in 5+ days')) {
     const last = newestDate(checkIns);
     const joinedDay = toDay(joined);

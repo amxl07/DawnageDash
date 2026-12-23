@@ -357,7 +357,7 @@ test('names, initials, goal and package names', () => {
 
 test('reasons appear exactly when their points are given', () => {
   const fine = { checkIns: daily(0), measurements: daily(1), photos: daily(1) };
-  for (const nothing of ['No', 'no', 'None', ' none ', '', null]) {
+  for (const nothing of ['No', 'no', 'None', '', null]) {
     const e = entry({ ...fine, weekly: [weeklyRow('a', 1, { joint_pain: nothing, missed_sessions: nothing, recovery_issues: nothing })] });
     assert.deepEqual([e.score, e.reasons], [0, []], JSON.stringify(nothing));
   }
@@ -371,6 +371,33 @@ test('reasons appear exactly when their points are given', () => {
     const given = calculateAttentionScore(i.checkIns, i.weekly, i.measurements, i.photos, TODAY).reasons;
     assert.equal(buildRosterEntry(i).reasons.length, given.length, i.client.full_name!);
   }
+});
+
+test('the score and level are the other pages\', for the same rows, padded answers included', () => {
+  const fine = { checkIns: daily(0), measurements: daily(1), photos: daily(1) };
+  const answers = (joint_pain: string, missed_sessions = 'No', recovery_issues = 'No') => ({ joint_pain, missed_sessions, recovery_issues });
+  const cases = [
+    { ...fine, weekly: [weeklyRow('a', 1, answers(' none '))] },
+    { ...fine, weekly: [weeklyRow('a', 1, answers('No ', ' 0 ', 'none\n'))] },
+    { ...fine, weekly: [weeklyRow('a', 1, answers(' Hip ', '2 ', ' Sore'))] },
+    { ...fine, weekly: [weeklyRow('a', 8, answers('Hip')), weeklyRow('b', 1, answers('None', '0', 'no'))] },
+    { weekly: [weeklyRow('a', 3, answers('no', ' none '))] },
+    { checkIns: daily(6, 7), weekly: [weeklyRow('a', 2, answers(' NO', 'No', '  '))] },
+  ].map((over) => input(over));
+  const level = { high: 'attention', medium: 'watch', low: 'on_track' };
+  for (const i of [...cases, ...rosterInputs(TODAY)]) {
+    const theirs = calculateAttentionScore(i.checkIns, i.weekly, i.measurements, i.photos, TODAY);
+    const e = buildRosterEntry(i);
+    assert.deepEqual([e.score, e.status], [theirs.score, level[theirs.level]], JSON.stringify(i.weekly));
+  }
+});
+
+test('a reason shows the answer trimmed, or says it was reported when there is nothing to show', () => {
+  const fine = { checkIns: daily(0), measurements: daily(1), photos: daily(1) };
+  const why = (extra: object) => entry({ ...fine, weekly: [weeklyRow('a', 1, extra)] }).reasons;
+  assert.deepEqual(why({ joint_pain: ' none ', missed_sessions: ' 2 ' }), ['Joint pain: none', 'Missed sessions: 2']);
+  assert.deepEqual(why({ joint_pain: ' ', missed_sessions: ' ', recovery_issues: ' ' }),
+    ['Joint pain reported', 'Missed training sessions', 'Recovery issues']);
 });
 
 test('no "0 of the last 10 days" line beside "No check-in in n days"', () => {
