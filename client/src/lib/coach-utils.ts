@@ -70,10 +70,10 @@ function getRecordDate(record: any): string | null {
 // Calculate 30-day check-in compliance
 export function calculateCompliance(
   checkIns: any[],
-  days: number = 30
+  days: number = 30,
+  now: Date = new Date()
 ): number {
   if (!checkIns || checkIns.length === 0) return 0;
-  const now = new Date();
   const cutoff = subDays(now, days);
   const recentCheckIns = checkIns.filter((c) => {
     const d = getRecordDate(c);
@@ -124,9 +124,8 @@ export function checkWeeklyReviewStatus(weeklyCheckIns: any[]): {
 }
 
 // Calculate overall consistency from check-ins (% of weeks with at least 1 check-in over 60 days)
-export function calculateOverallConsistency(checkIns: any[]): number {
+export function calculateOverallConsistency(checkIns: any[], now: Date = new Date()): number {
   if (!checkIns || checkIns.length === 0) return 0;
-  const now = new Date();
   const weeksToCheck = 8; // ~60 days
   let weeksWithCheckin = 0;
   for (let i = 0; i < weeksToCheck; i++) {
@@ -276,11 +275,11 @@ export function checkProgressPhotoStatus(photos: any[]): {
 // Calculate workout activity for current week
 export function calculateWorkoutActivity(
   checkIns: any[],
-  targetDays: number = 5
+  targetDays: number = 5,
+  now: Date = new Date()
 ): { completed: number; target: number } {
   if (!checkIns || checkIns.length === 0) return { completed: 0, target: targetDays };
 
-  const now = new Date();
   const weekStart = startOfWeek(now, { weekStartsOn: 1 }); // Monday
   const weekEnd = endOfWeek(now, { weekStartsOn: 1 });
 
@@ -303,14 +302,15 @@ export function calculateAttentionScore(
   checkIns: any[],
   weeklyCheckIns: any[],
   measurements: any[],
-  photos: any[]
+  photos: any[],
+  now: Date = new Date()
 ): { score: number; level: "high" | "medium" | "low"; reasons: string[] } {
   let score = 0;
   const reasons: string[] = [];
 
   // No check-in in 5+ days
   const lastCheckInDate = getLatestDate((checkIns || []).map((c) => c.date || c.created_at));
-  if (!lastCheckInDate || differenceInDays(new Date(), parseISO(lastCheckInDate)) >= 5) {
+  if (!lastCheckInDate || differenceInDays(now, parseISO(lastCheckInDate)) >= 5) {
     score += 30;
     reasons.push("No check-in in 5+ days");
   }
@@ -337,7 +337,7 @@ export function calculateAttentionScore(
   }
 
   // Low compliance (<50%)
-  const compliance = calculateCompliance(checkIns);
+  const compliance = calculateCompliance(checkIns, 30, now);
   if (compliance < 50) {
     score += 10;
     reasons.push("Low compliance (<50%)");
@@ -345,14 +345,14 @@ export function calculateAttentionScore(
 
   // No measurements in 14+ days
   const lastMeasurement = getLatestDate((measurements || []).map((m) => m.date || m.created_at));
-  if (!lastMeasurement || differenceInDays(new Date(), parseISO(lastMeasurement)) >= 14) {
+  if (!lastMeasurement || differenceInDays(now, parseISO(lastMeasurement)) >= 14) {
     score += 5;
     reasons.push("No measurements in 14+ days");
   }
 
   // No photos in 30+ days
   const lastPhoto = getLatestDate((photos || []).map((p) => p.date || p.created_at));
-  if (!lastPhoto || differenceInDays(new Date(), parseISO(lastPhoto)) >= 30) {
+  if (!lastPhoto || differenceInDays(now, parseISO(lastPhoto)) >= 30) {
     score += 10;
     reasons.push("No progress photos in 30+ days");
   }

@@ -6,6 +6,7 @@ import { useAuth } from "@/contexts/AuthContext";
 import { cn } from "@/lib/utils";
 import { Sidebar, SidebarContent, SidebarFooter, SidebarMenu, SidebarMenuItem, useSidebar } from "@/components/ui/sidebar";
 import { useShellClients, useShellUser } from "./useShellData";
+import { initialsOf } from "@/lib/client-facts";
 
 export type ShellRole = "coach" | "admin";
 
@@ -41,10 +42,7 @@ const adminItems: Item[] = [
 
 const isOn = (location: string, paths: string[]) => paths.some((p) => location === p || location.startsWith(`${p}/`));
 
-export function initialsOf(name: string) {
-  const parts = name.trim().split(/\s+/).filter(Boolean);
-  return ((parts[0]?.[0] ?? "") + (parts.length > 1 ? parts[parts.length - 1][0] : "")).toUpperCase() || "?";
-}
+export { initialsOf };
 
 export function AppSidebar2({ role }: { role: ShellRole }) {
   const [location] = useLocation();

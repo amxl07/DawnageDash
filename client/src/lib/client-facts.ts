@@ -38,6 +38,12 @@ export function firstName(fullName: string | null | undefined): string | null {
   return fullName?.trim().split(/\s+/)[0] || null;
 }
 
+/** "AR" from "Asha Rao": the first letters of the first and last words; "?" without any. */
+export function initialsOf(name: string) {
+  const parts = name.trim().split(/\s+/).filter(Boolean);
+  return ((parts[0]?.[0] ?? '') + (parts.length > 1 ? parts[parts.length - 1][0] : '')).toUpperCase() || '?';
+}
+
 /** An assessment answer or profile field as text; a list becomes "a, b". null when it is empty. */
 export function factText(v: unknown): string | null {
   const s = Array.isArray(v) ? v.filter((x) => typeof x === 'string').join(', ') : typeof v === 'string' || typeof v === 'number' ? String(v) : '';
