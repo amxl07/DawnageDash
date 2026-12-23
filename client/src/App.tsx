@@ -1,5 +1,5 @@
 import { userRole as roleOf } from "@/lib/utils";
-import { lazy, Suspense, useEffect, type ReactNode } from "react";
+import { Suspense, useEffect, type ReactNode } from "react";
 import { Switch, Route, Redirect } from "wouter";
 import { queryClient } from "./lib/queryClient";
 import { QueryClientProvider } from "@tanstack/react-query";
@@ -14,30 +14,32 @@ import { showsClientAppMoved } from "@/lib/client-app";
 import { useLocation } from "wouter";
 import { ThemeProvider } from "@/components/shell/ThemeProvider";
 import { AppShell } from "@/components/shell/AppShell";
+import { PageBoundary } from "@/components/shell/PageBoundary";
+import { lazyPage } from "@/lib/page-code";
 import { clientPath, legacyRouteToTab } from "@/lib/client-routes";
 
 // Lazy-loaded pages — each loads only when navigated to
-const Dashboard = lazy(() => import("@/pages/Dashboard"));
-const CoachClientsPage = lazy(() => import("@/pages/CoachClientsPage"));
-const CoachClaimPage = lazy(() => import("@/pages/CoachClaimPage"));
-const AdminDashboard = lazy(() => import("@/pages/AdminDashboard"));
-const AdminCoachesPage = lazy(() => import("@/pages/AdminCoachesPage"));
-const AdminClientsPage = lazy(() => import("@/pages/AdminClientsPage"));
-const AdminBusinessPage = lazy(() => import("@/pages/AdminBusinessPage"));
-const AdminPayoutsPage = lazy(() => import("@/pages/AdminPayoutsPage"));
-const TemplateBuilderPage = lazy(() => import("@/pages/TemplateBuilderPage"));
-const CheckIns = lazy(() => import("@/pages/CheckIns"));
-const Measurements = lazy(() => import("@/pages/Measurements"));
-const Plans = lazy(() => import("@/pages/Plans"));
-const WeeklyFeedback = lazy(() => import("@/pages/WeeklyFeedback"));
-const Media = lazy(() => import("@/pages/Media"));
-const Profile = lazy(() => import("@/pages/Profile"));
-const WorkoutLogs = lazy(() => import("@/pages/WorkoutLogs"));
-const ClientWorkspace = lazy(() => import("@/pages/client/ClientWorkspace"));
-const Login = lazy(() => import("@/pages/Login"));
-const ResetPassword = lazy(() => import("@/pages/ResetPassword"));
-const Privacy = lazy(() => import("@/pages/Privacy"));
-const NotFound = lazy(() => import("@/pages/not-found"));
+const Dashboard = lazyPage(() => import("@/pages/Dashboard"));
+const CoachClientsPage = lazyPage(() => import("@/pages/CoachClientsPage"));
+const CoachClaimPage = lazyPage(() => import("@/pages/CoachClaimPage"));
+const AdminDashboard = lazyPage(() => import("@/pages/AdminDashboard"));
+const AdminCoachesPage = lazyPage(() => import("@/pages/AdminCoachesPage"));
+const AdminClientsPage = lazyPage(() => import("@/pages/AdminClientsPage"));
+const AdminBusinessPage = lazyPage(() => import("@/pages/AdminBusinessPage"));
+const AdminPayoutsPage = lazyPage(() => import("@/pages/AdminPayoutsPage"));
+const TemplateBuilderPage = lazyPage(() => import("@/pages/TemplateBuilderPage"));
+const CheckIns = lazyPage(() => import("@/pages/CheckIns"));
+const Measurements = lazyPage(() => import("@/pages/Measurements"));
+const Plans = lazyPage(() => import("@/pages/Plans"));
+const WeeklyFeedback = lazyPage(() => import("@/pages/WeeklyFeedback"));
+const Media = lazyPage(() => import("@/pages/Media"));
+const Profile = lazyPage(() => import("@/pages/Profile"));
+const WorkoutLogs = lazyPage(() => import("@/pages/WorkoutLogs"));
+const ClientWorkspace = lazyPage(() => import("@/pages/client/ClientWorkspace"));
+const Login = lazyPage(() => import("@/pages/Login"));
+const ResetPassword = lazyPage(() => import("@/pages/ResetPassword"));
+const Privacy = lazyPage(() => import("@/pages/Privacy"));
+const NotFound = lazyPage(() => import("@/pages/not-found"));
 
 function PageLoader() {
   return (
@@ -63,7 +65,7 @@ function Router() {
   };
 
   return (
-    <Suspense fallback={<PageLoader />}>
+    <PageBoundary><Suspense fallback={<PageLoader />}>
       <Switch>
         <Route path="/login" component={Login} />
         <Route path="/reset-password" component={ResetPassword} />
@@ -172,7 +174,7 @@ function Router() {
         </Route>
         <Route component={NotFound} />
       </Switch>
-    </Suspense>
+    </Suspense></PageBoundary>
   );
 }
 
@@ -247,7 +249,7 @@ export default function App() {
       <AuthProvider>
         <TooltipProvider>
           <ThemeProvider>
-            <AppContent />
+            <PageBoundary><AppContent /></PageBoundary>
             <Toaster />
           </ThemeProvider>
         </TooltipProvider>

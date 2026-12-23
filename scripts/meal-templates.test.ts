@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { ashaMeals } from './fixtures/meal-plan-asha';
 import { phoneLines, phoneMeals } from './fixtures/phone-reader';
-import { deleteNote, retargetNote, saveTemplate, type MealTemplateItem, type TemplateStore } from '../client/src/lib/meal-template-save';
+import { deleteNote, NotChecked, ONE_SHARED, retargetNote, saveTemplate, templateValues, TwoShared, type MealTemplateItem, type TemplateStore } from '../client/src/lib/meal-template-save';
 import { mealNutrients, roundNutrients } from '../client/src/lib/nutrition/compute';
 import { mealDescription } from '../client/src/lib/nutrition/describe';
 import { blankDraft } from '../client/src/lib/nutrition/edit';
@@ -156,6 +156,136 @@ test('when a second one can’t be taken back, that is said and not hidden', asy
   await assert.rejects(saveTemplate(stuck.store, mine(), null), /two shared templates for 1,600 kcal Vegetarian/i);
 });
 
+// The three ways to a "Saved" with two there (I1). Retry repeats the same call.
+test('Retry after a take-back that failed looks again: taken back then, or said again, never "saved"', async () => {
+  const stuck = table([], { insert: () => { stuck.now.set('theirs', item('theirs')); } });
+  const remove = stuck.store.remove;
+  stuck.store.remove = async () => { throw new Error('offline'); };
+  await assert.rejects(saveTemplate(stuck.store, mine(), null), TwoShared);
+  await assert.rejects(saveTemplate(stuck.store, mine(), null), TwoShared);      // still offline, and still two
+  stuck.store.remove = remove;
+  assert.deepEqual(await saveTemplate(stuck.store, mine(), null), { ok: false, why: 'taken', by: item('theirs') });
+  assert.deepEqual(Array.from(stuck.now.keys()), ['theirs']);
+  // The same for one that moved: it goes back to where it was opened.
+  const old = item('old');
+  const move = table([old], { update: () => { move.now.set('theirs', item('theirs', { caloriesTarget: 1800 })); } });
+  const { update } = move.store;
+  let writes = 0;
+  move.store.update = async (...args) => { if (++writes === 2) throw new Error('offline'); return update(...args); };
+  const moved = mine({ targets: at(1800) }, { id: 'old' });
+  await assert.rejects(saveTemplate(move.store, moved, old), TwoShared);
+  const again = await saveTemplate(move.store, moved, old);
+  assert.ok(!again.ok && again.why === 'taken');
+  assert.deepEqual([move.pairs(), move.now.get('old')!.name], [['1600 Vegetarian', '1800 Vegetarian'], 'old']);
+});
+
+test('the answer of the first save is lost and someone takes the pair: Retry doesn’t say saved', async () => {
+  const { store, now, pairs } = table([]);
+  assert.ok((await saveTemplate(store, mine(), null)).ok);                        // this answer never arrived
+  now.set('theirs', item('theirs'));                                             // saved from a page that looked before ours landed
+  assert.deepEqual(await saveTemplate(store, mine(), null), { ok: false, why: 'taken', by: item('theirs') });
+  assert.deepEqual(pairs(), ['1600 Vegetarian']);
+  // A change that never touched the pair has nothing to do with a second one there: the library points that out.
+  const old = item('old');
+  const edit = table([old, item('twin')]);
+  assert.ok((await saveTemplate(edit.store, mine({}, { id: 'old' }), old)).ok);
+  assert.ok((await saveTemplate(edit.store, mine({}, { id: 'old' }), old)).ok);
+  assert.equal(edit.now.size, 2);
+});
+
+test('an earlier try moved it and its answer was lost: going back to the first calories looks whether they are still free', async () => {
+  const old = item('old');
+  const lost = async () => {
+    const t = table([old]);
+    await saveTemplate(t.store, mine({ targets: at(1800) }, { id: 'old' }), old);   // got through, but this answer never arrived
+    return t;
+  };
+  const back = mine({}, { id: 'old' });
+  const before = [templateValues(mine({ targets: at(1800) }))];
+  const taken = await lost();
+  taken.now.set('theirs', item('theirs'));
+  // It stays where the earlier try put it: where it came from is taken.
+  assert.deepEqual(await saveTemplate(taken.store, back, old, before), { ok: false, why: 'taken', by: item('theirs') });
+  assert.deepEqual(taken.pairs(), ['1600 Vegetarian', '1800 Vegetarian']);
+  // Someone is just as fast: it goes back to the 1800 it had right before this save.
+  const race = await lost();
+  const { update } = race.store;
+  let writes = 0;
+  race.store.update = async (...args) => { if (++writes === 1) race.now.set('theirs', item('theirs')); return update(...args); };
+  assert.deepEqual(await saveTemplate(race.store, back, old, before), { ok: false, why: 'taken', by: item('theirs') });
+  assert.deepEqual(race.pairs(), ['1600 Vegetarian', '1800 Vegetarian']);
+  // Still free: saved there.
+  const free = await lost();
+  assert.ok((await saveTemplate(free.store, back, old, before)).ok);
+  assert.deepEqual(free.pairs(), ['1600 Vegetarian']);
+});
+
+test('when the look after saving fails, that is said, and Retry looks again', async () => {
+  for (const theirs of [false, true]) {
+    const t = table([], { insert: () => { if (theirs) t.now.set('theirs', item('theirs')); } });
+    const { shared } = t.store;
+    let looks = 0;
+    t.store.shared = async (...args) => { if (++looks === 2) throw new Error('offline'); return shared(...args); };
+    await assert.rejects(saveTemplate(t.store, mine(), null), (e) => e instanceof NotChecked && /1,600 kcal Vegetarian/.test(e.message));
+    const again = await saveTemplate(t.store, mine(), null);
+    assert.deepEqual([again.ok, t.now.size], [!theirs, 1]);
+  }
+});
+
+const refused = (constraint: string) => () => { throw Object.assign(new Error(`duplicate key value violates unique constraint "${constraint}"`), { code: '23505' }); };
+
+test('T12-17: with the unique index, the database’s refusal is the same answer: taken, by whom', async () => {
+  const duplicate = refused(ONE_SHARED);
+  const race = table([], { insert: () => { race.now.set('theirs', item('theirs')); duplicate(); } });
+  assert.deepEqual(await saveTemplate(race.store, mine(), null), { ok: false, why: 'taken', by: item('theirs') });
+  const old = item('old');
+  const move = table([old], { update: () => { move.now.set('theirs', item('theirs', { caloriesTarget: 1800 })); duplicate(); } });
+  const moved = await saveTemplate(move.store, mine({ targets: at(1800) }, { id: 'old' }), old);
+  assert.ok(!moved.ok && moved.why === 'taken' && moved.by.id === 'theirs');
+  assert.equal(move.now.get('old'), old);
+  // Refused, but the one that was in the way is gone again: nothing to ask about, so it can only be tried again.
+  await assert.rejects(saveTemplate(table([], { insert: duplicate }).store, mine(), null), /duplicate key/);
+});
+
+test('T12-22: a refusal by the primary key means that an earlier try was saved, also for a coach’s own template', async () => {
+  for (const coachId of [null, 'riya']) {
+    const late = table([], { insert: () => { late.now.set('n', { id: 'n', coachId, ...templateValues(mine()), updatedAt: 'first' }); refused('meal_templates_pkey')(); } });
+    const saved = await saveTemplate(late.store, mine({}, { coachId }), null);
+    assert.ok(saved.ok && saved.saved.updatedAt === 'first');
+    // Saved by that try, and someone else took the pair as well: still looked for.
+    if (coachId === null) {
+      const two = table([], { insert: () => { two.now.set('n', { id: 'n', coachId, ...templateValues(mine()), updatedAt: 'first' }); two.now.set('theirs', item('theirs')); refused('meal_templates_pkey')(); } });
+      assert.deepEqual(await saveTemplate(two.store, mine(), null), { ok: false, why: 'taken', by: item('theirs') });
+      assert.deepEqual(two.pairs(), ['1600 Vegetarian']);
+    }
+  }
+  // A row this coach can't see has the id: an error, not an endless loop. And any other constraint is an error as well.
+  await assert.rejects(saveTemplate(table([], { insert: refused('meal_templates_pkey') }).store, mine(), null), /duplicate key/);
+  await assert.rejects(saveTemplate(table([], { insert: refused('something_else') }).store, mine(), null), /duplicate key/);
+});
+
+test('what an earlier try left behind is this coach’s, also when they have changed the template since', async () => {
+  // Two there and not taken back; now with another name. "Someone else changed it" would be wrong, and saving over it would leave two.
+  const stuck = table([], { insert: () => { stuck.now.set('theirs', item('theirs')); } });
+  const { remove } = stuck.store;
+  stuck.store.remove = async () => { throw new Error('offline'); };
+  await assert.rejects(saveTemplate(stuck.store, mine(), null), TwoShared);
+  stuck.store.remove = remove;
+  const renamed = mine({}, { name: 'Renamed' });
+  const before = [templateValues(mine())];
+  assert.deepEqual(await saveTemplate(stuck.store, renamed, null, before), { ok: false, why: 'taken', by: item('theirs') });
+  assert.deepEqual(Array.from(stuck.now.keys()), ['theirs']);
+  // The answer was lost and it moved on to a free pair: that one row is saved there.
+  const lost = table([]);
+  await saveTemplate(lost.store, mine(), null);
+  const next = await saveTemplate(lost.store, mine({ targets: at(1800) }), null, before);
+  assert.ok(next.ok && next.saved.id === 'n');
+  assert.deepEqual(lost.pairs(), ['1800 Vegetarian']);
+  // Someone else's change is still theirs.
+  const changed = await saveTemplate(table([item('n', { name: 'By Dev' })]).store, renamed, null, before);
+  assert.ok(!changed.ok && changed.why === 'changed');
+});
+
 test('changing the calories or diet type of a shared template to a taken pair is refused; a free pair and its own are fine', async () => {
   const old = item('old');
   const rows = () => table([old, item('b', { caloriesTarget: 1800 }), item('c', { dietType: 'Eggetarian' })]);
@@ -225,6 +355,10 @@ test('what clients see is said before a shared template is moved or deleted', ()
   assert.equal(retargetNote(item('t'), { calories: 1600, dietType: 'Vegetarian' }), null);
   assert.equal(retargetNote(item('t', { coachId: 'riya' }), { calories: 1800, dietType: 'Vegetarian' }), null);
   assert.equal(deleteNote(item('t')), "Clients with a 1,600 kcal Vegetarian target and no plan of their own see this template in the app. Once it is deleted, they see no plan. This can't be undone.");
+  // Minor 5: with a second shared one for the pair, clients see an error now, and deleting one is what repairs it.
+  assert.equal(deleteNote(item('t'), [item('u')]), "There is another shared template for 1,600 kcal Vegetarian: “u”. Clients who rely on them see an error in the app now. Once this one is deleted, they see “u”. This can't be undone.");
+  assert.equal(deleteNote(item('t'), [item('u'), item('v')]), "There are 2 other shared templates for 1,600 kcal Vegetarian. Clients who rely on them see an error in the app until only one is left. This can't be undone.");
+  assert.equal(retargetNote(item('t'), { calories: 1800, dietType: 'Vegetarian' }, [item('u')]), 'Clients with a 1,600 kcal Vegetarian target and no plan of their own see an error in the app now, because there are two shared templates for them. After this change they see “u”. Clients with a 1,800 kcal Vegetarian target and no plan of their own see this template instead.');
   assert.equal(deleteNote(item('t', { coachId: 'riya' })), "Clients who already have this plan keep it. This can't be undone.");
 });
 
@@ -236,16 +370,37 @@ test('unsaved changes are kept whole and read back; anything that is not a templ
     key: (i: number) => Array.from(data.keys())[i] ?? null, get length() { return data.size; },
   };
   const kept: KeptTemplate = { id: 'a', name: 'Mine', coachId: 'riya', draft: plan(), opened: item('a', { coachId: 'riya' }) };
-  assert.equal(writeKept(kept), true);
-  assert.equal(writeKept({ ...kept, id: 'b', coachId: null, opened: null }), true);
+  assert.equal(writeKept('riya', kept), true);
+  assert.equal(writeKept('riya', { ...kept, id: 'b', coachId: null, opened: null }), true);
   data.set('dawnage-meal-draft:priya', JSON.stringify(plan()));            // a client's draft is something else
-  data.set('dawnage-template-draft:c', 'not json');
-  data.set('dawnage-template-draft:d', JSON.stringify({ ...kept, id: 'other' }));
-  data.set('dawnage-template-draft:e', JSON.stringify({ ...kept, id: 'e', draft: { ...plan(), targets: { calories: 0 } } }));
-  assert.deepEqual(readKept('a'), JSON.parse(JSON.stringify(kept)));
-  assert.deepEqual(keptTemplates().map((k) => [k.id, k.opened === null]), [['a', false], ['b', true]]);
-  clearKept('a');
-  assert.deepEqual(keptTemplates().map((k) => k.id), ['b']);
+  data.set('dawnage-template-draft:riya:c', 'not json');
+  data.set('dawnage-template-draft:riya:d', JSON.stringify({ ...kept, id: 'other' }));
+  data.set('dawnage-template-draft:riya:e', JSON.stringify({ ...kept, id: 'e', draft: { ...plan(), targets: { calories: 0 } } }));
+  assert.deepEqual(readKept('riya', 'a'), JSON.parse(JSON.stringify(kept)));
+  assert.deepEqual(keptTemplates('riya').map((k) => [k.id, k.opened === null]), [['a', false], ['b', true]]);
+  // Minor 3: another coach on the same computer sees none of them, and their own changes to the same template take nothing away.
+  assert.deepEqual([keptTemplates('dev'), readKept('dev', 'b')], [[], null]);
+  assert.equal(writeKept('dev', { ...kept, id: 'b', name: 'By Dev', coachId: null, opened: null }), true);
+  clearKept('dev', 'a');
+  assert.deepEqual([readKept('riya', 'b')!.name, readKept('dev', 'b')!.name, readKept('riya', 'a')!.name], ['Mine', 'By Dev', 'Mine']);
+  clearKept('riya', 'a');
+  assert.deepEqual(keptTemplates('riya').map((k) => k.id), ['b']);
   (globalThis as { localStorage?: unknown }).localStorage = { getItem: () => null, setItem: () => { throw new Error('full'); } };
-  assert.equal(writeKept(kept), false);
+  assert.equal(writeKept('riya', kept), false);
+});
+test('changes kept before 22 December 2026 have no owner: a coach’s own are theirs, shared ones show until someone goes on with them', () => {
+  const data = new Map<string, string>();
+  (globalThis as { localStorage?: unknown }).localStorage = {
+    getItem: (k: string) => data.get(k) ?? null, setItem: (k: string, v: string) => { data.set(k, v); }, removeItem: (k: string) => { data.delete(k); },
+    key: (i: number) => Array.from(data.keys())[i] ?? null, get length() { return data.size; },
+  };
+  const old = (id: string, coachId: string | null): KeptTemplate => ({ id, name: `Old ${id}`, coachId, draft: plan(), opened: null });
+  for (const k of [old('own', 'riya'), old('all', null)]) data.set(`dawnage-template-draft:${k.id}`, JSON.stringify(k));
+  assert.deepEqual([keptTemplates('riya').map((k) => k.id), keptTemplates('dev').map((k) => k.id), readKept('dev', 'own')], [['own', 'all'], ['all'], null]);
+  assert.equal(writeKept('dev', { ...old('all', null), name: 'Dev’s now' }), true);
+  assert.deepEqual([keptTemplates('riya').map((k) => k.id), keptTemplates('dev').map((k) => k.name)], [['own'], ['Dev’s now']]);
+  clearKept('dev', 'own');                                                  // not theirs to clear
+  assert.equal(readKept('riya', 'own')!.name, 'Old own');
+  clearKept('riya', 'own');
+  assert.deepEqual(keptTemplates('riya'), []);
 });

@@ -36,16 +36,24 @@ export default function NutritionTab() {
 function ClientMealPlan({ clientId }: { clientId: string }) {
   const { data: client } = useClientRow(clientId);
   const name = firstName(client?.full_name);
-  const [use, setUse] = useState<{ as: "template" | "copy"; plan: MealPlanDraft } | null>(null);
+  const plan = name ? `${name}'s plan` : "this plan";
+  const [use, setUse] = useState<{ as: "template" | "copy"; plan: MealPlanDraft; unpublished: boolean } | null>(null);
   const button = useRef<HTMLElement | null>(null);   // the one that was pressed, which takes the focus back
-  const begin = (as: "template" | "copy") => (plan: MealPlanDraft) => { button.current = document.activeElement as HTMLElement | null; setUse({ as, plan }); };
+  const begin = (as: "template" | "copy") => (plan: MealPlanDraft, unpublished = false) => { button.current = document.activeElement as HTMLElement | null; setUse({ as, plan, unpublished }); };
   const done = () => { setUse(null); button.current?.focus(); };
   return (
     <>
       <MealPlanBuilder mode="client" clientId={clientId} onSaveAsTemplate={begin("template")} onCopyToClients={begin("copy")} />
       {use?.as === "template" ? <SaveAsTemplateDialog source={use.plan} clientName={name} onClose={done} /> : null}
       {use?.as === "copy" ? (
-        <AssignPlanDialog action="Copy" what={name ? `${name}'s plan` : "this plan"} source={use.plan} note={null} excludeClientId={clientId} onClose={done} />
+        <AssignPlanDialog
+          action="Copy"
+          what={plan}
+          source={use.plan}
+          note={use.unpublished ? `This includes changes to ${plan} that aren't published yet.` : null}
+          excludeClientId={clientId}
+          onClose={done}
+        />
       ) : null}
     </>
   );

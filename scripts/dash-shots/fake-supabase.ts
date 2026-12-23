@@ -21,6 +21,13 @@ function compare(a: unknown, b: string): number {
   return String(a) < b ? -1 : String(a) > b ? 1 : 0;
 }
 
+/** A jsonb column equals the same JSON, in whatever order its keys are. */
+const sameJson = (a: unknown, b: unknown): boolean => {
+  if (a === null || b === null || typeof a !== 'object' || typeof b !== 'object') return a === b;
+  const [x, y] = [Object.keys(a), Object.keys(b)];
+  return Array.isArray(a) === Array.isArray(b) && x.length === y.length && x.every((key) => key in b && sameJson((a as Row)[key], (b as Row)[key]));
+};
+
 const splitList = (inner: string) => inner.split(',').map((part) => part.trim().replace(/^"(.*)"$/, '$1'));
 
 /** One PostgREST condition such as `eq.abc`, `in.(a,b)`, `is.null`, `not.is.null`, `ilike.*x*`. */
@@ -31,7 +38,7 @@ function matches(row: Row, column: string, expression: string): boolean {
   const operand = expression.slice(dot + 1);
   const value = row[column];
   switch (op) {
-    case 'eq': return value !== null && value !== undefined && String(value) === operand;
+    case 'eq': return value !== null && value !== undefined && (typeof value === 'object' ? sameJson(value, JSON.parse(operand)) : String(value) === operand);
     case 'neq': return String(value) !== operand;
     case 'gt': return value != null && compare(value, operand) > 0;
     case 'gte': return value != null && compare(value, operand) >= 0;
@@ -126,7 +133,7 @@ export async function fakeSupabase(page: Page, role: 'coach' | 'admin' | 'client
       const meals = (Array.isArray(args.p_meals) ? args.p_meals : []) as Row[];
       const pointer = (args.p_pointer ?? {}) as Row;
       writes.push({ table: 'rpc/save_meal_plan', method: 'POST', body: args });
-      const now = NOW.toISOString();
+      const now = new Date(NOW.getTime() + writes.length * 1000).toISOString();   // no two publishes have the same time
       const saved: Row[] = meals.map((meal, n) => ({
         id: `00000000-0000-4000-8000-${String(900 + n).padStart(12, '0')}`, user_id: args.p_client, day_of_week: 'Daily',
         meal_type: meal.meal_type, description: meal.description, calories: meal.calories, protein: meal.protein, carbs: meal.carbs, fats: meal.fats,

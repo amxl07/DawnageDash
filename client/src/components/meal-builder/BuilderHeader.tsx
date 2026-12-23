@@ -9,6 +9,7 @@ import { DietSelect } from "./DietSelect";
 import { FailureBar, type Failure } from "./FailureBar";
 import { MainAction } from "./MainAction";
 import { useAfterMenu } from "./useAfterMenu";
+import { useSettled } from "./useSettled";
 
 export interface BuilderHeaderProps {
   /** First name, or null when the client has no name on file. */
@@ -65,15 +66,26 @@ export function BuilderHeader({
             <DropdownMenuTrigger asChild>
               <Button ref={menuRef} variant="secondary" size="icon" aria-label="More plan options"><MoreHorizontal aria-hidden /></Button>
             </DropdownMenuTrigger>
-            <DropdownMenuContent align="end" onCloseAutoFocus={menu.onCloseAutoFocus}>
-              <DropdownMenuItem disabled={!onDiscard} onSelect={onDiscard}>Discard unpublished changes</DropdownMenuItem>
-              <DropdownMenuItem onSelect={() => menu.later(onStartOver)}>Start over from a template</DropdownMenuItem>
-              <DropdownMenuItem disabled={!onClear} onSelect={onClear}>Clear plan</DropdownMenuItem>
+            <DropdownMenuContent align="end" updatePositionStrategy="always" onCloseAutoFocus={menu.onCloseAutoFocus}>
+              <PlanMenuItems moves={`${publishing} ${status.label}`} onDiscard={onDiscard} onStartOver={() => menu.later(onStartOver)} onClear={onClear} />
             </DropdownMenuContent>
           </DropdownMenu>
         </div>
       </div>
       {failure ? <FailureBar failure={failure} busy={publishing} onRetry={() => { publishButton.current?.focus(); onPublish(); }} /> : null}
     </section>
+  );
+}
+
+/** `moves`: on a narrow phone the status can take another line when a publish starts or ends, and the open menu moves with it. */
+function PlanMenuItems({ moves, onDiscard, onStartOver, onClear }: { moves: string } & Pick<BuilderHeaderProps, "onDiscard" | "onStartOver" | "onClear">) {
+  const settled = useSettled(true, moves, true);
+  const onceSettled = (run?: () => void) => (event: Event) => { if (settled) run?.(); else event.preventDefault(); };
+  return (
+    <>
+      <DropdownMenuItem disabled={!onDiscard} onSelect={onceSettled(onDiscard)}>Discard unpublished changes</DropdownMenuItem>
+      <DropdownMenuItem onSelect={onStartOver}>Start over from a template</DropdownMenuItem>
+      <DropdownMenuItem disabled={!onClear} onSelect={onceSettled(onClear)}>Clear plan</DropdownMenuItem>
+    </>
   );
 }

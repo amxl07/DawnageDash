@@ -19,10 +19,12 @@ const norm = (w: string) => {
   const k = w.toLowerCase();
   return k.length > 3 && k.endsWith('s') ? k.slice(0, -1) : k;
 };
-const tokens = (s: string) => s.toLowerCase().split(/[^a-z0-9.]+/).filter(Boolean);
+/** A dot counts only inside a number: "1.5", ".5". The one that ends "2 roti." does not. */
+const plainDots = (text: string) => text.replace(/(^|\s)\.(?=\d)/g, '$10.').replace(/\.(?!\d)/g, ' ').replace(/([a-z])\.(?=\d)/g, '$1 ');
+const tokens = (s: string) => plainDots(s.toLowerCase()).split(/[^a-z0-9.]+/).filter(Boolean);
 
 export function parseFoodQuery(text: string): { quantity: number | null; unitWord: string | null; words: string[] } {
-  const parts = plainNumbers(text.toLowerCase()).replace(/[^a-z0-9./\s]/g, ' ').trim().split(/\s+/).filter(Boolean);
+  const parts = plainDots(plainNumbers(text.toLowerCase())).replace(/[^a-z0-9./\s]/g, ' ').trim().split(/\s+/).filter(Boolean);
   let quantity: number | null = null;
   let unitWord: string | null = null;
   const words: string[] = [];

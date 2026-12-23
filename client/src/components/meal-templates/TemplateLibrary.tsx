@@ -5,6 +5,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Skeleton } from "@/components/ui/skeleton";
+import { useAuth } from "@/contexts/AuthContext";
 import { useMealTemplateList } from "@/hooks/useTemplates";
 import { templateValues } from "@/lib/meal-template-save";
 import { DIET_LABELS } from "@/lib/nutrition/summary";
@@ -35,10 +36,11 @@ export interface TemplateLibraryProps {
 /** Every meal template the coach can use, with what each adds up to. */
 export function TemplateLibrary({ scope, onScope, coachId, canCreate, onNew, onOpen, returnTo }: TemplateLibraryProps) {
   const { data, isError, isFetching, refetch } = useMealTemplateList(scope, scope === "mine" ? coachId ?? undefined : undefined);
+  const { user } = useAuth();
   const [filter, setFilter] = useState<LibraryFilter>(NO_FILTER);
   const owner = scope === "global" ? null : coachId;
   // Read when the library opens: changes are only made with a template open.
-  const kept = useMemo(() => keptTemplates().filter((k) => k.coachId === owner), [owner, data]);
+  const kept = useMemo(() => keptTemplates(user?.id ?? "").filter((k) => k.coachId === owner), [user?.id, owner, data]);
   const cards = useMemo(() => {
     // Never saved, or deleted by someone else while there were changes here: only this device has them.
     const onlyHere = kept.filter((k) => !data?.some((t) => t.id === k.id)).map((k) => ({ ...templateValues({ name: k.name, plan: k.draft }), id: k.id, coachId: k.coachId }));

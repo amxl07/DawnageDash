@@ -22,7 +22,7 @@ async function readAll(page: (from: number, to: number) => Query): Promise<Row[]
   }
 }
 
-async function readPart(ids: string[]): Promise<ClientNow[]> {
+async function readPart(ids: string[], coachId: string): Promise<ClientNow[]> {
   const [users, plans, answers] = await Promise.all([
     readAll((a, b) => supabase.from('users').select('id, full_name, email, active_meal_plan, profile_data').in('id', ids).order('id').range(a, b)),
     readAll((a, b) => supabase.from('meal_plans').select('user_id, meal_type, day_of_week, calories_target, diet_type, updated_at').in('user_id', ids).order('id').range(a, b)),
@@ -41,15 +41,18 @@ async function readPart(ids: string[]): Promise<ClientNow[]> {
       target: pointer && { calories: pointer.calories, diet: pointer.dietType },
       plan: pointer && fromRows(own, pointer) ? { calories: pointer.calories, diet: pointer.dietType, publishedAt } : null,
       ...allergyAnswer(answered, user.profile_data as Row | null),
-      hasDraft: readStored(id) !== null,
+      hasDraft: readStored(id, coachId) !== null,
     };
   });
 }
 
+/** Someone who was chosen isn't one of the coach's clients any more. */
+export class ClientGone extends Error {}
+
 /** What the coach has to know about these clients before their plans are replaced. Fails as a whole: half the facts would look like no warnings. */
-export async function fetchClientsNow(ids: string[]): Promise<ClientNow[]> {
+export async function fetchClientsNow(ids: string[], coachId: string): Promise<ClientNow[]> {
   const parts = Array.from({ length: Math.ceil(ids.length / PART) }, (_, i) => ids.slice(i * PART, (i + 1) * PART));
-  const read = (await Promise.all(parts.map(readPart))).flat();
-  if (read.length !== ids.length) throw new Error('Some of these clients could not be read.');
+  const read = (await Promise.all(parts.map((part) => readPart(part, coachId)))).flat();
+  if (read.length !== ids.length) throw new ClientGone('Some of these clients could not be read.');
   return read;
 }

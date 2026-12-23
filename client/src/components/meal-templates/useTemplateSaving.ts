@@ -1,10 +1,10 @@
 import { useEffect, useRef, useState } from "react";
 import type { Failure } from "@/components/meal-builder/FailureBar";
 import { useSaveMealTemplate } from "@/hooks/useTemplates";
+import { useInView } from "@/hooks/useInView";
 import { useToast } from "@/hooks/use-toast";
 import type { TemplateWork } from "@/hooks/useTemplateDraft";
-import { onThisPage } from "@/lib/leave-guard";
-import { retargetNote, TwoShared, twinOf, type MealTemplateItem, type SaveResult, type TemplateToSave } from "@/lib/meal-template-save";
+import { NotChecked, retargetNote, templateValues, sharedBeside, TwoShared, type MealTemplateItem, type SaveResult, type TemplateToSave, type Values } from "@/lib/meal-template-save";
 import { samePlan } from "@/lib/nutrition/draft";
 import { pairLabel } from "@/lib/nutrition/template-library";
 import type { Targets } from "@/lib/nutrition/types";
@@ -23,6 +23,8 @@ export type Question =
   | { kind: "delete" };
 
 export interface TemplateSavingProps {
+  /** The coach who is signed in. */
+  userId: string;
   id: string;
   /** null: shared. */
   coachId: string | null;
@@ -34,18 +36,13 @@ export interface TemplateSavingProps {
 }
 
 /** Saving a template, sharing a copy of it, and every way in which that can need an answer first. */
-export function useTemplateSaving({ id, coachId, work, shared, onOpen }: TemplateSavingProps) {
+export function useTemplateSaving({ userId, id, coachId, work, shared, onOpen }: TemplateSavingProps) {
   const { toast } = useToast();
   const mutation = useSaveMealTemplate();
   const [question, setQuestion] = useState<Question | null>(null);
   const [failure, setFailure] = useState<(Failure & { retry: () => void }) | null>(null);
   const [justSaved, setJustSaved] = useState(false);
-  /** False once this template is closed or the coach is on another page: then a message has to say how it ended. */
-  const inView = useRef<() => boolean>(() => true);
-  useEffect(() => {
-    inView.current = onThisPage();
-    return () => { inView.current = () => false; };
-  }, []);
+  const inView = useInView();
 
   const { draft, opened, dirty } = work;
   const pair = { calories: draft.targets.calories, dietType: draft.dietType };
@@ -63,19 +60,29 @@ export function useTemplateSaving({ id, coachId, work, shared, onOpen }: Templat
   // A failure is about changes that couldn't be saved. Once those are gone, it has nothing to say.
   useEffect(() => { if (!dirty) setFailure(null); }, [dirty]);
 
+  /** What was sent without a clear answer, for each template. A row that has it now is this coach's own, not someone else's change. */
+  const tried = useRef(new Map<string, Values[]>());
+
   const attempt = async (template: TemplateToSave, from: MealTemplateItem | null, retry: () => void): Promise<SaveResult | null> => {
     setFailure(null);
-    try { return await mutation.mutateAsync({ template, opened: from }); } catch (error) {
-      const kept = readKept(id) ? "Your changes are kept on this device." : "Keep this page open: your changes aren't kept on this device.";
-      const message = error instanceof TwoShared ? error.message : `${error instanceof TimedOut ? "Couldn't confirm that the template was saved." : "Couldn't save the template."} ${kept}`;
-      if (inView.current()) setFailure({ message, detail: null, retry }); else toast({ variant: "destructive", title: `Couldn't save “${template.name}”.`, description: message, duration: Infinity });
+    const before = tried.current.get(template.id) ?? [];
+    try {
+      const result = await mutation.mutateAsync({ template, opened: from, tried: before });
+      if (result.ok) tried.current.delete(template.id);   // a refused save can leave the row where an earlier try put it
+      return result;
+    } catch (error) {
+      tried.current.set(template.id, [...before, templateValues(template)]);
+      const kept = readKept(userId, id) ? "Your changes are kept on this device." : "Keep this page open: your changes aren't kept on this device.";
+      const landed = error instanceof TwoShared || error instanceof NotChecked;   // saved, and still not right: the message says how
+      const message = landed ? (error as Error).message : `${error instanceof TimedOut ? "Couldn't confirm that the template was saved." : "Couldn't save the template."} ${kept}`;
+      if (inView()) setFailure({ message, detail: null, retry }); else toast({ variant: "destructive", title: landed ? `“${template.name}” needs another look.` : `Couldn't save “${template.name}”.`, description: message, duration: Infinity });
       return null;
     }
   };
 
   /** What a refused save asks. Nothing was saved, and nothing is lost: the changes stay where they are. */
   const ask = (result: Exclude<SaveResult, { ok: true }>, copy: TemplateToSave | null) => {
-    if (!inView.current()) {
+    if (!inView()) {
       toast({ variant: "destructive", title: `“${name}” wasn't saved.`, description: "Something about it was changed by someone else. Your changes are kept on this device: open the template to go on.", duration: Infinity });
     } else if (result.why === "refused") {
       setFailure({ message: "You don't have permission to change this template.", detail: null, retry: () => void latest.current?.save() });
@@ -96,9 +103,9 @@ export function useTemplateSaving({ id, coachId, work, shared, onOpen }: Templat
     if (!result) return false;
     if (!result.ok) { ask(result, null); return false; }
     // Also when this page has gone: what is kept on the device must know about the save.
-    const kept = readKept(id);
-    if (kept && kept.name.trim() === work.name.trim() && samePlan(kept.draft, draft)) clearKept(id);
-    else if (kept) writeKept({ ...kept, opened: result.saved });
+    const kept = readKept(userId, id);
+    if (kept && kept.name.trim() === work.name.trim() && samePlan(kept.draft, draft)) clearKept(userId, id);
+    else if (kept) writeKept(userId, { ...kept, opened: result.saved });
     if (!work.name.trim()) work.setName(name);
     last.current = result.saved;
     work.follow(result.saved, "keep edits");
@@ -106,7 +113,9 @@ export function useTemplateSaving({ id, coachId, work, shared, onOpen }: Templat
     return true;
   };
 
-  const twin = coachId === null && !(opened && opened.caloriesTarget === plan.targets.calories && opened.dietType === plan.dietType) ? twinOf(id, pair, shared) : null;
+  const twin = coachId === null && !(opened && opened.caloriesTarget === plan.targets.calories && opened.dietType === plan.dietType) ? sharedBeside(id, { caloriesTarget: plan.targets.calories, dietType: plan.dietType }, shared)[0] ?? null : null;
+  /** What moving the row `from` to what is on screen does to clients. null when it doesn't move. */
+  const moveNote = (from: MealTemplateItem) => retargetNote(from, pair, sharedBeside(id, from, shared));
 
   const sent = mutation.isPending ? mutation.variables?.template : undefined;
   /** What is on screen is exactly what is on its way. */
@@ -118,7 +127,7 @@ export function useTemplateSaving({ id, coachId, work, shared, onOpen }: Templat
       const landed = await running.current;
       if (sending || !landed) return landed;
     }
-    const note = last.current && !twin ? retargetNote(last.current, pair) : null;
+    const note = last.current && !twin ? moveNote(last.current) : null;
     if (note) { setQuestion({ kind: "retarget", note }); return false; }
     return send(last.current);
   };
@@ -133,8 +142,13 @@ export function useTemplateSaving({ id, coachId, work, shared, onOpen }: Templat
     else ask(result, copy);
   };
 
-  /** Puts this plan in the place of the shared template that has its calories and diet type. That row changes, and no other. */
+  /**
+   * Puts this plan in the place of the shared template that has its calories and diet type. That row changes, and no other. A Retry
+   * comes back here: when the plan has other calories or another diet type by then, the coach never agreed to replace anything
+   * with that, so it is a save like any other (T12-18).
+   */
   const replace = async (by: MealTemplateItem, copy: TemplateToSave | null) => {
+    if (!copy && !(by.caloriesTarget === plan.targets.calories && by.dietType === plan.dietType)) { await save(); return; }
     const result = await attempt({ id: by.id, name, plan: copy?.plan ?? plan, coachId: null }, by, () => void latest.current?.replace(by, copy));
     if (!result) return;
     if (!result.ok) {
@@ -143,13 +157,13 @@ export function useTemplateSaving({ id, coachId, work, shared, onOpen }: Templat
       if (copy) await latest.current?.share(copy); else await latest.current?.save();
       return;
     }
-    toast({ title: `“${by.name}” replaced`, description: `“${name}” is now the shared template for ${pairLabel(by.caloriesTarget, by.dietType)}.` });
+    toast({ title: `“${by.name}” replaced`, description: `“${result.saved.name}” is now the shared template for ${pairLabel(result.saved.caloriesTarget, result.saved.dietType)}.` });
     if (copy) return;
     work.discard();                // the template it came from stays as it was saved
     onOpen(by.id);
   };
 
   latest.current = { save, share, replace };
-  return { name, twin, saving: mutation.isPending, sending, justSaved, failure, setFailure, question, setQuestion, save, send, copyToShare, share, replace };
+  return { name, twin, saving: mutation.isPending, sending, justSaved, failure, setFailure, question, setQuestion, moveNote, save, send, copyToShare, share, replace };
 }
 export type TemplateSaving = ReturnType<typeof useTemplateSaving>;

@@ -2,13 +2,13 @@
  * Drives Templates → Meals against the fake Supabase (Task 12): the library, templates on the builder, saving without ever making a second
  * shared template, and giving one plan to several clients.
  */
-import { expect, test, type Page } from '@playwright/test';
+import { expect, test, type Page, type Route } from '@playwright/test';
 import { toPointer, toSaveMeals, toTemplateContent } from '../../client/src/lib/nutrition/plan-io';
 import type { MealPlanDraft } from '../../client/src/lib/nutrition/types';
 import { phoneLines, phoneMeals } from '../fixtures/phone-reader';
 import { FAKE_SUPABASE } from './fake-supabase';
 import { COACH_ID, ITEM_PLAN, PRIYA_ID, SANA_ID, authSession, clientId, type Row } from './fixtures';
-import { NO_PLAN_ID, RPC, addFood, amount, coachPage, day, meal, open, row, storedDraft } from './meal-page';
+import { NO_PLAN_ID, RPC, addFood, amount, coachPage, day, holdPageCode, meal, open, row, storedDraft } from './meal-page';
 
 const coach = coachPage();
 const [VIKRAM_ID, RAHUL_ID] = [clientId(1), clientId(3)];
@@ -40,6 +40,7 @@ const setTargets = async (page: Page, calories: string, diet?: string) => {
   await dialog.getByRole('button', { name: 'Save targets' }).click();
 };
 const KEPT = 'kept on this device';
+const TABLE = `${FAKE_SUPABASE}/rest/v1/meal_templates**`;
 
 const templates = () => coach.tables.meal_templates;
 const byName = (name: string) => templates().find((t) => t.name === name)!;
@@ -334,6 +335,32 @@ test('a new shared template for a taken pair can replace the one that is there',
   await expect(page.getByText('Not saved yet')).toHaveCount(0);
 });
 
+test('T12-18: after a failed Replace, other calories and Retry are a new save: the other template keeps its place', async ({ page }) => {
+  coach.allow('meal_templates');
+  const there = { ...templates().find((t) => t.coach_id === null && t.calories_target === 1400 && t.diet_type === 'Vegetarian')! };
+  await templatesPage(page, 'Shared');
+  await page.getByRole('button', { name: 'New template' }).click();
+  await setTargets(page, '1400', 'Vegetarian');
+  await nameField(page).fill('Better 1400');
+  await save(page).click();
+  const fail = (route: Route) => (route.request().method() === 'GET' ? route.fallback() : route.abort('failed'));
+  await page.route(TABLE, fail);
+  await page.getByRole('dialog').getByRole('button', { name: 'Replace “Option 2: ~1400 Kcals”' }).click();
+  await expect(header(page).getByRole('alert')).toContainText("Couldn't save the template.");
+  // The same calories: Retry still replaces, because that is what the coach agreed to.
+  await page.getByRole('button', { name: 'Retry' }).click();
+  await expect(header(page).getByRole('alert')).toContainText("Couldn't save the template.");
+  await page.unroute(TABLE, fail);
+  await page.getByRole('button', { name: 'Edit targets' }).click();
+  await setTargets(page, '1450');
+  await page.getByRole('button', { name: 'Retry' }).click();
+  await expect(status(page)).toHaveText('Saved just now');
+  expect(templates().find((t) => t.id === there.id)).toEqual(there);
+  expect(byName('Better 1400')).toMatchObject({ calories_target: 1450, diet_type: 'Vegetarian', coach_id: null });
+  expect(new Set(sharedPairs()).size).toBe(19);
+  await expect(page.getByText('is now the shared template for 1,400 kcal Vegetarian')).toHaveCount(0);
+});
+
 test('replacing: when the shared one was moved in the meantime, nothing of it is taken', async ({ page }) => {
   coach.allow('meal_templates');
   await templatesPage(page, 'Shared');
@@ -349,6 +376,63 @@ test('replacing: when the shared one was moved in the meantime, nothing of it is
   expect(templates().find((t) => t.id === there.id)).toMatchObject({ name: 'Option 2: ~1400 Kcals', calories_target: 1450 });
   expect(byName('Better 1400')).toMatchObject({ calories_target: 1400, coach_id: null });
   expect(new Set(sharedPairs()).size).toBe(sharedPairs().length);
+});
+
+test('I1: a second shared template that couldn’t be taken back is not forgotten by Retry', async ({ page }) => {
+  coach.allow('meal_templates');
+  await templatesPage(page, 'Shared');
+  await page.getByRole('button', { name: 'New template' }).click();
+  await setTargets(page, '1450', 'Vegetarian');
+  await nameField(page).fill('Mine 1450');
+  let offline = true;
+  await page.route(TABLE, async (route) => {
+    if (route.request().method() === 'DELETE' && offline) return route.abort('failed');
+    if (route.request().method() === 'POST') addShared({ calories_target: 1450, diet_type: 'Vegetarian' });   // someone else, at the same moment
+    return route.fallback();
+  });
+  await save(page).click();
+  const alert = header(page).getByRole('alert');
+  await expect(alert).toContainText('There are now two shared templates for 1,450 kcal Vegetarian: “Mine 1450” and “Theirs”.');
+  await page.getByRole('button', { name: 'Retry' }).click();
+  await expect(page.getByRole('button', { name: 'Retry' })).toBeEnabled();
+  await expect(alert).toContainText('There are now two shared templates for 1,450 kcal Vegetarian');
+  await expect(status(page)).not.toHaveText('Saved just now');
+  offline = false;
+  await page.getByRole('button', { name: 'Retry' }).click();
+  await expect(page.getByRole('dialog', { name: '1,450 kcal Vegetarian already has a shared template' })).toContainText('That is “Theirs”.');
+  expect(sharedPairs().filter((p) => p === '1450 Vegetarian')).toHaveLength(1);
+  expect(byName('Mine 1450')).toBeUndefined();
+});
+
+test('I1: when the look after saving fails, that is said, and Retry looks again', async ({ page }) => {
+  coach.allow('meal_templates');
+  await templatesPage(page, 'Shared');
+  await page.getByRole('button', { name: 'New template' }).click();
+  await setTargets(page, '1450', 'Vegetarian');
+  await nameField(page).fill('Mine 1450');
+  let offline = true;
+  await page.route(TABLE, async (route) => (offline && route.request().method() === 'GET' && coach.writes.length > 0 ? route.abort('failed') : route.fallback()));
+  await save(page).click();
+  await expect(header(page).getByRole('alert')).toContainText('“Mine 1450” is saved, but we couldn\'t check whether someone else shared a template for 1,450 kcal Vegetarian at the same moment.');
+  offline = false;
+  await page.getByRole('button', { name: 'Retry' }).click();
+  await expect(status(page)).toHaveText('Saved just now');
+  await expect(header(page).getByRole('alert')).toHaveCount(0);
+  expect(coach.writes.map((w) => w.method)).toEqual(['POST']);
+});
+
+test('T12-22: the database’s refusal of a second shared one is the question who has the pair', async ({ page }) => {
+  coach.allow('meal_templates');
+  await templatesPage(page, 'Shared');
+  await page.getByRole('button', { name: 'New template' }).click();
+  await setTargets(page, '1450', 'Vegetarian');
+  await page.route(TABLE, async (route) => {
+    if (route.request().method() !== 'POST') return route.fallback();
+    addShared({ calories_target: 1450, diet_type: 'Vegetarian' });
+    return route.fulfill({ status: 409, json: { code: '23505', details: null, hint: null, message: 'duplicate key value violates unique constraint "meal_templates_one_shared_per_pair"' } });
+  });
+  await save(page).click();
+  await expect(page.getByRole('dialog', { name: '1,450 kcal Vegetarian already has a shared template' })).toContainText('That is “Theirs”.');
 });
 
 test('sharing a copy: refused for a taken pair, with a free value it goes, and the coach’s own stays', async ({ page }) => {
@@ -369,6 +453,25 @@ test('sharing a copy: refused for a taken pair, with a free value it goes, and t
   expect(templates().filter((t) => t.name === 'Riya lean 1600').map((t) => [t.coach_id, t.calories_target])).toEqual([[COACH_ID, 1600], [null, 1550]]);
   expect(templates().find((t) => t.id === own.id)).toEqual(own);
   expect(new Set(sharedPairs()).size).toBe(19);
+});
+
+test('a coach’s own food: sharing says that other coaches’ checks only see its name', async ({ page }) => {
+  coach.allow('meal_templates');
+  addItemTemplate();
+  const food = ITEMS.meals.flatMap((m) => m.items)[0];
+  coach.tables.food_items = coach.tables.food_items.map((f) => (f.id === food.food_id ? { ...f, coach_id: COACH_ID } : f));
+  const note = `${food.food_name} is a coach's own food. Other coaches' diet and allergy checks see only its name, so they can miss what is in it.`;
+  await templatesPage(page);
+  await card(page, /Riya canteen days/).click();
+  await expect(header(page)).not.toContainText(note);                      // it is only the coach's own so far
+  await menu(page, 'Share a copy with all coaches');
+  await expect(page.getByRole('dialog')).toContainText(note);
+  await page.getByRole('dialog').getByRole('button', { name: 'Share a copy' }).click();
+  await expect(page.getByRole('region', { name: /^Notifications/ })).toContainText('is now the shared template');
+  await back(page).click();
+  await page.getByRole('tab', { name: 'Shared' }).click();
+  await card(page, /Riya canteen days/).click();
+  await expect(header(page)).toContainText(note);
 });
 
 test('a template someone else changed or deleted meanwhile is never overwritten without a word', async ({ page }) => {
@@ -426,6 +529,28 @@ test('deleting a shared template says what clients lose', async ({ page }) => {
   expect(sharedPairs()).not.toContain('1600 Vegetarian');
 });
 
+test('minor 5: with two shared templates for a pair, deleting one is said to repair it', async ({ page }) => {
+  coach.allow('meal_templates');
+  await templatesPage(page, 'Shared');
+  addShared({ calories_target: 1600, diet_type: 'Vegetarian' });
+  await templatesPage(page, 'Shared');
+  await card(page, /~1600 Kcals.*Vegetarian/).first().click();
+  await menu(page, 'Delete template');
+  await expect(page.getByRole('dialog')).toContainText('Once this one is deleted, they see “Theirs”.');
+  await expect(page.getByRole('dialog')).not.toContainText('they see no plan');
+});
+
+test('minor 1: "Save yours over it" says what clients lose when that moves the shared template', async ({ page }) => {
+  coach.allow('meal_templates');
+  await templatesPage(page, 'Shared');
+  await card(page, /~1600 Kcals.*Vegetarian/).first().click();
+  await nameField(page).fill('Mine');
+  patch('Option 3: ~1600 Kcals', {});
+  coach.tables.meal_templates = templates().map((t) => (t.coach_id === null && t.calories_target === 1600 && t.diet_type === 'Vegetarian' ? { ...t, calories_target: 1650, updated_at: '2026-12-19T04:44:00' } : t));
+  await save(page).click();
+  await expect(page.getByRole('dialog', { name: /was changed by someone else$/ })).toContainText('Saving yours over it moves the template to 1,600 kcal Vegetarian. Clients with a 1,650 kcal Vegetarian target and no plan of their own see this template in the app. After this change they see no plan.');
+});
+
 test('"Save now" while leaving asks first when clients would lose a template, and stays', async ({ page }) => {
   coach.allow('meal_templates');
   await templatesPage(page, 'Shared');
@@ -469,7 +594,7 @@ test('a save that is still on its way: leaving says so, and a failure is told wh
 });
 
 test('a coach without the permission can use a shared template but not change it', async ({ page }) => {
-  coach.tables.users = coach.tables.users.map((u) => (u.id === COACH_ID ? { ...u, can_edit_global_templates: false } : u));
+  mayNotShare();
   await templatesPage(page, 'Shared');
   await expect(page.getByRole('button', { name: 'New template' })).toHaveCount(0);
   await card(page, /~1600 Kcals.*Vegetarian/).first().click();
@@ -485,6 +610,102 @@ test('a coach without the permission can use a shared template but not change it
   expect(coach.writes).toEqual([]);
 });
 
+/** The answer to "may this coach change shared templates" fails until `ok` is called. */
+const permissionFails = async (page: Page) => {
+  let failing = true;
+  await page.route(/\/rest\/v1\/users\?select=can_edit_global_templates/, (route) => (failing ? route.abort('failed') : route.fallback()));
+  return { ok: () => { failing = false; } };
+};
+const mayNotShare = () => { coach.tables.users = coach.tables.users.map((u) => (u.id === COACH_ID ? { ...u, can_edit_global_templates: false } : u)); };
+/** A new shared template with a food in it, not saved, and the library after a reload. */
+const unsavedShared = async (page: Page) => {
+  await templatesPage(page, 'Shared');
+  await page.getByRole('button', { name: 'New template' }).click();
+  await setTargets(page, '1450', 'Vegetarian');
+  await nameField(page).fill('Mine 1450');
+  await addFood(page, 'Lunch', 'rice raw');
+  await expect(status(page)).toHaveText(`Not saved yet · ${KEPT}`);
+};
+
+test('minor 3: what another coach has not saved on this computer isn’t in the library, and stays theirs', async ({ page }) => {
+  await unsavedShared(page);
+  const theirs = 'dawnage-template-draft:someone-else';
+  await page.evaluate(([mine, other]) => {                                 // as if another coach had made it here
+    const key = Object.keys(localStorage).find((k) => k.startsWith(mine))!;
+    localStorage.setItem(`${other}:${key.slice(mine.length)}`, localStorage.getItem(key)!);
+  }, [`dawnage-template-draft:${COACH_ID}:`, theirs]);
+  await back(page).click();
+  await page.getByRole('dialog').getByRole('button', { name: 'Discard' }).click();
+  await expect(library(page)).toHaveCount(18);
+  await expect(card(page, /Mine 1450/)).toHaveCount(0);
+  expect(await page.evaluate((k) => Object.keys(localStorage).filter((x) => x.startsWith(k)).length, theirs)).toBe(1);
+});
+
+test('I9: when the permission can’t be read, an unsaved shared template isn’t called deleted, and Retry opens it', async ({ page }) => {
+  await unsavedShared(page);
+  const permission = await permissionFails(page);
+  await templatesPage(page, 'Shared');
+  const notice = page.getByRole('alert').filter({ hasText: 'We couldn\'t check whether you can change shared templates.' });
+  await expect(notice).toBeVisible();                                      // it says why "New template" is missing
+  await expect(page.getByRole('button', { name: 'New template' })).toHaveCount(0);
+  await card(page, /Mine 1450.*Not saved yet/).click();
+  await expect(page.getByRole('heading', { name: '“Mine 1450” isn\'t saved yet' })).toBeVisible();
+  await expect(notice).toContainText('Your changes are still kept on this device.');
+  await expect(page.getByText(/Someone deleted it|doesn't exist any more/)).toHaveCount(0);
+  permission.ok();
+  await notice.getByRole('button', { name: 'Retry' }).click();
+  await expect(nameField(page)).toHaveValue('Mine 1450');
+  await expect(amount(page, 'Rice, raw')).toBeVisible();
+  await back(page).click();
+  await page.getByRole('dialog').getByRole('button', { name: 'Keep for later' }).click();
+  await expect(page.getByRole('button', { name: 'New template' })).toBeVisible();
+  await expect(notice).toHaveCount(0);
+});
+
+test('I9: a shared template with unsaved changes says that they are there, and Retry brings them back', async ({ page }) => {
+  await templatesPage(page, 'Shared');
+  await card(page, /~1600 Kcals.*Vegetarian/).first().click();
+  await nameField(page).fill('Renamed 1600');
+  const permission = await permissionFails(page);
+  await templatesPage(page, 'Shared');
+  await card(page, /~1600 Kcals.*Unsaved changes/).click();
+  await expect(page.getByRole('heading', { name: 'Option 3: ~1600 Kcals' })).toBeVisible();
+  const notice = page.getByRole('alert');
+  await expect(notice).toContainText('We couldn\'t check whether you can change shared templates. Your changes are still kept on this device.');
+  permission.ok();
+  await notice.getByRole('button', { name: 'Retry' }).click();
+  await expect(nameField(page)).toHaveValue('Renamed 1600');
+});
+
+test('I9: changes to a shared template by a coach who may no longer change it can be copied, and are not lost', async ({ page }) => {
+  coach.allow('meal_templates');
+  await unsavedShared(page);
+  await back(page).click();
+  await page.getByRole('dialog').getByRole('button', { name: 'Keep for later' }).click();
+  await card(page, /~1600 Kcals.*Vegetarian/).first().click();
+  await nameField(page).fill('Renamed 1600');
+  mayNotShare();
+  await templatesPage(page, 'Shared');
+  await card(page, /Mine 1450.*Not saved yet/).click();
+  const notice = page.getByRole('alert');
+  await expect(notice).toContainText('You can\'t change shared templates. Your changes are still kept on this device: copy them to go on with a template of your own.');
+  await notice.getByRole('button', { name: 'Copy to your templates' }).click();
+  await expect(nameField(page)).toHaveValue('Mine 1450 (copy)');
+  await expect(amount(page, 'Rice, raw')).toBeVisible();
+  await save(page).click();
+  await expect(status(page)).toHaveText('Saved just now');
+  expect(byName('Mine 1450 (copy)')).toMatchObject({ coach_id: COACH_ID, calories_target: 1450 });
+  await back(page).click();
+  await page.getByRole('tab', { name: 'Shared' }).click();
+  await expect(card(page, /~1600 Kcals.*Unsaved changes/)).toBeVisible();
+  await expect(card(page, /Mine 1450/)).toHaveCount(0);                    // it lives on as the copy
+  // One that is saved: what everyone has is shown, and the changes can be copied.
+  await card(page, /~1600 Kcals.*Unsaved changes/).click();
+  await expect(page.getByRole('heading', { name: 'Option 3: ~1600 Kcals' })).toBeVisible();
+  await notice.getByRole('button', { name: 'Copy to your templates' }).click();
+  await expect(nameField(page)).toHaveValue('Renamed 1600 (copy)');
+});
+
 // ------------------------------------------------------------------------------------------- assigning
 
 const pick = async (page: Page, ...names: string[]) => {
@@ -494,9 +715,11 @@ const pick = async (page: Page, ...names: string[]) => {
 };
 const listed = (page: Page, name: string) => page.getByRole('dialog').getByRole('listitem', { name });
 const sentTo = () => coach.writes.filter((w) => w.table === 'rpc/save_meal_plan').map((w) => (w.body as { p_client: string }).p_client);
+/** The database answers that it didn't save. */
 const failFor = (page: Page, id: string, times = 1) => {
   let left = times;
-  return page.route(RPC, (route) => ((route.request().postDataJSON() as { p_client: string }).p_client === id && left-- > 0 ? route.abort('failed') : route.fallback()));
+  return page.route(RPC, (route) => ((route.request().postDataJSON() as { p_client: string }).p_client === id && left-- > 0
+    ? route.fulfill({ status: 500, headers: { 'access-control-allow-origin': '*' }, json: { code: '57014', message: 'canceling statement due to statement timeout', details: null, hint: null } }) : route.fallback()));
 };
 
 test('assigning to three clients: whose plan goes is shown first, one fails, and Retry sends only that one', async ({ page }) => {
@@ -589,8 +812,11 @@ test('warnings by name: an allergy, another diet type, and changes kept on this 
   await card(page, /Riya canteen days/).click();
   await page.getByRole('button', { name: 'Assign to clients' }).click();
   await pick(page, 'Asha Rao', 'Sana Qureshi', 'Priya Nair', 'Neha Kapoor', 'Vikram Shah');
-  const first = page.getByRole('region', { name: 'Check these first (3)' });
-  await expect(first.getByRole('listitem')).toHaveText([/Asha Rao/, /Neha Kapoor/, /Sana Qureshi/]);
+  // The prawns in an Eggetarian plan concern everyone, whether their diet type is that one (Priya) or not known (Vikram).
+  const first = page.getByRole('region', { name: 'Check these first (5)' });
+  await expect(first.getByRole('listitem')).toHaveText([/Asha Rao/, /Neha Kapoor/, /Priya Nair/, /Sana Qureshi/, /Vikram Shah/]);
+  await expect(page.getByRole('dialog').getByText('Labelled Eggetarian, but has Prawns (100 g).')).toBeVisible();
+  await expect(listed(page, 'Priya Nair')).toContainText('Not eggetarian: Prawns (100 g)');
   await expect(listed(page, 'Asha Rao')).toContainText('Allergic to prawns: Prawns (100 g)');
   await expect(listed(page, 'Neha Kapoor')).toContainText("Allergies couldn't be read, so they aren't checked");
   await expect(listed(page, 'Sana Qureshi')).toContainText('Vegetarian now, this plan is Eggetarian: Whole egg, Prawns (100 g)');
@@ -602,6 +828,43 @@ test('warnings by name: an allergy, another diet type, and changes kept on this 
   await expect(page.getByRole('dialog').getByRole('status').first()).toHaveText('4 clients have the new plan.');
   expect(sentTo().sort()).toEqual([PRIYA_ID, SANA_ID, NO_PLAN_ID, VIKRAM_ID].sort());
   expect((await storedDraft(page, PRIYA_ID))?.meals[2].items[0].quantity).toBe(90);   // still there, as promised
+});
+
+test('T12-12, T12-14: allergies by family, the client’s own words, and nobody unanswered under "No warnings"', async ({ page }) => {
+  const long = `Lactose intolerant. ${'It started when I was small and comes back every winter. '.repeat(4)}Penicillin too.`;
+  const said: [string, string][] = [[VIKRAM_ID, 'Nuts'], [RAHUL_ID, long], [SANA_ID, 'dust,\npenicillin'], [NO_PLAN_ID, 'Not that I know of']];
+  coach.tables.onboarding_questionnaire = said.map(([user_id, q64], n) => ({ id: `q${n}`, user_id, created_at: '2026-12-01T10:00:00', answers: JSON.stringify({ q64 }) }));
+  coach.tables.users = coach.tables.users.map((u) => (u.id === SANA_ID ? { ...u, active_meal_plan: null } : u));
+  addItemTemplate();
+  await templatesPage(page);
+  await card(page, /Riya canteen days/).click();
+  await page.getByRole('button', { name: 'Assign to clients' }).click();
+  await pick(page, 'Vikram Shah', 'Rahul Iyer', 'Sana Qureshi', 'Priya Nair', 'Neha Kapoor');
+  await expect(page.getByRole('region', { name: 'Check these first (3)' }).getByRole('listitem')).toHaveText([/Rahul Iyer/, /Vikram Shah/, /Sana Qureshi/]);
+  await expect(page.getByRole('region', { name: 'No allergy answer on file (1)' }).getByRole('listitem')).toHaveText([/Priya Nair/]);
+  await expect(page.getByRole('region', { name: 'No warnings (1)' }).getByRole('listitem')).toHaveText([/Neha Kapoor/]);
+  await expect(listed(page, 'Vikram Shah')).toContainText('Allergic to nuts: Almonds');
+  await expect(listed(page, 'Vikram Shah')).toContainText('Wrote “Nuts” about allergies.');
+  await expect(listed(page, 'Sana Qureshi')).toContainText('Wrote “dust, penicillin” about allergies. No food here matches by name.');
+  await expect(listed(page, 'Rahul Iyer')).toContainText('Allergic to lactose: Low fat milk, Curd (dahi)');
+  await expect(listed(page, 'Rahul Iyer')).not.toContainText('Penicillin');
+  await listed(page, 'Rahul Iyer').getByRole('button', { name: 'Show all' }).click();
+  await expect(listed(page, 'Rahul Iyer')).toContainText('Penicillin too.” about allergies.');
+});
+
+test('T12-15: a plan labelled Vegetarian with chicken in it is pointed out, to read and to assign', async ({ page }) => {
+  coach.tables.meal_templates = templates().map((t) => (t.name === 'Option 3: ~1600 Kcals' && t.diet_type === 'Vegetarian'
+    ? { ...t, content: JSON.stringify({ breakfast: { description: 'Chicken Breast (100 g), Egg Whites (2 pcs)', calories: 200, protein: 40, carbs: 1, fats: 3 } }) } : t));
+  coach.tables.users = coach.tables.users.map((u) => ({ ...u, ...(u.id === SANA_ID ? { active_meal_plan: JSON.stringify({ calories: 1600, dietType: 'Vegetarian' }) } : {}), can_edit_global_templates: false }));
+  await templatesPage(page, 'Shared');
+  await card(page, /~1600 Kcals.*Vegetarian/).first().click();
+  const says = 'Labelled Vegetarian, but has Chicken Breast (100 g) and Egg Whites (2 pcs).';
+  await expect(page.getByRole('region', { name: 'Meals' })).toContainText(says);
+  await page.getByRole('button', { name: 'Assign to clients' }).click();
+  await pick(page, 'Sana Qureshi', 'Neha Kapoor');
+  await expect(page.getByRole('dialog').getByText(says)).toBeVisible();
+  await expect(listed(page, 'Sana Qureshi')).toContainText('Not vegetarian: Chicken Breast (100 g), Egg Whites (2 pcs)');
+  await expect(listed(page, 'Neha Kapoor')).toContainText('Not vegetarian: Chicken Breast (100 g), Egg Whites (2 pcs)No diet type on file.');
 });
 
 test('the answer of a save is lost: the client’s own plan decides who has it', async ({ page }) => {
@@ -621,9 +884,37 @@ test('the answer of a save is lost: the client’s own plan decides who has it',
     await route.abort('failed');
   });
   await page.getByRole('button', { name: 'Assign to 2 clients' }).click();
-  await expect(page.getByRole('dialog').getByRole('status').first()).toHaveText("1 of 2 clients has the new plan. We couldn't check which plan Neha Kapoor has.");
+  await expect(page.getByRole('dialog').getByRole('status').first()).toHaveText("1 of 2 clients has the new plan. We couldn't confirm that Neha Kapoor has the new plan.");
   await expect(listed(page, 'Rahul Iyer')).toContainText('Has the new plan');
   await expect(page.getByRole('button', { name: 'Retry 1 client' })).toBeEnabled();
+});
+
+test('T12-16: a lost connection is never "Nothing changed", also when a Retry is stopped', async ({ page }) => {
+  coach.allow('rpc/save_meal_plan');
+  addItemTemplate();
+  await templatesPage(page);
+  await card(page, /Riya canteen days/).click();
+  await page.getByRole('button', { name: 'Assign to clients' }).click();
+  const five = ['Vikram Shah', 'Karan Malhotra', 'Rahul Iyer', 'Neha Kapoor', 'Arjun Mehta'];
+  await pick(page, ...five);
+  const dialog = page.getByRole('dialog');
+  await page.route(RPC, (route) => route.abort('failed'));
+  await dialog.getByRole('button', { name: 'Assign to 5 clients' }).click();
+  await expect(dialog.getByRole('status').first()).toHaveText(/^We couldn't confirm that .* have the new plan\.$/);
+  await expect(dialog.getByText('Nothing changed')).toHaveCount(0);
+  await expect(dialog.getByRole('listitem').filter({ hasText: "Couldn't confirm that they have it" })).toHaveCount(5);
+  // Three go out again and wait. The coach stops: those three still end, and nobody knows more about the other two.
+  const held: (() => Promise<void>)[] = [];
+  await page.unroute(RPC);
+  await page.route(RPC, (route) => { held.push(() => route.fallback()); });
+  await dialog.getByRole('button', { name: 'Retry 5 clients' }).click();
+  await expect.poll(() => held.length).toBe(3);
+  await dialog.getByRole('button', { name: 'Stop' }).click();
+  await Promise.all(held.map((go) => go()));
+  await expect(dialog.getByRole('status').first()).toHaveText(/^3 of 5 clients have the new plan\. We couldn't confirm that .* have the new plan\.$/);
+  await expect(dialog.getByRole('listitem').filter({ hasText: "Couldn't confirm that they have it" }).filter({ hasText: 'Not sent again: you stopped it.' })).toHaveCount(2);
+  await expect(dialog.getByText('Nothing changed')).toHaveCount(0);
+  await expect(dialog.getByRole('button', { name: 'Retry 2 clients' })).toBeEnabled();
 });
 
 test('nothing goes out before everything about the clients has been read', async ({ page }) => {
@@ -640,6 +931,33 @@ test('nothing goes out before everything about the clients has been read', async
   await expect(listed(page, 'Asha Rao')).toBeVisible();
   await expect(page.getByRole('button', { name: 'Assign to 1 client' })).toBeEnabled();
   expect(coach.writes).toEqual([]);
+});
+
+test('I3: a run that ends while the next page is still loading says how it ended', async ({ page }) => {
+  coach.allow('rpc/save_meal_plan');
+  addItemTemplate();
+  await page.addInitScript(() => {                                       // the clients page comes before this one, and its code isn't loaded yet
+    if (location.pathname !== '/coach/templates' || history.state === 'here') return;
+    history.replaceState(null, '', '/coach/clients');
+    history.pushState('here', '', '/coach/templates');
+  });
+  await templatesPage(page);
+  await card(page, /Riya canteen days/).click();
+  await page.getByRole('button', { name: 'Assign to clients' }).click();
+  await pick(page, 'Rahul Iyer');
+  let release = () => {};
+  const held = new Promise<void>((resolve) => { release = resolve; });
+  await page.route(RPC, async (route) => { await held; await route.abort('failed'); });
+  const loaded = await holdPageCode(page, 'CoachClientsPage');
+  await page.getByRole('button', { name: 'Assign to 1 client' }).click();
+  await expect(page.getByRole('button', { name: 'Stop' })).toBeVisible();
+  await page.goBack();
+  await expect(page).toHaveURL(/\/coach\/clients$/);
+  release();
+  await expect(page.getByText("We couldn't confirm that Rahul Iyer has the new plan.").first()).toBeVisible();
+  loaded();
+  await expect(page.getByRole('heading', { name: 'Clients', level: 1 })).toBeVisible();
+  await expect(page.getByRole('region', { name: /^Notifications/ })).toContainText("We couldn't confirm that Rahul Iyer has the new plan.");
 });
 
 test('150 clients: search, choose all that match, a few at a time, stop, and one message when the coach has left', async ({ page }) => {
@@ -689,6 +1007,69 @@ test('150 clients: search, choose all that match, a few at a time, stop, and one
   expect(sentTo()).toHaveLength(158);                                    // nobody twice
 });
 
+test('minor 2: a chosen client who left the coach’s list doesn’t hold up the others', async ({ page }) => {
+  addItemTemplate();
+  await templatesPage(page);
+  await card(page, /Riya canteen days/).click();
+  await page.getByRole('button', { name: 'Assign to clients' }).click();
+  const dialog = page.getByRole('dialog');
+  for (const name of ['Priya Nair', 'Rahul Iyer', 'Neha Kapoor']) await dialog.getByRole('checkbox', { name }).click();
+  coach.tables.users = coach.tables.users.filter((u) => u.id !== RAHUL_ID);
+  await dialog.getByRole('button', { name: 'Check 3 clients' }).click();
+  await expect(dialog.getByRole('alert')).toContainText('A client you chose isn\'t in your list any more. Go back: they are left out there.');
+  await expect(dialog.getByRole('button', { name: 'Retry' })).toHaveCount(0);
+  await dialog.getByRole('button', { name: 'Back' }).click();
+  await expect(dialog.getByText('2 chosen')).toBeVisible();
+  await dialog.getByRole('button', { name: 'Check 2 clients' }).click();
+  await expect(dialog.getByRole('button', { name: 'Assign to 2 clients' })).toBeEnabled();
+});
+
+test('minor 4: once the coach has signed out, no message names a client', async ({ page }) => {
+  coach.allow('rpc/save_meal_plan');
+  addItemTemplate();
+  await page.goto('/coach/clients');
+  await expect(page.getByText('Priya Nair').first()).toBeVisible();
+  await page.getByRole('navigation', { name: 'Main' }).getByRole('link', { name: 'Templates', exact: true }).click();
+  await page.getByRole('tab', { name: 'Meal Plan' }).click();
+  await card(page, /Riya canteen days/).click();
+  await page.getByRole('button', { name: 'Assign to clients' }).click();
+  await pick(page, 'Priya Nair', 'Rahul Iyer');
+  let release = () => {};
+  const held = new Promise<void>((resolve) => { release = resolve; });
+  await page.route(RPC, async (route) => { await held; return route.fulfill({ status: 401, headers: { 'access-control-allow-origin': '*' }, json: { code: '42501', message: 'permission denied', details: null, hint: null } }); });
+  await page.getByRole('dialog').getByRole('button', { name: 'Assign to 2 clients' }).click();
+  await page.goBack();
+  await expect(page).toHaveURL(/\/coach\/clients$/);
+  await page.getByRole('button', { name: 'Account menu' }).click();
+  await page.getByRole('menuitem', { name: 'Sign out' }).click();
+  await expect(page).toHaveURL(/\/login$/);
+  release();
+  const messages = page.getByRole('region', { name: /^Notifications/ });
+  await expect(messages).toContainText('Not every client has the new plan');
+  await expect(messages).toContainText('Nothing changed for 2 clients.');
+  await expect(page.locator('body')).not.toContainText(/Priya|Rahul/);
+});
+
+test('minor 4: a message that names a client goes when the coach signs out', async ({ page }) => {
+  coach.allow('rpc/save_meal_plan');
+  await open(page, PRIYA_ID, '124 kcal under');
+  await amount(page, 'Rice, raw').fill('80');
+  let release = () => {};
+  const held = new Promise<void>((resolve) => { release = resolve; });
+  await page.route(RPC, async (route) => { await held; return route.abort('failed'); });
+  await page.getByRole('button', { name: 'Publish' }).click();
+  await page.getByRole('navigation', { name: 'Main' }).getByRole('link', { name: 'Clients', exact: true }).click();
+  await page.getByRole('dialog').getByRole('button', { name: 'Leave now' }).click();
+  await expect(page).toHaveURL(/\/coach\/clients$/);
+  release();
+  const messages = page.getByRole('region', { name: /^Notifications/ });
+  await expect(messages).toContainText('Couldn\'t publish Priya');
+  await page.getByRole('button', { name: 'Account menu' }).click();
+  await page.getByRole('menuitem', { name: 'Sign out' }).click();
+  await expect(page).toHaveURL(/\/login$/);
+  await expect(page.locator('body')).not.toContainText('Priya');
+});
+
 // ------------------------------------------------------------------------------------------- from a client's plan
 
 test('"Save as template" makes the coach’s own, without the client’s name', async ({ page }) => {
@@ -723,6 +1104,7 @@ test('"Copy to clients": the source isn’t in the list, and an allergy the plan
   await pick(page, 'Asha Rao', 'Neha Kapoor');
   await expect(page.getByRole('region', { name: 'Check these first (1)' })).toContainText('Allergic to peanuts: Peanut butter');
   await expect(listed(page, 'Asha Rao')).toContainText('Now: 1,600 kcal Eggetarian, published 10 Dec. It will be replaced.');
+  await expect(page.getByRole('dialog')).toContainText("This includes changes to Priya's plan that aren't published yet.");   // M2
   await page.getByRole('button', { name: 'Back' }).click();
   await dialog.getByRole('checkbox', { name: 'Asha Rao' }).click();
   await dialog.getByRole('button', { name: 'Check 1 client' }).click();
@@ -734,6 +1116,14 @@ test('"Copy to clients": the source isn’t in the list, and an allergy the plan
   await open(page, NO_PLAN_ID, 'Published 19 Dec');
   await expect(row(page, 'Peanut butter')).toBeVisible();
   await expect(day(page)).toContainText('/ 1,750');
+});
+
+test('"Copy to clients" of a plan as it is published says nothing about changes', async ({ page }) => {
+  await open(page, PRIYA_ID, '124 kcal under');
+  await page.getByRole('button', { name: 'Copy to clients' }).click();
+  await pick(page, 'Neha Kapoor');
+  await expect(listed(page, 'Neha Kapoor')).toBeVisible();
+  await expect(page.getByRole('dialog')).not.toContainText("aren't published yet");
 });
 
 test('an admin viewing a coach can use that coach’s templates, but not change them', async ({ page }) => {

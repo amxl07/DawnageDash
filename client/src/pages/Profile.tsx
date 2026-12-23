@@ -1,4 +1,5 @@
 import { useState, useEffect, useRef } from "react";
+import { useQueryClient } from "@tanstack/react-query";
 import { Card } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -10,19 +11,24 @@ import { Badge } from "@/components/ui/badge";
 import { User, Mail, Phone, MapPin, Target, Calendar, Activity, Loader2, AlertCircle, Dumbbell } from "lucide-react";
 import { useAuth } from "@/contexts/AuthContext";
 import { supabase } from "@/lib/supabase";
-import { useToast } from "@/hooks/use-toast";
+import { dismissAbout, useToast } from "@/hooks/use-toast";
 import { formatDisplayDate } from "@/lib/date-utils";
 
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { QuestionnaireWizard } from "@/components/QuestionnaireWizard";
 
 import { answerText, parseAnswers, changedAnswers } from '@/lib/questionnaire-data';
-import { saveProfilePatch } from '../../../shared/profile-save';
-import { saveAssessment } from '../../../shared/assessment-save';
+import { profileSettled, saveClientProfile } from '@/lib/client-profile-save';
+import { firstName } from '@/lib/client-facts';
+import { sameSignIn } from '@/lib/signed-in';
+import { withinTime } from '@/lib/time-limit';
+import { useInView } from '@/hooks/useInView';
 
 export default function Profile() {
   const { user, viewedUserId } = useAuth();
   const { toast } = useToast();
+  const queryClient = useQueryClient();
+  const inView = useInView();
   const [isEditing, setIsEditing] = useState(false);
   const [isLoading, setIsLoading] = useState(false);
   const targetUserId = viewedUserId || user?.id;
@@ -57,6 +63,8 @@ export default function Profile() {
       const active = () => identity.current === targetUserId && epoch.current === generation;
       setReady(false); setLoadError(false); setIsEditing(false); setIsLoading(false);
       try {
+        // A save that is still on its way for this person comes first: before that, half of it can be read.
+        await withinTime(10_000, () => profileSettled(targetUserId));
         // Fetch user data
         const { data, error } = await supabase
           .from('users')
@@ -72,11 +80,11 @@ export default function Profile() {
           .from('onboarding_questionnaire')
           .select('answers')
           .eq('user_id', targetUserId)
-          .maybeSingle();
+          .order('created_at', { ascending: false }).limit(1);   // no unique key on user_id: take the latest row
 
         if (!active()) return;
         if (assessmentError) throw assessmentError;
-        const questionnaireAnswers = parseAnswers(questionnaireData?.answers);
+        const questionnaireAnswers = parseAnswers(questionnaireData?.[0]?.answers);
 
         if (data) {
           const profileData = data.profile_data || {};
@@ -124,27 +132,32 @@ export default function Profile() {
   const handleSave = async () => {
     if (!targetUserId || !ready || isLoading) return;
     const userId = targetUserId; const generation = epoch.current;
-    const active = () => identity.current === userId && epoch.current === generation;
-    const snapshot = {...formData};
+    // Whether this form is still there, and whether anyone sees it. The save itself doesn't depend on either.
+    const mounted = () => identity.current === userId && epoch.current === generation;
+    const seen = () => mounted() && inView();
+    const signedIn = sameSignIn();
+    const snapshot = {...formData}; const before = baseline.current;
     const overlap = (form: typeof formData) => ({q14:form.goal,q56:form.injuries,q64:form.allergies,q33:form.workoutDays});
     const extra = (form: typeof formData) => ({timezone:form.timezone,goal:form.goal,injuries:form.injuries,allergies:form.allergies,workoutDays:form.workoutDays,medicalCondition:form.medicalCondition});
     setIsLoading(true);
     try {
-      // Fail closed before either row is changed if assessment cannot be read.
-      const {error:assessmentReadError} = await supabase.from('onboarding_questionnaire').select('id, answers, completed_sections').eq('user_id',userId).maybeSingle();
-      if (!active()) return; if(assessmentReadError) throw assessmentReadError;
-      if (!viewedUserId && snapshot.name !== baseline.current.name) {
-        const {error} = await supabase.auth.updateUser({data:{full_name:snapshot.name}});
-        if (!active()) return; if(error) throw error;
+      await saveClientProfile(userId, {
+        ownName: !viewedUserId && snapshot.name !== before.name ? snapshot.name : undefined,
+        fields: changedAnswers({full_name:before.name,phone_number:before.phone,country:before.country},{full_name:snapshot.name,phone_number:snapshot.phone,country:snapshot.country}),
+        data: changedAnswers(extra(before),extra(snapshot)),
+        answers: changedAnswers(overlap(before),overlap(snapshot)),
+      }, queryClient);
+      dismissAbout(`profile:${userId}`);
+      if (mounted()) { baseline.current=snapshot; setIsEditing(false); }
+      if (seen()) toast({title:'Saved',description:'Profile saved to your account.'});
+    } catch {
+      if (seen()) toast({title:'Could not finish saving',description:'Your edits are still here. Retry to finish updating your profile and assessment.',variant:'destructive'});
+      else {
+        const whose = !signedIn() ? 'a' : viewedUserId ? `${firstName(snapshot.name) ?? 'the client'}'s` : 'your';
+        const warnings = snapshot.allergies !== before.allergies ? 'Allergy warnings may still use the old answer. ' : '';
+        toast({about:`profile:${userId}`,title:`Couldn't finish saving ${whose} profile.`,description:`${warnings}Open Profile again, enter the changes and save.`,variant:'destructive',duration:Infinity});
       }
-      const patch = changedAnswers({full_name:baseline.current.name,phone_number:baseline.current.phone,country:baseline.current.country},{full_name:snapshot.name,phone_number:snapshot.phone,country:snapshot.country});
-      await saveProfilePatch(supabase,userId,patch,changedAnswers(extra(baseline.current),extra(snapshot)),active);
-      if (!active()) return;
-      await saveAssessment(supabase,userId,changedAnswers(overlap(baseline.current),overlap(snapshot)),[],active,{create:false});
-      if (!active()) return;
-      baseline.current=snapshot; setIsEditing(false); toast({title:'Saved',description:'Profile saved to your account.'});
-    } catch { if(active()) toast({title:'Could not finish saving',description:'Your edits are still here. Retry to finish updating your profile and assessment.',variant:'destructive'}); }
-    finally { if(active()) setIsLoading(false); }
+    } finally { if (mounted()) setIsLoading(false); }
   };
 
   if (loadError) return <Card className="p-6"><p>Could not load your profile.</p><Button onClick={()=>setLoadAttempt(n=>n+1)}>Retry</Button></Card>;

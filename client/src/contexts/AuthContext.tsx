@@ -1,5 +1,6 @@
 import { createContext, useContext, useEffect, useState, useMemo, useCallback } from 'react';
 import { User, Session } from '@supabase/supabase-js';
+import { nowSignedIn } from '@/lib/signed-in';
 import { supabase, clearCorruptAuthData } from '@/lib/supabase';
 
 interface AuthContextType {
@@ -122,6 +123,8 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   }, [setViewedUserId, setViewedCoachId]);
 
   const isCoachView = !!viewedUserId;
+
+  useEffect(() => { if (!loading) nowSignedIn(user?.id ?? null); }, [loading, user?.id]);
 
   const contextValue = useMemo(() => ({
     user, session, loading, signOut, viewedUserId, setViewedUserId, viewedCoachId, setViewedCoachId, isCoachView, passwordRecoveryPending, clearPasswordRecovery,

@@ -9,7 +9,7 @@ import { itemFromFood, unitOptions } from '../../client/src/lib/nutrition/units'
 import { foods } from '../fixtures/meal-plan-asha';
 import { FAKE_SUPABASE } from './fake-supabase';
 import { ASHA_ID, ITEM_PLAN, PRIYA_ID, SANA_ID, type Row } from './fixtures';
-import { NO_PLAN_ID, RPC, addField, addFood, amount, coachPage, day, draftWrites, meal, open, planMenu, row, startBlank, status, storedDraft } from './meal-page';
+import { NO_PLAN_ID, RPC, addField, addFood, amount, coachPage, day, draftWrites, holdPageCode, meal, open, planMenu, row, startBlank, status, storedDraft } from './meal-page';
 
 const coach = coachPage();
 const openItemPlan = (page: Page) => open(page, PRIYA_ID, '124 kcal under');
@@ -100,11 +100,11 @@ test('a template that cannot be read says so, and the others still work', async 
   coach.tables.meal_templates = [
     { ...coach.tables.meal_templates[0], id: 'broken', name: 'Broken one', diet_type: 'Vegetarian', content: '{"breakfast":' },
     { ...coach.tables.meal_templates[0], id: 'null', name: 'Empty one', diet_type: 'Vegetarian', content: null },
-    { ...coach.tables.meal_templates[0], id: 'junk', name: 'High rprotien', content: JSON.stringify({ breakfast: { name: 'as', calories: 0 } }) },
+    { ...coach.tables.meal_templates[0], id: 'junk', name: 'Odd one out', content: JSON.stringify({ breakfast: { name: 'as', calories: 0 } }) },
     ...coach.tables.meal_templates.filter((t) => t.diet_type === 'Vegetarian').slice(0, 2),
   ];
   await open(page, NO_PLAN_ID, 'No meal plan yet');
-  await expect(templates(page)).toHaveText([/Option 1/, /Option 2/, /High rprotien.*Lists no calories/, /Broken one.*Can't be read, so it can't be used\./, /Empty one.*Can't be read/]);
+  await expect(templates(page)).toHaveText([/Option 1/, /Option 2/, /Odd one out.*Lists no calories/, /Broken one.*Can't be read, so it can't be used\./, /Empty one.*Can't be read/]);
   await expect(page.getByRole('button', { name: /^Use / })).toHaveCount(3);
   await page.getByRole('button', { name: 'Use Option 2: ~1400 Kcals' }).click();
   await expect(day(page)).toContainText('/ 1,400');
@@ -465,6 +465,7 @@ test('leaving: publish now', async ({ page }) => {
   await expect(page).toHaveURL(new RegExp(`/clients/${PRIYA_ID}/training$`));
   await expect(page.getByText('Published. Priya will see it in the app.', { exact: true })).toBeVisible();
   expect(coach.writes).toEqual([payload(PRIYA_ID, rice80())]);
+  await expect(page.getByRole('region', { name: 'Meal plan', exact: true, includeHidden: true })).toHaveCount(0);   // really gone: until the next tab's code is there, going back finds the same page
   await tab(page, 'Nutrition').click();
   await expect(status(page)).toHaveText('Published 19 Dec');
   await expect(amount(page, 'Rice, raw')).toHaveValue('80');
@@ -1090,14 +1091,6 @@ test('M6: with many clients the first few show, and the search finds the rest', 
 
 // ------------------------------------------------------------------------------------------- re-review of 11b
 
-/** Holds a page's own code back, as a slow connection does: until it is there, React keeps the page that was left alive, out of sight. */
-async function holdPageCode(page: Page, name: string) {
-  let release = () => {};
-  const held = new Promise<void>((resolve) => { release = resolve; });
-  await page.route(`**/assets/${name}-*.js`, async (route) => { await held; await route.continue(); });
-  return () => release();
-}
-
 /** Lets the page's timers run ahead, once it has loaded. */
 const skip = (page: Page, seconds: number) => page.clock.runFor(seconds * 1000);
 
@@ -1144,11 +1137,11 @@ test('N2: a publish is done once it is saved, also while the page is still refre
   coach.allow('rpc/save_meal_plan');
   await dirtyPlan(page);
   let reads = 0;
-  await page.route((url) => url.pathname.endsWith('/rest/v1/meal_plans') && url.searchParams.get('user_id') === `eq.${PRIYA_ID}`, () => { reads += 1; });   // the refresh hangs
+  await page.route((url) => url.pathname.endsWith('/rest/v1/meal_plans') && url.searchParams.get('user_id') === `eq.${PRIYA_ID}`, (route) => (++reads % 2 ? route.fallback() : undefined));   // read before each publish; the refresh after it hangs
   await page.getByRole('button', { name: 'Publish to Priya' }).click();
   await expect(status(page)).toHaveText('Published just now · Priya will see it in the app');
   await expect(page.getByRole('button', { name: 'Publish to Priya' })).toBeVisible();
-  expect(reads).toBeGreaterThan(0);
+  await expect.poll(() => reads).toBe(2);
   await amount(page, 'Rice, raw').fill('90');
   await page.getByRole('button', { name: 'Publish to Priya' }).click();
   await expect.poll(() => coach.writes.length).toBe(2);
@@ -1301,5 +1294,99 @@ test('N8: a click made while the page that was left is still loading its success
   await expect(page.getByRole('button', { name: 'Publishing…' })).toBeVisible();
   release();
   await expect(status(page)).toHaveText('Published just now · Priya will see it in the app');
+  loaded();
+});
+
+// ------------------------------------------------------------------------------- what the second look at N5, N6 and N8 left
+
+test('N5: on a narrow phone the menu moves when a publish lands: it stays at its button, and a press just then clears nothing', async ({ page }) => {
+  coach.allow('rpc/save_meal_plan');
+  await page.setViewportSize({ width: 360, height: 780 });
+  await dirtyPlan(page);
+  const release = await holdPublish(page);
+  await page.getByRole('button', { name: 'Publish to Priya' }).click();
+  await page.getByRole('button', { name: 'More plan options' }).click();
+  await expect(page.getByRole('menuitem', { name: 'Clear plan' })).toBeVisible();
+  await page.getByRole('menu').evaluate((menu) => Promise.all(menu.getAnimations().map((a) => a.finished)));
+  // As soon as the status has changed: how far the menu is from its button, and a press on "Clear plan", which has come under the coach's thumb.
+  const landed = page.evaluate(() => {
+    const gap = () => Math.round(document.querySelector('[role=menu]')!.getBoundingClientRect().top - document.querySelector('[aria-label="More plan options"]')!.getBoundingClientRect().top);
+    const before = gap();
+    return new Promise<{ before: number; after: number }>((resolve) => {
+      new MutationObserver((_, o) => {
+        if (!document.body.textContent!.includes('Published just now')) return;
+        o.disconnect();
+        setTimeout(() => {
+          const after = gap();
+          Array.from(document.querySelectorAll<HTMLElement>('[role=menuitem]')).find((item) => item.textContent === 'Clear plan')!.click();
+          resolve({ before, after });
+        }, 100);
+      }).observe(document.body, { subtree: true, childList: true, characterData: true });
+    });
+  });
+  release();
+  const { before, after } = await landed;
+  expect(after).toBe(before);
+  await page.waitForTimeout(800);
+  await expect(amount(page, 'Rice, raw')).toHaveValue('80');
+  await page.getByRole('menuitem', { name: 'Clear plan' }).click();        // and after that moment it works
+  await expect(page.getByText('Plan cleared.')).toBeVisible();
+});
+
+test('N6: a publish that fails just after "Leave now", before the page has changed, says so', async ({ page }) => {
+  coach.allow('rpc/save_meal_plan');
+  await dirtyPlan(page);
+  const release = await holdPublish(page, 'fails');
+  await page.getByRole('button', { name: 'Publish to Priya' }).click();
+  await tab(page, 'Check-ins').click();
+  // The answer comes in while the question is closing.
+  await page.exposeFunction('answerNow', release);
+  await page.evaluate(() => document.addEventListener('click', () => { void (window as unknown as { answerNow: () => void }).answerNow(); }, true));
+  await prompt(page).getByRole('button', { name: 'Leave now' }).click();
+  await expect(page).toHaveURL(/\/check-ins$/);
+  await expect(page.getByRole('region', { name: /^Notifications/ })).toContainText("Couldn't publish Priya's plan.");
+});
+
+test('R1: once a plan is published, the message that it couldn’t be goes', async ({ page }) => {
+  coach.allow('rpc/save_meal_plan');
+  await dirtyPlan(page);
+  const release = await holdPublish(page, 'fails');
+  await page.getByRole('button', { name: 'Publish to Priya' }).click();
+  await tab(page, 'Training').click();
+  await prompt(page).getByRole('button', { name: 'Leave now' }).click();
+  await expect(page).toHaveURL(/\/training$/);
+  release();
+  const messages = page.getByRole('region', { name: /^Notifications/ });
+  await expect(messages).toContainText("Couldn't publish Priya's plan.");
+  await page.unroute(RPC);
+  await tab(page, 'Nutrition').click();
+  await page.getByRole('button', { name: 'Publish to Priya' }).click();
+  await expect(status(page)).toHaveText('Published just now · Priya will see it in the app');
+  await expect(messages).not.toContainText("Couldn't publish");
+});
+
+test('R2: a second press on "Keep for later" still leaves', async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: 'no-preference' });             // the question takes a moment to close
+  await dirtyPlan(page);
+  await tab(page, 'Training').click();
+  await prompt(page).getByRole('button', { name: 'Keep for later' }).evaluate((button: HTMLElement) => { button.click(); setTimeout(() => button.click(), 40); });
+  await expect(page).toHaveURL(/\/training$/);
+  await expect(prompt(page)).toHaveCount(0);
+});
+
+test('R3: Back while the question is open takes the question away too, also when the page it goes to is still loading', async ({ page }) => {
+  await dirtyPlan(page);
+  const loaded = await holdPageCode(page, 'CheckIns');
+  await page.evaluate(() => { const here = location.pathname; history.replaceState(null, '', here.replace('nutrition', 'check-ins')); history.pushState(null, '', here); });
+  await tab(page, 'Training').click();
+  await expect(prompt(page)).toBeVisible();
+  await page.goBack();
+  await expect(page).toHaveURL(/\/check-ins$/);
+  await expect(prompt(page)).toHaveCount(0);
+  await tab(page, 'Nutrition').click();                                    // the page is not locked, and the changes are kept
+  await expect(amount(page, 'Rice, raw')).toHaveValue('80');
+  await tab(page, 'Training').click();                                     // and the question works again
+  await prompt(page).getByRole('button', { name: 'Keep for later' }).click();
+  await expect(page).toHaveURL(/\/training$/);
   loaded();
 });

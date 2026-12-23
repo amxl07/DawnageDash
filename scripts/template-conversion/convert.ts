@@ -1,35 +1,44 @@
 // Turns the shared text templates into foods, with the convert dialog's own functions. Nothing is guessed: a part that the dialog's
 // "Confirm matches" button would not confirm becomes a question for the owner, and its meal stays as written until it is answered.
-import { dayNutrients, mealNutrients, roundNutrients } from '../../client/src/lib/nutrition/compute';
-import { chooseFood, convertedMeal, doubtfulValues, matchingParts, partItem, setPartState, startConvert, type ConvertPart } from '../../client/src/lib/nutrition/convert';
+import { dayNutrients, itemNutrients, mealNutrients, roundNutrients } from '../../client/src/lib/nutrition/compute';
+import { convertedMeal, doubtfulValues, matchingParts, partItem, setPartState, startConvert, type ConvertPart } from '../../client/src/lib/nutrition/convert';
 import { itemLine } from '../../client/src/lib/nutrition/describe';
 import { partWarnings } from '../../client/src/lib/nutrition/guards';
-import { foodsNamed, searchWords, splitLegacyDescription, suggestFood } from '../../client/src/lib/nutrition/legacy';
-import { readNumber } from '../../client/src/lib/nutrition/numbers';
+import { splitLegacyDescription } from '../../client/src/lib/nutrition/legacy';
 import { fromTemplateContent, toTemplateContent } from '../../client/src/lib/nutrition/plan-io';
-import { searchFoods } from '../../client/src/lib/nutrition/search';
-import { DIET_LABELS, formatAmount } from '../../client/src/lib/nutrition/summary';
-import type { ClientDiet, Food, LegacyMeal, Meal, MealItem, Nutrients } from '../../client/src/lib/nutrition/types';
+import { DIET_LABELS } from '../../client/src/lib/nutrition/summary';
+import type { ClientDiet, Food, LegacyMeal, Meal, Nutrients } from '../../client/src/lib/nutrition/types';
 import { normalizeFoodName } from '../food-list/template-names';
+import { applyAnswer, closestFoods, exampleAmount, wrongNumbers } from './answer';
 import type { TemplateRow } from './input';
 
 /** The owner's answers, by the text they are about (answerKey). */
 export type Answers = Map<string, string>;
-export const answerKey = (text: string) => text.trim().toLowerCase().replace(/\s+/g, ' ');
+/** The same for "Baker's rice" and what a phone makes of it. */
+export const answerKey = (text: string) => text.trim().toLowerCase().replace(/\s+/g, ' ').replace(/[‘’]/g, "'").replace(/[“”]/g, '"');
+
+export interface PartResult {
+  /** As written. */
+  text: string;
+  /** The food it becomes ("Almonds — 10 pcs") with its calories; null while it is open. */
+  food: string | null;
+  kcal: number | null;
+  /** The calories the written total counts for it: those of its food when that is sure, else what the other foods leave. null when that can't be told. */
+  counted: number | null;
+}
 
 export interface MealResult {
   meal: Meal;
   written: LegacyMeal;
-  /** Each part as written, and the food it becomes ("Almonds — 10 pcs"); null while it is open. */
-  parts: { text: string; food: string | null }[];
+  parts: PartResult[];
   /** null: the meal stays as written, because a part is open. */
   converted: Meal | null;
   before: Nutrients;
   /** What it will list. The same as `before` while it stays as written. */
   after: Nutrients;
-  /** What the foods with a written amount add up to; null when one of them has no food yet. */
+  /** What the foods as written add up to, without the owner's answers; null when one of them can't be told. */
   foodsKcal: number | null;
-  /** The written total doesn't fit its foods, with or without those that needed an answer. */
+  /** The written total doesn't fit those foods. */
   oddTotal: boolean;
 }
 
@@ -50,18 +59,23 @@ export interface Question {
   why: string;
   uses: number;
   templates: string[];
-  /** The most often one template lists it in a day. */
-  mostADay: number;
-  /** In how many of its meals the written calories match the other foods already, so this one isn't counted today: [matching, all that can be compared]. */
-  uncounted: [number, number];
-  /** The food of that name, when there is one. */
-  food: Food | null;
-  closest: Food[];
+  /** Each day it is in: how many times, and the calories of that day as written. */
+  days: { uses: number; kcal: number }[];
+  /** The calories the templates count for it today, in most of its meals; null when that can't be told. */
+  today: number | null;
+  /** Answers that can be given as they stand, with what they make of the text. */
+  options: { answer: string; food: string; kcal: number; /** Its amount is only an example. */ example: boolean }[];
+  /** Foods the text may mean as well, but whose numbers look wrong. */
+  wrong: Food[];
   /** Foods in the list that this text may mean, but that a written meal can't reach because of the comma in their name. */
   comma: string[];
-  /** The part has everything but a second look, so "yes" is enough. */
-  yesIsEnough: boolean;
+  /** The food the text names, when its numbers in the food list look wrong. */
+  looksWrong: Food | null;
+  /** The unit in the text, and whether the text has an amount at all. */
+  unit: string | null; noAmount: boolean;
   answer: string;
+  /** What the answer makes of it; null while there is no answer that can be used. */
+  becomes: { food: string; kcal: number } | null;
   /** Why the answer can't be used. */
   problem: string | null;
 }
@@ -72,50 +86,13 @@ export interface Conversion {
   leftAlone: { name: string; why: string }[];
 }
 
-const MOVES = 0.02;
+/** A day that differs by more than 2% is marked, so the owner looks at it. */
+export const moves = (before: number, after: number) => Math.abs(after - before) > 0.02 * before;
 const ODD_KCAL = 10;
-
-// ---------------------------------------------------------------- answers
-
-const LEAVE = /^(leave|leave (it )?(as )?(text|written)|as (text|written)|no|none|-+)\.?$/i;
-const YES = /^(yes|y|ok|okay|correct)\.?$/i;
-const AMOUNT = /^(.*?)[\s:–—(-]*(?<![\d/.,])(\d+\/[1-9]\d*|\d[\d.,]*)\s*([a-z][^)]*)?\)?$/i;
-
-/** What the owner's answer makes of a part: complete, or why it can't be used. null when the text is to stay as it is. */
-function applyAnswer(part: ConvertPart, answer: string, foods: Food[], diet: ClientDiet): { part: ConvertPart } | { problem: string } | null {
-  if (!answer.trim() || LEAVE.test(answer.trim())) return null;
-  if (YES.test(answer.trim())) return partItem(part) ? { part } : { problem: `“${part.written.text}” needs a food and an amount, for example “${part.food?.name ?? 'Rice'} 100 g”.` };
-
-  const said = answer.trim();
-  const named = foodsNamed(said, foods).length > 0;   // a food's own name may end in a number
-  const m = named ? null : said.match(AMOUNT);
-  const name = (m ? m[1] : said).trim().replace(/[,;:]$/, '');
-  const food = name ? suggestFood({ name }, foods) : part.food;
-  if (!food) {
-    if (!name) return { problem: `Say which food “${part.written.text}” is.` };
-    const closest = closestFoods(name, foods).map((f) => f.name).join(', ');
-    return { problem: foodsNamed(name, foods).length > 1
-      ? `More than one food in the list is called “${name}”, with different values.`
-      : `No food in the list is called “${name}”.${closest ? ` Closest: ${closest}.` : ''}` };
-  }
-  if (m && !m[3]) return { problem: `“${said}” needs a unit, for example “${m[2]} ${food.serving_unit}”.` };
-  // The answer's own amount, or the one the template already gives.
-  const quantity = m ? readNumber(m[2]) : null;
-  const next = chooseFood(m ? { ...part, written: { text: said, name: name || food.name, quantity, unit: m[3].trim() } } : part, food, null);
-  if (!partItem(next)) return { problem: `${food.name}: ${(next.note ?? "the amount isn't clear.").replace('The text says', 'the amount is').replace(/^The/, 'the')}` };
-  const offDiet = partWarnings({ text: food.name, name: food.name, quantity: null, unit: null }, food, diet, null);
-  if (offDiet.length > 0) return { problem: `${food.name} can't go in a ${DIET_LABELS[diet].toLowerCase()} template (${offDiet.join(', ').toLowerCase()}).` };
-  return { part: { ...next, written: part.written } };
-}
+/** Two sums that differ by rounding only. */
+export const sameKcal = (a: number, b: number) => Math.abs(a - b) <= ODD_KCAL;
 
 // ---------------------------------------------------------------- questions
-
-function closestFoods(name: string, foods: Food[]): Food[] {
-  const words = searchWords(name);
-  const find = (text: string, limit: number) => searchFoods(foods, text, 'Non-Vegetarian', { limit }).map((m) => m.food);
-  const all = find(words, 3);
-  return all.length > 0 ? all : Array.from(new Set(words.split(' ').filter((w) => w.length > 2).flatMap((w) => find(w, 2))));
-}
 
 /** The comma separates foods in a written meal, so "Rice, raw" is never one part of it (T12-10). "+" and "with" do the same. */
 function behindAComma(name: string, foods: Food[]): string[] {
@@ -124,15 +101,32 @@ function behindAComma(name: string, foods: Food[]): string[] {
   return foods.filter((f) => !f.hidden && [f.name, ...f.aliases].some((n) => { const s = segments(n); return s.length > 1 && s.includes(wanted); })).map((f) => f.name);
 }
 
-const computed = (f: Food) => Math.round(4 * f.protein + 4 * f.carbs + 9 * f.fats);
-export const perServing = (f: Food) => `${formatAmount(f.calories)} kcal per ${formatAmount(f.serving_size)} ${f.serving_unit}`;
-
 function whyOpen(part: ConvertPart, diet: ClientDiet): string {
   const { food, note } = part;
   if (!food) return (note ?? '').startsWith('More than one') ? 'More than one food in the list has this name, with different values.' : 'No food in the list has exactly this name.';
   if (!partItem(part)) return note ?? "The amount isn't clear.";
-  if (doubtfulValues(food)) return `The food list's numbers for ${food.name} look wrong: ${perServing(food)}, but its protein, carbs and fat add up to ${computed(food)} kcal.`;
+  if (doubtfulValues(food)) return `The food list's numbers for ${food.name} look wrong: ${wrongNumbers(food)}. One of the two isn't right.`;
   return `${partWarnings(part.written, food, diet, null).join(', ')}, and it is in a ${DIET_LABELS[diet].toLowerCase()} template.`;
+}
+
+/** What the owner can answer. Each is tried first, so a suggestion never comes back as a problem. */
+function suggest(part: ConvertPart, diets: ClientDiet[], foods: Food[]): Pick<Question, 'options' | 'wrong'> {
+  const tried = (answer: string, example: boolean): Question['options'] => {
+    const results = diets.map((diet) => applyAnswer(part, answer, foods, diet));
+    const first = results[0];
+    if (!first || !('part' in first) || results.some((x) => !x || 'problem' in x)) return [];
+    const item = partItem(first.part)!;
+    return [{ answer, food: itemLine(item), kcal: itemNutrients(item).calories, example }];
+  };
+  const { food } = part;
+  if (food && !partItem(part)) return { options: tried(exampleAmount(food), true), wrong: [] };
+  // For a food that is known but looks wrong, the last word says what it is: the other kinds of paneer.
+  const closest = closestFoods(food ? food.name.split(' ').at(-1)! : part.written.name, foods).filter((f) => f.id !== food?.id);
+  const usable = closest.filter((f) => !doubtfulValues(f)).flatMap((f) => { const asWritten = tried(f.name, false); return asWritten.length > 0 ? asWritten : tried(`${f.name} ${exampleAmount(f)}`, true); });
+  // First a food that takes the amount in the text. Then, for a cup or a glass, one that is poured.
+  const rank = (o: Question['options'][number]) => (!o.example ? 0 : /^(cup|glass)/i.test(part.written.unit ?? '') && o.answer.endsWith(' ml') ? 1 : 2);
+  usable.sort((a, b) => rank(a) - rank(b));
+  return { options: [...(food ? tried('yes', false) : []), ...usable.slice(0, 3)], wrong: closest.filter(doubtfulValues).slice(0, 3) };
 }
 
 // ---------------------------------------------------------------- the conversion
@@ -141,6 +135,7 @@ const isDiet = (v: string): v is ClientDiet => v in DIET_LABELS;
 
 export function convertTemplates(rows: TemplateRow[], foods: Food[], answers: Answers): Conversion {
   const questions = new Map<string, Question>();
+  const asked = new Map<string, { part: ConvertPart; diets: Set<ClientDiet> }>();
   const leftAlone: Conversion['leftAlone'] = [];
   const templates: TemplateResult[] = [];
 
@@ -152,11 +147,13 @@ export function convertTemplates(rows: TemplateRow[], foods: Food[], answers: An
     const result = applyAnswer(part, answer, foods, diet);
     const problem = result && 'problem' in result ? result.problem : null;
     const q = questions.get(key) ?? {
-      text: part.written.text.trim(), why: whyOpen(part, diet), uses: 0, templates: [], mostADay: 0, uncounted: [0, 0], food: part.food,
-      closest: part.food ? [] : closestFoods(part.written.name, foods), comma: behindAComma(part.written.name, foods),
-      yesIsEnough: partItem(part) !== null, answer, problem: null,
+      text: part.written.text.trim(), why: whyOpen(part, diet), uses: 0, templates: [], days: [], today: null,
+      options: [], wrong: [], comma: behindAComma(part.written.name, foods),
+      looksWrong: part.food && doubtfulValues(part.food) ? part.food : null, unit: part.written.unit, noAmount: part.written.quantity === null, answer, becomes: null, problem: null,
     };
-    questions.set(key, { ...q, uses: q.uses + 1, templates: q.templates.includes(row.id) ? q.templates : [...q.templates, row.id], problem: q.problem ?? problem });
+    const item = result && 'part' in result ? partItem(result.part) : null;
+    asked.set(key, { part: asked.get(key)?.part ?? part, diets: (asked.get(key)?.diets ?? new Set()).add(diet) });
+    questions.set(key, { ...q, becomes: item ? { food: itemLine(item), kcal: itemNutrients(item).calories } : q.becomes, uses: q.uses + 1, templates: q.templates.includes(row.id) ? q.templates : [...q.templates, row.id], problem: q.problem ?? problem });
     return result && 'part' in result ? setPartState(result.part, 'confirmed') : part;
   };
 
@@ -168,16 +165,20 @@ export function convertTemplates(rows: TemplateRow[], foods: Food[], answers: An
     const converted = parts.length > 0 && parts.every((p) => p.state === 'confirmed') ? convertedMeal(meal, parts) : null;
     const before = roundNutrients(mealNutrients(meal));
     const after = converted ? roundNutrients(mealNutrients(converted)) : before;
-    const kcalOf = (some: ConvertPart[]) => {
-      const items = some.map(partItem);
-      return items.some((i) => i === null) ? null : Math.round(mealNutrients({ ...meal, legacy: undefined, items: items as MealItem[] }).calories);
-    };
-    const foodsKcal = kcalOf(parts.filter((p) => p.written.quantity !== null));
-    const sums = [foodsKcal, kcalOf(parts), kcalOf(parts.filter((_, i) => sure.has(i)))];
-    const fits = (kcal: number | null) => kcal !== null && Math.abs(kcal - before.calories) <= ODD_KCAL;
+    // What each part counts for in the written total. A food that is sure says so itself. For any other, the rest of the meal does.
+    const own = read.map((p) => { const item = partItem(p); return item ? itemNutrients(item).calories : null; });
+    const others = (i: number) => own.reduce<number | null>((sum, kcal, j) => (j === i ? sum : sum === null || (kcal === null && read[j].written.quantity !== null) ? null : sum + (kcal ?? 0)), 0);
+    const counted = own.map((kcal, i) => {
+      const rest = others(i);
+      if (sure.has(i) || rest === null) return kcal;
+      return before.calories - rest <= ODD_KCAL ? 0 : before.calories - rest;
+    });
     return {
-      meal, written, converted, before, after, foodsKcal, oddTotal: foodsKcal !== null && !sums.some(fits),
-      parts: parts.map((p) => { const item = p.state === 'confirmed' ? partItem(p) : null; return { text: p.written.text, food: item && itemLine(item) }; }),
+      meal, written, converted, before, after, foodsKcal: null, oddTotal: false,   // the last two once every meal has been read
+      parts: parts.map((p, i) => {
+        const item = p.state === 'confirmed' ? partItem(p) : null;
+        return { text: p.written.text, food: item && itemLine(item), kcal: item && itemNutrients(item).calories, counted: counted[i] };
+      }),
     };
   };
 
@@ -196,18 +197,31 @@ export function convertTemplates(rows: TemplateRow[], foods: Food[], answers: An
       id: row.id, name: row.name, calories: row.calories, diet, old: row.content,
       // Calories and diet type are the row's own: they decide which clients see the template.
       content: meals.some((m) => m.converted) ? toTemplateContent({ dietType: diet, targets: { ...plan.targets, calories: row.calories }, meals: next }) : null,
-      meals, before, after, moved: Math.abs(after.calories - before.calories) > MOVES * before.calories,
+      meals, before, after, moved: moves(before.calories, after.calories),
     });
   }
 
+  const allMeals = templates.flatMap((t) => t.meals);
   for (const [key, q] of Array.from(questions.entries())) {
-    const has = (m: MealResult) => m.parts.filter((p) => answerKey(p.text) === key).length;
-    const compared = templates.flatMap((t) => t.meals).filter((m) => has(m) > 0 && m.foodsKcal !== null);
+    const { part, diets } = asked.get(key)!;
+    const uses = (meals: MealResult[]) => meals.flatMap((m) => m.parts).filter((p) => answerKey(p.text) === key);
+    const counts = uses(allMeals).map((p) => p.counted).filter((n): n is number => n !== null);
+    // What most of them agree on. The rest is rounding, or a written total that is wrong.
+    const like = (n: number) => counts.filter((other) => sameKcal(n, other)).length + counts.filter((other) => Math.round(n) === Math.round(other)).length / 1000;
     questions.set(key, {
       ...q,
-      mostADay: Math.max(...templates.map((t) => t.meals.reduce((sum, m) => sum + has(m), 0))),
-      uncounted: [compared.filter((m) => Math.abs(m.foodsKcal! - m.before.calories) <= ODD_KCAL).length, compared.length],
+      becomes: q.problem ? null : q.becomes,
+      ...suggest(part, Array.from(diets), foods),
+      days: templates.map((t) => ({ uses: uses(t.meals).length, kcal: t.before.calories })).filter((d) => d.uses > 0),
+      today: counts.length === 0 ? null : counts.reduce((best, n) => (like(n) > like(best) ? n : best)),
     });
+  }
+  for (const m of allMeals) {
+    // One meal can't say what a food without numbers counts for (its total may be the odd one), so that comes from all of them.
+    const counted = m.parts.map((p) => { const q = questions.get(answerKey(p.text)); return q ? q.today : p.counted; });
+    if (counted.length === 0 || counted.includes(null)) continue;
+    m.foodsKcal = Math.round((counted as number[]).reduce((sum, n) => sum + n, 0));
+    m.oddTotal = !sameKcal(m.foodsKcal, m.before.calories);
   }
   return { templates, questions: Array.from(questions.values()).sort((a, b) => b.uses - a.uses || a.text.localeCompare(b.text)), leftAlone };
 }

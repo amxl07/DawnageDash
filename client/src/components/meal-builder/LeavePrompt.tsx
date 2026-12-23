@@ -1,8 +1,10 @@
 import { useEffect, useRef, useState } from "react";
+import { flushSync } from "react-dom";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { useToast } from "@/hooks/use-toast";
 import { useLeaveGuard } from "@/hooks/useLeaveGuard";
+import { leavingNow, onBack } from "@/lib/leave-guard";
 import type { Failure } from "./FailureBar";
 import { useSettled } from "./useSettled";
 
@@ -43,23 +45,26 @@ export interface LeavePromptProps {
   /** The browser holds the changes. When it can't, leaving without publishing loses them. */
   kept: boolean;
   failure: Failure | null;
-  /** True once the plan is out. */
-  onPublish: () => Promise<boolean>;
+  /** What has to be known before publishing: it replaces a plan these changes didn't start from. */
+  newer?: string | null;
+  /** True once the plan is out. `over`: also in the place of that newer plan. */
+  onPublish: (over: boolean) => Promise<boolean>;
   onDiscard: () => void;
 }
 
 /** "Publish now, keep for later, or discard?" (spec §10.9). Closing it stays on the page, and so does a publish that fails. */
-export function LeavePrompt({ words, dirty, publishing, sending, kept, failure, onPublish, onDiscard }: LeavePromptProps) {
+export function LeavePrompt({ words, dirty, publishing, sending, kept, failure, newer = null, onPublish, onDiscard }: LeavePromptProps) {
   const { toast } = useToast();
   const [open, setOpen] = useState(false);
   const [waiting, setWaiting] = useState(false);
   const go = useRef<(() => void) | null>(null);   // where the coach was going; null once they stay or have gone
   const next = useRef<(() => void) | null>(null);  // the same, once they have chosen to go
+  const gone = useRef<(() => void) | null>(null);  // ends the moment between that choice and going
   const from = useRef<Element | null>(null);       // what they clicked, which takes the focus back when they stay
   const body = useRef<HTMLDivElement>(null);
   const onItsWay = sending || waiting;   // nothing is left to decide but whether to wait for it
 
-  const settled = useSettled(open && !onItsWay, failure?.message);
+  const settled = useSettled(open && !onItsWay, `${failure?.message} ${newer}`);
 
   useLeaveGuard(dirty, (where) => {
     go.current = where;
@@ -69,7 +74,22 @@ export function LeavePrompt({ words, dirty, publishing, sending, kept, failure, 
 
   const stay = () => { go.current = null; setOpen(false); };
   /** Closes the question, and goes once it is off the screen: while the next page loads, React no longer updates this one. */
-  const leave = () => { next.current = go.current; stay(); };
+  const leave = () => {
+    if (go.current) {   // not for a second press, which must not undo the first
+      next.current = go.current;
+      gone.current = leavingNow();
+    }
+    stay();
+  };
+  useEffect(() => () => gone.current?.(), []);
+
+  // Back goes at once, and while the page it goes to is loading, React no longer updates this one: the question has to be off the
+  // screen before the app hears of it. A new Dialog has no closing animation to wait for.
+  const [round, setRound] = useState(0);
+  useEffect(() => {
+    if (!open) return;
+    return onBack(() => flushSync(() => { stay(); setRound((n) => n + 1); }));
+  }, [open]);
 
   // Leaves by itself once nothing is unpublished: after "Publish now", or when a publish that was already on its way is done.
   // An edit made in the meantime is still unpublished, so then the question stays.
@@ -86,12 +106,12 @@ export function LeavePrompt({ words, dirty, publishing, sending, kept, failure, 
   const publish = async () => {
     setWaiting(true);
     // When it fails, the coach stays with their changes and the reason.
-    if (await onPublish()) toast({ title: words.done });
+    if (await onPublish(newer !== null)) toast({ title: words.done });
     setWaiting(false);
   };
 
   return (
-    <Dialog open={open} onOpenChange={(now) => { if (!now) stay(); }}>
+    <Dialog key={round} open={open} onOpenChange={(now) => { if (!now) stay(); }}>
       {/* The focus starts on the dialog, not on a button: a held Enter on the link must not publish or discard anything. */}
       <DialogContent
         ref={body}
@@ -102,13 +122,13 @@ export function LeavePrompt({ words, dirty, publishing, sending, kept, failure, 
           e.preventDefault();
           const going = next.current;
           next.current = null;
-          if (going) going(); else if (from.current?.isConnected) (from.current as HTMLElement).focus();
+          if (going) { going(); gone.current?.(); } else if (from.current?.isConnected) (from.current as HTMLElement).focus();
         }}
       >
         <DialogHeader>
           <DialogTitle>{onItsWay ? words.busyTitle : words.title}</DialogTitle>
           <DialogDescription>
-            {onItsWay ? words.busyQuestion(kept) : words.question(kept)}
+            {onItsWay ? words.busyQuestion(kept) : `${newer ? `${newer} Publishing yours replaces it. ` : ""}${words.question(kept)}`}
           </DialogDescription>
         </DialogHeader>
         <DialogFooter className="gap-2 sm:space-x-0">
@@ -123,7 +143,7 @@ export function LeavePrompt({ words, dirty, publishing, sending, kept, failure, 
                   turning one button into another while it is being pressed. */}
               <Button key="discard" variant="ghost" className="text-danger" disabled={publishing || !settled} onClick={() => { onDiscard(); leave(); }}>Discard</Button>
               {kept ? <Button key="keep" variant="secondary" onClick={leave}>Keep for later</Button> : null}
-              <Button key="publish" disabled={!settled} onClick={() => void publish()}>{words.publish}</Button>
+              <Button key="publish" disabled={!settled} onClick={() => void publish()}>{newer ? "Publish mine anyway" : words.publish}</Button>
             </>
           )}
         </DialogFooter>

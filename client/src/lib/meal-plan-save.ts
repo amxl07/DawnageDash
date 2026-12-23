@@ -9,13 +9,18 @@ import { withinTime } from '@/lib/time-limit';
 /** How long a save may take (T11-24). Without a limit, one that never gets an answer would hold up every later one for that client. */
 const SAVE_MS = 20_000;
 
+/** Reads again whatever shows a client's plan: their own pages, their header (the diet type) and the list of clients. */
+export function refreshPlan(clientId: string, queryClient: QueryClient): void {
+  for (const queryKey of [['mealPlans'], ['userProfile'], ['client-meal-plan', clientId], ['client-header', clientId], ['coach-clients']]) void queryClient.invalidateQueries({ queryKey });
+}
+
 /**
  * Publishes a plan with the save_meal_plan function: the five meal rows and the client's active plan pointer
  * are replaced together, or not at all. Throws an Error carrying the Postgres message when the call fails
  * (42501: not this client's coach; 22023: input refused), with the Postgres `code` and `details` attached, and TimedOut when
  * there is no answer in time: then nobody knows whether it was saved.
  * On success the client's plan in the query cache is set from the saved rows, so the builder knows it is published. The refresh of
- * the plan, profile and header queries that follows isn't waited for: it may fail or hang without changing that.
+ * what shows the plan that follows isn't waited for: it may fail or hang without changing that.
  */
 export async function publishMealPlan(clientId: string, draft: MealPlanDraft, queryClient: QueryClient = appQueryClient): Promise<MealPlanRow[]> {
   const { data, error } = await withinTime(SAVE_MS, (signal) => supabase.rpc('save_meal_plan', {
@@ -30,7 +35,6 @@ export async function publishMealPlan(clientId: string, draft: MealPlanDraft, qu
     const saved = publishedState(rows, draft);
     return { ...old, ...saved, publishedAt: saved.publishedAt ?? old.publishedAt };
   });
-  // client-header: the client header shows the diet type.
-  for (const queryKey of [['mealPlans'], ['userProfile'], ['client-meal-plan', clientId], ['client-header', clientId]]) void queryClient.invalidateQueries({ queryKey });
+  refreshPlan(clientId, queryClient);
   return rows;
 }

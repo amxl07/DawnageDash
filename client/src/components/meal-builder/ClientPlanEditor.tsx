@@ -1,9 +1,11 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { format } from "date-fns";
 import { useClientActivity } from "@/components/client/ClientHeader";
 import type { useClientMealPlan } from "@/hooks/useClientMealPlan";
 import { useMealDraft } from "@/hooks/useMealDraft";
+import { useAuth } from "@/contexts/AuthContext";
 import { weightWithChange } from "@/lib/client-facts";
+import { keptByOthers } from "@/lib/meal-draft-store";
 import { clearMeals, replaceMeal } from "@/lib/nutrition/edit";
 import { pointerTargets } from "@/lib/nutrition/start-plan";
 import { MEAL_LABELS, planStatus } from "@/lib/nutrition/summary";
@@ -15,6 +17,7 @@ import { BuilderFoodsProvider } from "./food-context";
 import { clientWords, LeavePrompt } from "./LeavePrompt";
 import { LegacyMealConvert } from "./LegacyMealConvert";
 import type { ClientPlanProps } from "./MealPlanBuilder";
+import { NewerPlanNotice, newerNote } from "./NewerPlanNotice";
 import { PlanEditor } from "./PlanEditor";
 import { StartOverDialog, StartPlanCard, type StartedPlan } from "./StartPlan";
 import { UndoBar } from "./UndoBar";
@@ -29,9 +32,13 @@ export interface ClientPlanEditorProps extends ClientPlanProps {
 
 /** One client's plan: starting it, editing it on this device, and publishing it. */
 export function ClientPlanEditor({ clientId, plan, name, onSaveAsTemplate, onCopyToClients }: ClientPlanEditorProps) {
-  const work = useMealDraft(clientId, plan.draft);
+  const { user } = useAuth();
+  const coachId = user!.id;   // the page needs a sign-in; who that is owns the changes kept on this device
+  const work = useMealDraft(clientId, coachId, plan);
   const { draft, setDraft, dirty, discard, storedLocally, publishing, sending } = work;
-  const { publish, justPublished, failure } = usePublishPlan(clientId, name, work);
+  const { publish, justPublished, failure } = usePublishPlan(clientId, coachId, name, plan.publishedAt, work);
+  const newer = work.newer && plan.draft && plan.publishedAt ? { note: newerNote(work.from, plan.publishedAt), published: plan.draft } : null;
+  const othersKept = useMemo(() => keptByOthers(clientId, coachId), [clientId, coachId]);
   const edits = useDraftEdits(draft, setDraft);
   const { data: activity } = useClientActivity(clientId);
   const { change } = weightWithChange(activity?.checkIns ?? [], format(new Date(), "yyyy-MM-dd"));
@@ -69,11 +76,16 @@ export function ClientPlanEditor({ clientId, plan, name, onSaveAsTemplate, onCop
     <div className="rounded-lg bg-card p-3 shadow-raised"><UndoBar message={edits.undo.message} onUndo={edits.undoNow} returnTo={menuButton} /></div>
   ) : null;
 
+  const othersNote = othersKept ? (
+    <p className="px-5 text-xs text-muted-foreground">Changes by another coach are kept on this device, from {shortDate(othersKept)}. You see them only when you are signed in as that coach.</p>
+  ) : null;
+
   // A plan can land while the coach is choosing targets (they discarded a first plan that was still being sent). The question stays.
   if (!draft || asking) {
     return (
       <div className="flex flex-col gap-4">
         {undoBar}
+        {othersNote}
         <StartPlanCard
           {...client}
           pointer={plan.pointer}
@@ -92,6 +104,7 @@ export function ClientPlanEditor({ clientId, plan, name, onSaveAsTemplate, onCop
     );
   }
 
+  const discardChanges = () => edits.editWithUndo("plan", "Changes discarded.", discard);
   const hasFoods = draft.meals.some((m) => m.legacy || m.items.length > 0 || m.title);
   return (
     <BuilderFoodsProvider diet={draft.dietType} allergies={plan.profile.allergies} allergiesUnknown={plan.profile.allergiesUnknown}>
@@ -106,18 +119,20 @@ export function ClientPlanEditor({ clientId, plan, name, onSaveAsTemplate, onCop
             edits.edit((d) => ({ ...d, dietType }));
           }}
           status={planStatus({ dirty, storedLocally, justPublished, publishedOn: plan.publishedAt ? shortDate(plan.publishedAt) : null, name })}
-          canPublish={dirty}
+          canPublish={dirty && !newer}
           publishing={publishing}
           onPublish={() => void publish()}
           failure={failure}
           onSaveAsTemplate={onSaveAsTemplate && (() => onSaveAsTemplate(draft))}
-          onCopyToClients={onCopyToClients && (() => onCopyToClients(draft))}
-          onDiscard={dirty ? () => edits.editWithUndo("plan", "Changes discarded.", discard) : undefined}
+          onCopyToClients={onCopyToClients && (() => onCopyToClients(draft, dirty))}
+          onDiscard={dirty ? discardChanges : undefined}
           onStartOver={() => setStartingOver(true)}
           onClear={hasFoods ? () => edits.editWithUndo("plan", "Plan cleared.", () => edits.edit(clearMeals)) : undefined}
           menuRef={menuButton}
           titleRef={title}
         />
+        {othersNote}
+        {newer ? <NewerPlanNotice {...newer} onKeep={() => { work.keep(); title.current?.focus(); }} onTakePublished={discardChanges} /> : null}
         {undoBar}
         <PlanEditor
           draft={draft}
@@ -143,7 +158,7 @@ export function ClientPlanEditor({ clientId, plan, name, onSaveAsTemplate, onCop
           }}
         />
       ) : null}
-      <LeavePrompt words={clientWords(name)} dirty={dirty} publishing={publishing} sending={sending} kept={storedLocally} failure={failure} onPublish={publish} onDiscard={discard} />
+      <LeavePrompt words={clientWords(name)} dirty={dirty} publishing={publishing} sending={sending} kept={storedLocally} failure={failure} newer={newer?.note ?? null} onPublish={publish} onDiscard={discard} />
     </BuilderFoodsProvider>
   );
 }

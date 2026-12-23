@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { format } from "date-fns";
 import { Link } from "wouter";
@@ -35,7 +35,7 @@ function Fact({ label, children, title, wrap }: { label: string; children: React
 
 /** The client's user row. null means no such client (or no access); shared with ClientWorkspace through the query cache. */
 export function useClientRow(clientId: string) {
-  return useQuery({
+  const query = useQuery({
     queryKey: ["client-header", clientId],
     staleTime: 0,
     refetchOnMount: "always",
@@ -45,6 +45,8 @@ export function useClientRow(clientId: string) {
       return (data as any) ?? null;
     },
   });
+  // Read again without an answer: what was read before still stands, and so does the page with the coach's work on it.
+  return { data: query.data, unread: query.isError && query.data === undefined, isFetching: query.isFetching, refetch: query.refetch };
 }
 
 /**
@@ -81,7 +83,7 @@ export function ClientHeader({ clientId }: { clientId: string }) {
   const isAdmin = userRole(user) === "admin";
   const today = format(new Date(), "yyyy-MM-dd");
 
-  const { data: client, isError, isFetching, refetch } = useClientRow(clientId);
+  const { data: client, unread, isFetching, refetch } = useClientRow(clientId);
 
   const { data: activity } = useClientActivity(clientId);
 
@@ -100,8 +102,9 @@ export function ClientHeader({ clientId }: { clientId: string }) {
     },
   });
 
-  const { data: note, refetch: refetchNote } = useQuery({
+  const { data: note, isError: noteUnread, refetch: refetchNote } = useQuery({
     queryKey: ["client-header-note", clientId],
+    networkMode: "always",   // without a connection it fails at once, instead of leaving the Edit button waiting
     staleTime: 0,
     refetchOnMount: "always",
     queryFn: async () => {
@@ -118,7 +121,16 @@ export function ClientHeader({ clientId }: { clientId: string }) {
   const [packageOpen, setPackageOpen] = useState(false);
   const [updatingPackage, setUpdatingPackage] = useState(false);
 
-  if (isError) {
+  // The note stays open while the coach goes through the tabs. Closing the tab asks first, and the app doesn't reload itself (lib/page-code).
+  const noteUnsaved = editingNote && noteText !== (note ?? "");
+  useEffect(() => {
+    if (!noteUnsaved) return;
+    const warn = (event: BeforeUnloadEvent) => event.preventDefault();
+    window.addEventListener("beforeunload", warn);
+    return () => window.removeEventListener("beforeunload", warn);
+  }, [noteUnsaved]);
+
+  if (unread) {
     return (
       <section className="rounded-lg bg-card p-5 shadow-raised" role="alert">
         <p className="font-display text-lg font-semibold text-foreground">Couldn't load this client</p>
@@ -164,26 +176,28 @@ export function ClientHeader({ clientId }: { clientId: string }) {
   }
   const whatsapp = whatsappUrl(client.phone_number);
 
-  // Read the note again before editing, so a save never overwrites a newer note written elsewhere.
+  // Read the note again before editing, so a save never overwrites a newer note written elsewhere. If that fails, there is no editing.
   const openNoteEditor = async () => {
     setOpeningEdit(true);
     try {
       const fresh = await refetchNote();
-      setNoteText(fresh.data ?? note ?? "");
+      if (!fresh.isSuccess) return;   // the note says so
+      setNoteText(fresh.data);
+      setEditingNote(true);
     } finally {
       setOpeningEdit(false);
     }
-    setEditingNote(true);
   };
 
   const openPackageEditor = async () => {
     setOpeningEdit(true);
     try {
-      await refetch();
+      // The page stays when this fails, but a package isn't changed from what it was some time ago.
+      if ((await refetch()).isSuccess) setPackageOpen(true);
+      else toast({ title: "Couldn't read the package", description: "Check your connection and try again.", variant: "destructive" });
     } finally {
       setOpeningEdit(false);
     }
-    setPackageOpen(true);
   };
 
   const saveNote = async () => {
@@ -301,8 +315,8 @@ export function ClientHeader({ clientId }: { clientId: string }) {
         <div className="flex items-center justify-between gap-2">
           <p className="text-xs font-semibold uppercase tracking-[0.4px] text-muted-foreground">Private note</p>
           {!editingNote ? (
-            <Button variant="ghost" size="sm" disabled={openingEdit} onClick={openNoteEditor}>
-              Edit
+            <Button variant="ghost" size="sm" disabled={openingEdit} onClick={() => void (note === undefined && noteUnread ? refetchNote() : openNoteEditor())}>
+              {noteUnread ? "Try again" : "Edit"}
             </Button>
           ) : null}
         </div>
@@ -318,7 +332,12 @@ export function ClientHeader({ clientId }: { clientId: string }) {
             </div>
           </div>
         ) : (
-          <p className="mt-1 whitespace-pre-wrap text-sm text-foreground">{note || <span className="text-muted-foreground">No note yet.</span>}</p>
+          <>
+            {note === undefined && noteUnread ? null : (
+              <p className="mt-1 whitespace-pre-wrap text-sm text-foreground">{note || <span className="text-muted-foreground">{note === undefined ? "Reading the note…" : "No note yet."}</span>}</p>
+            )}
+            {noteUnread ? <p role="alert" className="mt-1 text-sm text-danger">{note === undefined ? "Couldn't read the note." : "Couldn't read the latest note, so it can't be edited yet."}</p> : null}
+          </>
         )}
       </div>
 

@@ -15,6 +15,10 @@ const needs = (rows: Record<string, string>[], what: string, columns: string[]) 
 export function templatesFromCsv(csv: string): TemplateRow[] {
   const rows = parseCsvObjects(csv);
   needs(rows, 'meal templates', ['id', 'name', 'calories_target', 'diet_type', 'content', 'coach_id']);
+  // A template changes only while its text is still the exported one, letter for letter. The dashboard writes "\n" inside a template, so
+  // a file without a single one, but with other line endings there, has been saved again by something else.
+  const changed = /(?<!\r)\n/.test(csv) ? undefined : rows.find((r) => r.content.includes('\r'));
+  if (changed) throw new Error(`The line endings in the meal templates export were changed, probably by a spreadsheet or an editor. “${changed.name}” would no longer match the text in the database, so the SQL would leave it alone. Use the export as it was downloaded.`);
   return rows.map((r) => ({ id: r.id, name: r.name, calories: Number(r.calories_target), diet: r.diet_type, content: r.content, coachId: r.coach_id || null }));
 }
 

@@ -1,4 +1,4 @@
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
@@ -48,6 +48,12 @@ export function AssignPick({ chosen, onChange, excludeClientId, onCancel, onNext
   const words = find.trim().toLowerCase();
   const shown = clients.filter((c) => `${c.name} ${c.email}`.toLowerCase().includes(words));
   const allShown = shown.length > 0 && shown.every((c) => chosen.has(c.id));
+  // Someone chosen earlier may have left the list since. Out of sight they couldn't be unticked, and would hold up everyone else.
+  useEffect(() => {
+    if (!data || isFetching) return;
+    const left = Array.from(chosen).filter((id) => clients.some((c) => c.id === id));
+    if (left.length < chosen.size) onChange(new Set(left));
+  }, [data, isFetching]);
   const some = clients.filter((c) => chosen.has(c.id)).length;
 
   const set = (ids: string[], on: boolean) => {

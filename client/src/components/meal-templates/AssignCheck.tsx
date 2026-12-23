@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef } from "react";
+import { type ReactNode, useEffect, useMemo, useRef, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { TriangleAlert, X } from "lucide-react";
 import { PlanTotals } from "@/components/meal-builder/PlanTotals";
@@ -7,8 +7,10 @@ import { Button } from "@/components/ui/button";
 import { DialogFooter } from "@/components/ui/dialog";
 import { Skeleton } from "@/components/ui/skeleton";
 import { useFoods } from "@/hooks/useFoods";
-import { fetchClientsNow } from "@/lib/clients-now";
-import { checkClients, type ClientCheck } from "@/lib/nutrition/assign";
+import { useAuth } from "@/contexts/AuthContext";
+import { ClientGone, fetchClientsNow } from "@/lib/clients-now";
+import { shortAnswer } from "@/lib/nutrition/allergens";
+import { checkClients, labelNote, type ClientCheck } from "@/lib/nutrition/assign";
 import { dayNutrients } from "@/lib/nutrition/compute";
 import type { MealPlanDraft } from "@/lib/nutrition/types";
 import { shortDate } from "@/lib/short-date";
@@ -29,22 +31,26 @@ const count = (n: number) => `${n} ${n === 1 ? "client" : "clients"}`;
 /** Step two: whose plan is replaced, and whom it may not suit. Nothing goes out before everything about these clients has been read. */
 export function AssignCheck({ action, plan, notes, ids, onLeaveOut, onBack, onConfirm }: AssignCheckProps) {
   const asked = useRef(ids);   // leaving someone out needs no new read
-  const now = useQuery({ queryKey: ["clients-now", asked.current], queryFn: () => fetchClientsNow(asked.current), staleTime: 0, gcTime: 0 });
+  const { user } = useAuth();
+  const now = useQuery({ queryKey: ["clients-now", asked.current], queryFn: () => fetchClientsNow(asked.current, user!.id), staleTime: 0, gcTime: 0 });
   const foods = useFoods();
   const failed = now.isError || (!!foods.error && foods.foods.length === 0);
   const loading = !failed && (!now.data || now.isFetching || foods.isLoading);
   const all = useMemo(() => (now.data && !loading ? checkClients(plan, now.data, foods.foods) : []), [now.data, loading, plan, foods.foods]);
   const clients = all.filter((c) => ids.includes(c.id));
+  const label = useMemo(() => (loading ? null : labelNote(plan, foods.foods)), [loading, plan, foods.foods]);
   const settled = useSettled(!loading && !failed, null);
   const heading = useRef<HTMLParagraphElement>(null);
   useEffect(() => { if (!loading) heading.current?.focus(); }, [loading]);
 
-  const warned = clients.filter((c) => c.warnings.length > 0);
+  const [toCheck, noAnswer, clear] = (["check", "no answer", "clear"] as const).map((group) => clients.filter((c) => c.group === group));
   const replaced = clients.filter((c) => c.replaces !== null).length;
 
   return (
     <>
-      {failed ? (
+      {now.error instanceof ClientGone ? (
+        <p role="alert" className="rounded-md bg-warning-soft px-4 py-3 font-medium text-warning">A client you chose isn't in your list any more. Go back: they are left out there. Nothing has been changed.</p>
+      ) : failed ? (
         <div role="alert" className="flex flex-wrap items-center gap-3 rounded-md bg-danger-soft px-4 py-3 text-danger">
           <span>Couldn't read everything about these clients and foods, so nothing can be checked. Nothing has been changed.</span>
           <Button size="sm" variant="outline" onClick={() => { if (now.isError) void now.refetch(); if (foods.error) void foods.refetch(); }}>Retry</Button>
@@ -58,10 +64,11 @@ export function AssignCheck({ action, plan, notes, ids, onLeaveOut, onBack, onCo
               {clients.length === 0 ? "Nobody is left in the list." : replaced === 0 ? `None of the ${clients.length === 1 ? "chosen clients has" : `${count(clients.length)} has`} a plan of their own yet.` : `This replaces the current plan of ${count(replaced)}${replaced < clients.length ? `; ${count(clients.length - replaced)} ${clients.length - replaced === 1 ? "has" : "have"} none yet` : ""}.`}
             </p>
             <PlanTotals totals={dayNutrients(plan.meals)} />
-            {notes.map((n) => <p key={n} className="font-medium text-warning">{n}</p>)}
+            {[...(label ? [label] : []), ...notes].map((n) => <p key={n} className="font-medium text-warning">{n}</p>)}
           </div>
-          <ClientGroup title={`Check these first (${warned.length})`} clients={warned} onLeaveOut={onLeaveOut} />
-          <ClientGroup title={warned.length > 0 ? `No warnings (${clients.length - warned.length})` : "Clients"} clients={clients.filter((c) => c.warnings.length === 0)} onLeaveOut={onLeaveOut} />
+          <ClientGroup title={`Check these first (${toCheck.length})`} clients={toCheck} onLeaveOut={onLeaveOut} />
+          <ClientGroup title={`No allergy answer on file (${noAnswer.length})`} clients={noAnswer} onLeaveOut={onLeaveOut} />
+          <ClientGroup title={`No warnings (${clear.length})`} clients={clear} onLeaveOut={onLeaveOut} />
         </div>
       )}
       <DialogFooter className="gap-2 sm:space-x-0">
@@ -70,6 +77,23 @@ export function AssignCheck({ action, plan, notes, ids, onLeaveOut, onBack, onCo
       </DialogFooter>
     </>
   );
+}
+
+function Warning({ children }: { children: ReactNode }) {
+  return <span className="flex items-start gap-1.5 font-medium text-danger"><TriangleAlert className="mt-0.5 h-3.5 w-3.5 shrink-0" aria-hidden /><span className="min-w-0 break-words">{children}</span></span>;
+}
+
+/** What the client wrote, because only the coach can judge it. When no food matches it, that is what there is to check. */
+function AllergyAnswer({ answer, matched }: { answer: string; matched: boolean }) {
+  const [whole, setWhole] = useState(false);
+  const short = shortAnswer(answer);
+  const text = (
+    <>
+      Wrote “{whole ? answer : short}” about allergies.{matched ? null : " No food here matches by name."}
+      {short === answer.trim() ? null : <>{" "}<button type="button" aria-expanded={whole} className="font-semibold text-foreground underline underline-offset-2" onClick={() => setWhole(!whole)}>{whole ? "Show less" : "Show all"}</button></>}
+    </>
+  );
+  return matched ? <span className="break-words text-muted-foreground">{text}</span> : <Warning>{text}</Warning>;
 }
 
 function ClientGroup({ title, clients, onLeaveOut }: { title: string; clients: ClientCheck[]; onLeaveOut: (id: string) => void }) {
@@ -82,7 +106,9 @@ function ClientGroup({ title, clients, onLeaveOut }: { title: string; clients: C
           <li key={c.id} aria-label={c.name} className="flex items-start gap-3 rounded-md bg-secondary py-2 pl-4 pr-2">
             <div className="flex min-w-0 grow flex-col gap-0.5 py-0.5">
               <span className="break-words font-semibold text-foreground">{c.name}</span>
-              {c.warnings.map((w) => <span key={w} className="flex items-start gap-1.5 font-medium text-danger"><TriangleAlert className="mt-0.5 h-3.5 w-3.5 shrink-0" aria-hidden />{w}</span>)}
+              {c.warnings.map((w) => <Warning key={w}>{w}</Warning>)}
+              {c.noDiet ? <span className="text-muted-foreground">No diet type on file.</span> : null}
+              {c.allergies === "none on file" ? (c.group === "check" ? <span className="text-muted-foreground">No allergy answer on file.</span> : null) : c.allergies ? <AllergyAnswer {...c.allergies} /> : null}
               <span className="text-xs text-muted-foreground">
                 {c.replaces ? `Now: ${c.replaces.pair}${c.replaces.publishedAt ? `, published ${shortDate(c.replaces.publishedAt)}` : ""}. It will be replaced.` : "No plan of their own yet."}
               </span>

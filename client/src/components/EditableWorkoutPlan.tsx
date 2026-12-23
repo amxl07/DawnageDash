@@ -8,6 +8,7 @@ import { Edit2, Save, X, Plus, Trash2, Loader2, ChevronRight, Video, StickyNote,
 import { Badge } from "@/components/ui/badge";
 import { Separator } from "@/components/ui/separator";
 import { supabase } from "@/lib/supabase";
+import { whileGoing } from "@/lib/work-going";
 import { useAuth } from "@/contexts/AuthContext";
 import { useToast } from "@/hooks/use-toast";
 import { CardioStepsInput } from "@/components/CardioStepsInput";
@@ -259,7 +260,7 @@ export function EditableWorkoutPlan({
     setWorkoutPlan(sorted);
   }, [initialPlan]);
 
-  const handleSave = async () => {
+  const handleSave = () => whileGoing(async () => {
     if (!targetUserId) return;
     setIsLoading(true);
 
@@ -316,7 +317,7 @@ export function EditableWorkoutPlan({
     } finally {
       setIsLoading(false);
     }
-  };
+  });
 
   const handleCancel = () => {
     const sorted = [...initialPlan].sort((a, b) => a.dayNumber - b.dayNumber);

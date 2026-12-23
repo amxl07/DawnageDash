@@ -1,5 +1,7 @@
 import * as React from "react"
 
+import { whenSignedOut } from "../lib/signed-in"
+
 import type {
   ToastActionElement,
   ToastProps,
@@ -12,6 +14,8 @@ type ToasterToast = ToastProps & {
   title?: React.ReactNode
   description?: React.ReactNode
   action?: ToastActionElement
+  /** What it is about. A newer message about the same takes its place, and dismissAbout closes it once it is no longer true. */
+  about?: string
 }
 
 const actionTypes = {
@@ -76,7 +80,7 @@ export const reducer = (state: State, action: Action): State => {
       // One at a time. Only a message that waits to be closed stays under the new one, unless that says the same again.
       return {
         ...state,
-        toasts: [action.toast, ...state.toasts.filter((t) => t.open && t.duration === Infinity && t.title !== action.toast.title)],
+        toasts: [action.toast, ...state.toasts.filter((t) => t.open && t.duration === Infinity && t.title !== action.toast.title && (t.about === undefined || t.about !== action.toast.about))],
       }
 
     case "UPDATE_TOAST":
@@ -188,4 +192,13 @@ function useToast() {
   }
 }
 
-export { useToast, toast }
+/** Closes a message that isn't true any more. */
+const dismissAbout = (about: string) => memoryState.toasts.filter((t) => t.open && t.about === about).forEach((t) => dispatch({ type: "DISMISS_TOAST", toastId: t.id }))
+
+// A message may name a client, so none stays for whoever is at the screen next.
+whenSignedOut(() => dispatch({ type: "REMOVE_TOAST" }))
+
+/** A message is on screen that stays until someone closes it. */
+const messageWaiting = () => memoryState.toasts.some((t) => t.open && t.duration === Infinity)
+
+export { useToast, toast, dismissAbout, messageWaiting }

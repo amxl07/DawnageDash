@@ -1,9 +1,12 @@
 import { useEffect, useRef, useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import { toast } from "@/hooks/use-toast";
+import { useInView } from "@/hooks/useInView";
 import { publishToClient } from "@/lib/meal-plan-publisher";
 import type { ClientCheck } from "@/lib/nutrition/assign";
 import type { MealPlanDraft } from "@/lib/nutrition/types";
+import { whileGoing } from "@/lib/work-going";
+import { sameSignIn } from "@/lib/signed-in";
 import { sendSummary, sendToAll, type SendResult, type SendState } from "@/lib/send-plans";
 
 /** Sends one plan to the chosen clients and keeps, for each, how it stands. Retry takes only those who don't have it. */
@@ -13,8 +16,7 @@ export function useSendPlans(plan: MealPlanDraft) {
   const [states, setStates] = useState<ReadonlyMap<string, SendState>>(new Map());
   const [running, setRunning] = useState(false);
   const stopped = useRef(false);
-  const mounted = useRef(true);
-  useEffect(() => { mounted.current = true; return () => { mounted.current = false; }; }, []);
+  const inView = useInView();
 
   // Closing the tab halfway would leave nobody knowing who has the plan.
   useEffect(() => {
@@ -28,17 +30,20 @@ export function useSendPlans(plan: MealPlanDraft) {
 
   const run = async (all: ClientCheck[], ids: string[]) => {
     stopped.current = false;
+    const signedIn = sameSignIn();
+    const unsure = new Set(ids.filter((id) => results.current.get(id)?.state === "unknown"));
     setRunning(true);
     setStates((s) => new Map([...Array.from(s.entries()), ...ids.map((id): [string, SendState] => [id, { state: "waiting" }])]));
-    const sent = await sendToAll(ids, (id) => publishToClient(id, plan, queryClient), (id, state) => setStates((s) => new Map(s).set(id, state)), () => stopped.current);
+    const sent = await whileGoing(() => sendToAll(ids, (id) => publishToClient(id, plan, queryClient), (id, state) => setStates((s) => new Map(s).set(id, state)), { stopped: () => stopped.current, unsure }));
     sent.forEach((result, id) => results.current.set(id, result));
     setRunning(false);
-    if (mounted.current) return;
-    // The coach pressed Back while it ran. It went on, so they hear how it ended wherever they are.
-    const missing = Array.from(results.current.values()).some((r) => r.state !== "done");
-    toast({ title: missing ? "Not every client has the new plan" : "All clients have the new plan", description: summaryOf(all), variant: missing ? "destructive" : "default", ...(missing ? { duration: Infinity } : {}) });
+    if (inView()) return;
+    // The coach pressed Back while it ran. It went on, so they hear how it ended wherever they are. On the sign-in page too, but without names there.
+    const ends = Array.from(results.current.values()).map((r) => r.state);
+    const missing = ends.some((state) => state !== "done");
+    toast({ title: ends.includes("failed") ? "Not every client has the new plan" : missing ? "Couldn't confirm that every client has the new plan" : "All clients have the new plan", description: summaryOf(all, signedIn()), variant: missing ? "destructive" : "default", ...(missing ? { duration: Infinity } : {}) });
   };
-  const summaryOf = (all: ClientCheck[]) => sendSummary(results.current, new Map(all.map((c) => [c.id, c.name])));
+  const summaryOf = (all: ClientCheck[], byName = true) => sendSummary(results.current, byName ? new Map(all.map((c) => [c.id, c.name])) : null);
 
   const left = clients.filter((c) => { const s = states.get(c.id)?.state; return s === "failed" || s === "unknown"; });
   return {

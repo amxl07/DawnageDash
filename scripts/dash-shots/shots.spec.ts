@@ -2,7 +2,9 @@ import { mkdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { expect, test, type Page } from '@playwright/test';
 import { fakeSupabase } from './fake-supabase';
-import { ASHA_ID, COACH_ID, ITEM_PLAN, NOW, PRIYA_ID, SANA_ID, authSession, type Row } from './fixtures';
+import { ADMIN_ID, ASHA_ID, COACH_ID, ITEM_PLAN, NOW, PRIYA_ID, SANA_ID, authSession, clientId, type Row } from './fixtures';
+import { draftKey } from './meal-page';
+import { pageErrors } from './page-errors';
 import { toTemplateContent } from '../../client/src/lib/nutrition/plan-io';
 
 /** Themes to shoot. The app picks one from localStorage `dawnage-dash-theme` (next-themes). */
@@ -104,19 +106,37 @@ export const ROUTES: Route[] = [
   },
   { name: '26-template-builder', path: '/coach/templates', role: 'coach', waitFor: /templates/i, data: addItemTemplate, before: openItemTemplate },
   {
-    // Who loses what, before anything is sent: an allergy, another diet type, a plan that is replaced and one that isn't there yet.
+    // Who loses what, before anything is sent, in all three groups: allergies (in the client's words, one long and one that no food matches), another
+    // diet type, no allergy answer, and one who said no.
     name: '27-template-assign', path: '/coach/templates', role: 'coach', waitFor: /templates/i,
     data: (tables) => {
       addItemTemplate(tables);
-      tables.onboarding_questionnaire = tables.onboarding_questionnaire.map((r) => (r.user_id === ASHA_ID ? { ...r, answers: JSON.stringify({ q64: 'Allergic to milk' }) } : r));
+      const wrote: [string, string][] = [
+        [ASHA_ID, 'Lactose intolerant since childhood, my stomach gets upset within an hour of having it. Also peanuts, but only when they are roasted, and dust in the summer months.'],
+        [clientId(1), 'Dust and penicillin'], [clientId(6), 'No known allergies'],
+      ];
+      const others = tables.onboarding_questionnaire.filter((r) => !wrote.some(([id]) => id === r.user_id));
+      tables.onboarding_questionnaire = [...others, ...wrote.map(([user_id, q64], n) => ({ id: `wrote-${n}`, user_id, created_at: '2026-12-01T10:00:00', answers: JSON.stringify({ q64 }) }))];
     },
     before: async (page) => {
       await openItemTemplate(page);
       await page.getByRole('button', { name: 'Assign to clients' }).click();
       const dialog = page.getByRole('dialog');
-      for (const name of ['Asha Rao', 'Sana Qureshi', 'Priya Nair', 'Neha Kapoor']) await dialog.getByRole('checkbox', { name }).click();
-      await dialog.getByRole('button', { name: 'Check 4 clients' }).click();
-      await expect(dialog.getByRole('button', { name: 'Assign to 4 clients' })).toBeEnabled();
+      for (const name of ['Asha Rao', 'Vikram Shah', 'Sana Qureshi', 'Priya Nair', 'Neha Kapoor']) await dialog.getByRole('checkbox', { name }).click();
+      await dialog.getByRole('button', { name: 'Check 5 clients' }).click();
+      await expect(dialog.getByRole('button', { name: 'Assign to 5 clients' })).toBeEnabled();
+    },
+  },
+  {
+    // Changes kept on this device, a plan published after they were started, and another coach's changes.
+    name: '28-client-nutrition-newer', path: `/clients/${PRIYA_ID}/nutrition`, role: 'coach', waitFor: '124 kcal under',
+    before: async (page) => {
+      const plan = structuredClone(ITEM_PLAN);
+      plan.meals[2].items[0].quantity = 80;
+      const kept = JSON.stringify({ plan, from: '2026-12-01T06:30:00', at: '2026-12-11T06:30:00Z' });
+      await page.evaluate(([keys, value]) => { for (const key of keys) localStorage.setItem(key, value); }, [[draftKey(PRIYA_ID), draftKey(PRIYA_ID, ADMIN_ID)], kept] as const);
+      await page.reload();
+      await expect(page.getByRole('button', { name: 'Keep my changes' })).toBeEnabled();
     },
   },
   { name: '19-client-check-ins', path: `/clients/${ASHA_ID}/check-ins`, role: 'coach', waitFor: 'Week 9 of 26' },
@@ -147,8 +167,7 @@ for (const theme of THEMES) {
   for (const viewport of VIEWPORTS) {
     for (const route of ROUTES) {
       test(`${route.name} ${viewport.name} ${theme}`, async ({ page }) => {
-        const errors: string[] = [];
-        page.on('pageerror', (error) => errors.push(error.message));
+        const errors = await pageErrors(page);
 
         await page.clock.setFixedTime(NOW);
         await page.setViewportSize({ width: viewport.width, height: viewport.height });

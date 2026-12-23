@@ -4,13 +4,14 @@ import { mergeAnswers, parseAnswers, parseCompletedSections, questionnaireSectio
 type Database = { from: (table: string) => any };
 export async function saveAssessment(
  database: Database, userId: string, patch: Answers, history: string[], active: () => boolean,
- options: { create?: boolean; sections?: Section[] } = {},
+ options: { create?: boolean; sections?: Section[]; /** Someone can have more than one row: then the newest is the one that is read everywhere, and saved here. */ latest?: boolean } = {},
 ): Promise<{ answers: Answers; completed: string[]; status: string } | null> {
  const guard = () => { if (!active()) throw new Error('Assessment account changed.'); };
  const sections = options.sections ?? questionnaireSections;
  for (let attempt = 0; attempt < 3; attempt++) {
   guard();
-  const {data: existing, error: readError} = await database.from('onboarding_questionnaire').select('id, user_id, answers, completed_sections').eq('user_id',userId).maybeSingle();
+  const rows = database.from('onboarding_questionnaire').select('id, user_id, answers, completed_sections').eq('user_id',userId);
+  const {data: existing, error: readError} = await (options.latest ? rows.order('created_at',{ascending:false}).limit(1) : rows).maybeSingle();
   guard(); if (readError) throw readError;
   if (!existing && options.create === false) return null;
   const answers = mergeAnswers(existing ? parseAnswers(existing.answers) : {}, patch, options.create !== false);

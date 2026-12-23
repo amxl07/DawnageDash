@@ -1,0 +1,302 @@
+/** A client's own pages around the meal plan: the list of clients after a publish, the private note, and the Profile tab. */
+import { expect, test, type Page } from '@playwright/test';
+import { ASHA_ID, PRIYA_ID, authSession } from './fixtures';
+import { amount, coachPage, open, status } from './meal-page';
+
+const coach = coachPage();
+const clientsLink = (page: Page) => page.getByRole('navigation').getByRole('link', { name: 'Clients', exact: true });
+const summary = (page: Page) => page.getByRole('region', { name: /summary$/ });
+const noteField = (page: Page) => page.getByRole('textbox', { name: 'Private note' });
+/** From the list of clients to a client's page, without loading the app again. */
+const openFromList = async (page: Page, name: string) => {
+  await page.getByRole('row').filter({ hasText: name }).getByRole('button').last().click();
+  await page.getByRole('menuitem', { name: 'View Dashboard' }).click();
+};
+const NOTES = '**/rest/v1/coach_notes*';
+
+test('M1: the list of clients shows the plan that was just published', async ({ page }) => {
+  coach.allow('rpc/save_meal_plan');
+  await page.goto('/coach/clients');
+  const priya = page.getByRole('row').filter({ hasText: 'Priya Nair' });
+  await expect(priya).toContainText('1750 cal');
+  await openFromList(page, 'Priya Nair');
+  await page.getByRole('tab', { name: 'Nutrition', exact: true }).click();
+  await expect(amount(page, 'Rice, raw')).toBeVisible();
+  await page.getByRole('button', { name: 'Edit targets' }).click();
+  await page.getByRole('dialog').getByLabel('Calories').fill('1400');
+  await page.getByRole('dialog').getByRole('button', { name: 'Save targets' }).click();
+  await page.getByRole('button', { name: 'Publish to Priya' }).click();
+  await expect(status(page)).toContainText('Published');
+  await clientsLink(page).click();
+  await expect(priya).toContainText('1400 cal');
+});
+
+test('the private note: when it can’t be read again, no old note is offered for editing', async ({ page }) => {
+  coach.allow('coach_notes');
+  coach.tables.coach_notes = [{ client_id: PRIYA_ID, note: 'Old note', updated_at: '2026-12-10T00:00:00Z' }];
+  await open(page, PRIYA_ID, 'Rice, raw');
+  await expect(summary(page)).toContainText('Old note');
+  // Someone writes a newer one, and this browser can't read it.
+  coach.tables.coach_notes = [{ client_id: PRIYA_ID, note: 'Newer note, from the phone', updated_at: '2026-12-19T00:00:00Z' }];
+  await page.route(NOTES, (route) => route.abort('failed'));
+  await summary(page).getByRole('button', { name: 'Edit', exact: true }).click();
+  await expect(summary(page).getByRole('alert')).toHaveText("Couldn't read the latest note, so it can't be edited yet.");
+  await expect(noteField(page)).toHaveCount(0);
+  await page.unroute(NOTES);
+  await summary(page).getByRole('button', { name: 'Try again' }).click();
+  await expect(noteField(page)).toHaveValue('Newer note, from the phone');
+  await expect(summary(page).getByRole('alert')).toHaveCount(0);
+});
+
+test('the private note: one that was never read isn’t called empty, also without a connection', async ({ page, context }) => {
+  coach.tables.coach_notes = [{ client_id: PRIYA_ID, note: 'Knee surgery in March', updated_at: '2026-12-10T00:00:00Z' }];
+  await page.route(NOTES, (route) => route.abort('failed'));
+  await open(page, PRIYA_ID, 'Rice, raw');
+  await expect(summary(page).getByRole('alert')).toHaveText("Couldn't read the note.");
+  await expect(summary(page)).not.toContainText('No note yet.');
+  await context.setOffline(true);
+  await summary(page).getByRole('button', { name: 'Try again' }).click();
+  await expect(summary(page).getByRole('alert')).toBeVisible();
+  await expect(summary(page).getByRole('button', { name: 'Try again' })).toBeEnabled();   // it doesn't wait for the connection in silence
+  await context.setOffline(false);
+  await page.unroute(NOTES);
+  await summary(page).getByRole('button', { name: 'Try again' }).click();
+  await expect(summary(page)).toContainText('Knee surgery in March');
+  await summary(page).getByRole('button', { name: 'Edit', exact: true }).click();
+  await expect(noteField(page)).toHaveValue('Knee surgery in March');
+});
+
+test('a client with two assessments: the Profile tab opens with the latest, and saving changes that one', async ({ page }) => {
+  coach.allow('users', 'onboarding_questionnaire');
+  const mine = coach.tables.onboarding_questionnaire.find((r) => r.user_id === ASHA_ID)!;
+  const second = { ...mine, id: '00000000-0000-4000-8000-0000000000aa', answers: JSON.stringify({ q14: 'Run 10 km', q64: 'Cashews' }), completed_sections: JSON.stringify([]), created_at: '2026-12-15T00:00:00Z' };
+  coach.tables.onboarding_questionnaire = [...coach.tables.onboarding_questionnaire, second];
+  await page.goto(`/clients/${ASHA_ID}/profile`);
+  await expect(page.getByTestId('button-edit-profile')).toBeVisible();
+  await expect(page.getByRole('main')).toContainText('Run 10 km');
+  await page.getByTestId('button-edit-profile').click();
+  await expect(page.getByTestId('input-allergies')).toHaveValue('Cashews');
+  await page.getByTestId('input-allergies').fill('Cashews and milk');
+  await page.getByTestId('button-edit-profile').click();
+  await expect(page.getByRole('region', { name: /^Notifications/ })).toContainText('Profile saved to your account.');
+  const answers = (id: unknown) => JSON.parse(coach.tables.onboarding_questionnaire.find((r) => r.id === id)!.answers as string);
+  expect([answers(second.id).q64, answers(second.id).q14, answers(mine.id).q64]).toEqual(['Cashews and milk', 'Run 10 km', 'Allergic to peanuts and prawns']);
+});
+
+test('a publish that fails because the connection is gone: the client’s page stays, with the changes and Retry', async ({ page }) => {
+  coach.allow('rpc/save_meal_plan');
+  // The browser can't keep the changes, so they are only on the screen.
+  await page.addInitScript(() => {
+    const set = Storage.prototype.setItem;
+    Storage.prototype.setItem = function (key: string, value: string) {
+      if (key.startsWith('dawnage-meal-draft')) throw new DOMException('full', 'QuotaExceededError');
+      return set.call(this, key, value);
+    };
+  });
+  await open(page, PRIYA_ID, 'Rice, raw');
+  await amount(page, 'Rice, raw').fill('80');
+  const gone = '**/rest/v1/**';
+  await page.route(gone, (route) => route.abort('failed'));
+  const readAgain = page.waitForEvent('requestfailed', (r) => r.method() === 'GET' && r.url().includes('/rest/v1/users?') && r.url().includes(PRIYA_ID));
+  await page.getByRole('button', { name: 'Publish to Priya' }).click();
+  await readAgain;
+  await expect(page.getByRole('main').getByRole('alert')).toContainText("Couldn't publish.");
+  await page.waitForTimeout(1500);                                          // whatever is read again has failed by now
+  await expect(page.getByText("Couldn't load this client")).toHaveCount(0);
+  await expect(summary(page)).toBeVisible();
+  await expect(amount(page, 'Rice, raw')).toHaveValue('80');
+  await page.unroute(gone);
+  await page.getByRole('button', { name: 'Retry' }).click();
+  await expect(status(page)).toContainText('Published');
+  expect(coach.writes).toHaveLength(1);
+});
+
+test('the package isn’t edited from old data when it can’t be read again', async ({ page }) => {
+  await open(page, PRIYA_ID, 'Rice, raw');
+  const row = (url: URL) => url.pathname.endsWith('/rest/v1/users') && url.search.includes(PRIYA_ID);
+  await page.route(row, (route) => route.abort('failed'));
+  await summary(page).getByRole('button', { name: 'Edit package' }).click();
+  await expect(page.getByRole('region', { name: /^Notifications/ })).toContainText("Couldn't read the package");
+  await expect(page.getByRole('dialog')).toHaveCount(0);
+  await expect(amount(page, 'Rice, raw')).toBeVisible();
+  await page.unroute(row);
+  await summary(page).getByRole('button', { name: 'Edit package' }).click();
+  await expect(page.getByRole('dialog')).toBeVisible();
+});
+
+test('a client who can’t be loaded at all says so, and Retry opens the page', async ({ page }) => {
+  const row = (url: URL) => url.pathname.endsWith('/rest/v1/users') && url.search.includes(PRIYA_ID);
+  await page.route(row, (route) => route.abort('failed'));
+  await page.goto(`/clients/${PRIYA_ID}/nutrition`);
+  await expect(page.getByRole('alert')).toContainText("Couldn't load this client");
+  await page.unroute(row);
+  await page.getByRole('button', { name: 'Retry' }).click();
+  await expect(amount(page, 'Rice, raw')).toBeVisible();
+});
+
+// ------------------------------------------------------------------------- a Profile save goes on when the coach leaves
+
+const notices = (page: Page) => page.getByRole('region', { name: /^Notifications/ });
+const allergiesOf = (id: string) => {
+  const user = coach.tables.users.find((r) => r.id === id)!;
+  const assessment = coach.tables.onboarding_questionnaire.find((r) => r.user_id === id)!;
+  return [(user.profile_data as { allergies?: string } | null)?.allergies ?? null, (JSON.parse(assessment.answers as string) as { q64?: string }).q64 ?? null];
+};
+/** Holds the first write of the save, as a slow connection does, and says with whose sign-in each request of the save was sent. */
+const slowSave = async (page: Page) => {
+  let release = () => {};
+  const held = new Promise<void>((resolve) => { release = resolve; });
+  const signedAs: string[] = [];
+  await page.route(/\/rest\/v1\/(users|onboarding_questionnaire)\?/, async (route) => {
+    if (route.request().method() !== 'PATCH') return route.fallback();
+    signedAs.push(route.request().headers().authorization);
+    if (new URL(route.request().url()).pathname.endsWith('/users')) await held;
+    await route.fallback();
+  });
+  return { release: () => release(), signedAs };
+};
+const failAssessment = (page: Page) => page.route('**/rest/v1/onboarding_questionnaire?*', (route) => (route.request().method() === 'PATCH' ? route.abort('failed') : route.fallback()));
+/** Types a new allergy on the client's Profile tab and presses Save. */
+const saveAllergy = async (page: Page, id: string, allergy: string) => {
+  coach.allow('users', 'onboarding_questionnaire');
+  await page.goto(`/clients/${id}/profile`);
+  await page.getByTestId('button-edit-profile').click();
+  await page.getByTestId('input-allergies').fill(allergy);
+  const sent = page.waitForRequest((r) => r.method() === 'PATCH' && r.url().includes('/rest/v1/users'));
+  await page.getByTestId('button-edit-profile').click();
+  await sent;
+};
+
+test('leaving right after Save on a slow connection: both places get the new allergy, and the assign step warns for it', async ({ page }) => {
+  const { release } = await slowSave(page);
+  await saveAllergy(page, PRIYA_ID, 'Paneer');
+  await page.getByRole('tab', { name: 'Nutrition', exact: true }).click();
+  await expect(amount(page, 'Rice, raw')).toBeVisible();
+  release();
+  await expect.poll(() => allergiesOf(PRIYA_ID)).toEqual(['Paneer', 'Paneer']);
+  await expect(summary(page)).toContainText('Paneer');                    // the header, which was there all along
+  await expect(page.getByRole('region', { name: 'About Priya' })).toContainText('Paneer');
+  await expect(notices(page)).not.toContainText('profile');
+  await page.getByRole('navigation').getByRole('link', { name: 'Templates' }).click();
+  await page.getByRole('tab', { name: 'Meal Plan' }).click();
+  await page.getByRole('tab', { name: 'Yours' }).click();
+  await page.getByRole('list', { name: 'Templates' }).getByRole('button', { name: 'Riya lean 1400' }).click();
+  await page.getByRole('button', { name: 'Assign to clients' }).click();
+  await page.getByRole('dialog').getByRole('checkbox', { name: 'Priya Nair' }).click();
+  await page.getByRole('dialog').getByRole('button', { name: 'Check 1 client' }).click();
+  await expect(page.getByRole('region', { name: /^Check these first/ })).toContainText('Paneer');
+});
+
+test('switching to another client during the save changes nothing of theirs', async ({ page }) => {
+  const { release } = await slowSave(page);
+  const theirs = allergiesOf(ASHA_ID);
+  await saveAllergy(page, PRIYA_ID, 'Paneer');
+  await clientsLink(page).click();
+  await openFromList(page, 'Asha Rao');
+  await page.getByRole('tab', { name: 'Profile', exact: true }).click();
+  await expect(page.getByTestId('button-edit-profile')).toHaveText('Edit Profile');
+  release();
+  await expect.poll(() => allergiesOf(PRIYA_ID)).toEqual(['Paneer', 'Paneer']);
+  expect(allergiesOf(ASHA_ID)).toEqual(theirs);
+  await expect(page.getByTestId('button-edit-profile')).toHaveText('Edit Profile');
+  await expect(notices(page)).not.toContainText('Saved');                  // it would read as Asha's
+});
+
+test('signing out during the save: it is finished in the name of the coach who made it', async ({ page }) => {
+  const { release, signedAs } = await slowSave(page);
+  await saveAllergy(page, PRIYA_ID, 'Paneer');
+  await page.getByRole('button', { name: 'Account menu' }).click();
+  await page.getByRole('menuitem', { name: 'Sign out' }).click();
+  await expect(page).toHaveURL(/\/login/);
+  release();
+  await expect.poll(() => allergiesOf(PRIYA_ID)).toEqual(['Paneer', 'Paneer']);
+  expect(signedAs).toEqual([1, 2].map(() => `Bearer ${authSession('coach').access_token}`));
+});
+
+test('the second part fails after the coach has left: a message that stays, with the client’s name', async ({ page }) => {
+  const { release } = await slowSave(page);
+  await failAssessment(page);
+  await saveAllergy(page, PRIYA_ID, 'Paneer');
+  await page.getByRole('tab', { name: 'Nutrition', exact: true }).click();
+  await expect(amount(page, 'Rice, raw')).toBeVisible();
+  release();
+  await expect(notices(page)).toContainText("Couldn't finish saving Priya's profile.");
+  await expect(notices(page)).toContainText('Allergy warnings may still use the old answer. Open Profile again, enter the changes and save.');
+  expect(allergiesOf(PRIYA_ID)[1]).not.toBe('Paneer');
+  await page.waitForTimeout(6000);
+  await expect(notices(page)).toContainText("Couldn't finish saving Priya's profile.");
+  await page.unroute('**/rest/v1/onboarding_questionnaire?*');
+  await page.getByRole('tab', { name: 'Profile', exact: true }).click();
+  await page.getByTestId('button-edit-profile').click();
+  await page.getByTestId('input-allergies').fill('Paneer, cashews');
+  await page.getByTestId('button-edit-profile').click();
+  await expect(notices(page)).toContainText('Profile saved to your account.');
+  await expect(notices(page)).not.toContainText("Couldn't finish");         // it is saved now
+});
+
+test('it fails after signing out: the message names nobody', async ({ page }) => {
+  const { release } = await slowSave(page);
+  await failAssessment(page);
+  await saveAllergy(page, PRIYA_ID, 'Paneer');
+  await page.getByRole('button', { name: 'Account menu' }).click();
+  await page.getByRole('menuitem', { name: 'Sign out' }).click();
+  await expect(page).toHaveURL(/\/login/);
+  release();
+  await expect(notices(page)).toContainText("Couldn't finish saving a profile.");
+  await expect(notices(page)).not.toContainText('Priya');
+});
+
+test('a new name of one’s own never lands on the account of whoever signs in next', async ({ page }) => {
+  coach.allow('users', 'onboarding_questionnaire');
+  await page.goto('/profile');
+  await page.getByTestId('button-edit-profile').click();
+  await page.getByTestId('input-name').fill('Riya Renamed');
+  let release = () => {};
+  const held = new Promise<void>((resolve) => { release = resolve; });
+  await page.route('**/rest/v1/onboarding_questionnaire?*', async (route) => { await held; await route.fallback(); });
+  const renamed: string[] = [];
+  await page.route('**/auth/v1/**', async (route) => {
+    const [method, path] = [route.request().method(), new URL(route.request().url()).pathname];
+    if (method === 'PUT') renamed.push(route.request().headers().authorization);
+    if (method === 'OPTIONS' || path.endsWith('/logout')) return route.fallback();
+    await route.fulfill({ status: 200, headers: { 'access-control-allow-origin': '*' }, contentType: 'application/json', body: JSON.stringify(path.endsWith('/user') ? authSession('admin').user : authSession('admin')) });
+  });
+  const asked = page.waitForRequest((r) => r.url().includes('/rest/v1/onboarding_questionnaire'));
+  await page.getByTestId('button-edit-profile').click();
+  await asked;
+  await page.getByRole('button', { name: 'Account menu' }).click();
+  await page.getByRole('menuitem', { name: 'Sign out' }).click();
+  await expect(page).toHaveURL(/\/login/);
+  await page.getByLabel(/email/i).fill('admin@preview.invalid');
+  await page.locator('input[type=password]').fill('fictional');
+  await page.getByRole('button', { name: /sign in/i }).click();
+  await expect(page).toHaveURL(/\/admin/);
+  release();
+  await expect(notices(page)).toContainText("Couldn't finish saving a profile.");
+  expect(renamed).toEqual([]);
+  expect(coach.writes).toEqual([]);
+});
+
+test('coming back to Profile during the save: it waits, and shows what was saved', async ({ page }) => {
+  const { release } = await slowSave(page);
+  await saveAllergy(page, PRIYA_ID, 'Paneer');
+  await page.getByRole('tab', { name: 'Check-ins', exact: true }).click();
+  await expect(page.getByTestId('button-edit-profile')).toHaveCount(0);    // really gone, not only out of sight
+  await page.getByRole('tab', { name: 'Profile', exact: true }).click();
+  await expect(page.getByText('Loading profile…')).toBeVisible();
+  release();
+  await page.getByTestId('button-edit-profile').click();
+  await expect(page.getByTestId('input-allergies')).toHaveValue('Paneer');
+});
+
+test('it fails while the coach is still there: the edits stay in the form, and Save tries again', async ({ page }) => {
+  const { release } = await slowSave(page);
+  await failAssessment(page);
+  release();
+  await saveAllergy(page, PRIYA_ID, 'Paneer');
+  await expect(notices(page)).toContainText('Your edits are still here.');
+  await expect(page.getByTestId('input-allergies')).toHaveValue('Paneer');
+  await page.unroute('**/rest/v1/onboarding_questionnaire?*');
+  await page.getByTestId('button-edit-profile').click();
+  await expect.poll(() => allergiesOf(PRIYA_ID)).toEqual(['Paneer', 'Paneer']);
+});

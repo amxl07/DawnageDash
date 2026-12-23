@@ -1,4 +1,5 @@
 import { supabase } from "@/lib/supabase";
+import { whileGoing } from "@/lib/work-going";
 
 // ============================================================================
 // COACH COMMISSIONS
@@ -124,13 +125,14 @@ export async function fetchTransactionsForPayment(clientPaymentId: string) {
   return data || [];
 }
 
-export async function addPaymentTransaction(
+/** The payment, then the status that follows from it: one piece of work, so the app doesn't reload in between. */
+export const addPaymentTransaction = (
   clientPaymentId: string,
   amount: number,
   paymentDate: string,
   paymentMethod?: string,
   notes?: string,
-) {
+) => whileGoing(async () => {
   const { data, error } = await supabase
     .from("payment_transactions")
     .insert({
@@ -148,9 +150,9 @@ export async function addPaymentTransaction(
   await recalculatePaymentStatus(clientPaymentId);
 
   return data;
-}
+});
 
-export async function deletePaymentTransaction(transactionId: string, clientPaymentId: string) {
+export const deletePaymentTransaction = (transactionId: string, clientPaymentId: string) => whileGoing(async () => {
   const { error } = await supabase
     .from("payment_transactions")
     .delete()
@@ -159,7 +161,7 @@ export async function deletePaymentTransaction(transactionId: string, clientPaym
 
   // Recalculate status after deletion
   await recalculatePaymentStatus(clientPaymentId);
-}
+});
 
 // Auto-recalculate payment status based on transactions
 async function recalculatePaymentStatus(clientPaymentId: string) {

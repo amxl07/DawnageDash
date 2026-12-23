@@ -12,7 +12,7 @@ const LOOK: Record<SendState["state"], { icon: typeof Check; text: string; tone:
   sending: { icon: Loader2, text: "Saving…", tone: "text-muted-foreground" },
   done: { icon: Check, text: "Has the new plan", tone: "text-success" },
   failed: { icon: CircleAlert, text: "Nothing changed", tone: "text-danger" },
-  unknown: { icon: CircleHelp, text: "Couldn't check which plan they have", tone: "text-warning" },
+  unknown: { icon: CircleHelp, text: "Couldn't confirm that they have it", tone: "text-warning" },
 };
 /** Those who don't have it come first once it is over. */
 const ORDER: Record<SendState["state"], number> = { failed: 0, unknown: 1, sending: 2, waiting: 3, done: 4 };
@@ -43,7 +43,7 @@ export function AssignProgress({ sending, onDone }: { sending: SendingPlans; onD
               <span className={cn("flex items-center gap-1.5 font-medium", tone)}>
                 <Icon className={cn("h-4 w-4 shrink-0", state.state === "sending" && "animate-spin")} aria-hidden />{text}
               </span>
-              {state.state === "failed" && state.reason ? <span className="basis-full text-xs text-muted-foreground">{state.reason}</span> : null}
+              {(state.state === "failed" || state.state === "unknown") && state.reason ? <span className="basis-full text-xs text-muted-foreground">{state.reason}</span> : null}
             </li>
           );
         })}

@@ -2,22 +2,24 @@
 import { expect, test, type Locator, type Page } from '@playwright/test';
 import type { MealPlanDraft } from '../../client/src/lib/nutrition/types';
 import { fakeSupabase, type FakeWrite } from './fake-supabase';
-import { NOW, authSession, clientId, type Row } from './fixtures';
+import { COACH_ID, NOW, authSession, clientId, type Row } from './fixtures';
+import { NOT_DRAWN, pageErrors } from './page-errors';
 
 export const NO_PLAN_ID = clientId(6);   // Neha Kapoor: no meal plan
 export const RPC = '**/rest/v1/rpc/save_meal_plan';
 
-export interface CoachPage { writes: FakeWrite[]; tables: Record<string, Row[]>; /** Names a table the test may write to. */ allow: (...names: string[]) => void }
+export interface CoachPage { writes: FakeWrite[]; tables: Record<string, Row[]>; /** Names a table the test may write to. */ allow: (...names: string[]) => void; /** This test is about a page that can't be drawn. */ expectNotDrawn: () => void }
 
-/** Opens every test of the file as the coach. A test fails on a page error, and when the page writes to a table it didn't allow. */
+/** Opens every test of the file as the coach. A test fails on a page error, on a page that couldn't be drawn, and when the page writes to a table it didn't allow. */
 export function coachPage(): CoachPage {
   let errors: string[] = [];
   let allowed: string[] = [];
-  const state: CoachPage = { writes: [], tables: {}, allow: (...names) => { allowed.push(...names); } };
+  let undrawn = false;
+  const state: CoachPage = { writes: [], tables: {}, allow: (...names) => { allowed.push(...names); }, expectNotDrawn: () => { undrawn = true; } };
   test.beforeEach(async ({ page }) => {
-    errors = [];
     allowed = [];
-    page.on('pageerror', (error) => errors.push(error.message));
+    undrawn = false;
+    errors = await pageErrors(page);
     await page.clock.setFixedTime(NOW);
     await page.setViewportSize({ width: 1440, height: 900 });
     const fake = await fakeSupabase(page, 'coach');
@@ -36,7 +38,7 @@ export function coachPage(): CoachPage {
     }, authSession('coach'));
   });
   test.afterEach(() => {
-    expect(errors, 'page errors').toEqual([]);
+    expect(errors.filter((e) => !(undrawn && e.includes(NOT_DRAWN))), 'page errors').toEqual([]);
     expect(state.writes.map((w) => w.table).filter((t) => !allowed.includes(t)), 'writes the test did not name').toEqual([]);
   });
   return state;
@@ -54,8 +56,11 @@ export const addField = (page: Page, label: string) => page.getByRole('combobox'
 export const day = (page: Page) => page.getByTestId('target-calories');
 export const status = (page: Page) => page.getByRole('region', { name: 'Meal plan', exact: true }).getByRole('status');
 export const draftWrites = (page: Page): Promise<string[]> => page.evaluate(() => (window as unknown as { draftWrites: string[] }).draftWrites);
-export const storedDraft = (page: Page, id: string): Promise<MealPlanDraft | null> =>
-  page.evaluate((key) => JSON.parse(localStorage.getItem(key) ?? 'null'), `dawnage-meal-draft:${id}`);
+export const draftKey = (id: string, coachId = COACH_ID) => `dawnage-meal-draft:${id}:${coachId}`;
+/** What is kept of a client's plan for the coach: the plan, and when the plan it started from was published. */
+export const kept = (page: Page, id: string, key = draftKey(id)): Promise<{ plan: MealPlanDraft; from?: string | null; at: string } | null> =>
+  page.evaluate((k) => JSON.parse(localStorage.getItem(k) ?? 'null'), key);
+export const storedDraft = async (page: Page, id: string): Promise<MealPlanDraft | null> => (await kept(page, id))?.plan ?? null;
 export const planMenu = async (page: Page, item: string) => {
   await page.getByRole('button', { name: 'More plan options' }).click();
   await page.getByRole('menuitem', { name: item }).click();
@@ -75,3 +80,10 @@ export const startBlank = async (page: Page, calories: string, diet: string) => 
   await dialog.getByLabel('Calories').fill(calories);
   await dialog.getByRole('button', { name: 'Save targets' }).click();
 };
+/** Holds a page's own code back, as a slow connection does: until it is there, React keeps the page that was left alive, out of sight. */
+export async function holdPageCode(page: Page, name: string) {
+  let release = () => {};
+  const held = new Promise<void>((resolve) => { release = resolve; });
+  await page.route(`**/assets/${name}-*.js`, async (route) => { await held; await route.continue(); });
+  return () => release();
+}
