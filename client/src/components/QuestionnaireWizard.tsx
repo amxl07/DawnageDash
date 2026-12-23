@@ -54,7 +54,8 @@ export function QuestionnaireWizard({ onComplete }: { onComplete?: () => void })
         const active = () => identity.current === userId && generation.current === epoch;
         setIsLoading(true); setLoadError(false); setShowSummary(false); setAnswers({}); setCompletedSections([]); setCurrentSectionIndex(0); setIsSaving(false); saveLock.current = false;
         try {
-            const { data, error } = await supabase.from('onboarding_questionnaire').select('*').eq('user_id', userId).maybeSingle();
+            const { data, error } = await supabase.from('onboarding_questionnaire').select('*').eq('user_id', userId)
+                .order('created_at', { ascending: false }).limit(1).maybeSingle();   // no unique key on user_id: take the latest row
             if (!active()) return; if (error) throw error;
             const { data: profile, error: profileError } = await supabase.from('users').select('full_name, phone_number, profile_data').eq('id', userId).maybeSingle();
             if (!active()) return; if (profileError) throw profileError;
@@ -74,7 +75,7 @@ export function QuestionnaireWizard({ onComplete }: { onComplete?: () => void })
         saveLock.current = true; setIsSaving(true);
         try {
             const history = markSectionComplete ? [...completedSections,currentSection.id] : completedSections;
-            const saved = await saveAssessment(supabase,userId,changedAnswers(baseline.current,answers),history,active);
+            const saved = await saveAssessment(supabase,userId,changedAnswers(baseline.current,answers),history,active,{latest:true});
             if (!active() || !saved) return false;
             acknowledgedComplete.current = saved.status === 'completed';
             baseline.current=saved.answers; setAnswers(saved.answers); setCompletedSections(saved.completed);

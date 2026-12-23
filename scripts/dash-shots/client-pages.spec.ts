@@ -384,3 +384,24 @@ test('it fails while the coach is still there: the edits stay in the form, and S
   await page.getByTestId('button-edit-profile').click();
   await expect.poll(() => allergiesOf(PRIYA_ID)).toEqual(['Paneer', 'Paneer']);
 });
+
+test('Detailed Assessment for a client with two assessments: it opens with the latest, and saving changes that one', async ({ page }) => {
+  coach.allow('onboarding_questionnaire');
+  const mine = coach.tables.onboarding_questionnaire.find((r) => r.user_id === PRIYA_ID)!;
+  const second = { ...mine, id: '00000000-0000-4000-8000-0000000000bb', answers: JSON.stringify({ q1: 'Priya from the newer one' }), completed_sections: JSON.stringify([]), created_at: '2026-12-15T00:00:00Z' };
+  coach.tables.onboarding_questionnaire = [...coach.tables.onboarding_questionnaire, second];
+  // An admin gets the assessment as the form.
+  await page.addInitScript((session) => localStorage.setItem('sb-preview-auth-token', JSON.stringify(session)), authSession('admin'));
+  await page.route('**/auth/v1/user', (route) => route.fulfill({ status: 200, headers: { 'access-control-allow-origin': '*' }, contentType: 'application/json', body: JSON.stringify(authSession('admin').user) }));
+  await page.goto(`/clients/${PRIYA_ID}/profile`);
+  await page.getByRole('tab', { name: 'Detailed Assessment' }).click();
+  await expect(page.getByRole('main')).not.toContainText('Could not load your assessment.');
+  const name = page.getByRole('main').getByRole('textbox').first();
+  await expect(name).toHaveValue('Priya from the newer one');
+  await name.fill('Priya, corrected');
+  await page.getByRole('button', { name: 'Save Draft' }).click();
+  await expect(notices(page)).toContainText('Your answers have been saved to your account.');
+  const answers = (id: unknown) => JSON.parse(coach.tables.onboarding_questionnaire.find((r) => r.id === id)!.answers as string);
+  expect(answers(second.id).q1).toBe('Priya, corrected');
+  expect(answers(mine.id).q1).toBeUndefined();
+});
