@@ -1,0 +1,156 @@
+code,name,description
+ASC167,Sambar,lentil and vegetable stew with tamarind
+ASC219,Avial,mixed vegetables in coconut and yogurt
+ASC179,Beans thoran,green beans stir-fried with coconut
+ASC180,Cauliflower thoran,cauliflower stir-fried with coconut
+ASC181,Cabbage and carrot thoran,cabbage and carrot stir-fried with coconut
+ASC183,Papaya thoran,green papaya stir-fried with coconut
+BFP272,Beans foogath,green beans with coconut and mustard seeds
+BFP241,Vegetable curry with coconut,mixed vegetables in coconut gravy
+BFP176,Rasam with tamarind,"thin spiced tamarind soup, pepper water"
+BFP177,Rasam with lemon,"thin spiced lemon soup, pepper water"
+BFP229,Fish in coconut milk,"fish curry with coconut milk, fish molee"
+BFP230,Prawn curry with coconut,shrimp in coconut gravy
+BFP090,Chicken stew,chicken and vegetables in a light gravy
+BFP091,Paneer and vegetable stew,Indian cottage cheese and vegetables in a light gravy
+ASC147,Semolina dosa,thin crisp semolina pancake
+ASC146,Masala dosa,rice and lentil pancake with spiced potato
+BFP039,Semolina upma,savoury semolina with vegetables and mustard seeds
+BFP040,Vermicelli upma,savoury vermicelli with vegetables and mustard seeds
+BFP041,Rice upma,savoury broken rice with mustard seeds
+BFP042,Bread upma,bread pieces fried with onion and mustard seeds
+BFP043,Vegetable upma,savoury semolina with mixed vegetables
+ASC124,Lemon rice,"cooked rice with lemon, peanuts and curry leaves"
+ASC386,Coconut chutney,coconut dip for dosa and idli
+BFP450,Dry coconut chutney,dried coconut chutney powder
+BFP448,Lentil chutney powder,"gunpowder, spiced lentil powder for idli and dosa"
+OSR083,Onion chutney,onion and red chilli dip
+OSR080,Garlic chutney,garlic and red chilli dip
+BFP601,Tomato chutney,cooked tomato dip
+ASC385,Peanut chutney,ground peanut dip
+ASC387,Mint and coriander chutney,fresh mint and cilantro dip
+BFP444,Coriander chutney,"fresh cilantro dip, green chutney"
+ASC151,Split mung bean dal,"yellow mung dal, split green gram cooked with spices"
+ASC156,Whole mung bean dal,whole green gram cooked with spices
+BFP178,"Whole mung bean dal, tempered",whole green gram with fried spices
+ASC152,Split black gram dal,skinned black gram cooked with spices
+ASC154,Dry split black gram,skinned black gram cooked dry with spices
+ASC159,Whole black gram dal,whole black lentils cooked with spices
+ASC157,Whole red lentil dal,brown lentils cooked with spices
+ASC158,Whole moth bean dal,moth beans cooked with spices
+ASC155,Mixed dal,mixed lentils cooked with spices
+ASC160,Black gram and kidney bean dal,rich black lentil and kidney bean dal
+OSR139,Dal makhani,black lentils and kidney beans with butter and cream
+OSR142,Split chickpea dal,split Bengal gram cooked with spices
+ASC153,Split chickpea dal with bottle gourd,split Bengal gram with bottle gourd
+OSR143,Horse gram dal,horse gram cooked with spices
+OSR144,Five-lentil dal,five kinds of lentils cooked with spices
+OSR141,Dalma,lentils cooked with vegetables
+BFP170,Sour lentil dal,lentils cooked with tamarind
+BFP172,Pigeon pea dal with spinach,split pigeon peas with spinach
+ASC161,Black chickpea curry,Bengal gram curry
+ASC162,Chickpea curry,white chickpeas in onion and tomato gravy
+BFP185,Chickpea curry with gravy,garbanzo beans in thin gravy
+ASC163,Black-eyed pea curry,cowpeas in onion and tomato gravy
+ASC164,Soybean curry,soybeans in onion and tomato gravy
+ASC165,Kidney bean curry,red kidney beans in onion and tomato gravy
+ASC098,Potato paratha,flatbread stuffed with potato
+ASC099,Radish paratha,flatbread stuffed with radish
+ASC100,Cauliflower paratha,flatbread stuffed with cauliflower
+ASC101,Lentil paratha,flatbread stuffed with lentils
+ASC102,Sprouted mung bean paratha,flatbread stuffed with sprouted mung beans
+ASC103,Pea paratha,flatbread stuffed with green peas
+ASC104,Minced meat paratha,flatbread stuffed with spiced minced meat
+ASC105,Paneer paratha,flatbread stuffed with Indian cottage cheese
+ASC106,Chickpea flour and spinach paratha,flatbread with chickpea flour and spinach
+BFP108,Onion and green chilli paratha,flatbread with onion and green chilli
+BFP110,Fenugreek leaf paratha,flatbread with fenugreek leaves
+ASC150,Corn flatbread,maize flour flatbread
+BFP575,Soy flour flatbread,roti made with wheat and soy flour
+ASC114,Plain pulao,rice cooked with whole spices
+BFP134,Cumin pulao,"rice cooked with cumin seeds, cumin rice"
+ASC115,Vegetable pulao,spiced rice with mixed vegetables
+BFP136,Pea pulao,spiced rice with green peas
+ASC116,Mushroom pulao,spiced rice with mushrooms
+ASC117,Sprouted mung bean pulao,spiced rice with sprouted mung beans
+BFP138,Black chickpea pulao,spiced rice with black chickpeas
+BFP142,Chicken pulao,spiced rice with chicken
+BFP141,Mutton pulao,spiced rice with goat or lamb
+ASC122,Mutton biryani,layered spiced rice with goat or lamb
+ASC123,Vegetable biryani,layered spiced rice with vegetables
+BFP144,Plain khichdi,soft-cooked rice and lentils
+ASC487,Vegetable khichdi,soft-cooked rice and lentils with vegetables
+BFP556,Spinach khichdi,soft-cooked rice and lentils with spinach
+ASC490,Cracked wheat khichdi,cracked wheat and lentils cooked soft
+OSR099,Sago khichdi,sago pearls with potato and peanuts
+BFP045,Vegetable poha,flattened rice with vegetables
+ASC469,Sprouted mung bean poha,flattened rice with sprouted mung beans
+ASC047,Sweet cracked wheat porridge,cracked wheat cooked in milk with sugar
+ASC048,Semolina porridge,semolina cooked in milk with sugar
+OSR100,Chickpea flour pancake,savoury gram flour pancake
+BFP046,Mung bean pancake,savoury mung bean pancake with filling
+BFP047,Paneer-stuffed pancake,savoury lentil pancake with Indian cottage cheese
+ASC059,Spiced scrambled eggs,Indian scrambled eggs with onion and tomato
+BFP052,Indian egg stir-fry,"scrambled eggs with onion, tomato and green chilli"
+BFP240,Egg curry,boiled eggs in onion and tomato gravy
+ASC191,Pea and paneer curry,green peas and Indian cottage cheese in gravy
+ASC195,Paneer curry,Indian cottage cheese in onion and tomato gravy
+ASC221,Shahi paneer,Indian cottage cheese in a rich nut and cream gravy
+ASC222,Paneer in butter sauce,"paneer butter masala, Indian cottage cheese in buttery tomato gravy"
+ASC223,Creamy fenugreek paneer,Indian cottage cheese with fenugreek leaves and cream
+ASC226,Kadai paneer,Indian cottage cheese with peppers and tomato
+OSR074,Paneer with onions,Indian cottage cheese with onions and tomato
+OSR077,Paneer in creamy tomato gravy,Indian cottage cheese in tomato and cream
+ASC381,Paneer tikka,grilled Indian cottage cheese with peppers
+ASC171,Potato and cauliflower curry,dry potato and cauliflower with spices
+ASC172,Potato and bell pepper curry,dry potato and capsicum with spices
+ASC173,Cabbage and peas,cabbage and green peas with spices
+ASC174,Carrot and fenugreek leaves,carrot cooked with fenugreek leaves
+ASC175,Potato and fenugreek leaves,potato cooked with fenugreek leaves
+ASC178,Dry spiced potato,potato cooked dry with spices
+BFP239,Potato curry,potato in onion and tomato gravy
+ASC190,Pea and potato curry,green peas and potato in gravy
+ASC193,Pea curry,green peas in onion and tomato gravy
+ASC192,Pea and mushroom curry,green peas and mushrooms in gravy
+BFP205,Mushroom and pea curry,mushrooms and green peas in thin gravy
+BFP208,Spinach and mushroom curry,mushrooms in spinach gravy
+BFP257,Spinach and potato curry,potato cooked with spinach
+BFP276,"Cauliflower, pea and potato stir-fry",dry mixed vegetables with spices
+BFP277,Vegetable jalfrezi,mixed vegetables with peppers and tomato
+BFP269,Okra stir-fry,lady's finger fried with onion and spices
+ASC184,Stuffed okra,lady's finger stuffed with spices
+ASC177,Mashed roasted eggplant,roasted brinjal mash with onion and tomato
+ASC187,Stuffed eggplant,small brinjals stuffed with spices
+BFP263,Dry spiced taro,taro root cooked dry with spices
+ASC217,Mustard greens curry,cooked mustard greens and spinach
+OSR112,Pav bhaji,spiced mashed vegetables with bread rolls
+ASC240,"Chicken curry, Indian",chicken in onion and tomato gravy
+BFP216,Tomato chicken,chicken cooked with tomato
+BFP220,Ginger chicken,chicken cooked with ginger
+BFP222,Chicken korma,chicken in yogurt and nut gravy
+BFP214,Chicken in nut and cream gravy,chicken in a rich nut and cream gravy
+ASC242,Butter chicken,chicken in creamy tomato gravy
+ASC241,Tandoori chicken,yogurt-marinated roast chicken
+OSR066,Pot-cooked chicken,chicken cooked in a pot with yogurt and spices
+ASC227,Rogan josh,goat or lamb in spiced yogurt gravy
+ASC234,Mutton with onions,goat or lamb with onions
+BFP194,Mutton korma,goat or lamb in yogurt and nut gravy
+ASC228,Spinach mutton,goat or lamb with spinach
+ASC229,Minced meat and peas,spiced ground meat with green peas
+ASC230,Meatball curry,minced meat balls in gravy
+BFP199,Mutton seekh kebab,grilled minced goat or lamb on a skewer
+ASC246,"Fish curry, Indian",fish in onion and tomato gravy
+BFP223,Bengali fish curry,fish in mustard gravy
+ASC251,Fish tikka,grilled spiced fish pieces
+ASC252,Tandoori fish,yogurt-marinated roast fish
+ASC269,Tomato and onion raita,yogurt with tomato and onion
+OSR090,Onion raita,yogurt with onion
+ASC273,Cucumber raita,yogurt with cucumber
+BFP316,Carrot raita,yogurt with carrot
+BFP321,Spinach raita,yogurt with spinach
+ASC275,Mint raita,yogurt with mint
+ASC272,Bottle gourd raita,yogurt with bottle gourd
+ASC259,Sprouted mung bean salad,sprouted mung beans with onion and tomato
+ASC001,Tea with milk and sugar,"Indian milk tea, chai"
+ASC021,Sweet lassi,sweet yogurt drink
+ASC022,Salted lassi,"salted yogurt drink, buttermilk"

@@ -1,8 +1,11 @@
 // The food database import (docs/superpowers/plans/2026-12-23-food-database-import.md).
 import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import os from 'node:os';
 import path from 'node:path';
 import { test } from 'node:test';
 import { csvRows, portionLabel, readFdcFolder } from './food-import/fdc';
+import { englishDishName, readIndbDishes } from './food-import/indb';
 
 const FIXTURES = path.join(import.meta.dirname, 'fixtures/food-import');
 const fdc = (set: string) => readFdcFolder(path.join(FIXTURES, 'fdc', set));
@@ -94,4 +97,62 @@ test('a big file is read in pieces, and a quoted line break never splits a row',
   assert.deepEqual(small, [...csvRows(file)]);
   assert.equal(small[0].footnote, 'Lab note, with "quotes"\nand a second line');
   assert.equal(small.length, 27);
+});
+
+const indb = () => readIndbDishes(path.join(FIXTURES, 'indb-dishes.csv'), path.join(FIXTURES, 'indb-keep.csv'));
+const DATA = path.join(import.meta.dirname, '../data/food-import');
+
+test('englishDishName keeps a Kerala name and drops Hindi', () => {
+  const cases: [string, string][] = [
+    ['Banana chips (Kele ke chips)', 'Banana chips'],
+    ['Rice puttu (Ari puttu)', 'Rice puttu'],
+    ['Beans with coconut (Nariyal aur sem/phali; Beans thoran)', 'Beans thoran'],
+    ['Appam', 'Appam'],
+    ['Raw papaya with coconut (Papaya thoran)', 'Papaya thoran'],
+    ['Lemon rice (Pulihora, Elumichai sadam, Chitranna)', 'Lemon rice'],
+    ['Plain urad dal vada (Uzunne vada/Minapa garelu/Ulundu vadai/Medu vada)', 'Plain urad dal vada'],
+    ['Cheese and tomato sandwich (toasted) (Cheese aur tamatar ke sandwich (toasted))', 'Cheese and tomato sandwich'],
+    ['Cabbage rolls (dry) ((Pattagobhi rolls) (dry))', 'Cabbage rolls'],
+    ['Stewed apple', 'Stewed apple'],
+  ];
+  for (const [raw, expected] of cases) assert.equal(englishDishName(raw), expected, raw);
+});
+
+test('serving weight comes from serving calories', () => {
+  const portion = (code: string) => indb().find((d) => d.code === code)!.portion;
+  assert.deepEqual(portion('ASC167'), { label: 'bowl', grams: 255 });          // 100 x 249.3 / 97 = 257, to 5 g
+  assert.deepEqual(portion('ASC179'), { label: 'bowl', grams: 150 }, 'a katori is a bowl');
+  assert.deepEqual(portion('ASC001'), { label: 'cup', grams: 210 });
+  assert.deepEqual(portion('ASC098'), { label: 'paratha', grams: 95 });
+  assert.equal(portion('BFP999'), null, 'no calories, no weight');
+  assert.equal(portion('ASC487'), null, 'no unit, no portion');
+  assert.equal(portion('OSR096'), null, 'ml is not a household measure');
+});
+
+test('only dishes in indb-keep are read', () => {
+  const dishes = indb();
+  assert.ok(!dishes.some((d) => d.code === 'ASC096'));
+  assert.deepEqual(dishes.map((d) => d.code), ['ASC167', 'ASC179', 'ASC001', 'OSR096', 'ASC487', 'BFP999', 'ASC098']);
+  assert.deepEqual([dishes[0].name, dishes[0].description, dishes[0].kcal, dishes[0].protein, dishes[0].carbs, dishes[0].fat],
+    ['Sambar', 'lentil and vegetable stew with tamarind', 97, 3.4, 10.6, 4.4]);
+  assert.equal(dishes[1].name, 'Beans thoran', 'an empty name is worked out from the databank name');
+});
+
+test('a dish to keep that the databank lacks, or that has no description, is an error that names it', () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'indb-'));
+  const keep = (text: string) => { const f = path.join(dir, 'keep.csv'); fs.writeFileSync(f, `code,name,description\n${text}\n`); return f; };
+  assert.throws(() => readIndbDishes(path.join(FIXTURES, 'indb-dishes.csv'), keep('XYZ001,Mystery,a dish')), /XYZ001.*Mystery/);
+  assert.throws(() => readIndbDishes(path.join(FIXTURES, 'indb-dishes.csv'), keep('ASC167,Sambar,')), /ASC167.*description/);
+  fs.rmSync(dir, { recursive: true });
+});
+
+test('the dishes we keep have English names, descriptions and values of cooked food', () => {
+  const dishes = readIndbDishes(path.join(DATA, 'indb-dishes.csv'), path.join(DATA, 'indb-keep.csv'));
+  assert.ok(dishes.length >= 110 && dishes.length <= 170, `${dishes.length} dishes`);
+  assert.equal(new Set(dishes.map((d) => d.code)).size, dishes.length, 'no dish twice');
+  assert.equal(new Set(dishes.map((d) => d.name.toLowerCase())).size, dishes.length, 'no name twice');
+  // The databank counts all the frying oil, or the dry weight, in some recipes. Those belong in indb-left-out.csv.
+  assert.deepEqual(dishes.filter((d) => d.fat > 35 || d.carbs > 50).map((d) => d.name), []);
+  const hindi = /\b(aloo|gobhi|palak|matar|bhindi|baingan|machli|murgh|anda|dahi|chawal|pyaaz|sabzi|sookhe|rajma|chana|channa|moong|urad|masoor|toor|arhar|besan|suji|rava|semiya|jeera|methi|parantha|cheela)\b/i;
+  assert.deepEqual(dishes.filter((d) => hindi.test(`${d.name} ${d.description}`)).map((d) => `${d.name}: ${d.description}`), []);
 });
