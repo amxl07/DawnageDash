@@ -10,7 +10,7 @@ export function useRowClick() {
   const [, setLocation] = useLocation();
   return (id: string) => (event: MouseEvent<HTMLElement>) => {
     const target = event.target as Element;
-    if (!event.currentTarget.contains(target) || target.closest('a, button, input, textarea, select, label, [role="tooltip"]')) return;
+    if (!event.currentTarget.contains(target) || target.closest("a, button, input, textarea, select, label, [data-radix-popper-content-wrapper]")) return;
     // Text being selected, or a click meant for a new tab (the name is the link for that), is left alone.
     if (window.getSelection()?.toString() || event.metaKey || event.ctrlKey || event.shiftKey) return;
     setLocation(clientPath(id));

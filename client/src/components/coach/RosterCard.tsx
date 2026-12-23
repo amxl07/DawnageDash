@@ -27,7 +27,7 @@ export function RosterCard({ entry, today, onAction }: { entry: RosterEntry; tod
   const open = useRowClick();
   const status = STATUS[entry.status];
   // There is nothing to hover on a phone: the reason is written out.
-  const reason = entry.status === "on_track" ? null : entry.reasons[0];
+  const reason = entry.reasons[0];
   return (
     <article aria-labelledby={heading} data-client={entry.id} onClick={open(entry.id)} className="min-w-0 cursor-pointer space-y-3 rounded-[22px] bg-card p-4 shadow-raised">
       <div className="flex items-start gap-3">

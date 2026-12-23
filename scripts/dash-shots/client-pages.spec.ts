@@ -98,7 +98,7 @@ test('the Profile tab shows the medical conditions, and the day the client joine
   const [joined, start] = await Promise.all([fact(page, 'Joined').boundingBox(), fact(page, 'Start Date').boundingBox()]);
   expect(joined!.y).toBe(start!.y);
   await page.goto(`/clients/${PRIYA_ID}/profile`);
-  await expect(fact(page, 'Medical conditions')).toContainText('None reported');
+  await expect(fact(page, 'Medical conditions')).toContainText('Not filled in');
   await expect(fact(page, 'Joined')).toContainText('—');
   // Joined is only read.
   await page.getByTestId('button-edit-profile').click();
@@ -110,6 +110,7 @@ test('an edited medical condition is saved in the profile data, and nothing else
   coach.allow('users', 'onboarding_questionnaire');
   const before = structuredClone(userRow(ASHA_ID));
   const assessment = () => coach.tables.onboarding_questionnaire.find((r) => r.user_id === ASHA_ID)!;
+  answer(ASHA_ID, { q62: 'Migraine' });   // shown beside the field, and never written into it
   const answersBefore = JSON.parse(assessment().answers as string);
   await page.goto(`/clients/${ASHA_ID}/profile`);
   await page.getByTestId('button-edit-profile').click();
@@ -121,6 +122,36 @@ test('an edited medical condition is saved in the profile data, and nothing else
   expect(userRow(ASHA_ID)).toEqual({ ...before, profile_data: data });
   expect(JSON.parse(assessment().answers as string)).toEqual(answersBefore);
   await expect(fact(page, 'Medical conditions')).toContainText('Asthma and low blood pressure');
+});
+
+const answer = (id: string, answers: Record<string, string>) => {
+  coach.tables.onboarding_questionnaire = coach.tables.onboarding_questionnaire.map((r) =>
+    (r.user_id === id ? { ...r, answers: JSON.stringify({ ...JSON.parse(r.answers as string), ...answers }) } : r));
+};
+const pointer = (page: Page) => fact(page, 'Medical conditions').getByText('The assessment also answers');
+
+test('medical conditions not filled in, but the assessment has a health issue: the Profile tab points to it', async ({ page }) => {
+  answer(PRIYA_ID, { q62: 'Underactive thyroid' });
+  await page.goto(`/clients/${PRIYA_ID}/profile`);
+  await expect(fact(page, 'Medical conditions')).toContainText('Not filled in');
+  await expect(pointer(page)).toHaveText('The assessment also answers: Current health issues.');
+  await page.getByRole('button', { name: 'Open Detailed Assessment' }).click();
+  await expect(page.getByRole('tab', { name: 'Detailed Assessment' })).toHaveAttribute('aria-selected', 'true');
+  await expect(page.getByRole('main')).toContainText('Underactive thyroid');
+});
+
+test('medical conditions filled in and assessment answers: both', async ({ page }) => {
+  answer(ASHA_ID, { q62: 'Migraine', q61: 'Vitamin D', q68: 'Inhaler, 3 years' });
+  await page.goto(`/clients/${ASHA_ID}/profile`);
+  await expect(fact(page, 'Medical conditions')).toContainText('Mild asthma, carries an inhaler');
+  await expect(pointer(page)).toHaveText('The assessment also answers: Current health issues, Hormonal or vitamin deficiencies, Medications.');
+});
+
+test('neither medical conditions nor health answers: nothing to point to', async ({ page }) => {
+  answer(PRIYA_ID, { q62: '  ' });
+  await page.goto(`/clients/${PRIYA_ID}/profile`);
+  await expect(fact(page, 'Medical conditions')).toContainText('Not filled in');
+  await expect(page.getByRole('button', { name: 'Open Detailed Assessment' })).toHaveCount(0);
 });
 
 test('a save that doesn’t touch the medical conditions leaves them as they were', async ({ page }) => {

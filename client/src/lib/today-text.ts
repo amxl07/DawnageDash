@@ -3,6 +3,7 @@ import { differenceInCalendarDays, format, parseISO } from 'date-fns';
 import { firstName } from './client-facts';
 import { clientPath } from './client-routes';
 import { filterView, LOADED_DAYS, type RosterEntry } from './coach-roster';
+import { soonDay } from './day-words';
 
 const NAMES_SHOWN = 2;
 
@@ -32,8 +33,7 @@ export function reviewChip(review: RosterEntry['review'], today: Date): Chip | n
 export function packageEndsChip(pkg: RosterEntry['pkg'], today: Date): string | null {
   if (!pkg.endingSoon || !pkg.endDate) return null;
   const left = -ageOf(pkg.endDate, today);
-  if (left <= 0) return 'Package ends today';
-  return left === 1 ? 'Package ends tomorrow' : `Package ends ${format(parseISO(pkg.endDate), 'EEE d MMM')}`;
+  return `Package ends ${soonDay(parseISO(pkg.endDate), left)}`;
 }
 
 /** "Vikram, Karan + 3 more" */

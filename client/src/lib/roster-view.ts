@@ -1,5 +1,6 @@
 /** The words and order of the coach's Clients page. Pure, with relative imports only, so tsx can test it. */
 import { differenceInCalendarDays, format, parseISO, startOfWeek } from 'date-fns';
+import { soonDay } from './day-words';
 import { VIEWS, type RosterEntry } from './coach-roster';
 
 export type View = typeof VIEWS[number];
@@ -86,6 +87,5 @@ export function packageLine(pkg: RosterEntry['pkg'], today: Date): { text: strin
   const year = Math.abs(left) > YEAR_AFTER_DAYS ? ' yyyy' : '';
   if (pkg.ended) return { text: `Ended ${format(day, `d MMM${year}`)}`, tone: 'ended', progress: 1 };
   if (!pkg.endingSoon) return { text: `Ends ${format(day, `d MMM${year}`)}`, tone: 'plain', progress: pkg.progress };
-  const text = left <= 0 ? 'Ends today' : left === 1 ? 'Ends tomorrow' : `Ends ${format(day, 'EEE d MMM')}`;
-  return { text, tone: 'ending', progress: pkg.progress };
+  return { text: `Ends ${soonDay(day, left)}`, tone: 'ending', progress: pkg.progress };
 }

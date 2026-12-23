@@ -18,12 +18,15 @@ import { format } from "date-fns";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { QuestionnaireWizard } from "@/components/QuestionnaireWizard";
 
-import { answerText, parseAnswers, changedAnswers } from '@/lib/questionnaire-data';
+import { answerText, parseAnswers, changedAnswers, hasAnswer } from '@/lib/questionnaire-data';
 import { profileSettled, saveClientProfile } from '@/lib/client-profile-save';
 import { firstName } from '@/lib/client-facts';
 import { sameSignIn } from '@/lib/signed-in';
 import { withinTime } from '@/lib/time-limit';
 import { useInView } from '@/hooks/useInView';
+
+/** The assessment's other health questions. A client may have answered these and left their medical conditions empty. */
+const HEALTH_QUESTIONS = [['q62', 'Current health issues'], ['q61', 'Hormonal or vitamin deficiencies'], ['q68', 'Medications']];
 
 export default function Profile() {
   const { user, viewedUserId } = useAuth();
@@ -31,6 +34,9 @@ export default function Profile() {
   const queryClient = useQueryClient();
   const inView = useInView();
   const [isEditing, setIsEditing] = useState(false);
+  const [tab, setTab] = useState("details");
+  /** Which of those are answered. Only shown: the answers are read on the Detailed Assessment tab. */
+  const [healthAnswered, setHealthAnswered] = useState<string[]>([]);
   const [isLoading, setIsLoading] = useState(false);
   const targetUserId = viewedUserId || user?.id;
 
@@ -63,7 +69,7 @@ export default function Profile() {
       if (!targetUserId) return;
       const generation = ++epoch.current;
       const active = () => identity.current === targetUserId && epoch.current === generation;
-      setReady(false); setLoadError(false); setIsEditing(false); setIsLoading(false);
+      setReady(false); setLoadError(false); setIsEditing(false); setIsLoading(false); setTab("details");
       try {
         // A save that is still on its way for this person comes first: before that, half of it can be read.
         await withinTime(10_000, () => profileSettled(targetUserId));
@@ -121,6 +127,7 @@ export default function Profile() {
             startDate: formatDisplayDate(pkgStart),
             packageEndDate: endDateStr,
           };
+          setHealthAnswered(HEALTH_QUESTIONS.filter(([id]) => hasAnswer(questionnaireAnswers[id])).map(([, label]) => label));
           baseline.current = next; setFormData(next); setReady(true);
         }
       } catch (err) {
@@ -173,7 +180,7 @@ export default function Profile() {
         <p className="text-sm md:text-base text-muted-foreground">Manage your personal information and complete your onboarding assessment</p>
       </div>
 
-      <Tabs defaultValue="details" className="w-full">
+      <Tabs value={tab} onValueChange={setTab} className="w-full">
         <TabsList className="grid w-full grid-cols-2 mb-8 rounded-xl p-1 h-auto bg-muted/50">
           <TabsTrigger value="details" className="rounded-lg py-3 text-base">Basic Details</TabsTrigger>
           <TabsTrigger value="questionnaire" className="rounded-lg py-3 text-base">Detailed Assessment</TabsTrigger>
@@ -326,9 +333,15 @@ export default function Profile() {
                           data-testid="input-medicalCondition"
                         />
                       ) : (
-                        <span className="text-foreground">{formData.medicalCondition || "None reported"}</span>
+                        <span className="text-foreground">{formData.medicalCondition || "Not filled in"}</span>
                       )}
                     </div>
+                    {healthAnswered.length ? (
+                      <div className="pl-8 text-sm">
+                        <p className="text-muted-foreground">The assessment also answers: {healthAnswered.join(", ")}.</p>
+                        <Button type="button" variant="ghost" className="-ml-3 min-h-11 px-3 text-brand-ink underline underline-offset-2" onClick={() => setTab("questionnaire")}>Open Detailed Assessment</Button>
+                      </div>
+                    ) : null}
                   </div>
 
                   <div className="space-y-2">

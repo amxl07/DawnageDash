@@ -440,15 +440,187 @@ test.describe('as the coach', () => {
     await expect(panel).toContainText('Travelling for work most weeks.');
   });
 
-  test('what was typed stays when the row leaves the view', async ({ page }) => {
+  test('what was typed stays when the table gives way to the cards', async ({ page }) => {
     await open(page, '/coach/clients?view=silent');
     await noteIcon(row(page, 'Vikram Shah'), 'Vikram Shah').click();
     await notePanel(page, 'Vikram Shah').getByRole('button', { name: 'Edit' }).click();
     await noteField(page).fill('Still being written');
     // A window made narrower, as when a tablet is turned: the table gives way to the cards.
     await page.setViewportSize({ width: 800, height: 900 });
-    await expect(table(page)).toHaveCount(0);
+    await expect(page.locator('table')).toHaveCount(0);   // by tag: the open note hides it from roles
+    await expect(page.locator('article')).toHaveCount(3);
     await expect(noteField(page)).toHaveValue('Still being written');
+  });
+
+  test('what was typed stays when the data changes and the row leaves the view', async ({ page }) => {
+    await open(page, '/coach/clients?view=silent');
+    await noteIcon(row(page, 'Vikram Shah'), 'Vikram Shah').click();
+    await notePanel(page, 'Vikram Shah').getByRole('button', { name: 'Edit' }).click();
+    await noteField(page).fill('Still being written');
+    // Vikram checks in, and the roster is read again, as after the connection comes back.
+    coach.tables.daily_check_ins = [...coach.tables.daily_check_ins, { id: 'new-today', user_id: id('Vikram'), date: '2026-12-19', created_at: NOW.toISOString() }];
+    await page.evaluate(() => { window.dispatchEvent(new Event('offline')); window.dispatchEvent(new Event('online')); });
+    await expect(page.locator(`tr[data-client="${id('Vikram')}"]`)).toHaveCount(0);
+    await expect(noteField(page)).toHaveValue('Still being written');
+    await expect(notePanel(page, 'Vikram Shah')).toBeInViewport({ ratio: 1 });
+  });
+
+  test('the open editor stays on the screen when the window narrows and widens', async ({ page }) => {
+    await page.setViewportSize({ width: 1024, height: 844 });
+    await open(page);
+    await choose(page, 'Sana Qureshi', 'Add a private note');   // the last one: its card is far down the page
+    await noteField(page).fill('Typed');
+    for (const width of [768, 1024, 800, 1024, 600, 1024]) {
+      await page.setViewportSize({ width, height: 844 });
+      await expect(page.locator('table')).toHaveCount(width < 1024 ? 0 : 1);   // by tag: the open note hides it from roles
+      await expect(notePanel(page, 'Sana Qureshi'), `at ${width}`).toBeInViewport({ ratio: 1 });
+    }
+    await expect(noteField(page)).toHaveValue('Typed');
+  });
+
+  // ----------------------------------------------------------------------- a note that isn't saved, and leaving
+
+  const question = (page: Page) => page.getByRole('alertdialog', { name: "This note isn't saved yet" });
+  const startNote = async (page: Page, text: string) => {
+    await noteIcon(row(page, 'Vikram Shah'), 'Vikram Shah').click();
+    await notePanel(page, 'Vikram Shah').getByRole('button', { name: 'Edit' }).click();
+    await noteField(page).fill(text);
+  };
+  const searchFor = async (page: Page, name: string) => {
+    await page.keyboard.press('Control+k');
+    await page.getByPlaceholder('Search clients by name or email').fill(name);
+    await page.keyboard.press('Enter');
+  };
+  const sidebar = (page: Page, name: string) => page.getByRole('navigation').getByRole('link', { name, exact: true });
+  /** To Clients from Today, so that Back goes to another page of the app. Then Back with a note half typed, and to Clients again. */
+  const leaveByBack = async (page: Page, text: string) => {
+    await page.goto('/coach/today');
+    await sidebar(page, 'Clients').click();
+    await expect(row(page, 'Vikram Shah')).toBeVisible();
+    await startNote(page, text);
+    await page.goBack();
+    await expect(page).toHaveURL(/\/coach\/today$/);
+    await expect(question(page)).toHaveCount(0);
+    await sidebar(page, 'Clients').click();
+    await expect(row(page, 'Vikram Shah')).toBeVisible();
+  };
+  const reopen = (page: Page) => noteIcon(row(page, 'Vikram Shah'), 'Vikram Shah').click();
+
+  test('a half-typed note: picking a client with Ctrl+K asks first', async ({ page }) => {
+    await open(page);
+    await startNote(page, 'Half a thought');
+    await searchFor(page, 'Karan');
+    await expect(question(page).getByRole('button', { name: 'Keep writing' })).toBeFocused();
+    await page.keyboard.press('Enter');
+    await expect(question(page)).toHaveCount(0);
+    await onList(page);
+    await expect(noteField(page)).toHaveValue('Half a thought');
+    await expect(noteField(page)).toBeFocused();
+    await searchFor(page, 'Karan');
+    await question(page).getByRole('button', { name: 'Leave without saving' }).click();
+    await expect(page).toHaveURL(new RegExp(`/clients/${id('Karan')}/overview$`));
+    await sidebar(page, 'Clients').click();
+    await reopen(page);
+    await expect(notePanel(page, 'Vikram Shah')).toContainText('Travelling for work most weeks.');
+    await expect(noteField(page)).toHaveCount(0);
+  });
+
+  test('a half-typed note: a link that leaves asks first', async ({ page }) => {
+    await open(page);
+    await startNote(page, 'Half a thought');
+    // The open note keeps the pointer to itself; a click made any other way still reaches the link.
+    await page.locator('nav a[href="/coach/templates"]').first().dispatchEvent('click');
+    await expect(question(page)).toBeVisible();
+    await onList(page);
+    await question(page).getByRole('button', { name: 'Leave without saving' }).click();
+    await expect(page).toHaveURL(/\/coach\/templates/);
+  });
+
+  test('a half-typed note: Back leaves at once, and the note is there when opened again', async ({ page }) => {
+    coach.allow('coach_notes');
+    await leaveByBack(page, 'Half a thought');
+    await reopen(page);
+    const panel = notePanel(page, 'Vikram Shah');
+    await expect(noteField(page)).toHaveValue('Half a thought');
+    await expect(panel).toContainText("You haven't saved this yet.");
+    await expect(panel).not.toContainText('The saved note has changed since');
+    // It is private: kept in memory only.
+    expect(await page.evaluate(() => JSON.stringify([{ ...localStorage }, { ...sessionStorage }]))).not.toContain('Half a thought');
+    await panel.getByRole('button', { name: 'Save' }).click();
+    await expect(panel).toHaveCount(0);
+    await reopen(page);
+    await expect(panel).toContainText('Half a thought');
+    await expect(noteField(page)).toHaveCount(0);
+  });
+
+  test('a kept note when the saved one has changed meanwhile: both are shown, and Cancel drops the kept one', async ({ page }) => {
+    await leaveByBack(page, 'Half a thought');
+    coach.tables.coach_notes = coach.tables.coach_notes.map((n) => (n.client_id === id('Vikram') ? { ...n, note: 'Written on the phone' } : n));
+    await reopen(page);
+    const panel = notePanel(page, 'Vikram Shah');
+    await expect(noteField(page)).toHaveValue('Half a thought');
+    await expect(panel).toContainText('The saved note has changed since:');
+    await expect(panel).toContainText('Written on the phone');
+    await panel.getByRole('button', { name: 'Cancel' }).click();
+    await reopen(page);
+    await expect(panel.getByRole('button', { name: 'Edit' })).toBeVisible();
+    await expect(panel).not.toContainText("You haven't saved this yet.");
+  });
+
+  test('a kept note whose fresh read fails stays kept', async ({ page }) => {
+    await leaveByBack(page, 'Half a thought');
+    await page.route(NOTES, (route) => route.abort('failed'));
+    await reopen(page);
+    const panel = notePanel(page, 'Vikram Shah');
+    await expect(panel.getByRole('alert')).toContainText("Couldn't read the latest note");
+    await expect(panel).toContainText('Half a thought');
+    await expect(noteField(page)).toHaveCount(0);
+    await page.unroute(NOTES);
+    await panel.getByRole('button', { name: 'Try again' }).click();
+    await expect(noteField(page)).toHaveValue('Half a thought');
+  });
+
+  test('a note saved empty: the focus goes to the client’s menu button when the icon leaves', async ({ page }) => {
+    coach.allow('coach_notes');
+    await open(page);
+    await startNote(page, '');
+    await notePanel(page, 'Vikram Shah').getByRole('button', { name: 'Save' }).click();
+    await expect(noteIcon(row(page, 'Vikram Shah'), 'Vikram Shah')).toHaveCount(0);
+    await expect(actions(page, 'Vikram Shah')).toBeFocused();
+  });
+
+  // ----------------------------------------------------------------------- the status and its reason
+
+  const missed = () => { coach.tables.weekly_check_ins = coach.tables.weekly_check_ins.map((w) => (w.user_id === id('Priya') ? { ...w, missed_sessions: '2' } : w)); };
+
+  test('a client on track shows their top reason too, in the table and on the card', async ({ page }) => {
+    missed();
+    await open(page);
+    await expect(row(page, 'Priya Nair').getByRole('button', { name: 'On track: Missed sessions: 2' })).toBeVisible();
+    await page.setViewportSize({ width: 390, height: 844 });
+    await expect(page.getByRole('article', { name: 'Priya Nair' })).toContainText('Missed sessions: 2');
+  });
+
+  test('a click on an open tooltip doesn’t open the client', async ({ page }) => {
+    await open(page);
+    await row(page, 'Vikram Shah').getByRole('button', { name: /^Needs attention/ }).hover();
+    const bubble = page.locator('[data-radix-popper-content-wrapper]');
+    await expect(bubble).toBeVisible();
+    await bubble.click();
+    await page.waitForTimeout(300);
+    await onList(page);
+  });
+
+  test.describe('by touch', () => {
+    test.use({ hasTouch: true });
+    test('a tap on the status shows the reason', async ({ page }) => {
+      await open(page);
+      await row(page, 'Vikram Shah').getByRole('button', { name: /^Needs attention/ }).tap();
+      await expect(page.locator('[data-radix-popper-content-wrapper]')).toContainText('Joint pain');
+      await page.waitForTimeout(500);   // and it stays
+      await expect(page.locator('[data-radix-popper-content-wrapper]')).toBeVisible();
+      await onList(page);
+    });
   });
 
   test('a first note, from the menu', async ({ page }) => {
