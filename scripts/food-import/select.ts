@@ -5,6 +5,7 @@ import { checkFood, guessDietTag, type DietTag, type FoodFlag } from '../../clie
 import { parseCsv } from '../food-list/csv';
 import type { FdcFood, FdcSet } from './fdc';
 import type { IndbDish } from './indb';
+import { MAX_NAME } from './sql';
 
 export type CandidateFlag = FoodFlag | 'needs_raw_or_cooked' | 'check_recipe_weight' | 'draft_recipe';
 export interface Candidate {
@@ -36,6 +37,16 @@ const isBrand = (description: string): boolean => /[®™]/.test(description)
 /** The USDA description without its notes to survey staff. */
 const plainName = (description: string): string => description
   .replace(/\s*\(Includes foods for USDA's Food Distribution Program\)/i, '').replace(/,? NFS\b/g, '').trim();
+
+/** The table holds names of up to 100 characters. The full one stays as another name of the food. */
+function shortName(name: string): string {
+  if (name.length <= MAX_NAME) return name;
+  const said = name.replace('separable lean only, trimmed to 0" fat, all grades', 'lean only').replace('young duckling, domesticated, White Pekin', 'young duckling');
+  if (said.length <= MAX_NAME) return said;
+  const short = said.slice(0, Math.max(said.lastIndexOf(',', MAX_NAME), said.lastIndexOf(';', MAX_NAME)));
+  if (!short || /\b(?:raw|cooked|dry)\b/i.test(said.slice(short.length))) throw new Error(`"${name}" is too long for the table, and cutting it loses whether it's raw or cooked: shorten it in shortName`);
+  return short;
+}
 
 /** One form for a word and its plural, for comparing only ("cookies" and "cookie" are both "cooky"). */
 export const singular = (w: string): string => (w.length > 3 && !w.endsWith('ss') ? w.replace(/ies?$/, 'y').replace(/(tomato|potato)es$/, '$1').replace(/s$/, '') : w);
@@ -164,11 +175,12 @@ export function buildCandidates(input: {
       : f.category && selection.excludeCategories[f.set].includes(f.category) ? `category: ${f.category}`
       : keyword ? `keyword: ${keyword.k}` : null;
     if (reason) { excluded.push({ source, name: f.description, reason }); continue; }
-    const name = plainName(f.description);
+    const full = plainName(f.description);
+    const name = shortName(full);
     add(finish({
-      source, name, aliases: aliasesFor(name, f.extraNames, synonyms), category: f.category, diet_tag: dietTag(name, f.category),
+      source, name, aliases: aliasesFor(name, name === full ? f.extraNames : [full, ...f.extraNames], synonyms), category: f.category, diet_tag: dietTag(full, f.category),
       calories: Math.round(f.kcal), protein: tenth(f.protein), carbs: tenth(f.carbs), fats: tenth(f.fat), portions: portionsFrom(f.portions),
-    }, isUnclearStaple(name) ? ['needs_raw_or_cooked'] : []), f.description);
+    }, isUnclearStaple(full) ? ['needs_raw_or_cooked'] : []), f.description);
   }
 
   for (const d of input.indb) {

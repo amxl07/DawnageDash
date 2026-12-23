@@ -4,12 +4,15 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { test } from 'node:test';
+import { parseCsvObjects, toCsv } from './food-list/csv';
 import { formatPortions, parsePortions } from './food-list/portions';
 import { candidatesFromCsv, candidatesToCsv } from './food-import/candidate-csv';
 import { csvRows, portionLabel, readFdcFolder, type FdcFood } from './food-import/fdc';
 import { englishDishName, readIndbDishes } from './food-import/indb';
 import type { FoodRow } from '../client/src/lib/nutrition/food-checks';
-import { coreSources, mappingFromCsv, mappingToCsv, matchOldFoods } from './food-import/map-old';
+import { applyReview } from './food-import/review';
+import { hideSql, importSql } from './food-import/sql';
+import { coreSources, coreToCsv, mappingFromCsv, mappingToCsv, matchOldFoods } from './food-import/map-old';
 import { readRecipes, recipeCandidate, type Recipe } from './food-import/recipe';
 import { buildCandidates, readSelection, readSynonyms, type Candidate, type Selection } from './food-import/select';
 
@@ -407,4 +410,82 @@ test('the owner can change a match, and the review sheets keep every value', () 
   assert.match(text, /^old_id,old_name,old_kcal,used_in,new_source,new_name,new_kcal,kcal_diff_pct,action/);
   assert.deepEqual(mappingFromCsv(text).map((m) => [m.oldId, m.newSource, m.action]), matches.map((m) => [m.oldId, m.match?.source ?? null, m.action]));
   assert.throws(() => mappingFromCsv(text.replace(/hide/, 'remove')), /Paneer.*remove/);
+});
+
+// ---- Task 6: the SQL
+
+const TRICKY = ["Shepherd's pie", 'Milk, reduced fat, fluid, 2% milkfat', 'Beef, trimmed to 1/8" fat, raw', 'Bread; "dark", 50% rye\\wheat'];
+const row = (over: Partial<Candidate> = {}): Candidate => ({
+  source: 'usda-fdc:1', name: 'Apple, raw', aliases: [], category: 'Fruits', diet_tag: null, calories: 61, protein: 0.2, carbs: 14.8, fats: 0.2,
+  portions: [], flags: [], verified: true, core: false, ...over,
+});
+
+test('names with quotes and commas round-trip', () => {
+  const rows = TRICKY.map((name, i) => row({ source: `usda-fdc:${i}`, name, aliases: [`${name}!`.replace(';', ',')], portions: [{ label: `piece, "big" o'clock`, base_amount: 12.5 }] }));
+  assert.deepEqual(candidatesFromCsv(candidatesToCsv(rows)), rows);
+  const [sql] = importSql(rows);
+  assert.match(sql, /select 'Shepherd''s pie', 100, 'g', 61, 0\.2, 14\.8, 0\.2, true, null, array\['Shepherd''s pie!'\]::text\[\], 'Fruits', /);
+  assert.ok(sql.includes(`'[{"label":"piece, \\"big\\" o''clock","base_amount":12.5}]'::jsonb, 'usda-fdc:0'`), sql);
+  assert.ok(sql.includes("where not exists (select 1 from public.food_items where source = 'usda-fdc:0');"));
+});
+
+test('batches of 1000', () => {
+  const files = importSql(Array.from({ length: 2001 }, (_, i) => row({ source: `usda-fdc:${i}`, name: `Food ${i}` })));
+  assert.deepEqual(files.map((f) => f.match(/^insert into public\.food_items/gm)?.length), [1000, 1000, 1]);
+  for (const f of files) assert.match(f, /^(?:--.*\n)*begin;\nset local lock_timeout = '5s';\n[\s\S]*\ncommit;\n$/);
+  assert.equal(importSql([row()], 10).length, 1);
+});
+
+test('the import refuses a row the table would refuse, or a source it could not undo', () => {
+  assert.throws(() => importSql([row({ name: 'x'.repeat(101) })]), /101.*100/);
+  assert.throws(() => importSql([row({ calories: NaN })]), /Apple, raw.*calories/);
+  assert.throws(() => importSql([row({ calories: 61.5 })]), /Apple, raw.*calories/);
+  assert.throws(() => importSql([row({ source: 'mine:1' })]), /mine:1/);
+  assert.throws(() => importSql([row(), row({ name: 'Pear' })]), /usda-fdc:1.*twice/);
+});
+
+test('a long name is shortened to what the table holds, and the full one stays as another name', () => {
+  const long = 'Beef, loin, bottom sirloin butt, tri-tip roast, separable lean only, trimmed to 0" fat, all grades, cooked, roasted';
+  const [c] = build([food({ description: long })]).candidates;
+  assert.deepEqual([c.name, c.aliases], ['Beef, loin, bottom sirloin butt, tri-tip roast, lean only, cooked, roasted', [long]]);
+  const list = 'Seven-layer salad, lettuce salad made with a combination of onion, celery, green pepper, peas, mayonnaise, cheese, eggs, and/or bacon';
+  assert.equal(build([food({ description: list })]).candidates[0].name, 'Seven-layer salad, lettuce salad made with a combination of onion, celery, green pepper, peas');
+  assert.throws(() => build([food({ description: `Fish, ${'very '.repeat(20)}long, raw` })]), /raw/, 'never loses whether it is raw');
+});
+
+const ID = ['3972303a-56d1-4b90-beb0-b5622557a35d', 'd37b91d7-ea20-4611-9c54-2e9bb036305b'];
+test('hide only touches old visible rows', () => {
+  const sql = hideSql([{ oldId: ID[0], action: 'hide' }, { oldId: ID[1], action: 'keep' }]);
+  assert.match(sql, /update public\.food_items set hidden = true\s+where id in \(\s*'3972303a-56d1-4b90-beb0-b5622557a35d'\s*\)\s+and source is null and coach_id is null and hidden = false;/);
+  assert.ok(!sql.includes(ID[1]));
+  assert.throws(() => hideSql([{ oldId: "x'); delete", action: 'hide' }]), /not an id/);
+  assert.doesNotMatch(hideSql([{ oldId: ID[1], action: 'keep' }]), /update/, 'nothing to hide is still valid SQL');
+});
+
+test('the review sheet wins for the foods someone reviewed', () => {
+  const rice = row({ source: 'usda-fdc:5', name: 'Rice, white, cooked, no added fat', calories: 129, verified: false, flags: ['calorie_mismatch'] });
+  const dish = row({ source: 'indb:A1', name: 'Avial', calories: 125 });
+  const appam = row({ source: 'dawnage-recipe:appam', name: 'Appam', verified: false, flags: ['draft_recipe'] });
+  const all = [row(), rice, dish, appam];
+  const sheet = (change: (r: Record<string, string>) => void) => {
+    const rows = parseCsvObjects(coreToCsv(all));
+    rows.forEach(change);
+    return `\ufeff${toCsv([Object.keys(rows[0]), ...rows.map((r) => Object.values(r))])}`;
+  };
+  const reviewed = applyReview(all, sheet((r) => {
+    if (r.source === 'usda-fdc:5') Object.assign(r, { review: ' Edit ', name: 'White rice (cooked)', aliases: 'steamed rice', calories: '130', portions: 'cup/cups=158' });
+    if (r.source === 'indb:A1') r.review = 'drop';
+    if (r.source === 'dawnage-recipe:appam') r.review = 'ok';
+  }));
+  assert.deepEqual(reviewed.rows.map((r) => [r.name, r.verified]), [['Apple, raw', true], ['White rice (cooked)', true], ['Appam', false]]);
+  assert.deepEqual([reviewed.rows[1].aliases, reviewed.rows[1].calories, reviewed.rows[1].portions], [['steamed rice', 'Rice, white, cooked, no added fat'], 130, [{ label: 'cup', plural: 'cups', base_amount: 158 }]]);
+  assert.match(reviewed.notes.join('\n'), /Appam.*draft/);
+
+  assert.equal(applyReview(all, sheet((r) => { if (r.name === 'Rice, white, cooked, no added fat') r.review = 'ok'; })).rows[1].verified, true, 'ok on a flagged food approves it');
+  assert.match(applyReview(all, sheet((r) => { if (r.name === 'Avial') r.calories = '99'; })).notes.join('\n'), /Avial/, 'changed, but not marked');
+  assert.throws(() => applyReview(all, sheet((r) => { if (r.name === 'Avial') Object.assign(r, { review: 'ok', calories: '99' }); })), /Avial.*edit/);
+  assert.throws(() => applyReview(all, sheet((r) => { if (r.name === 'Avial') r.review = 'yes'; })), /Avial.*yes/);
+  assert.throws(() => applyReview(all, sheet((r) => { if (r.name === 'Avial') Object.assign(r, { review: 'edit', protein: 'two' }); })), /Avial.*protein/);
+  assert.throws(() => applyReview(all, sheet((r) => { if (r.name === 'Avial') Object.assign(r, { review: 'edit', diet_tag: 'chicken' }); })), /Avial.*chicken/);
+  assert.throws(() => applyReview([row()], sheet(() => {})), /indb:A1|usda-fdc:5/, 'a food that is no longer in the list');
 });

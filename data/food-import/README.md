@@ -40,5 +40,7 @@ written permission is needed before the import goes live. USDA FoodData Central 
      `new_source`, or set `action` to `keep`.
    - `out/core-review.csv`: the foods to check by hand. Write `ok`, `edit` or `drop` in `review`, and correct the other
      cells in place. It never writes over a sheet that has been started.
+4. `npx tsx scripts/food-import/make-sql.ts` writes `out/import-001.sql` and so on, `out/hide-old.sql`, `out/check.sql` and
+   `out/unhide-old.sql`. The owner applies them with `docs/review/food-import-runbook.md`. No script here touches a database.
 
 The old list gives many foods the numbers of the food after it, so a big `kcal_diff_pct` often means the old value was wrong.
