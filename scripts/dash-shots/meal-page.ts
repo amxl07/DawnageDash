@@ -84,6 +84,8 @@ export const startBlank = async (page: Page, calories: string, diet: string) => 
 export async function holdPageCode(page: Page, name: string) {
   let release = () => {};
   const held = new Promise<void>((resolve) => { release = resolve; });
-  await page.route(`**/assets/${name}-*.js`, async (route) => { await held; await route.continue(); });
-  return () => release();
+  let asked = false;
+  await page.route(`**/assets/${name}-*.js`, async (route) => { asked = true; await held; await route.continue(); });
+  // A name that no page has any more would hold nothing back, and the test would test nothing.
+  return () => { release(); expect(asked, `the code of ${name} was never asked for`).toBe(true); };
 }
