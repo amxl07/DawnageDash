@@ -12,19 +12,34 @@ export function packageWeek(startDate: string | null | undefined, months: number
   return { week, total };
 }
 
-export type WeightPoint = { date: string; morning_weight: number | null };
+export type WeightPoint = { date: string; morning_weight?: number | string | null };
 
-/** Latest morning weight, and its change against the earliest weight in the 30 days up to today (null with fewer than 2 points). */
-export function weightWithChange(checkIns: WeightPoint[], today: string): { latest: number | null; change: number | null } {
-  const cutoff = dayNumber(today) - 30;
-  const points = checkIns
-    .filter((c) => typeof c.morning_weight === 'number' && Number.isFinite(c.morning_weight))
+/** The morning weights there are, oldest first, up to today. A number typed as text counts; 0 and nothing don't. */
+export function weightsUpTo(checkIns: WeightPoint[], today: string): { date: string; kg: number; age: number }[] {
+  return checkIns
+    .map((c) => ({ date: c.date, kg: Number(c.morning_weight), age: dayNumber(today) - dayNumber(c.date) }))
+    .filter((p) => p.kg > 0 && Number.isFinite(p.kg) && p.age >= 0)
     .sort((a, b) => a.date.localeCompare(b.date));
-  if (points.length === 0) return { latest: null, change: null };
+}
+
+/**
+ * The latest morning weight and its change against the earliest one of the 30 days up to today (null with fewer than 2 in them).
+ * The one rule for the client header, the Overview and the Clients page: their numbers agree.
+ */
+export function weightSummary(checkIns: WeightPoint[], today: string): { latest: number | null; latestDate: string | null; change: number | null } {
+  const points = weightsUpTo(checkIns, today);
   const latest = points[points.length - 1];
-  const recent = points.filter((p) => dayNumber(p.date) >= cutoff);
-  if (recent.length < 2) return { latest: latest.morning_weight, change: null };
-  return { latest: latest.morning_weight, change: Number(((latest.morning_weight as number) - (recent[0].morning_weight as number)).toFixed(1)) };
+  const recent = points.filter((p) => p.age <= 30);
+  return {
+    latest: latest?.kg ?? null,
+    latestDate: latest?.date ?? null,
+    change: recent.length < 2 ? null : Number((recent[recent.length - 1].kg - recent[0].kg).toFixed(1)),
+  };
+}
+
+export function weightWithChange(checkIns: WeightPoint[], today: string): { latest: number | null; change: number | null } {
+  const { latest, change } = weightSummary(checkIns, today);
+  return { latest, change };
 }
 
 /** A wa.me link from a phone number, or null when it has no digits. */

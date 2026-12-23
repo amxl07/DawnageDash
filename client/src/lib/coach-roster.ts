@@ -3,7 +3,7 @@
  * and every day is a calendar day where the coach is. Relative imports only, so tsx can test it.
  */
 import { addDays, addMonths, differenceInCalendarDays, format, parseISO, startOfDay, startOfWeek } from 'date-fns';
-import { factText, initialsOf } from './client-facts';
+import { factText, initialsOf, weightsUpTo } from './client-facts';
 import {
   calculateAttentionScore, calculateAverageNutrition, calculateOverallConsistency, calculateWorkoutActivity, mapLegacyPackage,
 } from './coach-utils';
@@ -179,13 +179,28 @@ function weekOf(checkIns: CheckInRow[], start: Date | null, today: Date) {
 }
 
 function weightOf(checkIns: CheckInRow[], today: Date): RosterEntry['weight'] {
-  const points = checkIns
-    .map((c) => ({ date: c.date, kg: Number(c.morning_weight) }))
-    .filter((p) => p.kg > 0 && Number.isFinite(p.kg))
-    .filter((p) => { const age = daysSince(toDay(p.date)!, today); return age >= 0 && age <= 30; })
-    .sort((a, b) => a.date.localeCompare(b.date));
+  const points = weightsUpTo(checkIns, isoDay(today)).filter((p) => p.age <= 30).map(({ date, kg }) => ({ date, kg }));
   const change30d = points.length < 2 ? null : Number((points[points.length - 1].kg - points[0].kg).toFixed(1));
   return { points, change30d };
+}
+
+/**
+ * Where one weekly check-in stands: reviewed, still to review (sent within 14 days), or not reviewed and past that. The one rule
+ * for the Clients page, Today and the client's own tabs.
+ */
+export function checkInReview(createdAt: string, reviewed: boolean, today: Date): 'reviewed' | 'to_review' | 'not_reviewed' {
+  if (reviewed) return 'reviewed';
+  return daysSince(toDay(createdAt)!, today) <= REVIEW_DAYS ? 'to_review' : 'not_reviewed';
+}
+
+/**
+ * The day someone started: the later of joined and package start, but no later than their first check-in. Someone who has checked
+ * in has started, whatever the package says: a renewal can move its start past this week.
+ */
+export function startedOn(client: Pick<ClientRow, 'created_at' | 'package_start_date'>, checkIns: { date: string }[]): Date | null {
+  const planned = later(toDay(client.created_at), toDay(client.package_start_date));
+  const first = toDay(oldestDate(checkIns));
+  return planned && first && first < planned ? first : planned;
 }
 
 function reviewOf(weekly: WeeklyRow[], reviewedIds: Set<string>, start: Date | null, today: Date): RosterEntry['review'] {
@@ -197,8 +212,7 @@ function reviewOf(weekly: WeeklyRow[], reviewedIds: Set<string>, start: Date | n
   const overdue = { ...base, daysSince: age, state: 'overdue' as const, label: `Overdue · ${age} days` };
 
   if (!latest) return age !== null && age > REVIEW_DAYS ? overdue : { ...base, state: 'none', label: 'None yet' };
-  const reviewed = reviewedIds.has(latest.id);
-  if (!reviewed && age! <= REVIEW_DAYS) return { ...base, state: 'to_review', label: 'To review' };
+  if (checkInReview(latest.created_at, reviewedIds.has(latest.id), today) === 'to_review') return { ...base, state: 'to_review', label: 'To review' };
   if (age! > OVERDUE_AFTER_DAYS) return overdue;
   return { ...base, state: 'reviewed', label: 'Reviewed' };
 }
@@ -214,7 +228,7 @@ function packageOf(client: ClientRow, today: Date): RosterEntry['pkg'] {
   return { ...known, progress, endDate: isoDay(end), endingSoon: left >= 0 && left <= ENDING_DAYS, ended: left < 0 };
 }
 
-function workoutPlanOf(json: string | null): { target: number; own: boolean } {
+export function workoutPlanOf(json: string | null): { target: number; own: boolean } {
   try {
     const plan = JSON.parse(json ?? 'null');
     const days = Number(plan?.daysPerWeek);
@@ -235,10 +249,7 @@ export function buildRosterEntry(input: RosterInput): RosterEntry {
   const { client, checkIns, weekly, reviewedIds, note, today } = input;
   const joined = toDay(client.created_at);
   const joinedDaysAgo = joined ? daysSince(joined, today) : null;
-  // Someone who has checked in has started, whatever the package says: a renewal can move its start past this week.
-  const planned = later(joined, toDay(client.package_start_date));
-  const first = toDay(oldestDate(checkIns));
-  const start = planned && first && first < planned ? first : planned;
+  const start = startedOn(client, checkIns);
   const { score, level, reasons } = attention({ ...input, joined: client.created_at });
   const lastCheckIn = newestDate(checkIns);
   const daysSinceCheckIn = lastCheckIn ? Math.max(0, daysSince(toDay(lastCheckIn)!, today)) : null;
