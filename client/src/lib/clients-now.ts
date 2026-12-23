@@ -3,24 +3,12 @@ import { allergyAnswer } from './client-facts';
 import { readStored } from './meal-draft-store';
 import type { ClientNow } from './nutrition/assign';
 import { fromRows, parsePointer, type MealPlanRow } from './nutrition/plan-io';
-import { withinTime } from './time-limit';
+import { readAll } from './read-all';
 
 type Row = Record<string, unknown>;
-type Query = PromiseLike<{ data: unknown; error: { message: string } | null }>;
 
-/** The API answers with at most 1000 rows, so a table is read in pages; the clients go a part at a time, to keep the address short. */
-const PAGE = 1000;
+/** The clients go a part at a time, to keep the address short. */
 const PART = 50;
-
-async function readAll(page: (from: number, to: number) => Query): Promise<Row[]> {
-  const rows: Row[] = [];
-  for (let from = 0; ; from += PAGE) {
-    const { data, error } = await withinTime(20_000, () => page(from, from + PAGE - 1));
-    if (error) throw new Error(error.message);
-    rows.push(...((data ?? []) as Row[]));
-    if (((data ?? []) as Row[]).length < PAGE) return rows;
-  }
-}
 
 async function readPart(ids: string[], coachId: string): Promise<ClientNow[]> {
   const [users, plans, answers] = await Promise.all([

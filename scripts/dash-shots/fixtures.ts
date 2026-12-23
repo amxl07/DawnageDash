@@ -378,6 +378,7 @@ export const TABLES: Record<string, Row[]> = {
   users: USERS,
   daily_check_ins: dailyCheckIns,
   weekly_check_ins: weeklyCheckIns,
+  weekly_check_in_reviews: [],
   body_measurements: bodyMeasurements,
   weekly_progress_photos: progressPhotos,
   coach_notes: coachNotes,

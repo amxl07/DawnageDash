@@ -62,6 +62,12 @@ function matchesOr(row: Row, expression: string): boolean {
   });
 }
 
+/** The API answers a read with at most this many rows. */
+const MAX_ROWS = 1000;
+
+/** A timestamptz to the microsecond, which Date.parse alone drops. */
+const micros = (stamp: unknown) => Date.parse(String(stamp)) * 1000 + Number((String(stamp).match(/\.(\d+)/)?.[1] ?? '').padEnd(6, '0').slice(3, 6));
+
 const RESERVED = new Set(['select', 'order', 'limit', 'offset', 'on_conflict', 'columns']);
 
 function select(tables: Record<string, Row[]>, table: string, url: URL): Row[] {
@@ -143,6 +149,20 @@ export async function fakeSupabase(page: Page, role: 'coach' | 'admin' | 'client
       tables.users = tables.users.map((row) => (row.id === args.p_client ? { ...row, active_meal_plan: JSON.stringify(pointer) } : row));
       return reply(route, 200, saved);
     }
+    if (url.pathname === '/rest/v1/rpc/mark_weekly_reviewed') {
+      // As the function of migration 18: the client's coach or an admin marks every unreviewed check-in up to a time.
+      const args = JSON.parse(request.postData() ?? '{}') as Row;
+      const client = tables.users.find((row) => row.id === args.p_client);
+      if (role !== 'admin' && !(role === 'coach' && client?.coach_id === session.user.id)) return reply(route, 403, { code: '42501', message: 'Only this client\'s coach or an admin can mark their check-ins reviewed' });
+      if (!args.p_up_to) return reply(route, 400, { code: '22023', message: 'p_up_to is required' });
+      writes.push({ table: 'rpc/mark_weekly_reviewed', method: 'POST', body: args });
+      const reviewed = new Set(tables.weekly_check_in_reviews.map((row) => row.weekly_check_in_id));
+      const marked = tables.weekly_check_ins
+        .filter((row) => row.user_id === args.p_client && !reviewed.has(row.id) && micros(row.created_at) <= micros(args.p_up_to))
+        .map((row): Row => ({ weekly_check_in_id: row.id, client_id: row.user_id, reviewed_by: session.user.id, reviewed_at: NOW.toISOString() }));
+      tables.weekly_check_in_reviews = [...tables.weekly_check_in_reviews, ...marked];
+      return reply(route, 200, marked.length);
+    }
     if (url.pathname.startsWith('/rest/v1/rpc/')) return reply(route, 200, []);
     if (url.pathname.startsWith('/rest/v1/')) {
       const table = url.pathname.split('/').at(-1) ?? '';
@@ -170,7 +190,7 @@ export async function fakeSupabase(page: Page, role: 'coach' | 'admin' | 'client
         const wantsRows = (request.headers().prefer ?? '').includes('return=representation');
         return wantsRows ? reply(route, method === 'POST' ? 201 : 200, (request.headers().accept ?? '').includes('vnd.pgrst.object') ? echoed[0] : echoed) : reply(route, method === 'POST' ? 201 : 204, undefined);
       }
-      const rows = select(tables, table, url);
+      const rows = select(tables, table, url).slice(0, MAX_ROWS);
       const total = rows.length;
       const headers = { 'content-range': total ? `0-${total - 1}/${total}` : '*/0' };
       if ((request.headers().accept ?? '').includes('vnd.pgrst.object')) {
