@@ -2,8 +2,8 @@
  * What the coach's Today page, Clients page and client Overview know about each client. Pure: `today` is the only clock,
  * and every day is a calendar day where the coach is. Relative imports only, so tsx can test it.
  */
-import { addDays, addMonths, differenceInCalendarDays, format, parseISO, startOfDay, startOfWeek } from 'date-fns';
-import { factText, initialsOf, weightsUpTo, weightSummary } from './client-facts';
+import { addDays, differenceInCalendarDays, format, parseISO, startOfDay, startOfWeek } from 'date-fns';
+import { factText, initialsOf, packageEnd, weightsUpTo, weightSummary } from './client-facts';
 import {
   calculateAttentionScore, calculateAverageNutrition, calculateOverallConsistency, calculateWorkoutActivity, mapLegacyPackage,
 } from './coach-utils';
@@ -166,7 +166,8 @@ function attention({ checkIns, weekly, measurements, photos, today, joined }: Sc
 
 export const attentionReasons = (input: ScoreInput): string[] => attention(input).reasons;
 
-const STATUS = { high: 'attention', medium: 'watch', low: 'on_track' } as const;
+/** The status a score's level shows as. */
+export const STATUS_OF = { high: 'attention', medium: 'watch', low: 'on_track' } as const;
 
 function weekOf(checkIns: CheckInRow[], start: Date | null, today: Date) {
   const monday = startOfWeek(today, { weekStartsOn: 1 });
@@ -222,8 +223,8 @@ function packageOf(client: ClientRow, today: Date): RosterEntry['pkg'] {
   const start = toDay(client.package_start_date);
   const months = client.package_duration || null;
   const known = { startDate: client.package_start_date, months };
-  if (!start || !months) return { ...known, progress: 0, endDate: null, endingSoon: false, ended: false };
-  const end = addMonths(start, months); // clamps to the month's last day, as the database's alert does
+  const end = packageEnd(client.package_start_date, months);
+  if (!start || !end) return { ...known, progress: 0, endDate: null, endingSoon: false, ended: false };
   const left = differenceInCalendarDays(end, today);
   const progress = Math.min(1, Math.max(0, daysSince(start, today) / differenceInCalendarDays(end, start)));
   return { ...known, progress, endDate: isoDay(end), endingSoon: left >= 0 && left <= ENDING_DAYS, ended: left < 0 };
@@ -272,7 +273,7 @@ export function buildRosterEntry(input: RosterInput): RosterEntry {
     joinedDaysAgo,
     packageName: packageNameOf(client.package_type),
     goal: factText(client.profile_data?.goal),
-    status: STATUS[level],
+    status: STATUS_OF[level],
     score,
     reasons,
     lastCheckIn,

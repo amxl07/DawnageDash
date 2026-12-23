@@ -9,25 +9,21 @@ import { userRole } from "@/lib/utils";
 import { useToast } from "@/hooks/use-toast";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { Button } from "@/components/ui/button";
+import { Skeleton } from "@/components/ui/skeleton";
 import { Textarea } from "@/components/ui/textarea";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
-import { StatusChip, type StatusTone } from "@/components/dash/StatusChip";
+import { STATUS } from "@/components/coach/status";
+import { StatusChip } from "@/components/dash/StatusChip";
 import { PackageSelectDialog, type PackageType } from "@/components/PackageSelectDialog";
 import { calculateAttentionScore, mapLegacyPackage } from "@/lib/coach-utils";
-import { attentionReasons } from "@/lib/coach-roster";
+import { attentionReasons, STATUS_OF } from "@/lib/coach-roster";
 import { useClientChanges } from "@/hooks/useClientChanges";
 import { DIET_LABELS } from "@/lib/nutrition/summary";
 import { weightText } from "@/lib/roster-view";
 import { answerText, parseAnswers } from "@/lib/questionnaire-data";
-import { initialsOf, oldWeightDay, packageWeek, weightSummary, whatsappUrl } from "@/lib/client-facts";
+import { initialsOf, oldWeightDay, packageStartWords, packageWeek, weightSummary, whatsappUrl } from "@/lib/client-facts";
 import { useClientWeights } from "@/hooks/useClientWeights";
 import { useToday } from "@/hooks/useToday";
-
-const ATTENTION: Record<"high" | "medium" | "low", { tone: StatusTone; label: string }> = {
-  high: { tone: "danger", label: "Needs attention" },
-  medium: { tone: "warning", label: "Watch" },
-  low: { tone: "success", label: "On track" },
-};
 
 function Fact({ label, children, title, wrap }: { label: string; children: React.ReactNode; title?: string; wrap?: boolean }) {
   return (
@@ -56,7 +52,8 @@ export function useClientRow(clientId: string) {
 
 /**
  * The client's recent activity: the same inputs the coach clients page gives calculateAttentionScore
- * (60 days of check-ins, weekly check-ins, measurements, photos). Shared with the meal plan builder through the query cache.
+ * (60 days of check-ins, weekly check-ins, measurements, photos). Shared with the meal plan builder and the Overview's
+ * Adherence card through the query cache. All four are read or none: half of them would give a status that isn't true.
  */
 export function useClientActivity(clientId: string) {
   return useQuery({
@@ -75,7 +72,8 @@ export function useClientActivity(clientId: string) {
       if (checkIns.error) throw checkIns.error;
       if (weekly.error) throw weekly.error;
       if (measurements.error) throw measurements.error;
-      return { checkIns: checkIns.data ?? [], weekly: weekly.data ?? [], measurements: measurements.data ?? [], photos: photos.error ? [] : photos.data ?? [] };
+      if (photos.error) throw photos.error;
+      return { checkIns: checkIns.data ?? [], weekly: weekly.data ?? [], measurements: measurements.data ?? [], photos: photos.data ?? [] };
     },
   });
 }
@@ -88,7 +86,7 @@ export function ClientHeader({ clientId }: { clientId: string }) {
   const isAdmin = userRole(user) === "admin";
   const now = useToday();
   const today = format(now, "yyyy-MM-dd");
-  const { data: weights } = useClientWeights(clientId, now);
+  const { data: weights, isError: weightsUnread } = useClientWeights(clientId, now);
 
   const { data: client, unread, isFetching, refetch } = useClientRow(clientId);
 
@@ -163,8 +161,10 @@ export function ClientHeader({ clientId }: { clientId: string }) {
   const pkg = mapLegacyPackage(client.package_type);
   const pkgLabel = pkg.charAt(0).toUpperCase() + pkg.slice(1);
   const week = packageWeek(client.package_start_date, client.package_duration, today);
+  const startsLater = packageStartWords(client.package_start_date, today);
   const attentionResult = activity ? calculateAttentionScore(activity.checkIns, activity.weekly, activity.measurements, activity.photos) : null;
   const attention = attentionResult?.level ?? null;
+  const chip = attention ? STATUS[STATUS_OF[attention]] : null;
   // The same words as on Today and Clients.
   const reasons = attention && attention !== "low" && activity
     ? attentionReasons({ ...activity, today: new Date(), joined: client.created_at })
@@ -234,12 +234,12 @@ export function ClientHeader({ clientId }: { clientId: string }) {
           <div className="min-w-0">
             <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
               <h1 className="font-display text-[28px] font-semibold leading-[34px] text-foreground">{name}</h1>
-              {attention ? (
+              {chip ? (
                 reasons.length > 0 ? (
                   <Tooltip>
                     <TooltipTrigger asChild>
-                      <button type="button" className="rounded-full focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring" aria-label={`${ATTENTION[attention].label}: ${reasons.join(", ")}`}>
-                        <StatusChip tone={ATTENTION[attention].tone} label={ATTENTION[attention].label} />
+                      <button type="button" className="rounded-full focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring" aria-label={`${chip.label}: ${reasons.join(", ")}`}>
+                        <StatusChip tone={chip.tone} label={chip.label} />
                       </button>
                     </TooltipTrigger>
                     <TooltipContent>
@@ -247,13 +247,13 @@ export function ClientHeader({ clientId }: { clientId: string }) {
                     </TooltipContent>
                   </Tooltip>
                 ) : (
-                  <StatusChip tone={ATTENTION[attention].tone} label={ATTENTION[attention].label} />
+                  <StatusChip tone={chip.tone} label={chip.label} />
                 )
               ) : null}
             </div>
             <p className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-1 text-sm text-muted-foreground">
               <StatusChip tone="brand" label={pkgLabel} dot={false} />
-              {week ? <span>Week {week.week} of {week.total}</span> : null}
+              {startsLater ? <span>{startsLater}</span> : week ? <span>Week {week.week} of {week.total}</span> : null}
               {goal ? <span><span aria-hidden className="hidden sm:inline">· </span>Goal: {goal}</span> : null}
             </p>
             {reasons.length > 0 ? (
@@ -281,7 +281,9 @@ export function ClientHeader({ clientId }: { clientId: string }) {
         <Fact label="Age">{age || "—"}</Fact>
         <Fact label="Height">{height ? (/^\d+(\.\d+)?$/.test(height) ? `${height} cm` : height) : "—"}</Fact>
         <Fact label="Weight" wrap>
-          {latest === null ? "—" : (
+          {weights === undefined ? (
+            weightsUnread ? "Couldn't read" : <Skeleton data-testid="header-weight-loading" className="h-5 w-16 bg-sunken" />
+          ) : latest === null ? "—" : (
             <>
               {latest} kg{" "}
               <span className="block text-xs font-medium text-muted-foreground">

@@ -12,7 +12,6 @@ import { User, Mail, Phone, MapPin, Target, Calendar, Activity, Loader2, AlertCi
 import { useAuth } from "@/contexts/AuthContext";
 import { supabase } from "@/lib/supabase";
 import { dismissAbout, useToast } from "@/hooks/use-toast";
-import { formatDisplayDate } from "@/lib/date-utils";
 import { format } from "date-fns";
 
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
@@ -20,7 +19,7 @@ import { QuestionnaireWizard } from "@/components/QuestionnaireWizard";
 
 import { answerText, parseAnswers, changedAnswers, hasAnswer } from '@/lib/questionnaire-data';
 import { profileSettled, saveClientProfile } from '@/lib/client-profile-save';
-import { firstName } from '@/lib/client-facts';
+import { firstName, packageDates } from '@/lib/client-facts';
 import { sameSignIn } from '@/lib/signed-in';
 import { withinTime } from '@/lib/time-limit';
 import { useInView } from '@/hooks/useInView';
@@ -98,18 +97,10 @@ export default function Profile() {
         if (data) {
           const profileData = data.profile_data || {};
 
-          // Calculate End Date
-          let endDateStr = "";
           // @ts-ignore
           const pkgStart = data.package_start_date;
           // @ts-ignore
-          const pkgDuration = data.package_duration;
-
-          if (pkgStart && pkgDuration) {
-            const start = new Date(pkgStart);
-            const end = new Date(start.setMonth(start.getMonth() + pkgDuration));
-            endDateStr = formatDisplayDate(end);
-          }
+          const dates = packageDates(pkgStart, data.package_duration);
 
           // Sync logic: prefer questionnaire answers, fallback to profile_data
           const next = {
@@ -125,8 +116,8 @@ export default function Profile() {
             workoutDays: answerText(questionnaireAnswers,'q33',profileData.workoutDays),
             medicalCondition: profileData.medicalCondition || "",
             joined: data.created_at ? format(new Date(data.created_at), "d MMMM yyyy") : "",
-            startDate: formatDisplayDate(pkgStart),
-            packageEndDate: endDateStr,
+            startDate: dates.start,
+            packageEndDate: dates.end,
           };
           setHealthAnswered(HEALTH_QUESTIONS.filter(([id]) => hasAnswer(questionnaireAnswers[id])).map(([, label]) => label));
           baseline.current = next; setFormData(next); setReady(true);

@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { digestionNote, firstName, packageWeek, weightWithChange, whatsappUrl } from '../client/src/lib/client-facts';
+import { digestionNote, firstName, packageDates, packageStartWords, packageWeek, weightWithChange, whatsappUrl } from '../client/src/lib/client-facts';
 
 test('packageWeek counts weeks from the start date', () => {
   assert.deepEqual(packageWeek('2026-10-20', 6, '2026-12-19'), { week: 9, total: 26 });
@@ -38,3 +38,28 @@ test('digestionNote lists what the assessment rates 3 or more', () => {
   assert.equal(digestionNote({ q82: 2, q87: 'No' }), null);
   assert.equal(digestionNote({}), null);
 });
+
+test('a package that starts later has no week, only the day it starts', () => {
+  assert.equal(packageWeek('2026-12-29', 6, '2026-12-19'), null);
+  assert.equal(packageStartWords('2026-12-29', '2026-12-19'), 'Package starts 29 Dec');
+  assert.equal(packageStartWords('2027-01-05', '2026-12-19'), 'Package starts 5 Jan 2027');
+  for (const start of ['2026-12-19', '2026-10-20', null, '']) assert.equal(packageStartWords(start, '2026-12-19'), null, String(start));
+});
+
+for (const zone of ['Asia/Kolkata', 'America/New_York']) {
+  test(`a package’s dates over month ends, in ${zone}: the Profile tab says what the roster does`, () => {
+    const before = process.env.TZ;
+    process.env.TZ = zone;
+    try {
+      const cases: [string, number, string, string][] = [
+        ['2026-08-31', 6, '31-08-2026', '28-02-2027'], ['2026-01-31', 1, '31-01-2026', '28-02-2026'],
+        ['2027-11-30', 3, '30-11-2027', '29-02-2028'], ['2026-12-01', 3, '01-12-2026', '01-03-2027'],
+      ];
+      for (const [start, months, from, to] of cases) assert.deepEqual(packageDates(start, months), { start: from, end: to }, `${start} + ${months}`);
+      assert.deepEqual(packageDates('2026-08-31', null), { start: '31-08-2026', end: '' });
+      assert.deepEqual(packageDates(null, 6), { start: '', end: '' });
+    } finally {
+      process.env.TZ = before;
+    }
+  });
+}

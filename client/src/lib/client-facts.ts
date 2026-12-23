@@ -1,15 +1,41 @@
 /** Small pure helpers for the client page header (spec §9). No app imports, so they can be unit-tested. */
+import { addMonths, format, parseISO, startOfDay } from 'date-fns';
 
 const DAY = 86_400_000;
 const dayNumber = (iso: string) => Math.floor(Date.parse(`${iso.slice(0, 10)}T00:00:00Z`) / DAY);
 
-/** "Week N of M": weeks are counted from the package start; M is the package length in months converted to weeks. */
+/**
+ * "Week N of M": weeks are counted from the package start; M is the package length in months converted to weeks. null without a
+ * package, and while its start is still to come.
+ */
 export function packageWeek(startDate: string | null | undefined, months: number | null | undefined, today: string): { week: number; total: number } | null {
   if (!startDate || !months || months <= 0) return null;
   const total = Math.round((months * 52) / 12);
   const elapsed = dayNumber(today) - dayNumber(startDate);
-  const week = Math.min(total, Math.max(1, Math.floor(elapsed / 7) + 1));
+  if (elapsed < 0) return null;
+  const week = Math.min(total, Math.floor(elapsed / 7) + 1);
   return { week, total };
+}
+
+/** "Package starts 29 Dec" while the start is still to come, as it is after an early renewal; otherwise null. */
+export function packageStartWords(startDate: string | null | undefined, today: string): string | null {
+  if (!startDate || startDate.slice(0, 10) <= today) return null;
+  const year = startDate.slice(0, 4) === today.slice(0, 4) ? '' : ' yyyy';
+  return `Package starts ${format(parseISO(startDate), `d MMM${year}`)}`;
+}
+
+/**
+ * The last day of a package: its start and its months, in the viewer's own calendar. A month too short for the day ends on its
+ * last day, as the database's alert does. The Clients page, Today and the Profile tab all use this.
+ */
+export function packageEnd(startDate: string | null | undefined, months: number | null | undefined): Date | null {
+  return startDate && months ? addMonths(startOfDay(parseISO(startDate)), months) : null;
+}
+
+/** A package's two dates as the Profile tab writes them ("31-08-2026"); '' for one there isn't. */
+export function packageDates(startDate: string | null | undefined, months: number | null | undefined): { start: string; end: string } {
+  const words = (day: Date | null) => (day ? format(day, 'dd-MM-yyyy') : '');
+  return { start: words(startDate ? parseISO(startDate) : null), end: words(packageEnd(startDate, months)) };
 }
 
 export type WeightPoint = { date: string; morning_weight?: number | string | null };

@@ -73,6 +73,41 @@ test('a client whose package starts later: “Starts …”, and no numbers', as
   expect(await adherence.locator('[aria-hidden] > div').evaluateAll((bars) => bars.filter((bar) => bar.getBoundingClientRect().width > 0).length)).toBe(0);
 });
 
+const header = (page: Page) => page.getByTestId('client-header');
+
+test('a renewal that starts later: the header says when, and a client who checks in keeps their averages', async ({ page }) => {
+  changeAsha({ package_start_date: isoDate(-10) });
+  await open(page);
+  await expect(header(page)).toContainText('Package starts 29 Dec');
+  await expect(header(page)).not.toContainText(/Week \d+ of/);
+  await expect(card(page, 'Adherence')).toContainText('Average per week, last 4 weeks');
+  await expect.poll(() => values(card(page, 'Adherence'))).toEqual([['Daily check-ins', '6.5 / 7'], ['Workouts', '4.8 / 3'], ['Nutrition score', '6.8 / 10']]);
+});
+
+test('the header’s weight waits with a skeleton, and says when it can’t be read', async ({ page }) => {
+  let fail = () => {};
+  const held = new Promise<void>((resolve) => { fail = resolve; });
+  await page.route((url) => url.pathname.endsWith('/daily_check_ins') && url.searchParams.get('morning_weight') === 'not.is.null', async (route) => {
+    await held;
+    await route.fulfill({ status: 500, headers: { 'access-control-allow-origin': '*' }, contentType: 'application/json', body: '{"message":"no"}' });
+  });
+  await page.goto(overview);
+  const weight = header(page).locator('dt', { hasText: 'Weight' }).locator('xpath=following-sibling::dd');
+  await expect(weight.getByTestId('header-weight-loading')).toBeVisible();
+  await expect(weight).not.toContainText('—');
+  fail();
+  await expect(weight).toHaveText("Couldn't read");
+});
+
+test('a photo read that fails is not “no photos”: no status from half the facts', async ({ page }) => {
+  await page.route((url) => url.pathname.endsWith('/weekly_progress_photos') && url.searchParams.get('select') === 'id,user_id,date', (route) =>
+    route.fulfill({ status: 500, headers: { 'access-control-allow-origin': '*' }, contentType: 'application/json', body: '{"message":"no"}' }));
+  await page.goto(overview);
+  await expect(header(page)).toContainText('Week 9 of 26');
+  await expect(page.getByRole('alert').filter({ hasText: "Couldn't load adherence" })).toBeVisible();
+  await expect(header(page)).not.toContainText(/On track|Watch|Needs attention|No progress photos/);
+});
+
 test('a client who started this week: “Since …”', async ({ page }) => {
   changeAsha({ package_start_date: isoDate(3), created_at: `${isoDate(3)}T09:00:00+05:30` });
   coach.tables.daily_check_ins = coach.tables.daily_check_ins.filter((r) => r.user_id !== ASHA_ID || String(r.date) >= isoDate(3));
