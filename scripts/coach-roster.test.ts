@@ -276,12 +276,15 @@ test('last check-in labels, with and without one', () => {
   assert.equal(entry({ client: { created_at: noon(61) } }).reasons[0], 'No check-in in 60 days');
 });
 
-test('silent is 3 days without a check-in, or 3 days since starting without any', () => {
+test('silent is 3 days without a check-in, or joined 3 or more days ago without any', () => {
   assert.equal(entry({ checkIns: daily(2) }).silent, false);
   assert.equal(entry({ checkIns: daily(3) }).silent, true);
   assert.equal(entry({ client: { created_at: noon(2) } }).silent, false);
   assert.equal(entry({ client: { created_at: noon(3) } }).silent, true);
-  assert.equal(entry({ client: { package_start_date: ago(2) } }).silent, false);
+  assert.equal(entry({ client: { created_at: null } }).silent, true);
+  // A new or coming package doesn't make a long-quiet client any less quiet.
+  assert.equal(entry({ client: { package_start_date: ago(1) } }).silent, true);
+  assert.equal(entry({ client: { package_start_date: ago(-7) } }).silent, true);
 });
 
 test('ending soon is 0 to 14 days left', () => {
@@ -404,6 +407,15 @@ test('no "0 of the last 10 days" line beside "No check-in in n days"', () => {
   const e = entry({ checkIns: daily(12), measurements: daily(14), photos: daily(30) });
   assert.deepEqual(e.reasons, ['No check-in in 12 days', 'No measurements in 14 days', 'No progress photos in 30 days']);
   assert.equal(e.score, 55);
+});
+
+test('the compliance line names its window when the last 10 days would read as praise', () => {
+  const line = (...gaps: number[]) => entry({ checkIns: daily(...gaps), measurements: daily(1), photos: daily(1) }).reasons;
+  assert.deepEqual(line(0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 29), ['Checked in on 11 of the last 30 days']);
+  assert.deepEqual(line(0, 1, 2, 3, 29), ['Checked in on 4 of the last 10 days']);
+  assert.deepEqual(line(0, 1, 2, 3, 4, 29), ['Checked in on 6 of the last 30 days']);
+  // The window is as long as the history, up to 30 days; check-ins before it don't stretch it.
+  assert.deepEqual(line(0, 1, 2, 3, 4, 19, 45), ['Checked in on 6 of the last 20 days']);
 });
 
 test('attentionReasons gives the same words on their own', () => {

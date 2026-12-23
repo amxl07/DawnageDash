@@ -90,6 +90,8 @@ const REVIEW_DAYS = 14;
 const OVERDUE_AFTER_DAYS = 10;
 /** How far back the coach pages load daily check-ins: with none, "never" is only known for someone who joined since. */
 const LOADED_DAYS = 60;
+/** The window of calculateCompliance, which is shorter for someone whose first check-in in it is more recent. */
+const COMPLIANCE_DAYS = 30;
 
 /** The local day of a date ('2026-12-19') or a timestamp. parseISO reads a bare date as local, not UTC. */
 const toDay = (iso: string | null | undefined): Date | null => (iso ? startOfDay(parseISO(iso)) : null);
@@ -109,6 +111,17 @@ function newestWeekly(rows: WeeklyRow[]): WeeklyRow | null {
 }
 
 type ScoreInput = Pick<RosterInput, 'checkIns' | 'weekly' | 'measurements' | 'photos' | 'today'> & { joined: string | null };
+
+/** null without a check-in in the last 10 days: "No check-in in n days" already says it. */
+function complianceLine(checkIns: CheckInRow[], today: Date): string | null {
+  const ages = Array.from(new Set(checkIns.map((c) => c.date)), (date) => daysSince(toDay(date)!, today))
+    .filter((age) => age >= 0 && age < COMPLIANCE_DAYS);
+  const recent = ages.filter((age) => age < 10).length;
+  if (!recent) return null;
+  if (recent < 5) return `Checked in on ${recent} of the last 10 days`;
+  // From half of the last 10 up, that would read as praise: name the days calculateCompliance measures instead.
+  return `Checked in on ${ages.length} of the last ${Math.max(...ages) + 1} days`;
+}
 
 /** The score of calculateAttentionScore, with each of its reasons reworded with this client's specifics. */
 function attention({ checkIns, weekly, measurements, photos, today, joined }: ScoreInput) {
@@ -134,9 +147,8 @@ function attention({ checkIns, weekly, measurements, photos, today, joined }: Sc
     else reasons.push('No check-ins yet');
   }
   if (given.has('Low compliance (<50%)')) {
-    const recent = new Set(checkIns.filter((c) => age(c.date) >= 0 && age(c.date) < 10).map((c) => c.date));
-    // With none, "No check-in in n days" already says it.
-    if (recent.size) reasons.push(`Checked in on ${recent.size} of the last 10 days`);
+    const line = complianceLine(checkIns, today);
+    if (line) reasons.push(line);
   }
   if (given.has('No measurements in 14+ days')) {
     const last = newestDate(measurements);
@@ -226,7 +238,8 @@ export function buildRosterEntry(input: RosterInput): RosterEntry {
   const { score, level, reasons } = attention({ ...input, joined: client.created_at });
   const lastCheckIn = newestDate(checkIns);
   const daysSinceCheckIn = lastCheckIn ? Math.max(0, daysSince(toDay(lastCheckIn)!, today)) : null;
-  const quietDays = daysSinceCheckIn ?? (start ? daysSince(start, today) : 0);
+  // Without any check-in, quiet since joining: a renewal or a later package start doesn't reset it.
+  const quietDays = daysSinceCheckIn ?? joinedDaysAgo ?? Infinity;
   const plan = workoutPlanOf(client.active_workout_plan);
   const name = client.full_name?.trim() || client.email || 'Client';
 
