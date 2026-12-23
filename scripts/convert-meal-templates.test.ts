@@ -232,14 +232,17 @@ test('a question says what an answer does to a day, and why it is fine to count 
   const csv = csvOf(['A', 900, 'Vegetarian', content(['Rice (100 g), Vegetables', 355], ['Vegetables', 0], ['Rice (100 g), Vegetables', 355], ['Almonds (15 pcs)', 105], ['Almonds (12 pcs)', 84])],
     ['B', 2000, 'Vegetarian', content(['Rice (400 g), Vegetables', 1420], ['Almonds (30 pcs)', 210])]);
   const file = writeReview(convert(csv));
-  assert.match(file, /With `100 g` a day goes up by 30 to 90 kcal\. That is more than 2% in 1 of the 2 templates, so that day will be marked with ⚠ below\./);
-  assert.match(file, /That is fine: the food is in the plan today already, only nobody counted it\. What the client eats stays the same\./);
+  assert.match(file, /With `100 g` a day goes up by 30 to 90 kcal\. That alone is more than 2% in 1 of the 2 templates\. ⚠ marks the days below that change by more than 2% in total\./);
+  assert.match(file, /The food is in the plan today already, only nobody counted it\./);
+  // It does change what clients read: the text gave no amount.
+  assert.doesNotMatch(file, /stays the same\.\n\n\*\*Your answer/);
+  assert.match(file, /With `100 g`, clients read “Vegetables — 100 g” in the app, where it says “Vegetables” today\. So give the amount you want them to eat, or leave this empty to keep it open\./);
   // Nothing to explain where the food is counted already.
-  assert.doesNotMatch(writeReview(one([['Cashew (5 pcs)', 55]])), /That is fine|goes up by/);
+  assert.doesNotMatch(writeReview(one([['Cashew (5 pcs)', 55]])), /nobody counted it|goes up by/);
   // The same for one template, or one amount.
-  assert.match(writeReview(one([['Rice (100 g), Vegetables', 355]])), /With `100 g` a day goes up by 30 kcal\. That is more than 2% in that template, so that day will be marked with ⚠ below\./);
+  assert.match(writeReview(one([['Rice (100 g), Vegetables', 355]])), /With `100 g` a day goes up by 30 kcal\. That alone is more than 2% in that template\./);
   // Once it is answered, with the answer itself.
-  assert.match(writeReview(convert(csv, { Vegetables: '200 g' })), /With your answer a day goes up by 60 to 180 kcal\. That is more than 2% in all 2 templates, so those days are marked with ⚠ below\./);
+  assert.match(writeReview(convert(csv, { Vegetables: '200 g' })), /With your answer a day goes up by 60 to 180 kcal\. That alone is more than 2% in all 2 templates\./);
   assert.match(writeReview(convert(csv, { Vegetables: '10 g' })), /With your answer a day goes up by 3 to 9 kcal\. That is not more than 2% in any template\./);
 });
 
@@ -248,6 +251,21 @@ test('an answered question says how the answer was read, and what it does', () =
   assert.match(file, /I read this as: \*\*Cashew Nuts — 5 pcs\*\*, 55 kcal, as today\./);
   assert.match(file, /I read this as: \*\*Tea — 150 ml\*\*, 26 kcal, 26 more than today\./);
   assert.deepEqual([...readAnswers(file).values()].sort(), ['150 ml tea', '5 pcs cashew nuts']);
+});
+
+test('a question says what clients read after the answer, and when a choice is gone', () => {
+  const about = (text: string, answer = '') => writeReview(one([[text, 0]], { [text]: answer }));
+  assert.match(about('Tea/Coffee (1 cup)'), /With `Tea 150 ml`, clients read “Tea — 150 ml” in the app, where it says “Tea\/Coffee \(1 cup\)” today\. They no longer see that they can choose\./);
+  assert.match(about('Tea/Coffee (1 cup)', 'Black Coffee 150 ml'), /With your answer, clients read “Black Coffee — 150 ml”.*no longer see that they can choose/);
+  assert.match(about('Full Fat Paneer (100 g)'), /With `Low Fat Paneer`, clients read “Low Fat Paneer — 100 g” in the app, where it says “Full Fat Paneer \(100 g\)” today\.\n/);
+  assert.match(about('Cashew (5 pcs)'), /clients read “Cashew Nuts — 5 pcs” in the app, where it says “Cashew \(5 pcs\)” today\.\n/);
+  assert.doesNotMatch(about('Full Fat Paneer (100 g)', 'yes'), /clients read/, 'the same food and amount');
+});
+
+test('asking to correct a food is not a "yes" to its numbers', () => {
+  for (const answer of ['correct it', 'yes, please correct', 'Please correct this', 'yes correct it', 'ok, correct the calories'])
+    assert.match(one([['Full Fat Paneer (100 g)', 375]], { 'Full Fat Paneer (100 g)': answer }).questions[0].problem ?? '', /say which number is right/, answer);
+  for (const answer of ['correct', 'yes, correct', 'yes, that is correct']) assert.equal(one([['Full Fat Paneer (100 g)', 375]], { 'Full Fat Paneer (100 g)': answer }).questions[0].problem, null, answer);
 });
 
 test('"leave" and an empty answer keep the text, and neither is a problem', () => {
@@ -357,6 +375,8 @@ test('foods with wrong-looking numbers are listed first, with the templates they
   assert.match(first, /If 275 is right, each of these meals goes down by 100 kcal/);
   assert.match(first, /\*\*Paneer:\*\* 30 kcal per 100 g, .*188 kcal.*No template uses it.*answer to question 1/s);
   assert.match(file, /1\. \*\*Tell me the right numbers\*\* for Full Fat Paneer\./);
+  assert.match(first, /in a message\. What you write in this chapter isn't read/);
+  assert.match(file, /2\. \*\*Answer the open question\.\*\* Question 1 goes away once Full Fat Paneer is corrected\./);
   // Not once the owner has decided, and not when there is nothing wrong.
   assert.doesNotMatch(writeReview(convert(csv, { 'Full Fat Paneer (100 g)': 'yes' })), /Foods to correct first/);
   assert.doesNotMatch(writeReview(one([['Rice (100 g)', 355]])), /Foods to correct first|Questions for you\n\nWrite/);
@@ -533,6 +553,32 @@ test('running it again never writes over an answer that cannot be placed', () =>
   assert.match(run('sql', ...paths, out).stderr, /doesn't ask about “Vegetables”/);
   assert.equal(existsSync(out), false);
 }));
+
+test('nothing that came back, and no way back, is written over', () => onFiles(({ run, fill, path, review, out, paths }) => {
+  run('review', ...paths);
+  fill('100 g');
+  const returned = readFileSync(review, 'utf8').replace('### 1.', 'Paneer is 275 on the pack\n\n### 1.');
+  writeFileSync(review, returned);
+  assert.match(run('review', ...paths).stdout, /as it came back is kept in .*review\.returned\.md.*only the answers are read/is);
+  assert.equal(readFileSync(path('review.returned.md'), 'utf8'), returned);
+  run('review', ...paths);
+  assert.equal(readFileSync(path('review.returned.md'), 'utf8'), returned);
+  assert.ok(existsSync(path('review.returned-2.md')));
+  assert.equal(run('sql', ...paths, out).status, 0);
+  assert.equal(run('sql', ...paths, out).status, 0, 'the same SQL again');
+  const back = readFileSync(path('convert.rollback.sql'), 'utf8');
+  writeFileSync(paths[0], csvOf(['Another plan', 1200, 'Vegetarian', content(['Rice (100 g), Vegetables', 355])]));
+  run('review', ...paths);
+  const second = run('sql', ...paths, out);
+  assert.equal(second.status, 1);
+  assert.match(second.stderr, /convert\.rollback\.sql puts back other templates.*another name/s);
+  assert.equal(readFileSync(path('convert.rollback.sql'), 'utf8'), back);
+}));
+
+test('an answer may start with the number of its question, as in a message', () => {
+  const file = (answer: string) => writeReview(one([['Vegetables', 0]])).replace('**Your answer:**', `**Your answer:** ${answer}`);
+  for (const [typed, read] of [['1: 100 g', '100 g'], ['1) 100 g', '100 g'], ['2: 100 g', '2: 100 g'], ['1.5 cups', '1.5 cups'], ['1:2', '1:2']]) assert.deepEqual([...readAnswers(file(typed)).values()], [read]);
+});
 
 test('the file says which version is the one to approve', () => {
   const meals: Written[] = [['Rice (100 g), Vegetables', 355]];

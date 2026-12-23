@@ -45,7 +45,8 @@ export function readAnswers(markdown: string): Answers {
     else if (answer) {
       if (!open) throw new Error(`The answer “${bare(answer[1])}” is without a question above it. Put the heading of its question back, for example: ### 1. “Vegetables”`);
       if (open.answer) throw new Error(`Question ${open.n} (“${open.text}”) has two answers. The heading of the question below it may be gone. Put it back, for example: ### 1. “Vegetables”`);
-      open.answer = [bare(answer[1])];
+      const [, n, rest] = bare(answer[1]).match(/^(\d+)\s*[:)]\s+(.+)$/) ?? [];
+      open.answer = [n === open.n ? rest : bare(answer[1])];   // "1: 100 g", as in a message
     } else if (line.startsWith('#')) open = null;
     else open?.answer?.push(bare(line));
   }

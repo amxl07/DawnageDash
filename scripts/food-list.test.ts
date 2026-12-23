@@ -4,7 +4,7 @@ import { checkFood, guessDietTag } from '../client/src/lib/nutrition/food-checks
 import { parseCsv, toCsv, parseCsvObjects } from './food-list/csv';
 import { parsePortions } from './food-list/portions';
 import { templateFoodNames, normalizeFoodName } from './food-list/template-names';
-import { buildReviewSql } from './food-list/review-sql';
+import { buildReviewSql, readSheet } from './food-list/review-sql';
 
 const base = { serving_size: 100, serving_unit: 'g' };
 
@@ -131,7 +131,7 @@ test('hardening: template names ignore commas inside parentheses', () => {
 
 // ---------------------------------------------------------------- numbers corrected in the sheet
 const exported = (o: Record<string, string> = {}) => ({ id: U, name: 'Full Fat Paneer', serving_size: '100.00', serving_unit: 'g', calories: '375', protein: '14.00', carbs: '3.00', fats: '23.00', ...o });
-const sheetRow = (o: Record<string, string> = {}) => row({ ...exported(), ...o });
+const sheetRow = (o: Record<string, string> = {}) => row({ ...exported(), flags: 'calorie_mismatch', suggested_diet_tag: '', notes: '', ...o });
 
 test('review sql: a number corrected in the sheet is corrected in the list, only if nobody changed it since the export', () => {
   const { sql, errors, warnings } = buildReviewSql([sheetRow({ calories: '275', protein: '14', carbs: '3', fats: '23.0' })], 2, [exported()]);
@@ -161,4 +161,51 @@ test('review sql: what it can’t do, or what still looks wrong, is said', () =>
   assert.deepEqual(warned({ calories: '300' }), []);
   assert.deepEqual(warned({ calories: '27' }), ['row 2: Full Fat Paneer still looks wrong with the new numbers (calorie_mismatch)']);
   assert.deepEqual(warned({ verified: 'yes' }, []), [`row 2: ${U} is not in the export`]);
+});
+const others = (n: number, o: (i: number) => Record<string, string> = () => ({})) => Array.from({ length: n }, (_, i) => exported({ id: `00000000-0000-4000-8000-${String(i).padStart(12, '0')}`, name: `Food ${i}`, calories: '275', ...o(i) }));
+const asSheet = (rows: Record<string, string>[], o: (i: number) => Record<string, string> = () => ({})) => rows.map((r, i) => sheetRow({ ...r, flags: '', ...o(i) }));
+
+test('review sql: everything it changes is listed', () => {
+  const { changes } = buildReviewSql([sheetRow({ calories: '275', keep: 'yes' }), ...asSheet(others(2), (i) => (i === 1 ? { keep: 'no' } : {}))], 2, [exported(), ...others(2)]);
+  assert.deepEqual(changes, ['Full Fat Paneer: calories 375 → 275; hidden = false', 'Food 1: hidden = true']);
+});
+test('review sql: a number that is only shown with fewer decimals is no correction, and is said', () => {
+  const live = [exported({ name: 'Almonds', serving_size: '1.00', serving_unit: 'pcs', calories: '7', protein: '0.26', carbs: '0.25', fats: '0.55' })];
+  const sheet = (o: Record<string, string>) => buildReviewSql([sheetRow({ ...live[0], flags: '', ...o })], 2, live);
+  for (const o of [{ serving_size: '1', protein: '0', carbs: '0', fats: '1' }, { protein: '0.3', carbs: '0.3', fats: '0.6' }]) {
+    const { errors, changes, warnings } = sheet(o);
+    assert.deepEqual([errors, changes, warnings.length], [[], [], 1]);
+    assert.match(warnings[0], /^1 food has numbers that are only rounded.*left as they are.*Almonds \(protein 0\.26, not 0/);
+  }
+  // Next to a real correction only that one is made.
+  assert.deepEqual(sheet({ calories: '6', protein: '0.3' }).changes, ['Almonds: calories 7 → 6']);
+  assert.deepEqual(sheet({ protein: '0.4' }).changes, ['Almonds: protein 0.26 → 0.4']);
+});
+test('review sql: numbers that moved to another food are stopped', () => {
+  const live = others(150, (i) => ({ calories: String(200 + i) }));
+  const sorted = buildReviewSql(asSheet(live, (i) => ({ calories: String(349 - i) })), 2, live);
+  assert.match(sorted.errors.join('\n'), /^150 foods get other numbers\. .*sorted.*--many/);
+  assert.deepEqual(buildReviewSql(asSheet(live, (i) => ({ calories: String(349 - i) })), 2, live, { many: true }).errors, []);
+  assert.deepEqual(buildReviewSql(asSheet(live, (i) => (i < 100 ? { calories: '900' } : {})), 2, live).errors, []);
+  assert.deepEqual(buildReviewSql([sheetRow({ name: 'Almonds', calories: '579' })], 2, [exported()]).errors, ['row 2: this was "Full Fat Paneer" and is "Almonds" with other numbers now: was only part of the sheet sorted?']);
+});
+test('review sql: what the owner wrote where it isn’t read is said', () => {
+  const said = (o: Record<string, string>) => buildReviewSql([sheetRow(o)], 2, [exported()]).warnings;
+  assert.deepEqual(said({ notes: '275 is right, please correct' }), ['row 2: Full Fat Paneer has “275 is right, please correct” under notes. That is not read here']);
+  assert.deepEqual(said({ flags: 'calorie_mismatch 275!' }), ['row 2: Full Fat Paneer has “calorie_mismatch 275!” under flags. That is not read here']);
+  assert.deepEqual(said({ suggested_diet_tag: 'veg' }), ['row 2: Full Fat Paneer has “veg” under suggested_diet_tag. That is not read here']);
+  assert.deepEqual(said({ 'column 18': 'check' }), ['row 2: Full Fat Paneer has “check” under column 18. That is not read here']);
+});
+test('review sql: rows, columns or letters that got lost are noticed', () => {
+  const live = [exported(), ...others(2)];
+  assert.deepEqual(buildReviewSql([sheetRow()], 2, live).warnings, ['2 foods of the export are not in the sheet, and stay as they are: Food 0, Food 1']);
+  const { keep: _, ...noKeep } = sheetRow();
+  assert.deepEqual(buildReviewSql([{ ...noKeep, Keep: 'no' }], 2, [exported()]).errors, ['the sheet has no column “keep”. Its first line has to be the headings, as they were, with commas between them']);
+  assert.equal(buildReviewSql([{ 'id;name;keep': `${U};x;no` }], 2, live).errors.length, 1);
+  assert.match(buildReviewSql(asSheet(others(2)), 2, [exported()]).errors.join(), /none of the foods in the sheet is in the export/);
+  assert.match(buildReviewSql([], 2, live).errors.join(), /no column “id”/);
+  for (const o of [{ aliases: 'Cr\ufffdme' }, { source: '????' }]) assert.match(buildReviewSql([sheetRow(o)], 2, [exported()]).errors.join(), /row 2: (aliases|source) “.*” has letters that were lost.*UTF-8/);
+});
+test('review sheet: cells without a heading are kept, under the number of their column', () => {
+  assert.deepEqual(readSheet('id,notes,\r\n1,,b\r\n2,,,d\r\n'), [{ id: '1', notes: '', 'column 3': 'b' }, { id: '2', notes: '', 'column 3': '', 'column 4': 'd' }]);
 });

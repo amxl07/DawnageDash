@@ -17,6 +17,8 @@ const LEAVE = /^(?:leave|skip)(?: (?:it|this|that|one|question|meal|as|text|writ
 const YES = /^(?:yes|yep|yeah|y|ok|okay|correct|right)\b[\s,.:;–—-]*|[\s,.:;–—-]+yes$/i;
 /** What people add to a yes. */
 const IT_IS_RIGHT = /^(?:please|keep)?\s*(?:(?:it|that|this)(?:['’]?s| is)?\s*)?(?:right|correct|fine|ok|okay|good|true)?(?: as (?:it (?:is|stands)|written))?$/i;
+/** Asks for a correction. "Correct" alone is a yes. */
+const CORRECT_IT = /\bplease\s+correct\b|\bcorrect\s+(?:it|this|that|them|the)\b/i;
 /** "No, use Low Fat Paneer". Not "no low fat paneer", which may mean the opposite. */
 const NO_BUT = /^no(?:\s*[,.:;–—-]\s*|\s+(?=it |use |take ))(?:it (?:is|should be) |use |take )?/i;
 /** What people put in front of a number: "about 100 g", "it is 275". */
@@ -41,6 +43,7 @@ function readAnswer(answer: string, isFood: (name: string) => boolean): Reading 
   if (!said || LEAVE.test(said)) return { kind: 'leave' };
 
   const yes = isFood(said) ? null : said.match(YES);
+  if (!isFood(said) && CORRECT_IT.test(said)) return { kind: 'unclear', problem: NOT_CALORIES };
   if (yes) said = trim(said.replace(YES, ''));
   if (yes && IT_IS_RIGHT.test(said)) return { kind: 'yes' };
   const sure = yes !== null && /\by/i.test(yes[0]);   // "ok, Paneer" is only a way to start; "yes, Paneer" is what a problem asks for

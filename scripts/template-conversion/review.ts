@@ -51,7 +51,7 @@ function foodsToCorrect(result: Conversion): string[] {
   const nameOf = new Map(result.templates.map((t) => [t.id, t.name]));
   return [
     '## Foods to correct first',
-    `The food list has numbers for these foods that can't be right. Tell me the right ones, for example from the pack. They are corrected in the food list first, and then you get this file again.`,
+    `The food list has numbers for these foods that can't be right. Send me the right ones, for example from the pack, in a message. What you write in this chapter isn't read. They are corrected in the food list first, and then you get this file again.`,
     [
       ...named.map((q) => {
         const food = q.looksWrong!;
@@ -76,7 +76,7 @@ function nextStep({ questions }: Conversion): string {
   const { named } = toCorrect(questions);
   const steps = [
     named.length > 0 && `**Tell me the right numbers** for ${and(named.map((q) => q.looksWrong!.name))}. The food list can't be right there, and templates use it. See “Foods to correct first”.`,
-    `**Answer the ${count(openQuestions(questions).length, 'open question')}.**${problems.length > 0 ? ` ${count(problems.length, 'answer')} can't be used yet: the reason is under the question.` : ''}`,
+    `**Answer the ${openQuestions(questions).length === 1 ? 'open question' : `${openQuestions(questions).length} open questions`}.**${named.map((q) => ` Question ${questions.indexOf(q) + 1} goes away once ${q.looksWrong!.name} is corrected.`).join('')}${problems.length > 0 ? ` ${count(problems.length, 'answer')} can't be used yet: the reason is under the question.` : ''}`,
     'After you answer, you get this file back with the new totals. **Approve that one, not this one.**',
   ].filter(Boolean);
   return steps.map((step, i) => `${i + 1}. ${step}`).join('\n');
@@ -91,16 +91,32 @@ const againstToday = (kcal: number, today: number | null) => {
   return d === 0 ? ', as today' : Math.abs(d) <= 2 ? ', about the same as today' : `, ${formatKcal(Math.abs(d))} ${d > 0 ? 'more' : 'less'} than today`;
 };
 
+/** The answer, or else the first example that says something: not "yes", and with calories if there is one. */
+function shown(q: Question): { how: string; food: string; kcal: number } | null {
+  if (q.becomes) return { how: 'With your answer', ...q.becomes };
+  const options = q.options.filter((o) => o.answer !== 'yes');
+  const o = options.find((x) => x.kcal > 2) ?? options[0];
+  return o ? { how: `With \`${o.answer}\``, food: o.food, kcal: o.kcal } : null;
+}
+
 /** What counting a food for the first time does to the days it is in. */
 function firstCounted(q: Question): string | null {
-  const [how, kcal, will] = q.becomes ? ['With your answer', q.becomes.kcal, 'are'] : ((o) => [`With \`${o?.answer}\``, o?.kcal ?? 0, 'will be'] as const)(q.options.find((o) => o.kcal > 2));
+  const { how, kcal } = shown(q) ?? { how: '', kcal: 0 };
   if (q.today !== 0 || kcal <= 2) return null;
   const adds = q.days.map((d) => Math.round(kcal * d.uses));
   const [least, most] = [Math.min(...adds), Math.max(...adds)];
   const marked = q.days.filter((d) => moves(d.kcal, d.kcal + kcal * d.uses)).length;
   const where = marked < q.days.length ? `${marked} of the ${count(q.days.length, 'template')}` : marked === 1 ? 'that template' : `all ${marked} templates`;
-  const days = marked === 1 ? `that day ${will === 'are' ? 'is' : will}` : `those days ${will}`;
-  return `${how} a day goes up by ${least === most ? least : `${least} to ${most}`} kcal. ${marked === 0 ? 'That is not more than 2% in any template.' : `That is more than 2% in ${where}, so ${days} marked with ${MARK} below.`} That is fine: the food is in the plan today already, only nobody counted it. What the client eats stays the same.`;
+  return `${how} a day goes up by ${least === most ? least : `${least} to ${most}`} kcal. ${marked === 0 ? 'That is not more than 2% in any template.' : `That alone is more than 2% in ${where}. ${MARK} marks the days below that change by more than 2% in total.`} The food is in the plan today already, only nobody counted it.`;
+}
+
+/** What clients read once a text is converted: a food with an amount, also where the text left that open. */
+function clientsRead(q: Question): string | null {
+  const s = shown(q);
+  const bareText = (text: string) => text.toLowerCase().replace(/[^a-z0-9.]+/g, ' ').trim();
+  if (!s || bareText(s.food) === bareText(q.text)) return null;
+  const open = q.noAmount ? ` So give the amount you want them to eat, or leave this empty to keep it open.` : '';
+  return `${s.how}, clients read “${s.food}” in the app, where it says “${q.text}” today.${/\/|\bor\b/i.test(q.text) ? ' They no longer see that they can choose.' : ''}${open}`;
 }
 
 function questionText(q: Question, n: number): string {
@@ -116,6 +132,8 @@ function questionText(q: Question, n: number): string {
   if (q.wrong.length > 0) lines.push('', `Not yet: ${q.wrong.map((f) => `“${f.name}” (${wrongNumbers(f)})`).join('; ')}. ${q.wrong.length === 1 ? 'Its' : 'Their'} numbers look wrong, and have to be corrected in the food list first.`);
   const day = firstCounted(q);
   if (day) lines.push('', day);
+  const read = q.problem ? null : clientsRead(q);
+  if (read) lines.push('', read);
   for (const name of q.comma) {
     lines.push('', `The food list has “${name}”, which a written meal can't name: the comma separates two foods. If that is the food, answer with its full name. If the meal itself says “${name}”, leave this empty and convert that meal in the dashboard.`);
   }

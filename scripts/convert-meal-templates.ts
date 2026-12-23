@@ -17,7 +17,8 @@
  *
  * The exports hold the live data, and this repository is public: keep them, the review file and the SQL out of it.
  */
-import { existsSync, readFileSync, writeFileSync } from 'node:fs';
+import { copyFileSync, existsSync, readFileSync, writeFileSync } from 'node:fs';
+import { join, parse } from 'node:path';
 import { convertTemplates, type Answers, type Conversion } from './template-conversion/convert';
 import { foodsFromCsv, templatesFromCsv } from './template-conversion/input';
 import { checkAnswers, codeIn, readAnswers, textOf } from './template-conversion/read-review';
@@ -29,6 +30,12 @@ const USAGE = `usage:
   convert-meal-templates.ts sql <meal_templates.csv> <food_items.csv> <review.md> <convert.sql>`;
 
 const read = (path: string) => readFileSync(path, 'utf8');
+
+/** "review.returned.md", or with a number when that exists. */
+function freePath(path: string): string {
+  const { dir, name, ext } = parse(path);
+  for (let n = 1; ; n += 1) { const free = join(dir, `${name}.returned${n > 1 ? `-${n}` : ''}${ext}`); if (!existsSync(free)) return free; }
+}
 
 function summary({ templates, questions }: Conversion): string {
   const meals = templates.flatMap((t) => t.meals);
@@ -49,6 +56,11 @@ function main([step, templatesPath, foodsPath, reviewPath, sqlPath]: string[]): 
     const answers: Answers = existsSync(reviewPath) ? readAnswers(textOf(readFileSync(reviewPath))) : new Map();
     const result = convert(answers);
     const notes = checkAnswers(result, answers);   // before the file is written over
+    if (existsSync(reviewPath)) {
+      const kept = freePath(reviewPath);
+      copyFileSync(reviewPath, kept);
+      notes.push(`The file as it came back is kept in ${kept}. Only the answers are read, so look there for anything else the owner wrote.`);
+    }
     writeFileSync(reviewPath, writeReview(result));
     console.log(`${[summary(result), ...notes].join('\n')}\nwrote ${reviewPath}`);
     return 0;
@@ -62,6 +74,7 @@ function main([step, templatesPath, foodsPath, reviewPath, sqlPath]: string[]): 
     throw new Error(`The totals in ${reviewPath} are not the ones this SQL would give: an answer or an export has changed since. No SQL was written.\nRun “review” on this file first, show the owner the new totals, and make the SQL once those are approved.`);
   }
   const rollbackPath = `${sqlPath.replace(/\.sql$/, '')}.rollback.sql`;
+  if (existsSync(rollbackPath) && read(rollbackPath) !== rollback) throw new Error(`${rollbackPath} puts back other templates, and may still be needed. No SQL was written. Give this SQL another name.`);
   writeFileSync(sqlPath, sql);
   writeFileSync(rollbackPath, rollback);
   console.log(`${summary(result)}\nwrote ${sqlPath}\nwrote ${rollbackPath}`);

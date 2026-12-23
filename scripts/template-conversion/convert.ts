@@ -71,8 +71,8 @@ export interface Question {
   comma: string[];
   /** The food the text names, when its numbers in the food list look wrong. */
   looksWrong: Food | null;
-  /** The unit in the text. */
-  unit: string | null;
+  /** The unit in the text, and whether the text has an amount at all. */
+  unit: string | null; noAmount: boolean;
   answer: string;
   /** What the answer makes of it; null while there is no answer that can be used. */
   becomes: { food: string; kcal: number } | null;
@@ -149,7 +149,7 @@ export function convertTemplates(rows: TemplateRow[], foods: Food[], answers: An
     const q = questions.get(key) ?? {
       text: part.written.text.trim(), why: whyOpen(part, diet), uses: 0, templates: [], days: [], today: null,
       options: [], wrong: [], comma: behindAComma(part.written.name, foods),
-      looksWrong: part.food && doubtfulValues(part.food) ? part.food : null, unit: part.written.unit, answer, becomes: null, problem: null,
+      looksWrong: part.food && doubtfulValues(part.food) ? part.food : null, unit: part.written.unit, noAmount: part.written.quantity === null, answer, becomes: null, problem: null,
     };
     const item = result && 'part' in result ? partItem(result.part) : null;
     asked.set(key, { part: asked.get(key)?.part ?? part, diets: (asked.get(key)?.diets ?? new Set()).add(diet) });
