@@ -6,14 +6,31 @@ const num = (s: string, what: string, entry: string): number => {
   return n;
 };
 
+/** The pieces of `text` between separators. A backslash before a separator makes it part of the text ("slice (1\/8 of pie)"). */
+const cut = (text: string, separator: string): string[] => {
+  const out = [''];
+  for (let i = 0; i < text.length; i++) {
+    if (text[i] === '\\' && i + 1 < text.length) { out[out.length - 1] += text[i] + text[i + 1]; i++; }
+    else if (text[i] === separator) out.push('');
+    else out[out.length - 1] += text[i];
+  }
+  return out;
+};
+const plain = (text: string) => text.trim().replace(/\\(.)/g, '$1');
+const escaped = (text: string) => text.replace(/[\\;=/:]/g, '\\$&');
+
+/** The text parsePortions reads back as the same portions. */
+export const formatPortions = (portions: Portion[]): string => portions.map((p) =>
+  `${escaped(p.label)}${p.plural ? `/${escaped(p.plural)}` : ''}=${p.base_amount}${p.step !== undefined ? `:${p.step}` : ''}`).join('; ');
+
 /** `label[/plural]=base_amount[:step]; …` → portions. Throws on any malformed entry. */
 export function parsePortions(text: string): Portion[] {
   if (text.trim() === '') return [];
-  return text.split(';').map((raw) => {
+  return cut(text, ';').map((raw) => {
     const entry = raw.trim();
-    const eq = entry.split('=');
+    const eq = cut(entry, '=');
     if (eq.length !== 2) throw new Error(`portion "${entry}": expected label=amount`);
-    const names = eq[0].split('/').map((s) => s.trim());
+    const names = cut(eq[0], '/').map(plain);
     if (names.length > 2 || names.some((n) => n === '')) throw new Error(`portion "${entry}": bad label`);
     const nums = eq[1].split(':');
     if (nums.length > 2) throw new Error(`portion "${entry}": expected amount or amount:step`);

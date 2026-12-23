@@ -1,0 +1,39 @@
+{
+  "slug": "erissery",
+  "name": "Erissery",
+  "description": "pumpkin and cowpeas with roasted coconut",
+  "status": "draft",
+  "reference": "Mathanga erissery, Dassana's Veg Recipes: https://www.vegrecipesofindia.com/pumpkin-erissery-onam-sadya-recipe/",
+  "cookedWeightGrams": 600,
+  "ingredients": [
+    {
+      "source": "usda-fdc:2727578",
+      "grams": 250,
+      "note": "pumpkin"
+    },
+    {
+      "source": "usda-fdc:173758",
+      "grams": 85,
+      "note": "half a cup of dried black-eyed peas"
+    },
+    {
+      "source": "usda-fdc:170169",
+      "grams": 75,
+      "note": "three quarters of a cup of coconut in the paste, 2 to 3 tablespoons roasted"
+    },
+    {
+      "source": "usda-fdc:330458",
+      "grams": 17,
+      "note": "1 to 1.5 tablespoons of coconut oil"
+    },
+    {
+      "source": "usda-fdc:2710707",
+      "grams": 400,
+      "note": "cooking water (our estimate)"
+    }
+  ],
+  "portion": {
+    "label": "cup",
+    "grams": 240
+  }
+}

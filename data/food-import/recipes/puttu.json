@@ -1,0 +1,29 @@
+{
+  "slug": "puttu",
+  "name": "Puttu",
+  "description": "steamed rice flour and coconut",
+  "status": "draft",
+  "reference": "Chiratta puttu, Onmanorama: https://www.onmanorama.com/food/recipe/2019/02/28/chiratta-puttu-kerala-breakfast-recipes.html",
+  "cookedWeightGrams": 385,
+  "ingredients": [
+    {
+      "source": "usda-fdc:790214",
+      "grams": 150,
+      "note": "1 cup of puttu flour"
+    },
+    {
+      "source": "usda-fdc:170169",
+      "grams": 65,
+      "note": "three quarters of a cup of grated coconut"
+    },
+    {
+      "source": "usda-fdc:2710707",
+      "grams": 180,
+      "note": "three quarters of a cup of water"
+    }
+  ],
+  "portion": {
+    "label": "piece",
+    "grams": 130
+  }
+}

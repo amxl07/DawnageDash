@@ -19,6 +19,8 @@ export interface Food {
   calories: number; protein: number; carbs: number; fats: number;
   verified: boolean; diet_tag: DietTag | null; aliases: string[]; portions: FoodPortion[];
   coach_id: string | null; hidden?: boolean;
+  /** Where the values come from: "usda-fdc:<id>", "indb:<code>", "dawnage-recipe:<name>". Empty for the older foods and a coach's own. */
+  source?: string | null;
 }
 export interface MealItem {
   food_id: string; food_name: string; quantity: number; unit: string; unit_plural?: string; unit_base_amount: number;

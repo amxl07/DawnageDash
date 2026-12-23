@@ -36,5 +36,6 @@ export function foodFromRow(row: Record<string, unknown>): Food {
     portions: Array.isArray(portions) ? portions.map(toPortion).filter((p): p is FoodPortion => p !== null) : [],
     coach_id: typeof row.coach_id === 'string' ? row.coach_id : null,
     hidden: row.hidden === true,
+    source: typeof row.source === 'string' ? row.source : null,
   };
 }

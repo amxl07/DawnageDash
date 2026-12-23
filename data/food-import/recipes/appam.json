@@ -1,0 +1,44 @@
+{
+  "slug": "appam",
+  "name": "Appam",
+  "description": "lacy rice and coconut pancake; rice hopper",
+  "status": "draft",
+  "reference": "Appam, Dassana's Veg Recipes: https://www.vegrecipesofindia.com/appam-recipe-kerala-appam/",
+  "cookedWeightGrams": 690,
+  "ingredients": [
+    {
+      "source": "usda-fdc:2512381",
+      "grams": 300,
+      "note": "one and a half cups of rice"
+    },
+    {
+      "source": "usda-fdc:2708408",
+      "grams": 40,
+      "note": "a quarter cup of cooked rice"
+    },
+    {
+      "source": "usda-fdc:170169",
+      "grams": 40,
+      "note": "half a cup of grated coconut"
+    },
+    {
+      "source": "usda-fdc:334247",
+      "grams": 12,
+      "note": "1 tablespoon of sugar (our estimate)"
+    },
+    {
+      "source": "usda-fdc:2710707",
+      "grams": 390,
+      "note": "soaking and grinding water that stays in the batter (our estimate)"
+    },
+    {
+      "source": "usda-fdc:330458",
+      "grams": 5,
+      "note": "oil for the pan (our estimate)"
+    }
+  ],
+  "portion": {
+    "label": "piece",
+    "grams": 46
+  }
+}

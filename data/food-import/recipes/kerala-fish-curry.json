@@ -1,0 +1,54 @@
+{
+  "slug": "kerala-fish-curry",
+  "name": "Kerala fish curry",
+  "description": "meen curry; red fish curry",
+  "status": "draft",
+  "reference": "Kerala fish curry, Whisk Affair: https://www.whiskaffair.com/kerala-fish-curry-recipe/",
+  "cookedWeightGrams": 1050,
+  "ingredients": [
+    {
+      "source": "usda-fdc:175122",
+      "grams": 600,
+      "note": "fish; king mackerel here"
+    },
+    {
+      "source": "usda-fdc:330458",
+      "grams": 41,
+      "note": "3 tablespoons of coconut oil"
+    },
+    {
+      "source": "usda-fdc:170499",
+      "grams": 150,
+      "note": "15 to 20 shallots"
+    },
+    {
+      "source": "usda-fdc:169231",
+      "grams": 10,
+      "note": "ginger (our estimate)"
+    },
+    {
+      "source": "usda-fdc:1104647",
+      "grams": 10,
+      "note": "garlic (our estimate)"
+    },
+    {
+      "source": "usda-fdc:170932",
+      "grams": 15,
+      "note": "2 tablespoons of chilli powder"
+    },
+    {
+      "source": "usda-fdc:170922",
+      "grams": 6,
+      "note": "1 tablespoon of ground coriander"
+    },
+    {
+      "source": "usda-fdc:2710707",
+      "grams": 480,
+      "note": "2 cups of water"
+    }
+  ],
+  "portion": {
+    "label": "cup",
+    "grams": 240
+  }
+}

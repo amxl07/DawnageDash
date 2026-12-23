@@ -1,0 +1,8 @@
+"fdc_id","data_type","description","food_category_id","publication_date"
+"101","foundation_food","Broccoli, raw","11","2026-10-29"
+"102","foundation_food","Hummus, commercial","16","2026-10-29"
+"103","foundation_food","Chicken, breast, boneless, skinless, raw","5","2026-10-29"
+"104","foundation_food","Kale, frozen","11","2026-10-29"
+"105","foundation_food","Onions, red, raw","11","2026-10-29"
+"901","sample_food","Broccoli, raw","11","2026-10-29"
+"902","sub_sample_food","HUMMUS, SABRA CLASSIC","16","2026-10-29"

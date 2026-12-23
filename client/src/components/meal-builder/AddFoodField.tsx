@@ -1,6 +1,7 @@
 import { forwardRef, useEffect, useId, useMemo, useRef, useState, type FocusEvent, type KeyboardEvent } from "react";
 import { Plus, Search } from "lucide-react";
 import { cn } from "@/lib/utils";
+import { foodCredit } from "@/lib/nutrition/food-source";
 import type { FoodMatch } from "@/lib/nutrition/search";
 import type { MealKey } from "@/lib/nutrition/types";
 import { mostUsedFoods } from "@/lib/nutrition/usage";
@@ -28,7 +29,7 @@ export interface AddFoodFieldProps {
 
 /** One search field with its results in the page flow. Enter picks, ↑ and ↓ move, Escape closes. */
 export const AddFoodField = forwardRef<HTMLInputElement, AddFoodFieldProps>(function AddFoodField(
-  { mealKey, label, placeholder = "Add food — try “2 roti” or “paneer 100 g”", onPick, onCustom, suggest, autoFocus, initialText, icon = "add", enterHint = "Enter to add" }, ref,
+  { mealKey, label, placeholder = "Add food — try “2 slices bread” or “chicken breast 150 g”", onPick, onCustom, suggest, autoFocus, initialText, icon = "add", enterHint = "Enter to add" }, ref,
 ) {
   const { foods, usage, diet, isLoading, failed, refetch } = useBuilderFoods();
   const search = useFoodSearch(mealKey, initialText);
@@ -38,6 +39,7 @@ export const AddFoodField = forwardRef<HTMLInputElement, AddFoodFieldProps>(func
 
   const typed = search.settled.trim();
   const usual = useMemo(() => (suggest ? mostUsedFoods(usage, mealKey, foods, diet) : []), [suggest, usage, mealKey, foods, diet]);
+  const credit = useMemo(() => foodCredit(foods), [foods]);
   const options: FoodOption[] = !open || isLoading || failed ? [] : !search.text.trim()
     ? usual.map((u) => ({ kind: "usual", usual: u }))
     : typed ? [
@@ -148,6 +150,7 @@ export const AddFoodField = forwardRef<HTMLInputElement, AddFoodFieldProps>(func
           {options[0]?.kind === "usual" ? <p className="mb-2 px-0.5 text-xs font-medium text-muted-foreground">Often used here</p> : null}
           {showEmpty ? <p className="px-3.5 py-2 text-sm text-muted-foreground">No foods match “{typed}”.</p> : null}
           {expanded ? <FoodResults id={listId} options={options} active={active} onActive={setMoved} onPick={pick} enterHint={enterHint} /> : null}
+          {credit && options[0]?.kind !== "usual" ? <p className="px-3.5 pb-1 pt-2 text-xs text-muted-foreground">{credit}</p> : null}
         </div>
       ) : null}
     </div>

@@ -1,0 +1,39 @@
+{
+  "slug": "olan",
+  "name": "Olan",
+  "description": "ash gourd and cowpeas in coconut milk",
+  "status": "draft",
+  "reference": "Kumbalanga olan, Onmanorama: https://www.onmanorama.com/food/recipe/2019/06/16/kumbalanga-olan-malabar-style-kerala-recipe.html",
+  "cookedWeightGrams": 850,
+  "ingredients": [
+    {
+      "source": "usda-fdc:170069",
+      "grams": 500,
+      "note": "ash gourd"
+    },
+    {
+      "source": "usda-fdc:173758",
+      "grams": 50,
+      "note": "dried cowpeas"
+    },
+    {
+      "source": "usda-fdc:170172",
+      "grams": 240,
+      "note": "thick milk of 1 coconut (our estimate)"
+    },
+    {
+      "source": "usda-fdc:2710707",
+      "grams": 240,
+      "note": "water in the thin milk (our estimate)"
+    },
+    {
+      "source": "usda-fdc:330458",
+      "grams": 5,
+      "note": "1 teaspoon of coconut oil (our estimate)"
+    }
+  ],
+  "portion": {
+    "label": "cup",
+    "grams": 240
+  }
+}

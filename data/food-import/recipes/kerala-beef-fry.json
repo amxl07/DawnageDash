@@ -1,0 +1,59 @@
+{
+  "slug": "kerala-beef-fry",
+  "name": "Kerala beef fry",
+  "description": "beef ularthiyathu; slow-roasted beef with coconut pieces",
+  "status": "draft",
+  "reference": "Kerala beef fry, Paint the Kitchen Red: https://www.paintthekitchenred.com/kerala-beef-fry-beef-ularthiathu/",
+  "cookedWeightGrams": 850,
+  "ingredients": [
+    {
+      "source": "usda-fdc:170804",
+      "grams": 1000,
+      "note": "beef chuck"
+    },
+    {
+      "source": "usda-fdc:330458",
+      "grams": 55,
+      "note": "a quarter cup of coconut oil"
+    },
+    {
+      "source": "usda-fdc:170169",
+      "grams": 40,
+      "note": "half a cup of coconut slices"
+    },
+    {
+      "source": "usda-fdc:2709795",
+      "grams": 230,
+      "note": "2 cups of sliced onions"
+    },
+    {
+      "source": "usda-fdc:170499",
+      "grams": 60,
+      "note": "half a cup of sliced shallots"
+    },
+    {
+      "source": "usda-fdc:169231",
+      "grams": 10,
+      "note": "ginger (our estimate)"
+    },
+    {
+      "source": "usda-fdc:1104647",
+      "grams": 10,
+      "note": "garlic (our estimate)"
+    },
+    {
+      "source": "usda-fdc:170932",
+      "grams": 8,
+      "note": "1 tablespoon of chilli powder"
+    },
+    {
+      "source": "usda-fdc:170922",
+      "grams": 4,
+      "note": "2 teaspoons of ground coriander"
+    }
+  ],
+  "portion": {
+    "label": "cup",
+    "grams": 150
+  }
+}

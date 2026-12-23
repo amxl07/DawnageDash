@@ -311,9 +311,13 @@ const REVIEWED: [Food, string | null][] = [
   [CANVAS.apple, 'Apple'], [CANVAS.roti, 'Roti (Phulka)'], [CANVAS.eggWhite, 'Egg Whites'], [CANVAS.lowFatPaneer, 'Low Fat Paneer'],
   [CANVAS.fullFatPaneer, 'Full Fat Paneer'], [CANVAS.tofu, 'Soya Paneer (Tofu)'], [CANVAS.chicken, 'Chicken Breast (Raw)'], [CANVAS.peanutButter, 'Peanut Butter'],
 ];
+/** Some of them come from the food import. */
+const SOURCE_OF: Record<string, string> = {
+  [CANVAS.rice.id]: 'usda-fdc:168877', [CANVAS.bread.id]: 'usda-fdc:2707598', [CANVAS.chicken.id]: 'usda-fdc:2646170', [CANVAS.dal.id]: 'indb:ASC122', [CANVAS.vegetables.id]: 'dawnage-recipe:mixed-vegetables',
+};
 const replaced = new Set(REVIEWED.map(([, old]) => old));
 const reviewedRows: Row[] = REVIEWED.map(([food, old]) => ({
-  ...food, aliases: old && old.toLowerCase() !== food.name.toLowerCase() ? [...food.aliases, old] : food.aliases, created_at: stamp(300), category: null, source: 'seed', hidden: false,
+  ...food, aliases: old && old.toLowerCase() !== food.name.toLowerCase() ? [...food.aliases, old] : food.aliases, created_at: stamp(300), category: null, source: SOURCE_OF[food.id] ?? 'seed', hidden: false,
 }));
 
 export const FOOD_ITEMS: Row[] = [...reviewedRows, ...FOODS.map(([name, size, unit, protein, carbs, fats], n) => ({

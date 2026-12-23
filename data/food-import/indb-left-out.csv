@@ -1,0 +1,60 @@
+code,name,kcal,fat,reason,instead
+BFP153,Appam,268,22.6,the recipe lists 500 g of coconut for 100 g of rice,Dawnage recipe: Appam
+OSR105,Rice puttu (Ari puttu),82,3.1,counts the water it is steamed over,Dawnage recipe: Puttu
+ASC126,Curd rice (Dahi bhaat/Dahi chawal/ Perugu annam/Daddojanam/Thayir saadam),196,4.3,"uses the weight of the dry ingredients, not of the cooked food",Dawnage recipe: Curd rice
+ASC127,Tamarind rice (Chintapandu pulihora/Puliyodharai/Puli sadam/Huli anna),373,8.5,"uses the weight of the dry ingredients, not of the cooked food",
+BFP148,Plain dosa,381,8.4,"uses the weight of the dry ingredients, not of the cooked food","USDA: Dosa, plain"
+BFP151,Masala dosa paneer fillings,243,8.8,"uses the weight of the dry ingredients, not of the cooked food","USDA: Dosa, with filling"
+BFP150,Masala dosa mixed vegetable fillings,145,3.3,same as masala dosa,"USDA: Dosa, with filling"
+BFP152,Uttapam,256,9.0,"uses the weight of the dry ingredients, not of the cooked food",
+ASC148,Onion tomato uttapam,462,45.3,counts all the oil it is deep-fried in,
+OSR103,Moong bean dosa (Pesarattu),286,11.7,"uses the weight of the dry ingredients, not of the cooked food",
+OSR151,Jowar dosa,294,10.3,"uses the weight of the dry ingredients, not of the cooked food",
+ASC144,Idli,138,0.3,USDA has it from cooked weights,USDA: Idli
+BFP147,Instant idli (with semolina),247,3.6,"uses the weight of the dry ingredients, not of the cooked food",USDA: Idli
+BFP579,Semolina idli (Suji/Rava idli),206,3.5,"uses the weight of the dry ingredients, not of the cooked food",USDA: Idli
+ASC378,Masala vada,826,89.2,counts all the oil it is deep-fried in,USDA: Vada
+BFP436,Plain urad dal vada (Uzunne vada/Minapa garelu/Ulundu vadai/Medu vada),745,76.3,counts all the oil it is deep-fried in,USDA: Vada
+BFP437,Masala urad dal vada,704,71.6,counts all the oil it is deep-fried in,USDA: Vada
+ASC279,Dahi vadas/Dahi bhalla,668,70.4,counts all the oil it is deep-fried in,
+ASC379,Peanut sago vada (Sabudana mungfali vada),750,79.8,counts all the oil it is deep-fried in,
+ASC473,Semolina carrot vada (Suji gajar vada),700,74.1,counts all the oil it is deep-fried in,
+BFP425,Sago cutlet/vadas (Sabudana cutlet/vadas),559,57.0,counts all the oil it is deep-fried in,
+BFP566,Fermented bengal gram vada (Khameerikrit/Ufna hua channa dal ka vada),658,67.2,counts all the oil it is deep-fried in,
+OSR110,Banana appam,470,42.5,counts all the oil it is deep-fried in,Dawnage recipe: Unniyappam (close)
+OSR119,Banana chips (Kele ke chips),666,70.5,counts all the oil it is deep-fried in,USDA: Plantain chips
+OSR113,Rice murukku,594,48.2,counts all the oil it is deep-fried in,
+BFP578,Sprouts upma,316,10.4,"uses the weight of the dry ingredients, not of the cooked food",USDA: Upma
+ASC096,Chapati/Roti,202,3.6,"uses the weight of the dough, not of the baked bread","USDA: Bread, chappatti or roti"
+ASC097,Plain parantha/paratha,298,16.9,"uses the weight of the dough, not of the baked bread","USDA: Bread, paratha"
+ASC142,Naan,286,5.0,"uses the weight of the dough, not of the baked bread","USDA: Bread, naan"
+ASC107,Poori,738,77.6,counts all the oil it is deep-fried in,"USDA: Bread, puri"
+ASC143,Bhatura,793,82.6,counts all the oil it is deep-fried in,"USDA: Bread, puri (close)"
+ASC361,Potato samosa (Aloo ka samosa),577,59.2,counts all the oil it is deep-fried in,USDA: Samosa
+ASC360,Potato bonda (Aloo bonda),633,67.8,counts all the oil it is deep-fried in,
+ASC113,Boiled rice (Uble chawal),117,0.2,USDA has it from cooked weights,"USDA: Rice, white, cooked, no added fat"
+ASC118,Paneer pulao,582,59.8,counts all the oil it is deep-fried in,
+ASC056,Boiled egg (Ubla anda),45,3.0,counts the water the eggs are boiled in,"USDA: Egg, whole, cooked, hard-boiled"
+ASC057,Fried Egg,224,19.6,USDA has it from cooked weights,"USDA: Egg, whole, cooked, fried"
+ASC215,Spinach paneer (Palak paneer),78,4.8,USDA has it from cooked weights,USDA: Palak Paneer
+ASC224,Chilli paneer,778,84.0,counts all the oil it is deep-fried in,
+ASC168,Besan kadhi with pakodies,403,42.6,counts all the oil it is deep-fried in,
+ASC214,Dum aloo,682,74.0,counts all the oil it is deep-fried in,
+ASC218,Jackfruit sabzi (Kathal ki sabzi),625,67.6,counts all the oil it is deep-fried in,
+ASC247,Fried fish (Indian style) (Tali hui machli),659,68.9,counts all the oil it is deep-fried in,
+ASC244,Chilli chicken,199,16.6,most of the frying oil is counted,
+ASC243,Chicken kebab,729,78.9,counts all the oil it is deep-fried in,
+ASC237,Shammi kebab,686,72.6,counts all the oil it is deep-fried in,
+ASC366,Vegetable cutlet,665,71.3,counts all the oil it is deep-fried in,
+ASC369,Fish cutlet (Machli ka cutlet),655,70.1,counts all the oil it is deep-fried in,
+ASC277,Boondi raita,688,73.8,counts all the oil it is deep-fried in,
+ASC461,Gram flour and semolina chilla/cheela/savory pancake (Besan suji chilla/cheela),759,80.0,counts all the oil it is deep-fried in,
+ASC462,Rice moong dal cheela (Chawal aur moong dal ka cheela),798,82.4,counts all the oil it is deep-fried in,
+BFP044,Poha,295,14.1,"uses the weight of the dry ingredients, not of the cooked food",
+BFP554,Rice dal porridge (Chawal dal ki khichdi/khichri),383,8.3,"uses the weight of the dry ingredients, not of the cooked food",
+BFP577,Namkeen daliya,295,8.0,"uses the weight of the dry ingredients, not of the cooked food",
+ASC474,Dhokla,216,5.3,"uses the weight of the dry ingredients, not of the cooked food",
+OSR104,Methi thepla,346,15.9,"uses the weight of the dry ingredients, not of the cooked food",
+BFP212,Roast chicken,200,13.1,USDA has it from cooked weights,"USDA: Chicken, broilers or fryers, meat and skin, cooked, roasted"
+OSR013,Apple sago payasam (Seb aur sabudana ki kheer),137,7.7,a sweet,
+OSR096,Tamarind chutney (Chintapandu pachadi/Puli chutney),109,0.5,the serving is given in ml only,

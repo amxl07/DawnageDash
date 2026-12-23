@@ -13,3 +13,6 @@ vite.config.ts.*
 supabase/.temp
 dist-dash-shots/
 test-results/dash-shots/
+# Food import: the USDA downloads and everything the scripts write
+data/usda/raw/
+data/food-import/out/

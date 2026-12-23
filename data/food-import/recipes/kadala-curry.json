@@ -1,0 +1,39 @@
+{
+  "slug": "kadala-curry",
+  "name": "Kadala curry",
+  "description": "black chickpea curry with coconut",
+  "status": "draft",
+  "reference": "Kadala curry, Dassana's Veg Recipes: https://www.vegrecipesofindia.com/kadala-curry-recipe-kadala-kari/",
+  "cookedWeightGrams": 700,
+  "ingredients": [
+    {
+      "source": "usda-fdc:173756",
+      "grams": 172,
+      "note": "1 cup of dried black chickpeas; USDA has only the pale ones"
+    },
+    {
+      "source": "usda-fdc:170169",
+      "grams": 40,
+      "note": "half a cup of grated coconut"
+    },
+    {
+      "source": "usda-fdc:2709795",
+      "grams": 110,
+      "note": "1 medium onion (our estimate)"
+    },
+    {
+      "source": "usda-fdc:330458",
+      "grams": 27,
+      "note": "2 tablespoons of coconut oil"
+    },
+    {
+      "source": "usda-fdc:2710707",
+      "grams": 600,
+      "note": "soaking and cooking water (our estimate)"
+    }
+  ],
+  "portion": {
+    "label": "cup",
+    "grams": 240
+  }
+}

@@ -44,6 +44,17 @@ test('guesses diet tags', () => {
   assert.equal(guessDietTag('Egg chicken roll'), 'non_veg');
   assert.equal(guessDietTag('Boiled eggs'), 'egg');
   assert.equal(guessDietTag('Tiger Prawns'), 'non_veg');
+  for (const plant of ['Nuts, coconut meat, raw', 'Nuts, coconut milk, canned (liquid expressed from grated meat and water)', 'Mushroom, king oyster', 'Mushrooms, oyster, raw', 'Oyster mushroom stir fry', 'Meat extender', 'Chicken, meatless, breaded, fried']) {
+    assert.equal(guessDietTag(plant), null, plant);
+  }
+  for (const meat of ['Bacon bits, meatless or meat', 'Oysters, raw', 'Oyster and mushroom soup', 'Coconut chicken', 'Coconut and meat curry', 'Meatless pasta or chicken']) {
+    assert.equal(guessDietTag(meat), 'non_veg', meat);
+  }
+  assert.equal(guessDietTag('Egg roll, meatless'), 'egg');
+  for (const meat of ['Lard', 'Animal fat or drippings', 'Fat, goose', 'Gravy, poultry', 'Sushi roll, eel', 'Steak teriyaki', 'Macaroni or noodles with cheese and frankfurters or hot dogs', 'Halibut, raw', 'Seafood dip', 'Caviar',
+    'Mollusks, snail, raw', 'Mollusks, cuttlefish, raw', 'Gelatin dessert', 'Worcestershire sauce', 'Liver pate']) assert.equal(guessDietTag(meat), 'non_veg', meat);
+  for (const plant of ['Roll, white, hot dog bun', 'Hot dog, vegetarian', 'Vegetarian stroganoff with steak strips', 'Steak sauce', 'Kidney beans', 'Cookie, animal']) assert.equal(guessDietTag(plant), null, plant);
+  for (const egg of ['Eggnog', 'Cheese quiche, meatless', 'Lime souffle', 'Meringues']) assert.equal(guessDietTag(egg), 'egg', egg);
 });
 
 test('csv reads quotes, commas, newlines and writes them back', () => {
