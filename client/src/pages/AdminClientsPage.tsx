@@ -1,19 +1,15 @@
 import { clientPath } from "@/lib/client-routes";
 import { useQuery } from "@tanstack/react-query";
-import { useMemo, useState, useCallback } from "react";
+import { useMemo, useState, useCallback, type ReactNode } from "react";
 import { useLocation } from "wouter";
 import { useAuth } from "@/contexts/AuthContext";
-import { Badge } from "@/components/ui/badge";
+import { DASH, Rate, readState, whenRead, type Read } from "@/components/admin/reads";
+import { CELL, HEAD, ROW, SearchBox, SortHead, SortSelect, TABLE_BOX, type Sorting } from "@/components/admin/table";
+import { isRowClick } from "@/components/coach/useRowClick";
+import { PageHeader } from "@/components/dash/PageHeader";
+import { StatusChip } from "@/components/dash/StatusChip";
+import { CARD, CardError, CardSkeleton } from "@/components/overview/OverviewCard";
 import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
-import {
-  Table,
-  TableBody,
-  TableCell,
-  TableHead,
-  TableHeader,
-  TableRow,
-} from "@/components/ui/table";
 import {
   Select,
   SelectContent,
@@ -21,26 +17,159 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
-import { Search, ChevronUp, ChevronDown, Eye } from "lucide-react";
-import { cn } from "@/lib/utils";
+import { useMediaQuery } from "@/hooks/useMediaQuery";
+import { useToday } from "@/hooks/useToday";
 import {
   fetchAllCoaches,
   fetchAllClients,
   fetchCheckInsForClients,
   groupByField,
 } from "@/lib/admin-utils";
+import { clientStatus, lastCheckInWords, packageWords, splitByCoach } from "@/lib/admin-clients";
 import {
   calculateCompliance,
-  getComplianceColor,
   mapLegacyPackage,
-  getPackageBadgeColor,
   getLatestDate,
 } from "@/lib/coach-utils";
-import { formatDisplayDate } from "@/lib/date-utils";
-import { differenceInDays, parseISO } from "date-fns";
+import { cn } from "@/lib/utils";
 
 type SortField = "name" | "coach" | "compliance" | "lastCheckin";
 type SortDirection = "asc" | "desc";
+
+const SORTS: [SortField, string][] = [["name", "Client"], ["coach", "Coach"], ["compliance", "Compliance"], ["lastCheckin", "Last check-in"]];
+
+interface ClientRow {
+  client: any;
+  compliance: number;
+  lastCheckIn: string | null;
+  coachName: string | null;
+  packageName: string;
+}
+
+interface Reads { coaches: Read; checkIns: Read }
+
+/** Each fact of one client, the same in the table and on the cards. */
+function facts({ client, compliance, lastCheckIn, coachName }: ClientRow, reads: Reads, today: Date) {
+  const status = () => {
+    const { tone, label } = clientStatus(client.coach_id, lastCheckIn, today);
+    return <StatusChip tone={tone} label={label} />;
+  };
+  return {
+    coach: client.coach_id ? whenRead([reads.coaches], () => coachName) : DASH,
+    package: packageWords(client.package_type),
+    compliance: whenRead([reads.checkIns], () => (lastCheckIn
+      ? <Rate percent={compliance} />
+      : <span className="text-muted-foreground">No check-ins in 60 days</span>)),
+    lastCheckIn: whenRead([reads.checkIns], () => lastCheckInWords(lastCheckIn)),
+    // Having no coach is known without the check-ins.
+    status: client.coach_id ? whenRead([reads.checkIns], status) : status(),
+  };
+}
+
+interface ListProps {
+  title: string;
+  rows: ClientRow[];
+  reads: Reads;
+  today: Date;
+  sorting: Sorting<SortField>;
+  onOpen: (clientId: string, coachId: string | null) => void;
+}
+
+const nameOf = (client: any): string => client.full_name || "Unnamed";
+
+function OpenButton({ row: { client }, onOpen, className }: { row: ClientRow; onOpen: ListProps["onOpen"]; className?: string }) {
+  return (
+    <Button type="button" size="sm" variant="secondary" className={className} aria-label={`Open ${nameOf(client)}`} onClick={() => onOpen(client.id, client.coach_id)}>
+      Open
+    </Button>
+  );
+}
+
+function ClientTable({ title, rows, reads, today, sorting, onOpen }: ListProps) {
+  return (
+    <div className={TABLE_BOX}>
+      {/* Fixed widths, so the columns of the two sections line up. */}
+      <table aria-label={title} className="w-full min-w-[820px] table-fixed border-collapse">
+        <colgroup>
+          {["26%", "13%", "10%", "14%", "12%", "17%", "88px"].map((width, i) => <col key={i} style={{ width }} />)}
+        </colgroup>
+        <thead>
+          <tr className="border-b border-border">
+            <SortHead sorts={[["name", "Client"]]} sorting={sorting} />
+            <SortHead sorts={[["coach", "Coach"]]} sorting={sorting} />
+            <th scope="col" className={HEAD}>Package</th>
+            <SortHead sorts={[["compliance", "Compliance"]]} sorting={sorting} />
+            <SortHead sorts={[["lastCheckin", "Last check-in"]]} sorting={sorting} />
+            <th scope="col" className={HEAD}>Status</th>
+            <th scope="col" className={HEAD}><span className="sr-only">Open</span></th>
+          </tr>
+        </thead>
+        <tbody>
+          {rows.map((row) => {
+            const fact = facts(row, reads, today);
+            return (
+              <tr key={row.client.id} onClick={(event) => { if (isRowClick(event)) onOpen(row.client.id, row.client.coach_id); }} className={ROW}>
+                <th scope="row" className={cn(CELL, "text-left font-normal [overflow-wrap:anywhere]")}>
+                  <span className="block font-semibold">{nameOf(row.client)}</span>
+                  <span className="block text-xs text-muted-foreground">{row.client.email}</span>
+                </th>
+                <td className={cn(CELL, "[overflow-wrap:anywhere]")}>{fact.coach}</td>
+                <td className={CELL}>{fact.package}</td>
+                <td className={CELL}>{fact.compliance}</td>
+                <td className={CELL}>{fact.lastCheckIn}</td>
+                <td className={CELL}>{fact.status}</td>
+                <td className={cn(CELL, "text-right")}><OpenButton row={row} onOpen={onOpen} /></td>
+              </tr>
+            );
+          })}
+        </tbody>
+      </table>
+    </div>
+  );
+}
+
+function ClientCards({ rows, reads, today, onOpen }: ListProps) {
+  return (
+    <div className="space-y-3">
+      {rows.map((row) => {
+        const fact = facts(row, reads, today);
+        const items: [string, ReactNode][] = [
+          ["Coach", fact.coach], ["Package", fact.package], ["Compliance", fact.compliance], ["Last check-in", fact.lastCheckIn],
+        ];
+        return (
+          <article key={row.client.id} aria-label={nameOf(row.client)} onClick={(event) => { if (isRowClick(event)) onOpen(row.client.id, row.client.coach_id); }}
+            className={cn(CARD, "cursor-pointer space-y-3")}>
+            <div className="flex items-start justify-between gap-3">
+              <div className="min-w-0 [overflow-wrap:anywhere]">
+                <h3 className="font-display text-base font-semibold">{nameOf(row.client)}</h3>
+                <p className="text-xs text-muted-foreground">{row.client.email}</p>
+              </div>
+              <OpenButton row={row} onOpen={onOpen} className="min-h-11" />
+            </div>
+            <div>{fact.status}</div>
+            <dl className="grid grid-cols-2 gap-3 text-sm tabular-nums sm:grid-cols-4">
+              {items.map(([label, value]) => (
+                <div key={label} className="min-w-0 [overflow-wrap:anywhere]">
+                  <dt className="text-xs text-muted-foreground">{label}</dt>
+                  <dd className="mt-0.5">{value}</dd>
+                </div>
+              ))}
+            </dl>
+          </article>
+        );
+      })}
+    </div>
+  );
+}
+
+function ReadError({ what, onRetry }: { what: string; onRetry: () => void }) {
+  return (
+    <div role="alert" className="flex flex-wrap items-center gap-x-3 gap-y-1 text-sm">
+      <span className="text-danger">Couldn't load {what}</span>
+      <Button type="button" size="sm" variant="secondary" className="min-h-11 sm:min-h-9" aria-label={`Retry ${what}`} onClick={onRetry}>Retry</Button>
+    </div>
+  );
+}
 
 export default function AdminClientsPage() {
   const [search, setSearch] = useState("");
@@ -50,6 +179,8 @@ export default function AdminClientsPage() {
   const [sortDirection, setSortDirection] = useState<SortDirection>("asc");
   const { setViewedCoachId } = useAuth();
   const [, setLocation] = useLocation();
+  const today = useToday();
+  const wide = useMediaQuery("(min-width: 1024px)");
 
   const handleViewClient = useCallback((clientId: string, coachId: string | null) => {
     if (coachId) {
@@ -58,25 +189,28 @@ export default function AdminClientsPage() {
     setLocation(clientPath(clientId));
   }, [setViewedCoachId, setLocation]);
 
-  const { data: coaches } = useQuery({
+  const coachesRead = useQuery({
     queryKey: ["admin-coaches"],
     queryFn: fetchAllCoaches,
   });
 
-  const { data: clients, isLoading } = useQuery({
+  const clientsRead = useQuery({
     queryKey: ["admin-all-clients"],
     queryFn: fetchAllClients,
   });
 
+  const coaches = coachesRead.data;
+  const clients = clientsRead.data;
+
   const clientIds = useMemo(() => (clients || []).map((c: any) => c.id), [clients]);
 
-  const { data: checkInsData } = useQuery({
+  const checkInsRead = useQuery({
     queryKey: ["admin-all-checkins", clientIds],
     queryFn: () => fetchCheckInsForClients(clientIds),
     enabled: clientIds.length > 0,
   });
 
-  const checkInsByClient = useMemo(() => groupByField(checkInsData || [], "user_id"), [checkInsData]);
+  const checkInsByClient = useMemo(() => groupByField(checkInsRead.data || [], "user_id"), [checkInsRead.data]);
 
   // Coach name lookup
   const coachNameMap = useMemo(() => {
@@ -88,7 +222,7 @@ export default function AdminClientsPage() {
   }, [coaches]);
 
   // Build client rows with computed fields
-  const clientRows = useMemo(() => {
+  const clientRows: ClientRow[] = useMemo(() => {
     return (clients || []).map((client: any) => {
       const checkIns = checkInsByClient[client.id] || [];
       const compliance = calculateCompliance(checkIns);
@@ -96,14 +230,7 @@ export default function AdminClientsPage() {
       const coachName = client.coach_id ? coachNameMap[client.coach_id] || "Unknown" : null;
       const packageName = mapLegacyPackage(client.package_type);
 
-      let status: "active" | "inactive" | "unassigned" = "active";
-      if (!client.coach_id) {
-        status = "unassigned";
-      } else if (!lastCheckIn || differenceInDays(new Date(), parseISO(lastCheckIn)) > 14) {
-        status = "inactive";
-      }
-
-      return { client, compliance, lastCheckIn, coachName, packageName, status };
+      return { client, compliance, lastCheckIn, coachName, packageName };
     });
   }, [clients, checkInsByClient, coachNameMap]);
 
@@ -160,54 +287,37 @@ export default function AdminClientsPage() {
     }
   };
 
-  const SortIcon = ({ field }: { field: SortField }) => {
-    if (sortField !== field)
-      return <ChevronDown className="w-3 h-3 opacity-30" />;
-    return sortDirection === "asc" ? (
-      <ChevronUp className="w-3 h-3" />
-    ) : (
-      <ChevronDown className="w-3 h-3" />
-    );
-  };
-
-  if (isLoading) {
-    return (
-      <div className="flex items-center justify-center h-64">
-        <div className="text-center">
-          <div className="w-12 h-12 border-4 border-primary border-t-transparent rounded-full animate-spin mx-auto mb-4"></div>
-          <p className="text-muted-foreground">Loading clients...</p>
-        </div>
-      </div>
-    );
-  }
+  const sorting: Sorting<SortField> = { field: sortField, direction: sortDirection, onSort: handleSort };
+  const list = readState([clientsRead]);
+  const reads: Reads = { coaches: coachesRead, checkIns: checkInsRead };
+  const failed = [
+    { what: "check-ins", ...readState([checkInsRead]) },
+    { what: "coach names", ...readState([coachesRead]) },
+  ].filter((read) => read.status === "failed");
+  const { without, withCoach } = splitByCoach(sorted);
+  const sections = [
+    { title: "Without a coach", rows: without },
+    { title: "With a coach", rows: withCoach },
+  ].filter((section) => section.rows.length);
+  const unassigned = (clients || []).filter((c: any) => !c.coach_id).length;
+  const List = wide ? ClientTable : ClientCards;
 
   return (
-    <div className="space-y-6 max-w-7xl mx-auto">
-      <div>
-        <h1 className="text-2xl md:text-3xl font-bold tracking-tight">All Clients</h1>
-        <p className="text-muted-foreground mt-1">
-          Platform-wide client overview ({clients?.length || 0} total)
-        </p>
-      </div>
+    <div className="space-y-6">
+      <PageHeader
+        title="Clients"
+        subtitle={list.status === "ready" ? `${clients!.length} ${clients!.length === 1 ? "client" : "clients"} · ${unassigned} without a coach` : undefined}
+      />
 
-      {/* Filters */}
-      <div className="flex flex-wrap items-center gap-3">
-        <div className="relative w-64">
-          <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-muted-foreground" />
-          <Input
-            placeholder="Search clients..."
-            value={search}
-            onChange={(e) => setSearch(e.target.value)}
-            className="pl-9"
-          />
-        </div>
+      <div className="flex flex-col gap-3 sm:flex-row sm:flex-wrap sm:items-center">
+        <SearchBox value={search} onChange={setSearch} label="Search by name or email" className="sm:w-72" />
         <Select value={filterCoach} onValueChange={setFilterCoach}>
-          <SelectTrigger className="w-48">
-            <SelectValue placeholder="Filter by coach" />
+          <SelectTrigger aria-label="Coach" className="rounded-full sm:w-52">
+            <SelectValue />
           </SelectTrigger>
           <SelectContent>
-            <SelectItem value="all">All Coaches</SelectItem>
-            <SelectItem value="unassigned">Unassigned</SelectItem>
+            <SelectItem value="all">All coaches</SelectItem>
+            <SelectItem value="unassigned">Without a coach</SelectItem>
             {(coaches || []).map((c: any) => (
               <SelectItem key={c.id} value={c.id}>
                 {c.full_name || c.email}
@@ -216,11 +326,11 @@ export default function AdminClientsPage() {
           </SelectContent>
         </Select>
         <Select value={filterPackage} onValueChange={setFilterPackage}>
-          <SelectTrigger className="w-40">
-            <SelectValue placeholder="Filter by package" />
+          <SelectTrigger aria-label="Package" className="rounded-full sm:w-44">
+            <SelectValue />
           </SelectTrigger>
           <SelectContent>
-            <SelectItem value="all">All Packages</SelectItem>
+            <SelectItem value="all">All packages</SelectItem>
             <SelectItem value="elite">Elite</SelectItem>
             <SelectItem value="standard">Standard</SelectItem>
             <SelectItem value="beginner">Beginner</SelectItem>
@@ -228,124 +338,28 @@ export default function AdminClientsPage() {
         </Select>
       </div>
 
-      {/* Clients Table */}
-      <div className="rounded-xl border overflow-x-auto">
-        <Table>
-          <TableHeader>
-            <TableRow>
-              <TableHead
-                className="cursor-pointer select-none"
-                onClick={() => handleSort("name")}
-              >
-                <div className="flex items-center gap-1">
-                  Client <SortIcon field="name" />
-                </div>
-              </TableHead>
-              <TableHead
-                className="cursor-pointer select-none"
-                onClick={() => handleSort("coach")}
-              >
-                <div className="flex items-center gap-1">
-                  Coach <SortIcon field="coach" />
-                </div>
-              </TableHead>
-              <TableHead className="hidden md:table-cell">Package</TableHead>
-              <TableHead
-                className="cursor-pointer select-none"
-                onClick={() => handleSort("compliance")}
-              >
-                <div className="flex items-center gap-1">
-                  Compliance <SortIcon field="compliance" />
-                </div>
-              </TableHead>
-              <TableHead
-                className="hidden md:table-cell cursor-pointer select-none"
-                onClick={() => handleSort("lastCheckin")}
-              >
-                <div className="flex items-center gap-1">
-                  Last Check-in <SortIcon field="lastCheckin" />
-                </div>
-              </TableHead>
-              <TableHead className="hidden sm:table-cell">Status</TableHead>
-              <TableHead className="w-[60px]"></TableHead>
-            </TableRow>
-          </TableHeader>
-          <TableBody>
-            {sorted.length === 0 ? (
-              <TableRow>
-                <TableCell colSpan={7} className="text-center py-12 text-muted-foreground">
-                  {search || filterCoach !== "all" || filterPackage !== "all"
-                    ? "No clients match your filters"
-                    : "No clients found"}
-                </TableCell>
-              </TableRow>
+      {list.status === "failed" ? <CardError what="the clients" onRetry={list.retry} />
+        : list.status === "loading" ? <CardSkeleton label="Loading the clients" lines={6} />
+        : (
+          <>
+            {failed.map((read) => <ReadError key={read.what} what={read.what} onRetry={read.retry} />)}
+            {sections.length === 0 ? (
+              <p className={cn(CARD, "text-sm")}>
+                {search || filterCoach !== "all" || filterPackage !== "all" ? "No clients match your filters" : "No clients yet"}
+              </p>
             ) : (
-              sorted.map(({ client, compliance, lastCheckIn, coachName, packageName, status }) => (
-                <TableRow
-                  key={client.id}
-                  className="cursor-pointer hover:bg-muted/50"
-                  onClick={() => handleViewClient(client.id, client.coach_id)}
-                >
-                  <TableCell>
-                    <div>
-                      <p className="font-medium">{client.full_name || "Unnamed"}</p>
-                      <p className="text-xs text-muted-foreground">{client.email}</p>
-                    </div>
-                  </TableCell>
-                  <TableCell>
-                    {coachName ? (
-                      <span className="text-sm">{coachName}</span>
-                    ) : (
-                      <span className="text-sm text-amber-600">Unassigned</span>
-                    )}
-                  </TableCell>
-                  <TableCell className="hidden md:table-cell">
-                    <Badge variant="outline" className={cn("text-[10px] capitalize", getPackageBadgeColor(packageName))}>
-                      {packageName}
-                    </Badge>
-                  </TableCell>
-                  <TableCell>
-                    <span className={cn("text-sm font-semibold", getComplianceColor(compliance))}>
-                      {compliance}%
-                    </span>
-                  </TableCell>
-                  <TableCell className="hidden md:table-cell">
-                    <span className="text-xs text-muted-foreground">
-                      {lastCheckIn ? formatDisplayDate(lastCheckIn) : "Never"}
-                    </span>
-                  </TableCell>
-                  <TableCell className="hidden sm:table-cell">
-                    <Badge
-                      variant="outline"
-                      className={cn(
-                        "text-[10px] font-semibold capitalize",
-                        status === "active" && "bg-green-500/15 text-green-700 border-green-300",
-                        status === "inactive" && "bg-red-500/15 text-red-700 border-red-300",
-                        status === "unassigned" && "bg-amber-500/15 text-amber-700 border-amber-300"
-                      )}
-                    >
-                      {status}
-                    </Badge>
-                  </TableCell>
-                  <TableCell>
-                    <Button
-                      variant="ghost"
-                      size="icon"
-                      className="h-8 w-8 rounded-full"
-                      onClick={(e) => {
-                        e.stopPropagation();
-                        handleViewClient(client.id, client.coach_id);
-                      }}
-                    >
-                      <Eye className="w-4 h-4" />
-                    </Button>
-                  </TableCell>
-                </TableRow>
-              ))
+              <>
+                {wide ? null : <SortSelect options={SORTS} sorting={sorting} />}
+                {sections.map(({ title, rows }) => (
+                  <section key={title} className="space-y-3">
+                    <h2 className="font-display text-lg font-medium">{title} ({rows.length})</h2>
+                    <List title={title} rows={rows} reads={reads} today={today} sorting={sorting} onOpen={handleViewClient} />
+                  </section>
+                ))}
+              </>
             )}
-          </TableBody>
-        </Table>
-      </div>
+          </>
+        )}
     </div>
   );
 }

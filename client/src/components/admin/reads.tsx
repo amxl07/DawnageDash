@@ -24,6 +24,14 @@ export function Pending({ className }: { className?: string }) {
   return <span role="status" aria-label="Loading" className={cn("inline-block h-4 w-10 animate-pulse rounded-md bg-secondary align-middle", className)} />;
 }
 
+export const DASH = <span className="text-muted-foreground">–</span>;
+
+/** A fact once what it is worked out from has arrived: until then a placeholder, and "–" if it couldn't be read. */
+export function whenRead(reads: Read[], children: () => ReactNode): ReactNode {
+  const { status } = readState(reads);
+  return status === "ready" ? children() : status === "loading" ? <Pending /> : DASH;
+}
+
 export interface TileProps {
   label: string;
   reads: Read[];

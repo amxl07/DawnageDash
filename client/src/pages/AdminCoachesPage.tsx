@@ -6,7 +6,7 @@ import { useLocation } from "wouter";
 import { format, parseISO } from "date-fns";
 import { useAuth } from "@/contexts/AuthContext";
 import { CoachBars, CORAL, INK, StackedBar } from "@/components/admin/charts";
-import { Empty, Panel, Pending, Rate, readState, Tile, type Read } from "@/components/admin/reads";
+import { DASH, Empty, Panel, Rate, readState, Tile, whenRead, type Read } from "@/components/admin/reads";
 import { CELL, HEAD, ROW, SearchBox, SortHead, SortSelect, TABLE_BOX, type Sorting } from "@/components/admin/table";
 import { isRowClick } from "@/components/coach/useRowClick";
 import { PageHeader } from "@/components/dash/PageHeader";
@@ -56,14 +56,7 @@ interface CoachRow {
 interface Parts { checkIns: Read; attention: Read[]; weekly: Read; history: Read }
 
 const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
-const DASH = <span className="text-muted-foreground">–</span>;
 const small = "block text-xs text-muted-foreground";
-
-/** A number once what it is worked out from has arrived: until then a placeholder, and "–" if it couldn't be read. */
-function part(reads: Read[], children: () => ReactNode): ReactNode {
-  const { status } = readState(reads);
-  return status === "ready" ? children() : status === "loading" ? <Pending /> : DASH;
-}
 
 /** Each fact of one coach, the same in the table and on the cards. */
 function facts({ metrics, retention, hasWorkouts }: CoachRow, parts: Parts) {
@@ -78,13 +71,13 @@ function facts({ metrics, retention, hasWorkouts }: CoachRow, parts: Parts) {
         {packageWords ? <span className={small}>{packageWords}</span> : null}
       </>
     ),
-    compliance: has ? part([parts.checkIns], () => (
+    compliance: has ? whenRead([parts.checkIns], () => (
       <>
         <Rate stacked percent={metrics.avgCompliance} />
         <span className={small}>{metrics.lastClientCheckIn ? `Last ${format(parseISO(metrics.lastClientCheckIn), "EEE d MMM")}` : "No check-ins in 60 days"}</span>
       </>
     )) : DASH,
-    retention: part([parts.history], () => (retention.hasData ? (
+    retention: whenRead([parts.history], () => (retention.hasData ? (
       <>
         <Rate stacked percent={retention.rate} />
         <span className={small}>
@@ -92,9 +85,9 @@ function facts({ metrics, retention, hasWorkouts }: CoachRow, parts: Parts) {
         </span>
       </>
     ) : <><span className="text-muted-foreground">–</span><span className={small}>No history yet</span></>)),
-    workoutRate: has ? part([parts.checkIns], () => <Rate stacked percent={hasWorkouts ? metrics.avgWorkoutRate : null} />) : DASH,
-    satisfaction: part([parts.weekly], () => <Rate stacked percent={metrics.avgSatisfaction} />),
-    attention: has ? part(parts.attention, () => (
+    workoutRate: has ? whenRead([parts.checkIns], () => <Rate stacked percent={hasWorkouts ? metrics.avgWorkoutRate : null} />) : DASH,
+    satisfaction: whenRead([parts.weekly], () => <Rate stacked percent={metrics.avgSatisfaction} />),
+    attention: has ? whenRead(parts.attention, () => (
       <span className="flex flex-col items-start gap-1">
         {metrics.clientsNeedingAttention > 0
           ? <StatusChip tone="danger" label={plural(metrics.clientsNeedingAttention, "client")} />

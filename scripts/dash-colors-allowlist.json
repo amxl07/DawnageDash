@@ -10,7 +10,6 @@
   "client/src/components/workout-mobile/ExerciseSlide.tsx",
   "client/src/components/workout-mobile/MobileWorkoutCarousel.tsx",
   "client/src/pages/AdminBusinessPage.tsx",
-  "client/src/pages/AdminClientsPage.tsx",
   "client/src/pages/AdminPayoutsPage.tsx",
   "client/src/pages/Dashboard.tsx",
   "client/src/pages/Login.tsx",

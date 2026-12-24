@@ -989,7 +989,8 @@ test.describe('as an admin viewing a coach', () => {
     await page.getByRole('alertdialog').getByRole('button', { name: 'Unassign' }).click();
     await expect(row(page, 'Priya Nair')).toHaveCount(0);
     await goTo('/admin/clients');
-    await expect(priya).toContainText('Unassigned');
+    await expect(priya).toContainText('No coach');
+    await expect(priya).not.toContainText('Riya Menon');
   });
 
   test('the coach’s list, and unassigning writes the coach’s history', async ({ page }) => {
