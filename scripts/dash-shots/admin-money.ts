@@ -51,3 +51,24 @@ export async function settled(page: Page, sent: unknown[], count: number) {
   await page.waitForTimeout(400);
   expect(sent.length).toBe(count);
 }
+
+/**
+ * Holds the answer to the first request of this method on this table, until the returned call. `arrived` settles once it is waiting:
+ * what happens between a write and the reload after it can be arranged.
+ */
+export async function holdOne(page: Page, method: string, table: string) {
+  let release = () => {};
+  let came = () => {};
+  const wait = new Promise<void>((resolve) => { release = resolve; });
+  const arrived = new Promise<void>((resolve) => { came = resolve; });
+  let taken = false;
+  await page.route((url) => url.hostname === 'preview.invalid' && url.pathname === `/rest/v1/${table}`, async (route) => {
+    if (!taken && route.request().method() === method) {
+      taken = true;
+      came();
+      await wait;
+    }
+    await route.fallback();
+  });
+  return { release, arrived };
+}

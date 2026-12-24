@@ -1,6 +1,6 @@
 /** The admin's Business page: every write it makes, byte for byte, and what it shows. */
 import { expect, test, type Page } from '@playwright/test';
-import { asAdmin, failing, held, main, paymentOf, row, rowId, settled } from './admin-money';
+import { asAdmin, failing, held, holdOne, main, paymentOf, row, rowId, settled } from './admin-money';
 import { COACH_ID, NOW, type Row } from './fixtures';
 
 const PATH = '/admin/business';
@@ -300,3 +300,58 @@ test('by keyboard: a dialog opens from its button and gives the focus back', asy
     await expect(button).toBeFocused();
   }
 });
+
+test('a payment written as the connection drops is not offered again, and is sent once', async ({ page, context }) => {
+  await open(page, 'Payments');
+  const status = await holdOne(page, 'PATCH', 'client_payments');   // the write's last request
+  await row(page, 'Sana Qureshi').getByTitle('Record payment').click();
+  await dialog(page).getByPlaceholder('e.g. 15000').fill('2000');
+  await dialog(page).getByRole('button', { name: 'Record Payment' }).click();
+  await status.arrived;
+  await context.setOffline(true);
+  status.release();
+  await expect(page.getByRole('dialog')).toHaveCount(0);
+  await expect(main(page)).toContainText('Waiting for a connection. These figures are from before.');
+  await expect(row(page, 'Sana Qureshi').getByRole('cell').nth(2)).toHaveText('₹12,000');
+  for (const title of ['Edit deal amount', 'Record payment']) await expect(row(page, 'Sana Qureshi').getByTitle(title)).toBeDisabled();
+  await row(page, 'Sana Qureshi').getByTitle('View transactions').click();   // it writes nothing, so it still opens
+  for (const bin of await dialog(page).getByRole('button', { name: /^Delete/ }).all()) await expect(bin).toBeDisabled();
+  await dialog(page).getByRole('button', { name: 'Close' }).click();
+  await context.setOffline(false);
+  await expect(row(page, 'Sana Qureshi').getByRole('cell').nth(2)).toHaveText('₹14,000');
+  await expect(row(page, 'Sana Qureshi').getByTitle('Record payment')).toBeEnabled();
+  await expect(main(page)).not.toContainText('Waiting for a connection');
+  await settled(page, sent, 2);   // the payment and the status, each once
+});
+
+// A dialog opened while an earlier write is still on its way: when that write lands, the figures are read again underneath it.
+for (const { dialogName, tab, opener, name, field, typed } of [
+  { dialogName: 'deal', tab: 'Payments', opener: 'Edit deal amount', name: 'Save', field: 'e.g. 30000', typed: '50000' },
+  { dialogName: 'payment', tab: 'Payments', opener: 'Record payment', name: 'Record Payment', field: 'e.g. 15000', typed: '700' },
+  { dialogName: 'commission', tab: 'Commissions', opener: 'Set commission %', name: 'Save', field: 'e.g. 15', typed: '40' },
+] as const) {
+  test(`the ${dialogName} dialog keeps what is typed and can’t be saved while the figures are read again`, async ({ page }) => {
+    await open(page, 'Payments');
+    // The earlier write is of another kind, so that its success leaves this dialog open.
+    const first = dialogName === 'payment' ? 'Edit deal amount' : 'Record payment';
+    const write = await holdOne(page, 'PATCH', 'client_payments');
+    await row(page, 'Sana Qureshi').getByTitle(first).click();
+    await dialog(page).getByRole('spinbutton').fill('24000');
+    await dialog(page).getByRole('button', { name: first === 'Record payment' ? 'Record Payment' : 'Save' }).click();
+    await write.arrived;
+    await dialog(page).getByRole('button', { name: 'Close' }).click();
+    await expect(page.getByRole('dialog')).toHaveCount(0);
+    await main(page).getByRole('tab', { name: tab }).click();
+    await row(page, tab === 'Payments' ? 'Asha Rao' : 'Riya Menon').getByTitle(opener).click();
+    await dialog(page).getByPlaceholder(field).fill(typed);
+    const reload = await holdOne(page, 'GET', 'client_payments');
+    write.release();
+    await reload.arrived;
+    const save = dialog(page).getByRole('button', { name, exact: true });
+    await expect(save).toBeDisabled();
+    await expect(dialog(page).getByPlaceholder(field)).toHaveValue(typed);
+    reload.release();
+    await expect(save).toBeEnabled();
+    await expect(dialog(page).getByPlaceholder(field)).toHaveValue(typed);
+  });
+}

@@ -395,7 +395,7 @@ export default function AdminBusinessPage() {
         {/* ================================================================ */}
         {/* OVERVIEW TAB */}
         {/* ================================================================ */}
-        <TabsContent value="overview" className="space-y-6">
+        <TabsContent value="overview" className="mt-6 space-y-6">
           <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
             <Tile label="Revenue" reads={[paymentsRead]} value={() => rupees(summary.totalRevenue)} caption={() => countOf(payments.length, "client deal")} />
             <Tile
@@ -465,7 +465,7 @@ export default function AdminBusinessPage() {
         {/* ================================================================ */}
         {/* PAYMENTS TAB */}
         {/* ================================================================ */}
-        <TabsContent value="payments" className="space-y-4">
+        <TabsContent value="payments" className="mt-6 space-y-4">
           <div className="flex flex-col gap-3 sm:flex-row">
             <SearchBox value={paymentSearch} onChange={setPaymentSearch} label="Search by client, email or coach" className="sm:max-w-sm" />
             <Select value={paymentFilter} onValueChange={setPaymentFilter}>
@@ -511,7 +511,7 @@ export default function AdminBusinessPage() {
         {/* ================================================================ */}
         {/* COMMISSIONS TAB */}
         {/* ================================================================ */}
-        <TabsContent value="commissions" className="space-y-4">
+        <TabsContent value="commissions" className="mt-6 space-y-4">
           <SearchBox value={commissionSearch} onChange={setCommissionSearch} label="Search coaches" className="sm:max-w-sm" />
 
           <ReadGate reads={allReads} label="the commissions">
@@ -606,7 +606,7 @@ export default function AdminBusinessPage() {
                   notes: amountNotes || undefined,
                 });
               }}
-              disabled={setAmountMutation.isPending}
+              disabled={setAmountMutation.isPending || !canPay}
             >
               {setAmountMutation.isPending ? "Saving..." : "Save"}
             </Button>
@@ -691,7 +691,7 @@ export default function AdminBusinessPage() {
                   notes: transactionNotes || undefined,
                 });
               }}
-              disabled={recordTransactionMutation.isPending}
+              disabled={recordTransactionMutation.isPending || !canPay}
             >
               {recordTransactionMutation.isPending ? "Recording..." : "Record Payment"}
             </Button>
@@ -741,7 +741,7 @@ export default function AdminBusinessPage() {
                   percentage: pct,
                 });
               }}
-              disabled={setCommissionMutation.isPending}
+              disabled={setCommissionMutation.isPending || !canSetCommission}
             >
               {setCommissionMutation.isPending ? "Saving..." : "Save"}
             </Button>
@@ -791,7 +791,7 @@ export default function AdminBusinessPage() {
                         variant="secondary"
                         size="icon"
                         className="shrink-0"
-                        disabled={deleteTransactionMutation.isPending}
+                        disabled={deleteTransactionMutation.isPending || !canPay}
                         aria-label={`Delete ${rupeesExact(parseFloat(t.amount))} of ${dateWords(t.payment_date)}`}
                         onClick={(event) => { deleteAsker.current = event.currentTarget; toDelete.current = t; setDeleting(t); setAsking(true); }}
                       >
@@ -830,6 +830,7 @@ export default function AdminBusinessPage() {
             <AlertDialogCancel>Keep it</AlertDialogCancel>
             <AlertDialogAction
               className={buttonVariants({ variant: "destructive" })}
+              disabled={!canPay}
               onClick={() => {
                 const t = toDelete.current;
                 toDelete.current = null;

@@ -1,6 +1,6 @@
 /** The admin's Payouts page: every write it makes, byte for byte, and what it shows. */
 import { expect, test, type Page } from '@playwright/test';
-import { asAdmin, failing, held, main, row, settled } from './admin-money';
+import { asAdmin, failing, held, holdOne, main, row, settled } from './admin-money';
 import { COACH_ID, NOW, type Row } from './fixtures';
 
 const PATH = '/admin/payouts';
@@ -35,7 +35,7 @@ test('writes: a pending record is changed, with the amount, method, date and not
   await page.goto(PATH);
   await previousMonth(page);
   await markPaid(page, 'Riya Menon').click();
-  const gross = Number((await dialog(page).locator('input[type="number"]').inputValue())) / 0.3;
+  await expect(dialog(page).locator('input[type="number"]')).toHaveValue('21360');
   await dialog(page).locator('input[type="number"]').fill('1234.567');
   await dialog(page).getByRole('combobox').click();
   await page.getByRole('option', { name: 'Bank Transfer' }).click();
@@ -44,7 +44,7 @@ test('writes: a pending record is changed, with the amount, method, date and not
   await dialog(page).getByRole('button', { name: 'Record Payout' }).click();
   await settled(page, sent, 1);
   expect(sent).toEqual([[`PATCH coach_payouts?id=eq.${record.id}&select=*`, {
-    gross_amount: Math.round(gross * 100) / 100, commission_percentage: 30, commission_amount: 1234.57, status: 'paid',
+    gross_amount: 71200, commission_percentage: 30, commission_amount: 1234.57, status: 'paid',
     payment_method: 'bank_transfer', payment_date: '2026-12-03', notes: 'Part one', updated_at: STAMP,
   }]]);
 });
@@ -175,4 +175,38 @@ test('at 390 nothing scrolls sideways, and by keyboard the dialog gives the focu
   await main(page).getByRole('tab', { name: 'Payout history' }).click();
   await expect(main(page).getByRole('listitem').filter({ hasText: 'Dev Patel' }).first()).toBeVisible();
   expect(await fits()).toBe(true);
+});
+
+test('a payout written as the connection drops is not offered again, and is sent once; the warning stays', async ({ page, context }) => {
+  tables.users = tables.users.map((u) => (u.full_name === 'Asha Rao' ? { ...u, package_duration: null } : u));
+  await page.goto(PATH);
+  const note = main(page).getByRole('note', { name: 'Check before paying' });
+  await expect(note).toBeVisible();
+  const write = await holdOne(page, 'POST', 'coach_payouts');
+  await markPaid(page, 'Riya Menon').click();
+  await dialog(page).getByRole('button', { name: 'Record Payout' }).click();
+  await write.arrived;
+  await context.setOffline(true);
+  write.release();
+  await expect(page.getByRole('dialog')).toHaveCount(0);
+  await expect(main(page)).toContainText('Waiting for a connection. These figures are from before.');
+  await expect(markPaid(page, 'Riya Menon')).toBeDisabled();
+  await expect(markPaid(page, 'Dev Patel')).toBeDisabled();
+  await expect(note).toBeVisible();
+  await context.setOffline(false);
+  await expect(cells(page, 'Riya Menon').nth(3)).toContainText('Paid');
+  await expect(markPaid(page, 'Dev Patel')).toBeEnabled();
+  await expect(main(page)).not.toContainText('Waiting for a connection');
+  await settled(page, sent, 1);
+});
+
+test('the warning stays with figures from before a failed reload', async ({ page }) => {
+  tables.users = tables.users.map((u) => (u.full_name === 'Asha Rao' ? { ...u, package_duration: null } : u));
+  await page.goto(PATH);
+  await expect(markPaid(page, 'Riya Menon')).toBeEnabled();
+  await failing(page, /\/rest\/v1\/coach_payouts\?select=\*&order/);
+  await markPaid(page, 'Riya Menon').click();
+  await dialog(page).getByRole('button', { name: 'Record Payout' }).click();
+  await expect(main(page)).toContainText('These figures are from before.');
+  await expect(main(page).getByRole('note', { name: 'Check before paying' })).toBeVisible();
 });

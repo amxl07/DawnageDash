@@ -1,7 +1,7 @@
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { useMemo, useState } from "react";
 import { MoneyChip, MoneyList, ReadGate, StaleReads, upToDate, useReturnFocus, type NamedRead } from "@/components/admin/money";
-import { Tile } from "@/components/admin/reads";
+import { readState, Tile } from "@/components/admin/reads";
 import { SearchBox } from "@/components/admin/table";
 import { PageHeader } from "@/components/dash/PageHeader";
 import { StatusChip } from "@/components/dash/StatusChip";
@@ -281,7 +281,7 @@ export default function AdminPayoutsPage() {
       <PageHeader title="Payouts" subtitle={`Payout for ${period} is due by ${dueWords(selectedMonth, selectedYear)}`} />
       <StaleReads reads={monthReads} />
 
-      {canRecord && <WarningsBanner warnings={warnings} />}
+      {readState(figures).status === "ready" && <WarningsBanner warnings={warnings} />}
 
       {/* Month/Year Selector */}
       <div className="flex items-center gap-2">
@@ -332,7 +332,7 @@ export default function AdminPayoutsPage() {
         {/* ================================================================ */}
         {/* MONTHLY PAYOUTS TAB */}
         {/* ================================================================ */}
-        <TabsContent value="monthly" className="space-y-3">
+        <TabsContent value="monthly" className="mt-6 space-y-3">
           <div>
             <h2 className="font-display text-lg font-medium">{period} payouts</h2>
             <p className="text-xs text-muted-foreground">Monthly gross is this month's share of each client's deal, whether or not the client has paid it yet.</p>
@@ -369,7 +369,7 @@ export default function AdminPayoutsPage() {
         {/* ================================================================ */}
         {/* PAYOUT HISTORY TAB */}
         {/* ================================================================ */}
-        <TabsContent value="history" className="space-y-4">
+        <TabsContent value="history" className="mt-6 space-y-4">
           <div className="flex flex-col gap-3 sm:flex-row">
             <SearchBox value={historySearch} onChange={setHistorySearch} label="Search by coach name" className="sm:max-w-sm" />
             <Select value={historyFilter} onValueChange={setHistoryFilter}>

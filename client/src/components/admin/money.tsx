@@ -57,13 +57,16 @@ export function MoneyList<T>({ label, rows, rowKey, name, columns, actions, empt
       </ul>
     );
   }
+  // A left-aligned column after right-aligned figures needs room of its own, or the two nearly touch. `i` counts the name as 0.
+  const all = [name, ...columns];
+  const afterFigures = (i: number) => i > 0 && !all[i].numeric && !!all[i - 1].numeric;
   return (
     <div className={inCard ? "overflow-x-auto" : TABLE_BOX}>
       <table aria-label={label} className="w-full border-collapse" style={{ minWidth }}>
         <thead>
           <tr className="border-b border-border">
-            {[name, ...columns].map((column, i) => (
-              <th key={column.head} scope="col" style={{ width: column.width }} className={cn(HEAD, column.numeric && "text-right", i === 0 && "sticky left-0 bg-card")}>{column.head}</th>
+            {all.map((column, i) => (
+              <th key={column.head} scope="col" style={{ width: column.width }} className={cn(HEAD, column.numeric && "text-right", afterFigures(i) && "pl-8", i === 0 && "sticky left-0 bg-card")}>{column.head}</th>
             ))}
             {actions ? <th scope="col" className={cn(HEAD, "text-right")}>Actions</th> : null}
           </tr>
@@ -72,7 +75,7 @@ export function MoneyList<T>({ label, rows, rowKey, name, columns, actions, empt
           {rows.map((row) => (
             <tr key={rowKey(row)} className="h-14 border-b border-border last:border-0">
               <th scope="row" className={cn(CELL, "sticky left-0 bg-card text-left font-normal [overflow-wrap:anywhere]")}>{name.cell(row)}</th>
-              {columns.map((column) => <td key={column.head} className={cn(CELL, column.numeric && "text-right")}>{column.cell(row)}</td>)}
+              {columns.map((column, i) => <td key={column.head} className={cn(CELL, column.numeric && "text-right", afterFigures(i + 1) && "pl-8")}>{column.cell(row)}</td>)}
               {actions ? <td className={cn(CELL, "text-right")}><div className="flex items-center justify-end gap-1.5">{actions(row)}</div></td> : null}
             </tr>
           ))}
@@ -82,10 +85,10 @@ export function MoneyList<T>({ label, rows, rowKey, name, columns, actions, empt
   );
 }
 
-export interface NamedRead { what: string; read: Read & { isFetching: boolean } }
+export interface NamedRead { what: string; read: Read & { fetchStatus: "fetching" | "paused" | "idle" } }
 
-/** Whether everything a money action is worked out from has arrived and is current. */
-export const upToDate = (reads: NamedRead[]) => reads.every(({ read }) => read.data !== undefined && !read.isError && !read.isFetching);
+/** Whether everything a money action is worked out from has arrived and is current: not failed, not reloading, not waiting to. */
+export const upToDate = (reads: NamedRead[]) => reads.every(({ read }) => read.data !== undefined && !read.isError && read.fetchStatus === "idle");
 
 function ReadError({ what, onRetry, children }: { what: string; onRetry: () => void; children?: ReactNode }) {
   return (
@@ -96,10 +99,13 @@ function ReadError({ what, onRetry, children }: { what: string; onRetry: () => v
   );
 }
 
-/** A read that failed again after it had answered: what is shown is from before, and nothing can be recorded from it. */
+/** A read that failed again, or waits for a connection to be made again: what is shown is from before, and nothing can be recorded from it. */
 export function StaleReads({ reads }: { reads: NamedRead[] }) {
   return (
     <>
+      {reads.some(({ read }) => read.fetchStatus === "paused" && read.data !== undefined) && (
+        <p role="status" className="text-sm text-danger">Waiting for a connection. These figures are from before.</p>
+      )}
       {reads.filter(({ read }) => read.isError && read.data !== undefined).map(({ what, read }) => (
         <ReadError key={what} what={what} onRetry={() => void read.refetch()}> again. These figures are from before.</ReadError>
       ))}
