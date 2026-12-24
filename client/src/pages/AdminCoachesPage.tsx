@@ -1,29 +1,19 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { supabase } from "@/lib/supabase";
 import { useToast } from "@/hooks/use-toast";
-import { useMemo, useState, useCallback } from "react";
+import { useMemo, useState, useCallback, type ReactNode } from "react";
 import { useLocation } from "wouter";
+import { format, parseISO } from "date-fns";
 import { useAuth } from "@/contexts/AuthContext";
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
-import { Badge } from "@/components/ui/badge";
+import { CoachBars, CORAL, INK, StackedBar } from "@/components/admin/charts";
+import { Empty, Panel, Pending, Rate, readState, Tile, type Read } from "@/components/admin/reads";
+import { CELL, HEAD, ROW, SearchBox, SortHead, SortSelect, TABLE_BOX, type Sorting } from "@/components/admin/table";
+import { isRowClick } from "@/components/coach/useRowClick";
+import { PageHeader } from "@/components/dash/PageHeader";
+import { StatusChip, type StatusTone } from "@/components/dash/StatusChip";
+import { CARD, CardError, CardSkeleton } from "@/components/overview/OverviewCard";
 import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
-import { Progress } from "@/components/ui/progress";
-import {
-  Table,
-  TableBody,
-  TableCell,
-  TableHead,
-  TableHeader,
-  TableRow,
-} from "@/components/ui/table";
-import {
-  Tooltip,
-  TooltipContent,
-  TooltipTrigger,
-} from "@/components/ui/tooltip";
-import { UserCheck, Users, AlertTriangle, TrendingUp, Search, ChevronUp, ChevronDown, ShieldCheck, Eye, Dumbbell, Star, CalendarClock, LayoutTemplate } from "lucide-react";
-import { cn } from "@/lib/utils";
+import { useMediaQuery } from "@/hooks/useMediaQuery";
 import {
   fetchAllCoaches,
   fetchAllClients,
@@ -36,32 +26,191 @@ import {
   calculateCoachMetrics,
   calculateRetentionFromHistory,
 } from "@/lib/admin-utils";
-import { getComplianceColor, getPackageBadgeColor } from "@/lib/coach-utils";
-import { formatDisplayDate } from "@/lib/date-utils";
-import {
-  BarChart,
-  Bar,
-  XAxis,
-  YAxis,
-  CartesianGrid,
-  Tooltip as RechartsTooltip,
-  ResponsiveContainer,
-  Legend,
-  PieChart,
-  Pie,
-  Cell,
-} from "recharts";
-
-const chartTooltipStyle = {
-  backgroundColor: "hsl(var(--card))",
-  border: "1px solid hsl(var(--border))",
-  borderRadius: "8px",
-  color: "hsl(var(--foreground))",
-  fontSize: "12px",
-};
+import { coachTotals } from "@/lib/admin-coaches";
+import { coachName, hasWorkoutDays, wholeShares } from "@/lib/admin-overview";
+import { cn } from "@/lib/utils";
 
 type SortField = "name" | "clients" | "compliance" | "retention" | "attention" | "needsAttention" | "workoutRate" | "satisfaction" | "expiring";
 type SortDirection = "asc" | "desc";
+
+const SORTS: [SortField, string][] = [
+  ["name", "Coach"], ["clients", "Clients"], ["compliance", "Compliance"], ["retention", "Retention"], ["workoutRate", "Workout rate"],
+  ["satisfaction", "Satisfaction"], ["needsAttention", "Needs attention"], ["attention", "Attention"], ["expiring", "Expiring"],
+];
+
+const LEVEL: Record<"low" | "medium" | "high", { tone: StatusTone; label: string }> = {
+  low: { tone: "success", label: "Low" },
+  medium: { tone: "warning", label: "Medium" },
+  high: { tone: "danger", label: "High" },
+};
+
+interface CoachRow {
+  coach: any;
+  name: string;
+  metrics: ReturnType<typeof calculateCoachMetrics>;
+  retention: ReturnType<typeof calculateRetentionFromHistory>;
+  hasWorkouts: boolean;
+}
+
+/** The reads a coach's numbers come from, beyond the coaches and clients themselves. */
+interface Parts { checkIns: Read; attention: Read[]; weekly: Read; history: Read }
+
+const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
+const DASH = <span className="text-muted-foreground">–</span>;
+const small = "block text-xs text-muted-foreground";
+
+/** A number once what it is worked out from has arrived: until then a placeholder, and "–" if it couldn't be read. */
+function part(reads: Read[], children: () => ReactNode): ReactNode {
+  const { status } = readState(reads);
+  return status === "ready" ? children() : status === "loading" ? <Pending /> : DASH;
+}
+
+/** Each fact of one coach, the same in the table and on the cards. */
+function facts({ metrics, retention, hasWorkouts }: CoachRow, parts: Parts) {
+  const has = metrics.totalClients > 0;
+  const { activePackages: packages } = metrics;
+  const packageWords = ([["Elite", packages.elite], ["Standard", packages.standard], ["Beginner", packages.beginner]] as const)
+    .filter(([, n]) => n > 0).map(([name, n]) => `${name} ${n}`).join(" · ");
+  return {
+    clients: (
+      <>
+        <span className="font-display text-lg font-medium">{metrics.totalClients}</span>
+        {packageWords ? <span className={small}>{packageWords}</span> : null}
+      </>
+    ),
+    compliance: has ? part([parts.checkIns], () => (
+      <>
+        <Rate stacked percent={metrics.avgCompliance} />
+        <span className={small}>{metrics.lastClientCheckIn ? `Last ${format(parseISO(metrics.lastClientCheckIn), "EEE d MMM")}` : "No check-ins in 60 days"}</span>
+      </>
+    )) : DASH,
+    retention: part([parts.history], () => (retention.hasData ? (
+      <>
+        <Rate stacked percent={retention.rate} />
+        <span className={small}>
+          {retention.currentlyAssigned} of {retention.totalEverAssigned} ever assigned{retention.lost > 0 ? ` · ${retention.lost} lost` : ""}
+        </span>
+      </>
+    ) : <><span className="text-muted-foreground">–</span><span className={small}>No history yet</span></>)),
+    workoutRate: has ? part([parts.checkIns], () => <Rate stacked percent={hasWorkouts ? metrics.avgWorkoutRate : null} />) : DASH,
+    satisfaction: part([parts.weekly], () => <Rate stacked percent={metrics.avgSatisfaction} />),
+    attention: has ? part(parts.attention, () => (
+      <span className="flex flex-col items-start gap-1">
+        {metrics.clientsNeedingAttention > 0
+          ? <StatusChip tone="danger" label={plural(metrics.clientsNeedingAttention, "client")} />
+          : <StatusChip tone="success" label="All good" />}
+        <StatusChip tone={LEVEL[metrics.avgAttentionLevel].tone} label={LEVEL[metrics.avgAttentionLevel].label} />
+        <span className="w-[92px] text-xs text-muted-foreground">Score {metrics.avgAttentionScore}, lower is better</span>
+      </span>
+    )) : DASH,
+    expiring: !has ? DASH : metrics.expiringPackages > 0
+      ? <StatusChip tone="warning" label={`${metrics.expiringPackages} ending`} />
+      : <span className="text-muted-foreground">None</span>,
+  };
+}
+
+const Permission = ({ coach }: { coach: any }) => (coach.can_edit_global_templates
+  ? <StatusChip tone="brand" label="Can edit shared templates" />
+  : <StatusChip tone="neutral" label="Own templates only" />);
+
+interface RowActions { onView: (coachId: string) => void; onToggle: (coachId: string, current: boolean) => void }
+
+function Actions({ row: { coach, name }, onView, onToggle, className }: { row: CoachRow; className?: string } & RowActions) {
+  const can = !!coach.can_edit_global_templates;
+  const words = can ? "Stop shared editing" : "Allow shared editing";
+  return (
+    <span className={cn("flex gap-2", className)}>
+      <Button type="button" size="sm" variant="secondary" className="min-h-11 px-3 lg:min-h-9" aria-label={`View as coach ${name}`} onClick={() => onView(coach.id)}>
+        View as coach
+      </Button>
+      <Button type="button" size="sm" variant="ghost" className="min-h-11 border-border px-3 lg:min-h-9" aria-label={`${words} for ${name}`} onClick={() => onToggle(coach.id, can)}>
+        {words}
+      </Button>
+    </span>
+  );
+}
+
+interface ListProps extends RowActions { rows: CoachRow[]; parts: Parts; sorting: Sorting<SortField> }
+
+function CoachTable({ rows, parts, sorting, onView, onToggle }: ListProps) {
+  return (
+    <div className={TABLE_BOX}>
+      <table aria-label="Coaches" className="w-full border-collapse">
+        <thead>
+          <tr className="border-b border-border">
+            <SortHead sorts={[["name", "Coach"]]} sorting={sorting} />
+            <SortHead sorts={[["clients", "Clients"]]} sorting={sorting} />
+            <SortHead sorts={[["compliance", "Compliance"]]} sorting={sorting} />
+            <SortHead sorts={[["retention", "Retention"]]} sorting={sorting} />
+            <SortHead sorts={[["workoutRate", "Workout rate"]]} sorting={sorting} />
+            <SortHead sorts={[["satisfaction", "Satisfaction"]]} sorting={sorting} />
+            <SortHead sorts={[["needsAttention", "Needs attention"], ["attention", "Attention"]]} sorting={sorting} />
+            <SortHead sorts={[["expiring", "Expiring"]]} sorting={sorting} />
+            <th scope="col" className={HEAD}><span className="sr-only">Actions</span></th>
+          </tr>
+        </thead>
+        <tbody>
+          {rows.map((row) => {
+            const fact = facts(row, parts);
+            return (
+              <tr key={row.coach.id} onClick={(event) => { if (isRowClick(event)) onView(row.coach.id); }} className={ROW}>
+                <th scope="row" className={cn(CELL, "text-left font-normal")}>
+                  <span className="block max-w-[200px] space-y-0.5 [overflow-wrap:anywhere]">
+                    <span className="block font-semibold">{row.coach.full_name || "Unnamed"}</span>
+                    <span className={small}>{row.coach.email}</span>
+                    <Permission coach={row.coach} />
+                  </span>
+                </th>
+                <td className={CELL}>{fact.clients}</td>
+                <td className={CELL}>{fact.compliance}</td>
+                <td className={CELL}>{fact.retention}</td>
+                <td className={CELL}>{fact.workoutRate}</td>
+                <td className={CELL}>{fact.satisfaction}</td>
+                <td className={CELL}>{fact.attention}</td>
+                <td className={CELL}>{fact.expiring}</td>
+                <td className={CELL}><Actions row={row} onView={onView} onToggle={onToggle} className="flex-col items-end" /></td>
+              </tr>
+            );
+          })}
+        </tbody>
+      </table>
+    </div>
+  );
+}
+
+function CoachCards({ rows, parts, sorting, onView, onToggle }: ListProps) {
+  return (
+    <div className="space-y-3">
+      <SortSelect options={SORTS} sorting={sorting} />
+      {rows.map((row) => {
+        const fact = facts(row, parts);
+        const items: [string, ReactNode][] = [
+          ["Clients", fact.clients], ["Compliance", fact.compliance], ["Retention", fact.retention], ["Workout rate", fact.workoutRate],
+          ["Satisfaction", fact.satisfaction], ["Attention", fact.attention], ["Expiring", fact.expiring],
+        ];
+        return (
+          <article key={row.coach.id} aria-label={row.name} onClick={(event) => { if (isRowClick(event)) onView(row.coach.id); }}
+            className={cn(CARD, "cursor-pointer space-y-3")}>
+            <div className="space-y-1 [overflow-wrap:anywhere]">
+              <h3 className="font-display text-base font-semibold">{row.coach.full_name || "Unnamed"}</h3>
+              <p className="text-xs text-muted-foreground">{row.coach.email}</p>
+              <Permission coach={row.coach} />
+            </div>
+            <dl className="grid grid-cols-2 gap-3 text-sm tabular-nums sm:grid-cols-4">
+              {items.map(([label, value]) => (
+                <div key={label} className="min-w-0">
+                  <dt className="text-xs text-muted-foreground">{label}</dt>
+                  <dd className="mt-0.5">{value}</dd>
+                </div>
+              ))}
+            </dl>
+            <Actions row={row} onView={onView} onToggle={onToggle} className="flex-wrap" />
+          </article>
+        );
+      })}
+    </div>
+  );
+}
 
 export default function AdminCoachesPage() {
   const [search, setSearch] = useState("");
@@ -86,7 +235,7 @@ export default function AdminCoachesPage() {
         .eq('id', coachId);
       if (error) throw error;
       queryClient.invalidateQueries({ queryKey: ['admin-coaches'] });
-      toast({ title: !currentValue ? "Permission Granted" : "Permission Revoked", description: `Coach can ${!currentValue ? 'now' : 'no longer'} edit global templates.` });
+      toast({ title: !currentValue ? "Permission given" : "Permission removed", description: `This coach can ${!currentValue ? 'now' : 'no longer'} edit shared templates.` });
     } catch (err: any) {
       toast({ title: "Error", description: err.message, variant: "destructive" });
     }
@@ -109,58 +258,69 @@ export default function AdminCoachesPage() {
     }
   }, [queryClient, toast]);
 
-  const { data: coaches, isLoading: coachesLoading } = useQuery({
+  const coachesRead = useQuery({
     queryKey: ["admin-coaches"],
     queryFn: fetchAllCoaches,
   });
 
-  const { data: clients, isLoading: clientsLoading } = useQuery({
+  const clientsRead = useQuery({
     queryKey: ["admin-all-clients"],
     queryFn: fetchAllClients,
   });
 
   // Fetch coach_client_history for retention calculation
-  const { data: historyData } = useQuery({
+  const historyRead = useQuery({
     queryKey: ["admin-coach-client-history"],
     queryFn: fetchCoachClientHistory,
   });
+
+  const coaches = coachesRead.data;
+  const clients = clientsRead.data;
+  const historyData = historyRead.data;
 
   const clientIds = useMemo(
     () => (clients || []).map((c: any) => c.id),
     [clients]
   );
 
-  const { data: checkInsData } = useQuery({
+  const checkInsQuery = useQuery({
     queryKey: ["admin-all-checkins", clientIds],
     queryFn: () => fetchCheckInsForClients(clientIds),
     enabled: clientIds.length > 0,
   });
 
-  const { data: weeklyData } = useQuery({
+  const weeklyQuery = useQuery({
     queryKey: ["admin-all-weekly", clientIds],
     queryFn: () => fetchWeeklyCheckInsForClients(clientIds),
     enabled: clientIds.length > 0,
   });
 
-  const { data: measurementsData } = useQuery({
+  const measurementsQuery = useQuery({
     queryKey: ["admin-all-measurements", clientIds],
     queryFn: () => fetchMeasurementsForClients(clientIds),
     enabled: clientIds.length > 0,
   });
 
-  const { data: photosData } = useQuery({
+  const photosQuery = useQuery({
     queryKey: ["admin-all-photos", clientIds],
     queryFn: () => fetchPhotosForClients(clientIds),
     enabled: clientIds.length > 0,
   });
 
-  const checkInsByClient = useMemo(() => groupByField(checkInsData || [], "user_id"), [checkInsData]);
-  const weeklyByClient = useMemo(() => groupByField(weeklyData || [], "user_id"), [weeklyData]);
-  const measurementsByClient = useMemo(() => groupByField(measurementsData || [], "user_id"), [measurementsData]);
-  const photosByClient = useMemo(() => groupByField(photosData || [], "user_id"), [photosData]);
+  // With no clients there is nothing of theirs to ask for.
+  const ofClients = (query: Read): Read => (clients?.length === 0 ? { data: [], isError: false, refetch: query.refetch } : query);
+  const checkInsRead = ofClients(checkInsQuery);
+  const weeklyRead = ofClients(weeklyQuery);
+  const measurementsRead = ofClients(measurementsQuery);
+  const photosRead = ofClients(photosQuery);
+
+  const checkInsByClient = useMemo(() => groupByField(checkInsQuery.data || [], "user_id"), [checkInsQuery.data]);
+  const weeklyByClient = useMemo(() => groupByField(weeklyQuery.data || [], "user_id"), [weeklyQuery.data]);
+  const measurementsByClient = useMemo(() => groupByField(measurementsQuery.data || [], "user_id"), [measurementsQuery.data]);
+  const photosByClient = useMemo(() => groupByField(photosQuery.data || [], "user_id"), [photosQuery.data]);
 
   // Calculate metrics per coach (including retention from history)
-  const coachMetrics = useMemo(() => {
+  const coachMetrics: CoachRow[] = useMemo(() => {
     if (!coaches || !clients) return [];
     return coaches.map((coach: any) => {
       const metrics = calculateCoachMetrics(
@@ -176,40 +336,10 @@ export default function AdminCoachesPage() {
         historyData || [],
         clients || []
       );
-      return { coach, metrics, retention };
+      const theirs = clients.filter((c: any) => c.coach_id === coach.id).flatMap((c: any) => checkInsByClient[c.id] || []);
+      return { coach, name: coachName(coach), metrics, retention, hasWorkouts: hasWorkoutDays(theirs) };
     });
   }, [coaches, clients, checkInsByClient, weeklyByClient, measurementsByClient, photosByClient, historyData]);
-
-  // Chart data: Compliance vs Retention per coach
-  const complianceRetentionData = useMemo(() => {
-    return coachMetrics
-      .filter((cm) => cm.metrics.totalClients > 0)
-      .map((cm) => ({
-        name: (cm.coach.full_name || cm.coach.email || "Unknown").split(" ")[0],
-        fullName: cm.coach.full_name || cm.coach.email || "Unknown",
-        compliance: cm.metrics.avgCompliance,
-        retention: cm.retention.hasData ? cm.retention.rate : 0,
-        hasRetention: cm.retention.hasData,
-        coachId: cm.coach.id,
-      }))
-      .sort((a, b) => b.compliance - a.compliance);
-  }, [coachMetrics]);
-
-  // Chart data: Attention distribution across all coaches
-  const attentionDistData = useMemo(() => {
-    let high = 0, medium = 0, low = 0;
-    coachMetrics.forEach((cm) => {
-      if (cm.metrics.totalClients === 0) return;
-      if (cm.metrics.avgAttentionLevel === "high") high++;
-      else if (cm.metrics.avgAttentionLevel === "medium") medium++;
-      else low++;
-    });
-    const result = [];
-    if (low > 0) result.push({ name: "Low (Good)", value: low, color: "hsl(150, 60%, 45%)" });
-    if (medium > 0) result.push({ name: "Medium", value: medium, color: "hsl(44, 94%, 50%)" });
-    if (high > 0) result.push({ name: "High (Urgent)", value: high, color: "hsl(4, 89%, 55%)" });
-    return result;
-  }, [coachMetrics]);
 
   // Filter
   const filtered = useMemo(() => {
@@ -239,8 +369,8 @@ export default function AdminCoachesPage() {
           bVal = b.metrics.totalClients;
           break;
         case "compliance":
-          aVal = a.metrics.avgCompliance;
-          bVal = b.metrics.avgCompliance;
+          aVal = a.metrics.totalClients > 0 ? a.metrics.avgCompliance : -1;
+          bVal = b.metrics.totalClients > 0 ? b.metrics.avgCompliance : -1;
           break;
         case "retention":
           aVal = a.retention.hasData ? a.retention.rate : -1;
@@ -255,8 +385,8 @@ export default function AdminCoachesPage() {
           bVal = b.metrics.clientsNeedingAttention;
           break;
         case "workoutRate":
-          aVal = a.metrics.avgWorkoutRate;
-          bVal = b.metrics.avgWorkoutRate;
+          aVal = a.hasWorkouts ? a.metrics.avgWorkoutRate : -1;
+          bVal = b.hasWorkouts ? b.metrics.avgWorkoutRate : -1;
           break;
         case "satisfaction":
           aVal = a.metrics.avgSatisfaction ?? -1;
@@ -282,655 +412,133 @@ export default function AdminCoachesPage() {
     }
   };
 
-  const SortIcon = ({ field }: { field: SortField }) => {
-    if (sortField !== field)
-      return <ChevronDown className="w-3 h-3 opacity-30" />;
-    return sortDirection === "asc" ? (
-      <ChevronUp className="w-3 h-3" />
-    ) : (
-      <ChevronDown className="w-3 h-3" />
-    );
-  };
-
-  // Summary stats
-  const coachesWithClients = coachMetrics.filter((cm) => cm.metrics.totalClients > 0);
-  const totalCoaches = coaches?.length || 0;
-  const totalClients = clients?.length || 0;
-  const unassignedClients = (clients || []).filter((c: any) => !c.coach_id).length;
-  const avgPlatformCompliance = coachesWithClients.length > 0
-    ? Math.round(coachesWithClients.reduce((sum, cm) => sum + cm.metrics.avgCompliance, 0) / coachesWithClients.length)
-    : 0;
-  const totalNeedingAttention = coachMetrics.reduce((sum, cm) => sum + cm.metrics.clientsNeedingAttention, 0);
-  const totalExpiring = coachMetrics.reduce((sum, cm) => sum + cm.metrics.expiringPackages, 0);
-
-  // Platform-wide workout rate
-  const coachesWithWorkoutData = coachMetrics.filter((cm) => cm.metrics.totalClients > 0 && cm.metrics.avgWorkoutRate > 0);
-  const avgPlatformWorkoutRate = coachesWithWorkoutData.length > 0
-    ? Math.round(coachesWithWorkoutData.reduce((sum, cm) => sum + cm.metrics.avgWorkoutRate, 0) / coachesWithWorkoutData.length)
-    : 0;
-
-  // Platform-wide satisfaction
-  const coachesWithSatisfaction = coachMetrics.filter((cm) => cm.metrics.avgSatisfaction !== null);
-  const avgPlatformSatisfaction = coachesWithSatisfaction.length > 0
-    ? Math.round(coachesWithSatisfaction.reduce((sum, cm) => sum + (cm.metrics.avgSatisfaction || 0), 0) / coachesWithSatisfaction.length)
-    : null;
-
-  // Platform-wide retention from history
-  const hasAnyHistory = (historyData || []).length > 0;
-  const coachesWithHistory = coachMetrics.filter((cm) => cm.retention.hasData);
-  const avgPlatformRetention = coachesWithHistory.length > 0
-    ? Math.round(coachesWithHistory.reduce((sum, cm) => sum + Math.min(100, cm.retention.rate), 0) / coachesWithHistory.length)
-    : 0;
-
-  const isLoading = coachesLoading || clientsLoading;
+  const sorting: Sorting<SortField> = { field: sortField, direction: sortDirection, onSort: handleSort };
+  const wide = useMediaQuery("(min-width: 1440px)");
+  const totals = () => coachTotals(coachMetrics.map((cm) => ({ ...cm.metrics, hasWorkouts: cm.hasWorkouts, retention: cm.retention })));
+  const unassigned = () => (clients || []).filter((c: any) => !c.coach_id).length;
   const coachRequests = (clients || []).filter((c: any) => c.profile_data?.requested_role === 'coach');
 
-  if (isLoading) {
-    return (
-      <div className="flex items-center justify-center h-64">
-        <div className="text-center">
-          <div className="w-12 h-12 border-4 border-primary border-t-transparent rounded-full animate-spin mx-auto mb-4"></div>
-          <p className="text-muted-foreground">Loading coaches...</p>
-        </div>
-      </div>
-    );
-  }
+  const people = [coachesRead, clientsRead];
+  const activity = [...people, checkInsRead];
+  const attention = [checkInsRead, weeklyRead, measurementsRead, photosRead];
+  const list = readState(people);
+  const extra = readState([...attention, historyRead]);
+  const parts: Parts = { checkIns: checkInsRead, attention, weekly: weeklyRead, history: historyRead };
+
+  // Chart data: Compliance and retention per coach
+  const chartRows = () => coachMetrics
+    .filter((cm) => cm.metrics.totalClients > 0)
+    .map((cm) => ({
+      coachId: cm.coach.id as string,
+      name: cm.name,
+      compliance: cm.metrics.avgCompliance,
+      retention: cm.retention.hasData ? cm.retention.rate : null,
+    }))
+    .sort((a, b) => b.compliance - a.compliance);
+
+  // Chart data: the coaches with clients by their attention level
+  const attentionParts = () => {
+    const levels = [["low", "Low (good)", "bg-success"], ["medium", "Medium", "bg-warning"], ["high", "High (urgent)", "bg-danger"]] as const;
+    const counts = levels.map(([level]) => coachMetrics.filter((cm) => cm.metrics.totalClients > 0 && cm.metrics.avgAttentionLevel === level).length);
+    const shares = wholeShares(counts);
+    return levels.map(([, name, fill], i) => ({ name, fill, count: counts[i], share: shares[i] })).filter((p) => p.count > 0);
+  };
+
+  const listProps = { rows: sorted, parts, sorting, onView: handleViewCoach, onToggle: handleToggleTemplatePermission };
 
   return (
-    <div className="space-y-6 max-w-7xl mx-auto">
-      <div>
-        <h1 className="text-2xl md:text-3xl font-bold tracking-tight">Coach Performance</h1>
-        <p className="text-muted-foreground mt-1">
-          Monitor all coaches and their client management metrics
-        </p>
-      </div>
+    <div className="space-y-6">
+      <PageHeader
+        title="Coaches"
+        subtitle={list.status === "ready" ? `${plural(coaches!.length, "coach", "coaches")} · ${plural(clients!.length, "client")}` : undefined}
+      />
 
       {coachRequests.length > 0 && (
-        <Card className="rounded-2xl border-primary/40">
-          <CardHeader className="pb-2">
-            <CardTitle className="text-base flex items-center gap-2">
-              <ShieldCheck className="h-4 w-4" /> Coach requests ({coachRequests.length})
-            </CardTitle>
-          </CardHeader>
-          <CardContent className="space-y-2">
+        <section aria-labelledby="coach-requests" className={cn(CARD, "space-y-3")}>
+          <h2 id="coach-requests" className="font-display text-lg font-medium">Coach requests ({coachRequests.length})</h2>
+          <ul className="divide-y divide-border">
             {coachRequests.map((request: any) => (
-              <div key={request.id} className="flex items-center justify-between gap-3 rounded-xl border p-3">
-                <div className="min-w-0">
-                  <p className="font-medium truncate">{request.full_name || 'Unnamed'}</p>
-                  <p className="text-sm text-muted-foreground truncate">{request.email}</p>
+              <li key={request.id} className="flex flex-wrap items-center justify-between gap-3 py-3 first:pt-0 last:pb-0">
+                <div className="min-w-0 [overflow-wrap:anywhere]">
+                  <p className="text-sm font-semibold">{request.full_name || 'Unnamed'}</p>
+                  <p className="text-xs text-muted-foreground">{request.email}</p>
                 </div>
-                <Button size="sm" onClick={() => handleApproveCoach(request)}>Make coach</Button>
-              </div>
+                <div className="flex flex-wrap items-center gap-3">
+                  <StatusChip tone="warning" label="Waiting for approval" />
+                  <Button type="button" onClick={() => handleApproveCoach(request)}>Make coach</Button>
+                </div>
+              </li>
             ))}
-          </CardContent>
-        </Card>
+          </ul>
+        </section>
       )}
 
-      {/* Summary Cards */}
-      <div className="grid grid-cols-2 md:grid-cols-4 lg:grid-cols-8 gap-4">
-        <Card className="rounded-2xl">
-          <CardHeader className="flex flex-row items-center justify-between pb-2 space-y-0">
-            <CardTitle className="text-sm font-medium text-muted-foreground">Coaches</CardTitle>
-            <UserCheck className="w-4 h-4 text-muted-foreground" />
-          </CardHeader>
-          <CardContent>
-            <div className="text-3xl font-bold">{totalCoaches}</div>
-          </CardContent>
-        </Card>
-        <Card className="rounded-2xl">
-          <CardHeader className="flex flex-row items-center justify-between pb-2 space-y-0">
-            <CardTitle className="text-sm font-medium text-muted-foreground">Total Clients</CardTitle>
-            <Users className="w-4 h-4 text-muted-foreground" />
-          </CardHeader>
-          <CardContent>
-            <div className="text-3xl font-bold">{totalClients}</div>
-            {unassignedClients > 0 && (
-              <p className="text-xs text-muted-foreground mt-1">{unassignedClients} unassigned</p>
-            )}
-          </CardContent>
-        </Card>
-        <Card className="rounded-2xl">
-          <CardHeader className="flex flex-row items-center justify-between pb-2 space-y-0">
-            <CardTitle className="text-sm font-medium text-muted-foreground">Avg Compliance</CardTitle>
-            <TrendingUp className="w-4 h-4 text-muted-foreground" />
-          </CardHeader>
-          <CardContent>
-            <div className={cn("text-3xl font-bold", getComplianceColor(avgPlatformCompliance))}>
-              {avgPlatformCompliance}%
-            </div>
-            <p className="text-xs text-muted-foreground mt-1">30-day check-in rate</p>
-          </CardContent>
-        </Card>
-        <Card className="rounded-2xl">
-          <CardHeader className="flex flex-row items-center justify-between pb-2 space-y-0">
-            <CardTitle className="text-sm font-medium text-muted-foreground">Retention</CardTitle>
-            <ShieldCheck className="w-4 h-4 text-muted-foreground" />
-          </CardHeader>
-          <CardContent>
-            {hasAnyHistory ? (
-              <>
-                <div className={cn("text-3xl font-bold", getComplianceColor(avgPlatformRetention))}>
-                  {avgPlatformRetention}%
-                </div>
-                <p className="text-xs text-muted-foreground mt-1">clients retained</p>
-              </>
-            ) : (
-              <>
-                <div className="text-3xl font-bold text-muted-foreground">--</div>
-                <p className="text-xs text-muted-foreground mt-1">Tracking starts now</p>
-              </>
-            )}
-          </CardContent>
-        </Card>
-        <Card className="rounded-2xl">
-          <CardHeader className="flex flex-row items-center justify-between pb-2 space-y-0">
-            <CardTitle className="text-sm font-medium text-muted-foreground">Needs Attention</CardTitle>
-            <AlertTriangle className="w-4 h-4 text-muted-foreground" />
-          </CardHeader>
-          <CardContent>
-            <div className={cn("text-3xl font-bold", totalNeedingAttention > 0 ? "text-red-500" : "text-green-600")}>
-              {totalNeedingAttention}
-            </div>
-            <p className="text-xs text-muted-foreground mt-1">clients across all coaches</p>
-          </CardContent>
-        </Card>
-        <Card className="rounded-2xl">
-          <CardHeader className="flex flex-row items-center justify-between pb-2 space-y-0">
-            <CardTitle className="text-sm font-medium text-muted-foreground">Workout Rate</CardTitle>
-            <Dumbbell className="w-4 h-4 text-muted-foreground" />
-          </CardHeader>
-          <CardContent>
-            <div className={cn("text-3xl font-bold", getComplianceColor(avgPlatformWorkoutRate))}>
-              {avgPlatformWorkoutRate}%
-            </div>
-            <p className="text-xs text-muted-foreground mt-1">training completion</p>
-          </CardContent>
-        </Card>
-        <Card className="rounded-2xl">
-          <CardHeader className="flex flex-row items-center justify-between pb-2 space-y-0">
-            <CardTitle className="text-sm font-medium text-muted-foreground">Satisfaction</CardTitle>
-            <Star className="w-4 h-4 text-muted-foreground" />
-          </CardHeader>
-          <CardContent>
-            {avgPlatformSatisfaction !== null ? (
-              <>
-                <div className={cn("text-3xl font-bold", getComplianceColor(avgPlatformSatisfaction))}>
-                  {avgPlatformSatisfaction}%
-                </div>
-                <p className="text-xs text-muted-foreground mt-1">from weekly feedback</p>
-              </>
-            ) : (
-              <>
-                <div className="text-3xl font-bold text-muted-foreground">--</div>
-                <p className="text-xs text-muted-foreground mt-1">No feedback yet</p>
-              </>
-            )}
-          </CardContent>
-        </Card>
-        <Card className="rounded-2xl">
-          <CardHeader className="flex flex-row items-center justify-between pb-2 space-y-0">
-            <CardTitle className="text-sm font-medium text-muted-foreground">Expiring</CardTitle>
-            <CalendarClock className="w-4 h-4 text-muted-foreground" />
-          </CardHeader>
-          <CardContent>
-            <div className={cn("text-3xl font-bold", totalExpiring > 0 ? "text-amber-600" : "text-green-600")}>
-              {totalExpiring}
-            </div>
-            <p className="text-xs text-muted-foreground mt-1">within 30 days</p>
-          </CardContent>
-        </Card>
-      </div>
-
-      {/* Charts Row */}
-      {complianceRetentionData.length > 0 && (
-        <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
-          {/* Compliance vs Retention */}
-          <Card className="rounded-2xl lg:col-span-2">
-            <CardHeader>
-              <CardTitle className="text-base font-semibold">Compliance vs Retention</CardTitle>
-              <p className="text-xs text-muted-foreground">Side-by-side comparison per coach</p>
-            </CardHeader>
-            <CardContent>
-              <ResponsiveContainer width="100%" height={260}>
-                <BarChart data={complianceRetentionData} barGap={2} barSize={16}>
-                  <CartesianGrid strokeDasharray="3 3" stroke="hsl(var(--border))" vertical={false} />
-                  <XAxis
-                    dataKey="name"
-                    stroke="hsl(var(--muted-foreground))"
-                    style={{ fontSize: "11px" }}
-                    tickLine={false}
-                    axisLine={false}
-                  />
-                  <YAxis
-                    domain={[0, 100]}
-                    stroke="hsl(var(--muted-foreground))"
-                    style={{ fontSize: "10px" }}
-                    tickLine={false}
-                    axisLine={false}
-                    tickFormatter={(v) => `${v}%`}
-                  />
-                  <RechartsTooltip
-                    contentStyle={chartTooltipStyle}
-                    labelFormatter={(label: string) =>
-                      complianceRetentionData.find((d) => d.name === label)?.fullName || label
-                    }
-                    formatter={(value: number, name: string) => [`${value}%`, name]}
-                  />
-                  <Legend iconType="circle" iconSize={8} wrapperStyle={{ fontSize: "11px" }} />
-                  <Bar dataKey="compliance" fill="hsl(var(--chart-2))" radius={[4, 4, 0, 0]} name="Compliance" />
-                  <Bar dataKey="retention" fill="hsl(var(--chart-4))" radius={[4, 4, 0, 0]} name="Retention" />
-                </BarChart>
-              </ResponsiveContainer>
-            </CardContent>
-          </Card>
-
-          {/* Attention Distribution */}
-          <Card className="rounded-2xl">
-            <CardHeader>
-              <CardTitle className="text-base font-semibold">Attention Levels</CardTitle>
-              <p className="text-xs text-muted-foreground">Coach attention level distribution</p>
-            </CardHeader>
-            <CardContent>
-              {attentionDistData.length > 0 ? (
-                <div className="flex flex-col items-center">
-                  <ResponsiveContainer width="100%" height={180}>
-                    <PieChart>
-                      <Pie
-                        data={attentionDistData}
-                        cx="50%"
-                        cy="50%"
-                        innerRadius={45}
-                        outerRadius={75}
-                        paddingAngle={4}
-                        dataKey="value"
-                        strokeWidth={0}
-                      >
-                        {attentionDistData.map((entry, index) => (
-                          <Cell key={`cell-${index}`} fill={entry.color} />
-                        ))}
-                      </Pie>
-                      <RechartsTooltip contentStyle={chartTooltipStyle} />
-                    </PieChart>
-                  </ResponsiveContainer>
-                  <div className="flex flex-wrap justify-center gap-x-4 gap-y-1 mt-2">
-                    {attentionDistData.map((entry) => (
-                      <div key={entry.name} className="flex items-center gap-1.5">
-                        <div
-                          className="w-2.5 h-2.5 rounded-full"
-                          style={{ backgroundColor: entry.color }}
-                        />
-                        <span className="text-xs text-muted-foreground">
-                          {entry.name} ({entry.value})
-                        </span>
-                      </div>
-                    ))}
-                  </div>
-                </div>
-              ) : (
-                <div className="flex items-center justify-center h-[180px] text-muted-foreground text-sm">
-                  No coaches with clients
-                </div>
-              )}
-            </CardContent>
-          </Card>
-        </div>
-      )}
-
-      {/* Search */}
-      <div className="relative max-w-sm">
-        <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-muted-foreground" />
-        <Input
-          placeholder="Search coaches..."
-          value={search}
-          onChange={(e) => setSearch(e.target.value)}
-          className="pl-9"
+      <div className="grid grid-cols-2 gap-3 sm:gap-4 lg:grid-cols-4">
+        <Tile label="Coaches" reads={[coachesRead]} value={() => coaches!.length} />
+        <Tile label="Clients" reads={[clientsRead]} value={() => clients!.length} caption={() => (unassigned() > 0 ? `${unassigned()} without a coach` : undefined)} />
+        <Tile
+          label="Compliance" reads={activity} value={() => <Rate percent={totals().compliance} />}
+          caption={() => (totals().compliance === null ? "No coaches with clients yet" : "Average by coach, last 30 days")}
+        />
+        <Tile
+          label="Retention" reads={[...people, historyRead]} value={() => <Rate percent={totals().retention} />}
+          caption={() => (totals().retention === null ? "No history yet" : "Clients kept, average by coach")}
+        />
+        <Tile
+          label="Needs attention" reads={[...people, ...attention]} value={() => totals().needingAttention} caption="Clients with high attention"
+          tone={() => (totals().needingAttention > 0 ? "danger" : undefined)}
+        />
+        <Tile
+          label="Workout rate" reads={activity} value={() => <Rate percent={totals().workoutRate} />}
+          caption={() => (totals().workoutRate === null ? "No workout days in the last 60 days" : "Average by coach, rest days left out, last 60 days")}
+        />
+        <Tile
+          label="Satisfaction" reads={[...people, weeklyRead]} value={() => <Rate percent={totals().satisfaction} />}
+          caption={() => (totals().satisfaction === null ? "No feedback yet" : "Weekly feedback, average by coach")}
+        />
+        <Tile
+          label="Packages ending" reads={people} value={() => totals().expiring} caption="Clients with a coach, next 30 days"
+          tone={() => (totals().expiring > 0 ? "warning" : undefined)}
         />
       </div>
 
-      {/* Coaches Table */}
-      <div className="rounded-xl border overflow-x-auto">
-        <Table>
-          <TableHeader>
-            <TableRow>
-              <TableHead
-                className="cursor-pointer select-none"
-                onClick={() => handleSort("name")}
-              >
-                <div className="flex items-center gap-1">
-                  Coach <SortIcon field="name" />
-                </div>
-              </TableHead>
-              <TableHead
-                className="text-center cursor-pointer select-none"
-                onClick={() => handleSort("clients")}
-              >
-                <div className="flex items-center justify-center gap-1">
-                  Clients <SortIcon field="clients" />
-                </div>
-              </TableHead>
-              <TableHead
-                className="cursor-pointer select-none"
-                onClick={() => handleSort("compliance")}
-              >
-                <div className="flex items-center gap-1">
-                  Avg Compliance <SortIcon field="compliance" />
-                </div>
-              </TableHead>
-              <TableHead
-                className="hidden md:table-cell cursor-pointer select-none"
-                onClick={() => handleSort("retention")}
-              >
-                <div className="flex items-center gap-1">
-                  Retention <SortIcon field="retention" />
-                </div>
-              </TableHead>
-              <TableHead
-                className="hidden md:table-cell cursor-pointer select-none"
-                onClick={() => handleSort("needsAttention")}
-              >
-                <div className="flex items-center gap-1">
-                  Needs Attention <SortIcon field="needsAttention" />
-                </div>
-              </TableHead>
-              <TableHead
-                className="hidden lg:table-cell cursor-pointer select-none"
-                onClick={() => handleSort("attention")}
-              >
-                <div className="flex items-center gap-1">
-                  Attention Level <SortIcon field="attention" />
-                </div>
-              </TableHead>
-              <TableHead
-                className="hidden lg:table-cell cursor-pointer select-none"
-                onClick={() => handleSort("workoutRate")}
-              >
-                <div className="flex items-center gap-1">
-                  Workout Rate <SortIcon field="workoutRate" />
-                </div>
-              </TableHead>
-              <TableHead
-                className="hidden lg:table-cell cursor-pointer select-none"
-                onClick={() => handleSort("satisfaction")}
-              >
-                <div className="flex items-center gap-1">
-                  Satisfaction <SortIcon field="satisfaction" />
-                </div>
-              </TableHead>
-              <TableHead
-                className="hidden md:table-cell cursor-pointer select-none"
-                onClick={() => handleSort("expiring")}
-              >
-                <div className="flex items-center gap-1">
-                  Expiring <SortIcon field="expiring" />
-                </div>
-              </TableHead>
-              <TableHead className="hidden lg:table-cell">Packages</TableHead>
-              <TableHead className="hidden xl:table-cell">Last Activity</TableHead>
-              <TableHead className="w-[60px]"></TableHead>
-            </TableRow>
-          </TableHeader>
-          <TableBody>
-            {sorted.length === 0 ? (
-              <TableRow>
-                <TableCell colSpan={12} className="text-center py-12 text-muted-foreground">
-                  {search ? `No coaches match "${search}"` : "No coaches found"}
-                </TableCell>
-              </TableRow>
-            ) : (
-              sorted.map(({ coach, metrics, retention }) => (
-                <TableRow
-                  key={coach.id}
-                  className="cursor-pointer hover:bg-muted/50"
-                  onClick={() => handleViewCoach(coach.id)}
-                >
-                  {/* Coach Info */}
-                  <TableCell>
-                    <div>
-                      <p className="font-medium">{coach.full_name || "Unnamed"}</p>
-                      <p className="text-xs text-muted-foreground">{coach.email}</p>
-                    </div>
-                  </TableCell>
-
-                  {/* Total Clients */}
-                  <TableCell className="text-center">
-                    <span className="text-lg font-semibold">{metrics.totalClients}</span>
-                  </TableCell>
-
-                  {/* Avg Compliance with progress bar */}
-                  <TableCell>
-                    {metrics.totalClients > 0 ? (
-                      <div className="flex items-center gap-2.5 min-w-[120px]">
-                        <Progress value={metrics.avgCompliance} className="h-2 flex-1" />
-                        <span className={cn("text-sm font-semibold w-10 text-right", getComplianceColor(metrics.avgCompliance))}>
-                          {metrics.avgCompliance}%
-                        </span>
-                      </div>
-                    ) : (
-                      <span className="text-muted-foreground text-sm">-</span>
-                    )}
-                  </TableCell>
-
-                  {/* Retention */}
-                  <TableCell className="hidden md:table-cell">
-                    {retention.hasData ? (
-                      <Tooltip>
-                        <TooltipTrigger asChild>
-                          <span className={cn("text-sm font-semibold cursor-default", getComplianceColor(retention.rate))}>
-                            {retention.rate}%
-                          </span>
-                        </TooltipTrigger>
-                        <TooltipContent>
-                          <div className="text-xs space-y-0.5">
-                            <p>{retention.currentlyAssigned} current / {retention.totalEverAssigned} ever assigned</p>
-                            {retention.lost > 0 && <p>{retention.lost} client{retention.lost > 1 ? "s" : ""} lost</p>}
-                          </div>
-                        </TooltipContent>
-                      </Tooltip>
-                    ) : (
-                      <Tooltip>
-                        <TooltipTrigger asChild>
-                          <span className="text-muted-foreground text-sm cursor-default">--</span>
-                        </TooltipTrigger>
-                        <TooltipContent>
-                          <p className="text-xs">No history yet. Tracking starts on next claim/unassign.</p>
-                        </TooltipContent>
-                      </Tooltip>
-                    )}
-                  </TableCell>
-
-                  {/* Clients Needing Attention */}
-                  <TableCell className="hidden md:table-cell">
-                    {metrics.totalClients > 0 ? (
-                      metrics.clientsNeedingAttention > 0 ? (
-                        <Badge
-                          variant="outline"
-                          className="text-xs bg-red-500/15 text-red-700 border-red-300"
-                        >
-                          {metrics.clientsNeedingAttention} client{metrics.clientsNeedingAttention > 1 ? "s" : ""}
-                        </Badge>
-                      ) : (
-                        <Badge
-                          variant="outline"
-                          className="text-xs bg-green-500/15 text-green-700 border-green-300"
-                        >
-                          All good
-                        </Badge>
-                      )
-                    ) : (
-                      <span className="text-muted-foreground text-sm">-</span>
-                    )}
-                  </TableCell>
-
-                  {/* Avg Attention Level */}
-                  <TableCell className="hidden lg:table-cell">
-                    {metrics.totalClients > 0 ? (
-                      <Tooltip>
-                        <TooltipTrigger asChild>
-                          <Badge
-                            variant="outline"
-                            className={cn(
-                              "text-[10px] font-semibold cursor-default capitalize",
-                              metrics.avgAttentionLevel === "high" && "bg-red-500/15 text-red-700 border-red-300",
-                              metrics.avgAttentionLevel === "medium" && "bg-amber-500/15 text-amber-700 border-amber-300",
-                              metrics.avgAttentionLevel === "low" && "bg-green-500/15 text-green-700 border-green-300"
-                            )}
-                          >
-                            {metrics.avgAttentionLevel}
-                          </Badge>
-                        </TooltipTrigger>
-                        <TooltipContent>
-                          <p className="text-xs">Score: {metrics.avgAttentionScore} (lower is better)</p>
-                        </TooltipContent>
-                      </Tooltip>
-                    ) : (
-                      <span className="text-muted-foreground text-sm">-</span>
-                    )}
-                  </TableCell>
-
-                  {/* Workout Completion Rate */}
-                  <TableCell className="hidden lg:table-cell">
-                    {metrics.totalClients > 0 && metrics.avgWorkoutRate > 0 ? (
-                      <div className="flex items-center gap-2.5 min-w-[100px]">
-                        <Progress value={metrics.avgWorkoutRate} className="h-2 flex-1" />
-                        <span className={cn("text-sm font-semibold w-10 text-right", getComplianceColor(metrics.avgWorkoutRate))}>
-                          {metrics.avgWorkoutRate}%
-                        </span>
-                      </div>
-                    ) : (
-                      <span className="text-muted-foreground text-sm">-</span>
-                    )}
-                  </TableCell>
-
-                  {/* Client Satisfaction */}
-                  <TableCell className="hidden lg:table-cell">
-                    {metrics.avgSatisfaction !== null ? (
-                      <Tooltip>
-                        <TooltipTrigger asChild>
-                          <Badge
-                            variant="outline"
-                            className={cn(
-                              "text-[10px] font-semibold cursor-default",
-                              metrics.avgSatisfaction >= 75 && "bg-green-500/15 text-green-700 border-green-300",
-                              metrics.avgSatisfaction >= 40 && metrics.avgSatisfaction < 75 && "bg-amber-500/15 text-amber-700 border-amber-300",
-                              metrics.avgSatisfaction < 40 && "bg-red-500/15 text-red-700 border-red-300"
-                            )}
-                          >
-                            {metrics.avgSatisfaction}%
-                          </Badge>
-                        </TooltipTrigger>
-                        <TooltipContent>
-                          <p className="text-xs">From weekly feedback (training progress, nutrition, enjoyment)</p>
-                        </TooltipContent>
-                      </Tooltip>
-                    ) : (
-                      <span className="text-muted-foreground text-sm">-</span>
-                    )}
-                  </TableCell>
-
-                  {/* Expiring Packages */}
-                  <TableCell className="hidden md:table-cell">
-                    {metrics.totalClients > 0 ? (
-                      metrics.expiringPackages > 0 ? (
-                        <Tooltip>
-                          <TooltipTrigger asChild>
-                            <Badge
-                              variant="outline"
-                              className="text-xs bg-amber-500/15 text-amber-700 border-amber-300 cursor-default"
-                            >
-                              {metrics.expiringPackages}
-                            </Badge>
-                          </TooltipTrigger>
-                          <TooltipContent>
-                            <p className="text-xs">{metrics.expiringPackages} client{metrics.expiringPackages > 1 ? "s" : ""} expiring within 30 days</p>
-                          </TooltipContent>
-                        </Tooltip>
-                      ) : (
-                        <span className="text-muted-foreground text-xs">None</span>
-                      )
-                    ) : (
-                      <span className="text-muted-foreground text-sm">-</span>
-                    )}
-                  </TableCell>
-
-                  {/* Package Breakdown */}
-                  <TableCell className="hidden lg:table-cell">
-                    {metrics.totalClients > 0 ? (
-                      <div className="flex items-center gap-1">
-                        {metrics.activePackages.elite > 0 && (
-                          <Badge variant="outline" className={cn("text-[10px]", getPackageBadgeColor("elite"))}>
-                            Elite: {metrics.activePackages.elite}
-                          </Badge>
-                        )}
-                        {metrics.activePackages.standard > 0 && (
-                          <Badge variant="outline" className={cn("text-[10px]", getPackageBadgeColor("standard"))}>
-                            Std: {metrics.activePackages.standard}
-                          </Badge>
-                        )}
-                        {metrics.activePackages.beginner > 0 && (
-                          <Badge variant="outline" className={cn("text-[10px]", getPackageBadgeColor("beginner"))}>
-                            Basic: {metrics.activePackages.beginner}
-                          </Badge>
-                        )}
-                      </div>
-                    ) : (
-                      <span className="text-muted-foreground text-sm">-</span>
-                    )}
-                  </TableCell>
-
-                  {/* Last Activity */}
-                  <TableCell className="hidden xl:table-cell">
-                    <span className="text-xs text-muted-foreground">
-                      {metrics.lastClientCheckIn
-                        ? formatDisplayDate(metrics.lastClientCheckIn)
-                        : "No activity"}
-                    </span>
-                  </TableCell>
-
-                  {/* Actions */}
-                  <TableCell>
-                    <div className="flex items-center gap-1">
-                      <Tooltip>
-                        <TooltipTrigger asChild>
-                          <Button
-                            variant="ghost"
-                            size="icon"
-                            className={cn("h-8 w-8 rounded-full", coach.can_edit_global_templates && "text-primary")}
-                            onClick={(e) => {
-                              e.stopPropagation();
-                              handleToggleTemplatePermission(coach.id, !!coach.can_edit_global_templates);
-                            }}
-                          >
-                            <LayoutTemplate className="w-4 h-4" />
-                          </Button>
-                        </TooltipTrigger>
-                        <TooltipContent>
-                          {coach.can_edit_global_templates ? 'Can edit global templates (click to revoke)' : 'Cannot edit global templates (click to grant)'}
-                        </TooltipContent>
-                      </Tooltip>
-                      <Tooltip>
-                        <TooltipTrigger asChild>
-                          <Button
-                            variant="ghost"
-                            size="icon"
-                            className="h-8 w-8 rounded-full"
-                            onClick={(e) => {
-                              e.stopPropagation();
-                              handleViewCoach(coach.id);
-                            }}
-                          >
-                            <Eye className="w-4 h-4" />
-                          </Button>
-                        </TooltipTrigger>
-                        <TooltipContent>View coach's dashboard</TooltipContent>
-                      </Tooltip>
-                    </div>
-                  </TableCell>
-                </TableRow>
-              ))
-            )}
-          </TableBody>
-        </Table>
+      <div className="grid gap-5 xl:grid-cols-3">
+        <Panel
+          title="Compliance and retention by coach" note="Compliance is over 30 days. Retention is the clients kept of those ever assigned."
+          what="the coaches’ rates" reads={[...activity, historyRead]} className="xl:col-span-2"
+        >
+          {() => (chartRows().length ? (
+            <CoachBars
+              rows={chartRows()}
+              label="Compliance and retention by coach"
+              series={[
+                { key: "compliance", name: "Compliance", colour: INK, value: (r) => r.compliance },
+                { key: "retention", name: "Retention", colour: CORAL, value: (r) => r.retention },
+              ]}
+            />
+          ) : <Empty>No coaches with clients yet</Empty>)}
+        </Panel>
+        <Panel title="Attention levels" note="Coaches with clients, by their clients’ average" what="the attention levels" reads={[...people, ...attention]}>
+          {() => (attentionParts().length ? <StackedBar parts={attentionParts()} /> : <Empty>No coaches with clients yet</Empty>)}
+        </Panel>
       </div>
+
+      {list.status === "failed" ? <CardError what="the coaches" onRetry={list.retry} />
+        : list.status === "loading" ? <CardSkeleton label="Loading the coaches" lines={5} />
+        : (
+          <div className="space-y-3">
+            <SearchBox value={search} onChange={setSearch} label="Search coaches by name or email" className="max-w-sm" />
+            {extra.status === "failed" ? (
+              <div role="alert" className="flex flex-wrap items-center gap-x-3 gap-y-1 text-sm">
+                <span className="text-danger">Couldn't load some of the coaches’ numbers</span>
+                <Button type="button" size="sm" variant="secondary" className="min-h-11 sm:min-h-9" onClick={extra.retry}>Retry</Button>
+              </div>
+            ) : null}
+            {sorted.length === 0 ? (
+              <p className={cn(CARD, "text-sm [overflow-wrap:anywhere]")}>{search ? `No coaches match "${search}"` : "No coaches yet"}</p>
+            ) : wide ? <CoachTable {...listProps} /> : <CoachCards {...listProps} />}
+          </div>
+        )}
     </div>
   );
 }

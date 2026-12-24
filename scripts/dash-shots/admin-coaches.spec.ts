@@ -1,0 +1,221 @@
+/** The admin's Coaches page: the writes that give people rights, its numbers, sorting, and what fails or has not arrived. */
+import { expect, test, type Page, type Route } from '@playwright/test';
+import { fakeSupabase, type FakeWrite } from './fake-supabase';
+import { COACH_ID, NOW, authSession, type Row } from './fixtures';
+import { pageErrors } from './page-errors';
+
+const PATH = '/admin/coaches';
+let errors: string[];
+let writes: FakeWrite[];
+let tables: Record<string, Row[]>;
+
+test.beforeEach(async ({ page }) => {
+  errors = await pageErrors(page);
+  await page.clock.setFixedTime(NOW);
+  await page.setViewportSize({ width: 1440, height: 900 });
+  const fake = await fakeSupabase(page, 'admin');
+  writes = fake.writes;
+  tables = fake.tables;
+  await page.addInitScript((session) => localStorage.setItem('sb-preview-auth-token', JSON.stringify(session)), authSession('admin'));
+});
+// The table needs 1440; narrower screens have cards.
+test.afterEach(() => { expect(errors).toEqual([]); });
+
+const main = (page: Page) => page.getByRole('main');
+const table = (page: Page) => main(page).getByRole('table', { name: 'Coaches' });
+const row = (page: Page, name: string) => table(page).getByRole('row').filter({ hasText: name });
+const value = (page: Page, label: string) => main(page).getByRole('group', { name: label, exact: true }).getByTestId('tile-value');
+const names = (page: Page) => table(page).locator('tbody th span.block.font-semibold').first();
+const order = (page: Page) => table(page).locator('tbody th span.block.font-semibold').allTextContents();
+
+/** Refuses the reads whose address matches, until the returned call. */
+async function failing(page: Page, pattern: RegExp) {
+  const match = (url: URL) => url.hostname === 'preview.invalid' && pattern.test(url.pathname + url.search);
+  const answer = (route: Route) => (route.request().method() === 'OPTIONS' ? route.fallback() : route.abort('failed'));
+  await page.route(match, answer);
+  return () => page.unroute(match, answer);
+}
+
+const addRequest = () => {
+  tables.users = [...tables.users, { id: 'asks', role: 'client', coach_id: null, full_name: 'Nisha Pillai', email: 'nisha.pillai@example.invalid', profile_data: { requested_role: 'coach', goal: 'Coach others' } }];
+};
+
+const NUMBERS: [string, string][] = [
+  ['Coaches', '3'], ['Clients', '14'], ['Compliance', '72%Fair'], ['Retention', '100%Good'],
+  ['Needs attention', '4'], ['Workout rate', '100%Good'], ['Satisfaction', '90%Good'], ['Packages ending', '3'],
+];
+const expectNumbers = async (page: Page) => { for (const [label, number] of NUMBERS) await expect(value(page, label)).toHaveText(number); };
+
+test('the numbers, the charts’ words and each coach’s row', async ({ page }) => {
+  await page.goto(PATH);
+  await expect(main(page).getByRole('heading', { level: 1, name: 'Coaches' })).toBeVisible();
+  await expect(main(page)).toContainText('3 coaches · 14 clients');
+  await expectNumbers(page);
+  await expect(main(page).getByRole('img', { name: /^Compliance and retention by coach/ })).toHaveAccessibleName(/Meera Joshi\. Compliance: 79%, Retention: 100%/);
+  await expect(main(page).getByRole('region', { name: 'Attention levels' }).getByRole('listitem')).toHaveText(['Low (good) 2 · 67%', 'Medium 1 · 33%']);
+  const riya = row(page, 'Riya Menon');
+  await expect(riya).toContainText('Can edit shared templates');
+  await expect(riya).toContainText('8 of 8 ever assigned');
+  await expect(riya).toContainText('3 clients');
+  await expect(riya).toContainText('MediumScore 25, lower is better');
+  await expect(row(page, 'Dev Patel')).toContainText('Own templates only');
+  await expect(main(page).getByRole('heading', { name: /Coach requests/ })).toHaveCount(0);
+  expect(writes).toEqual([]);
+});
+
+test('approving a request makes them a coach and drops only the request', async ({ page }) => {
+  addRequest();
+  await page.goto(PATH);
+  const requests = main(page).getByRole('region', { name: 'Coach requests (1)' });
+  await expect(requests).toContainText('Waiting for approval');
+  await expect(requests).toContainText('nisha.pillai@example.invalid');
+  await requests.getByRole('button', { name: 'Make coach' }).click();
+  await expect.poll(() => writes).toEqual([{ table: 'users', method: 'PATCH', body: { role: 'coach', profile_data: { goal: 'Coach others' } } }]);
+  expect(tables.users.filter((u) => u.role === 'coach')).toHaveLength(4);
+  expect(tables.users.find((u) => u.id === 'asks')!.role).toBe('coach');
+  await expect(requests).toHaveCount(0);
+  await expect(row(page, 'Nisha Pillai')).toBeVisible();
+});
+
+test('the shared-template permission is switched for that coach only, and back', async ({ page }) => {
+  await page.goto(PATH);
+  await row(page, 'Riya Menon').getByRole('button', { name: 'Stop shared editing for Riya Menon' }).click();
+  await expect.poll(() => writes).toEqual([{ table: 'users', method: 'PATCH', body: { can_edit_global_templates: false } }]);
+  expect(tables.users.filter((u) => u.role === 'coach' && u.can_edit_global_templates)).toHaveLength(0);
+  await expect(row(page, 'Riya Menon')).toContainText('Own templates only');
+  await row(page, 'Dev Patel').getByRole('button', { name: 'Allow shared editing for Dev Patel' }).click();
+  await expect(row(page, 'Dev Patel')).toContainText('Can edit shared templates');
+  expect(writes[1]).toEqual({ table: 'users', method: 'PATCH', body: { can_edit_global_templates: true } });
+  expect(tables.users.filter((u) => u.role === 'coach' && u.can_edit_global_templates).map((u) => u.full_name)).toEqual(['Dev Patel']);
+  await expect(page).toHaveURL(new RegExp(`${PATH}$`));
+});
+
+for (const [how, open] of [
+  ['the button, by keyboard', (page: Page) => row(page, 'Riya Menon').getByRole('button', { name: 'View as coach Riya Menon' }).press('Enter')],
+  ['the row', (page: Page) => row(page, 'Riya Menon').getByRole('cell').first().click()],
+] as const) {
+  test(`view as coach from ${how}`, async ({ page }) => {
+    await page.goto(PATH);
+    await open(page);
+    await expect(page).toHaveURL(/\/coach\/today$/);
+    expect(await page.evaluate(() => sessionStorage.getItem('dawnage_viewed_coach_id'))).toBe(COACH_ID);
+    expect(writes).toEqual([]);
+  });
+}
+
+test('sorting from the headers, and search', async ({ page }) => {
+  await page.goto(PATH);
+  await expect(names(page)).toHaveText('Riya Menon');
+  const head = (name: string) => table(page).getByRole('columnheader', { name });
+  await expect(head('Clients')).toHaveAttribute('aria-sort', 'descending');
+  await head('Coach').getByRole('button').click();
+  await expect(head('Coach')).toHaveAttribute('aria-sort', 'descending');
+  expect(await order(page)).toEqual(['Riya Menon', 'Meera Joshi', 'Dev Patel']);
+  await head('Coach').getByRole('button').press('Enter');
+  await expect(head('Coach')).toHaveAttribute('aria-sort', 'ascending');
+  expect(await order(page)).toEqual(['Dev Patel', 'Meera Joshi', 'Riya Menon']);
+  await table(page).getByRole('button', { name: 'Compliance' }).click();
+  expect(await order(page)).toEqual(['Meera Joshi', 'Dev Patel', 'Riya Menon']);
+  await table(page).getByRole('button', { name: 'Needs attention' }).click();
+  expect((await order(page))[0]).toBe('Riya Menon');
+  await main(page).getByRole('searchbox', { name: 'Search coaches by name or email' }).fill('dev.patel@');
+  expect(await order(page)).toEqual(['Dev Patel']);
+  await main(page).getByRole('searchbox').fill('nobody');
+  await expect(main(page)).toContainText('No coaches match "nobody"');
+});
+
+test('a coach without clients or history has “–”, not 0', async ({ page }) => {
+  tables.users = [...tables.users, { id: 'new', role: 'coach', coach_id: null, full_name: 'Omar Sheikh', email: 'omar.sheikh@example.invalid' }];
+  await page.goto(PATH);
+  const cells = row(page, 'Omar Sheikh').getByRole('cell');
+  await expect(cells.nth(1)).toHaveText('–');
+  await expect(cells.nth(2)).toHaveText('–No history yet');
+  await expect(cells.nth(3)).toHaveText('–');
+  await expect(value(page, 'Compliance')).toHaveText('72%Fair');
+});
+
+test('no history at all: retention is “–” with the reason', async ({ page }) => {
+  tables.coach_client_history = [];
+  await page.goto(PATH);
+  await expect(value(page, 'Retention')).toHaveText('–');
+  await expect(main(page).getByRole('group', { name: 'Retention' })).toContainText('No history yet');
+  await expect(main(page).getByRole('img', { name: /^Compliance and retention/ })).toHaveAccessibleName(/Compliance: 79%, Retention: –/);
+});
+
+test('no feedback yet: satisfaction is “–” with the reason', async ({ page }) => {
+  tables.weekly_check_ins = [];
+  await page.goto(PATH);
+  await expect(value(page, 'Satisfaction')).toHaveText('–');
+  await expect(main(page).getByRole('group', { name: 'Satisfaction' })).toContainText('No feedback yet');
+});
+
+test('check-ins that can’t be read are not 0, and come back with Retry', async ({ page }) => {
+  const mend = await failing(page, /\/rest\/v1\/daily_check_ins/);
+  await page.goto(PATH);
+  for (const label of ['Compliance', 'Needs attention', 'Workout rate']) {
+    await expect(value(page, label)).toContainText('–');
+    await expect(value(page, label)).not.toContainText(/\d/);
+  }
+  await expect(value(page, 'Retention')).toHaveText('100%Good');
+  await expect(main(page)).toContainText('Couldn\'t load the coaches’ rates');
+  await expect(main(page)).toContainText('Couldn\'t load some of the coaches’ numbers');
+  await expect(row(page, 'Riya Menon').getByRole('cell').nth(1)).toHaveText('–');
+  await expect(row(page, 'Riya Menon').getByRole('cell').nth(5)).toHaveText('–');
+  await mend();
+  await main(page).getByRole('button', { name: 'Retry compliance' }).click();
+  await expectNumbers(page);
+  await expect(row(page, 'Riya Menon')).toContainText('3 clients');
+  await expect(main(page).getByRole('img', { name: /^Compliance and retention/ })).toBeVisible();
+  await expect(main(page)).not.toContainText('Couldn\'t load');
+});
+
+test('coaches that can’t be read are not “no coaches”, and come back with Retry', async ({ page }) => {
+  const mend = await failing(page, /\/rest\/v1\/users\?.*role=eq\.coach/);
+  await page.goto(PATH);
+  await expect(value(page, 'Coaches')).toContainText('–');
+  await expect(main(page)).toContainText('Couldn\'t load the coaches');
+  await expect(table(page)).toHaveCount(0);
+  await expect(main(page)).not.toContainText(/No coaches|0 coaches/);
+  await mend();
+  await main(page).getByRole('button', { name: 'Retry coaches' }).click();
+  await expectNumbers(page);
+  await expect(table(page).getByRole('row')).toHaveCount(4);
+});
+
+test('reads waiting for a connection show no numbers', async ({ page }) => {
+  await page.goto('/coach/templates');
+  await expect(page.getByRole('navigation').getByRole('link', { name: 'Coaches' })).toBeVisible();
+  await page.evaluate(() => window.dispatchEvent(new Event('offline')));
+  await page.getByRole('navigation').getByRole('link', { name: 'Coaches' }).click();
+  await expect(main(page).getByRole('heading', { level: 1, name: 'Coaches' })).toBeVisible();
+  await expect(main(page).getByRole('status', { name: 'Loading the coaches', exact: true })).toBeVisible();
+  for (const label of ['Coaches', 'Compliance', 'Needs attention']) await expect(value(page, label)).not.toContainText(/\d/);
+  await expect(main(page)).not.toContainText(/No coaches|0 coaches/);
+  await page.evaluate(() => window.dispatchEvent(new Event('online')));
+  await expectNumbers(page);
+});
+
+test('the table fits its box at 1440, so no action is off screen', async ({ page }) => {
+  await page.goto(PATH);
+  await expect(row(page, 'Riya Menon')).toContainText('3 clients');
+  expect(await table(page).evaluate((t) => t.parentElement!.scrollWidth - t.parentElement!.clientWidth)).toBe(0);
+});
+
+test('a phone: cards, 44px buttons, sorting from a list, nothing scrolls sideways', async ({ page }) => {
+  addRequest();
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto(PATH);
+  await expect(main(page).getByRole('article', { name: 'Riya Menon' })).toContainText('8 of 8 ever assigned');
+  await expect(table(page)).toHaveCount(0);
+  await main(page).getByRole('combobox', { name: 'Sort by' }).selectOption('name');
+  await expect(main(page).getByRole('article').first()).toHaveAttribute('aria-label', 'Riya Menon');
+  await main(page).getByRole('button', { name: 'Descending order. Turn it round' }).click();
+  await expect(main(page).getByRole('article').first()).toHaveAttribute('aria-label', 'Dev Patel');
+  for (const name of ['Make coach', 'View as coach Riya Menon', 'Stop shared editing for Riya Menon']) {
+    expect((await main(page).getByRole('button', { name }).boundingBox())!.height).toBeGreaterThanOrEqual(44);
+  }
+  const overflow = await page.evaluate(() => document.querySelector('main')!.scrollWidth - document.querySelector('main')!.clientWidth);
+  expect(overflow).toBe(0);
+  await main(page).getByRole('article', { name: 'Riya Menon' }).getByRole('button', { name: 'View as coach Riya Menon' }).click();
+  await expect(page).toHaveURL(/\/coach\/today$/);
+});

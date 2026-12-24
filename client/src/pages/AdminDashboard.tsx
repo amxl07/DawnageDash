@@ -1,9 +1,8 @@
 import { useQuery } from "@tanstack/react-query";
-import { useMemo, useCallback, type ReactNode } from "react";
+import { useMemo, useCallback } from "react";
 import { format, parseISO } from "date-fns";
 import {
   Bar,
-  BarChart,
   CartesianGrid,
   ComposedChart,
   Line,
@@ -15,9 +14,9 @@ import {
 } from "recharts";
 import { Link, useLocation } from "wouter";
 import { PageHeader } from "@/components/dash/PageHeader";
-import { StatTile, type StatTileProps } from "@/components/dash/StatTile";
-import { StatusChip } from "@/components/dash/StatusChip";
-import { CardError, CardSkeleton, OverviewCard, PartError } from "@/components/overview/OverviewCard";
+import { CoachBars, CORAL, GREY, GRID, INK, Legend, StackedBar, TICK, Tip } from "@/components/admin/charts";
+import { Empty, Panel, Pending, Rate, readState, Tile, type Read } from "@/components/admin/reads";
+import { PartError } from "@/components/overview/OverviewCard";
 import { Button } from "@/components/ui/button";
 import { useAuth } from "@/contexts/AuthContext";
 import { useToday } from "@/hooks/useToday";
@@ -42,115 +41,10 @@ import {
   coachName,
   hasWorkoutDays,
   packageShares,
-  rateTone,
   type PackageShare,
 } from "@/lib/admin-overview";
 import { calculateCompliance } from "@/lib/coach-utils";
 import { cn } from "@/lib/utils";
-
-const INK = "hsl(var(--chart-1))";
-const CORAL = "hsl(var(--brand))";
-const GREY = "hsl(var(--muted-foreground))";
-const TICK = { fill: GREY, fontSize: 12 };
-const GRID = { stroke: GREY, strokeOpacity: 0.4 };
-
-/** What a part of the page needs of a read. */
-interface Read { data: unknown; isError: boolean; refetch: () => unknown }
-
-/** A part of the page has its numbers only with every read it needs: one that failed, or has not arrived, is not 0. */
-function readState(reads: Read[]) {
-  const failed = reads.filter((r) => r.isError && r.data === undefined);
-  return {
-    status: failed.length ? "failed" as const : reads.some((r) => r.data === undefined) ? "loading" as const : "ready" as const,
-    retry: () => failed.forEach((r) => void r.refetch()),
-  };
-}
-
-interface TileProps {
-  label: string;
-  reads: Read[];
-  /** Read only once every read has arrived. */
-  value: () => ReactNode;
-  caption?: string;
-  tone?: () => StatTileProps["tone"];
-}
-
-function Tile({ label, reads, value, caption, tone }: TileProps) {
-  const { status, retry } = readState(reads);
-  const shown = status === "ready" ? value()
-    : status === "loading" ? <span role="status" aria-label="Loading" className="inline-block h-9 w-16 animate-pulse rounded-md bg-secondary align-middle" />
-    : (
-      <span className="flex flex-wrap items-center gap-x-3">
-        –
-        <Button type="button" size="sm" variant="secondary" onClick={retry}>Retry</Button>
-      </span>
-    );
-  return (
-    <div role="group" aria-label={label} className="grid min-w-0">
-      <StatTile
-        label={label}
-        value={<span data-testid="tile-value">{shown}</span>}
-        caption={status === "failed" ? "Couldn't load" : caption}
-        tone={status === "ready" ? tone?.() : undefined}
-      />
-    </div>
-  );
-}
-
-/** A percentage with its word, or "–" where there is nothing to work it out from. */
-function Rate({ percent }: { percent: number | null }) {
-  if (percent === null) return <>–</>;
-  const { tone, label } = rateTone(percent);
-  return (
-    <span className="flex flex-wrap items-center gap-x-2">
-      {percent}%
-      <StatusChip tone={tone} label={label} className="font-sans" />
-    </span>
-  );
-}
-
-interface PanelProps {
-  title: string;
-  note?: ReactNode;
-  /** What couldn't be loaded, in words. */
-  what: string;
-  reads: Read[];
-  className?: string;
-  children: () => ReactNode;
-}
-
-function Panel({ title, note, what, reads, className, children }: PanelProps) {
-  const { status, retry } = readState(reads);
-  if (status === "failed") return <CardError what={what} onRetry={retry} className={className} />;
-  if (status === "loading") return <CardSkeleton label={`Loading ${what}`} lines={5} className={className} />;
-  return <OverviewCard title={title} note={note} className={className}>{children()}</OverviewCard>;
-}
-
-const Empty = ({ children }: { children: ReactNode }) => <p className="text-sm text-muted-foreground">{children}</p>;
-
-function Tip({ title, lines }: { title: string; lines: string[] }) {
-  return (
-    <div className="rounded-md bg-popover px-3 py-2 text-xs text-popover-foreground shadow-float">
-      <p className="font-semibold">{title}</p>
-      {lines.map((line) => <p key={line}>{line}</p>)}
-    </div>
-  );
-}
-
-function Legend({ items }: { items: { name: string; colour: string; line?: boolean }[] }) {
-  return (
-    <ul aria-label="Legend" className="flex flex-wrap gap-x-4 gap-y-1 text-xs text-muted-foreground">
-      {items.map((item) => (
-        <li key={item.name} className="flex items-center gap-1.5">
-          <svg width="16" height="10" aria-hidden="true">
-            <rect x="0" y={item.line ? 3.5 : 0} width="16" height={item.line ? 3 : 10} rx="1.5" fill={item.colour} />
-          </svg>
-          {item.name}
-        </li>
-      ))}
-    </ul>
-  );
-}
 
 const dayMonth = (iso: string) => format(parseISO(iso), "d MMM");
 const monthYear = (iso: string) => format(parseISO(iso), "MMM yyyy");
@@ -191,58 +85,23 @@ const PACKAGE_FILL: Record<PackageShare["name"], string> = {
 
 function Packages({ shares }: { shares: PackageShare[] }) {
   if (!shares.length) return <Empty>No clients yet</Empty>;
-  return (
-    <>
-      <div aria-hidden="true" className="flex h-4 w-full gap-0.5 overflow-hidden rounded-full">
-        {shares.map((s) => <span key={s.name} className={cn("h-full", PACKAGE_FILL[s.name])} style={{ width: `${s.share}%` }} />)}
-      </div>
-      <ul className="space-y-2 text-sm tabular-nums">
-        {shares.map((s) => (
-          <li key={s.name} className="flex items-center gap-2">
-            <span aria-hidden="true" className={cn("h-3 w-3 shrink-0 rounded-full", PACKAGE_FILL[s.name])} />
-            {s.name} {s.count} · {s.share}%
-          </li>
-        ))}
-      </ul>
-    </>
-  );
+  return <StackedBar parts={shares.map((s) => ({ ...s, fill: PACKAGE_FILL[s.name] }))} />;
 }
 
 interface CoachRates { coachId: string; name: string; compliance: number; workoutRate: number | null }
 
 function CoachRatesChart({ rows, onView }: { rows: CoachRates[]; onView: (coachId: string) => void }) {
   if (!rows.length) return <Empty>No coaches with clients yet</Empty>;
-  const nameOf = (id: string) => rows.find((r) => r.coachId === id)?.name ?? "";
-  const bar = {
-    cursor: "pointer",
-    radius: [0, 4, 4, 0] as [number, number, number, number],
-    isAnimationActive: false,
-    onClick: (data: { coachId?: string }) => { if (data?.coachId) onView(data.coachId); },
-  };
   return (
-    <>
-      <Legend items={[{ name: "Compliance", colour: INK }, { name: "Workout rate", colour: CORAL }]} />
-      <div className="w-full min-w-0" style={{ height: Math.max(180, rows.length * 56 + 32) }}>
-        <ResponsiveContainer width="100%" height="100%">
-          <BarChart data={rows} layout="vertical" margin={{ top: 0, right: 16, bottom: 0, left: 0 }} barGap={2} barSize={14}>
-            <CartesianGrid horizontal={false} {...GRID} />
-            <XAxis type="number" domain={[0, 100]} ticks={[0, 25, 50, 75, 100]} tick={TICK} tickLine={false} axisLine={false} tickFormatter={(v: number) => `${v}%`} />
-            <YAxis type="category" dataKey="coachId" width={104} tick={TICK} tickLine={false} axisLine={false} tickFormatter={nameOf} interval={0} />
-            <Tooltip
-              cursor={{ fill: GREY, fillOpacity: 0.1 }}
-              content={({ active, payload }) => {
-                const row = payload?.[0]?.payload as CoachRates | undefined;
-                return active && row ? (
-                  <Tip title={row.name} lines={[`Compliance: ${row.compliance}%`, `Workout rate: ${row.workoutRate === null ? "–" : `${row.workoutRate}%`}`]} />
-                ) : null;
-              }}
-            />
-            <Bar dataKey="compliance" fill={INK} {...bar} />
-            <Bar dataKey="workoutRate" fill={CORAL} {...bar} />
-          </BarChart>
-        </ResponsiveContainer>
-      </div>
-    </>
+    <CoachBars
+      rows={rows}
+      label="Compliance and workout rate by coach"
+      onView={onView}
+      series={[
+        { key: "compliance", name: "Compliance", colour: INK, value: (r) => r.compliance },
+        { key: "workoutRate", name: "Workout rate", colour: CORAL, value: (r) => r.workoutRate },
+      ]}
+    />
   );
 }
 
@@ -294,7 +153,7 @@ function WorkloadList({ rows, history, onView }: { rows: Workload[]; history: Re
   if (!rows.length) return <Empty>No coaches yet</Empty>;
   const percent = (value: number | null) => (value === null ? "–" : `${value}%`);
   const retention = (row: Workload) => (status === "loading"
-    ? <span role="status" aria-label="Loading" className="inline-block h-4 w-10 animate-pulse rounded-md bg-secondary align-middle" />
+    ? <Pending />
     : percent(status === "failed" ? null : row.retention));
   return (
     <>
@@ -464,7 +323,7 @@ export default function AdminDashboard() {
         <Tile label="Unassigned" reads={people} value={() => unassigned} caption="Waiting for a coach" tone={() => (unassigned > 0 ? "warning" : undefined)} />
         <Tile label="Check-ins today" reads={activity} value={() => checkInsOn(checkIns, today)} />
         <Tile label="New clients" reads={people} value={recentSignups} caption="Last 30 days" />
-        <Tile label="Compliance" reads={activity} value={() => <Rate percent={avgCompliance()} />} caption="Check-ins in the last 30 days" />
+        <Tile label="Compliance" reads={activity} value={() => <Rate percent={avgCompliance()} />} caption="Clients with a coach, last 30 days" />
         <Tile
           label="Workout rate" reads={activity} caption="Workouts done, rest days left out, last 60 days"
           value={() => <Rate percent={hasWorkoutDays(checkIns) ? calculateWorkoutCompletionRate(checkIns) : null} />}

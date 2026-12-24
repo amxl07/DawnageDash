@@ -137,6 +137,14 @@ export const ROUTES: Route[] = [
   { name: '10-profile', path: '/profile', role: 'coach', viewedUserId: ASHA_ID, waitFor: /Asha Rao/ },
   { name: '11-admin-dashboard', path: '/admin/dashboard', role: 'admin', waitFor: 'Riya Menon', settleMs: 1800 },
   { name: '12-admin-coaches', path: '/admin/coaches', role: 'admin', waitFor: 'Riya Menon' },
+  {
+    name: '51-admin-coach-requests', path: '/admin/coaches', role: 'admin', waitFor: 'Waiting for approval',
+    data: (tables) => {
+      tables.users = [...tables.users, ...['Nisha Pillai', 'Farhan Qadri'].map((full_name, n): Row => ({
+        id: `asks-${n}`, role: 'client', coach_id: null, full_name, email: `request.${n + 1}@example.invalid`, profile_data: { requested_role: 'coach' },
+      }))];
+    },
+  },
   { name: '13-admin-clients', path: '/admin/clients', role: 'admin', waitFor: 'Vikram Shah' },
   { name: '14-admin-business', path: '/admin/business', role: 'admin', waitFor: /Business|Revenue/i },
   { name: '15-admin-payouts', path: '/admin/payouts', role: 'admin', waitFor: /Payout/i },

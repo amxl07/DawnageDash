@@ -17,6 +17,18 @@ const PACKAGES = [
 ] as const;
 export type PackageShare = { name: (typeof PACKAGES)[number]["name"]; count: number; share: number };
 
+/** Whole percentages of the total that add up to 100; all 0 when there is nothing to share. */
+export function wholeShares(counts: number[]): number[] {
+  const total = counts.reduce((sum, count) => sum + count, 0);
+  const exact = counts.map((count) => (total ? (count * 100) / total : 0));
+  const shares = exact.map(Math.floor);
+  // What rounding down left over goes to those that lost the most by it.
+  const byRemainder = exact.map((value, i) => ({ i, rest: value - shares[i] })).sort((a, b) => b.rest - a.rest);
+  const left = total ? 100 - shares.reduce((a, b) => a + b, 0) : 0;
+  for (const { i } of byRemainder.slice(0, left)) shares[i] += 1;
+  return shares;
+}
+
 /** Clients by package, without the empty ones. The shares are whole and add up to 100. */
 export function packageShares(clients: { package_type?: string | null }[]): PackageShare[] {
   const counts = PACKAGES.map(() => 0);
@@ -24,12 +36,7 @@ export function packageShares(clients: { package_type?: string | null }[]): Pack
     const found = PACKAGES.findIndex((p) => (p.raw as readonly string[]).includes(client.package_type ?? ""));
     counts[found < 0 ? PACKAGES.length - 1 : found] += 1;
   }
-  const exact = counts.map((count) => (clients.length ? (count * 100) / clients.length : 0));
-  const shares = exact.map(Math.floor);
-  // What rounding down left over goes to those that lost the most by it.
-  const byRemainder = exact.map((value, i) => ({ i, rest: value - shares[i] })).sort((a, b) => b.rest - a.rest);
-  const left = clients.length ? 100 - shares.reduce((a, b) => a + b, 0) : 0;
-  for (const { i } of byRemainder.slice(0, left)) shares[i] += 1;
+  const shares = wholeShares(counts);
   return PACKAGES.map((p, i) => ({ name: p.name, count: counts[i], share: shares[i] })).filter((p) => p.count > 0);
 }
 
