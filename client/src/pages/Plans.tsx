@@ -30,10 +30,11 @@ import {
   WORKOUT_HIERARCHY, BEGINNER_GYM_DAYS,
   WORKOUT_TYPE_LABELS, SUB_CATEGORY_LABELS,
 } from "@/lib/workout-constants";
+import { pickTemplate, templateLine } from "@/lib/workout-templates";
 
 
 
-// Deduplicate rows by day_number, keeping the most recent entry (last by id/created_at)
+// The client's own rows: one per day_number, the one with the higher id
 function deduplicateByDayNumber(rows: any[]): any[] {
   const seen = new Map<number, any>();
   for (const row of rows) {
@@ -210,6 +211,27 @@ export default function Plans({ section }: { section?: 'training' } = {}) {
       const { data: userPlans, error: userError } = await userQuery.order('day_number', { ascending: true });
       if (userError) throw userError;
 
+      // A template's days, with the words that say which template it is.
+      const templateDays = (rows: any[], shared: boolean, idPrefix: string) => {
+        const pick = pickTemplate(rows);
+        const from = templateLine(pick, shared);
+        return pick.days.map(plan => {
+          const exercises = plan.exercises ? JSON.parse(plan.exercises) : [];
+          const exercisesWithIds = exercises.map((ex: any, idx: number) => ({
+            ...ex,
+            id: ex.id || `${idPrefix}-${plan.id}-${idx}`
+          }));
+          return {
+            id: plan.id,
+            dayNumber: plan.day_number,
+            focus: plan.focus || '',
+            exercises: exercisesWithIds,
+            isTemplate: true,
+            from,
+          };
+        });
+      };
+
       // If user has custom plans, return those (deduplicated by day_number)
       if (userPlans && userPlans.length > 0) {
         const deduped = deduplicateByDayNumber(userPlans);
@@ -225,6 +247,7 @@ export default function Plans({ section }: { section?: 'training' } = {}) {
             focus: plan.focus || '',
             exercises: exercisesWithIds,
             isTemplate: false,
+            from: undefined,
           };
         });
       }
@@ -248,23 +271,7 @@ export default function Plans({ section }: { section?: 'training' } = {}) {
         const { data: coachTemplates, error: coachError } = await coachQuery.order('day_number', { ascending: true });
         if (coachError) throw coachError;
 
-        if (coachTemplates && coachTemplates.length > 0) {
-          const dedupedCoach = deduplicateByDayNumber(coachTemplates);
-          return dedupedCoach.map(plan => {
-            const exercises = plan.exercises ? JSON.parse(plan.exercises) : [];
-            const exercisesWithIds = exercises.map((ex: any, idx: number) => ({
-              ...ex,
-              id: ex.id || `coach-tpl-ex-${plan.id}-${idx}`
-            }));
-            return {
-              id: plan.id,
-              dayNumber: plan.day_number,
-              focus: plan.focus || '',
-              exercises: exercisesWithIds,
-              isTemplate: true,
-            };
-          });
-        }
+        if (coachTemplates && coachTemplates.length > 0) return templateDays(coachTemplates, false, 'coach-tpl-ex');
       }
 
       // Third: Fall back to global templates
@@ -285,22 +292,7 @@ export default function Plans({ section }: { section?: 'training' } = {}) {
       const { data: templates, error: templateError } = await templateQuery.order('day_number', { ascending: true });
       if (templateError) throw templateError;
 
-      // Deduplicate templates by day_number as well
-      const dedupedTemplates = deduplicateByDayNumber(templates || []);
-      return dedupedTemplates.map(plan => {
-        const exercises = plan.exercises ? JSON.parse(plan.exercises) : [];
-        const exercisesWithIds = exercises.map((ex: any, idx: number) => ({
-          ...ex,
-          id: ex.id || `tpl-ex-${plan.id}-${idx}`
-        }));
-        return {
-          id: plan.id,
-          dayNumber: plan.day_number,
-          focus: plan.focus || '',
-          exercises: exercisesWithIds,
-          isTemplate: true,
-        };
-      });
+      return templateDays(templates || [], true, 'tpl-ex');
     },
     enabled: !!targetUserId && isSelectionComplete,
   });
@@ -658,7 +650,10 @@ export default function Plans({ section }: { section?: 'training' } = {}) {
         ) : !workoutPlans ? (
           <CardSkeleton label="Loading the training plan" lines={5} />
         ) : (
-          // EditableWorkoutPlan now uses AuthContext internally for user ID
+          <>
+          {/* Which template these days are: for the coach and the admin, not on a client's own page. */}
+          {(isCoach || isAdmin) && workoutPlans[0]?.from ? <p className="text-sm text-muted-foreground">{workoutPlans[0].from}</p> : null}
+          {/* EditableWorkoutPlan now uses AuthContext internally for user ID */}
           <EditableWorkoutPlan
             initialPlan={workoutPlans.length > 0 ? workoutPlans : defaultWorkoutPlan}
             level={level}
@@ -670,6 +665,7 @@ export default function Plans({ section }: { section?: 'training' } = {}) {
               queryClient.invalidateQueries({ queryKey: ['workoutPlans'] });
             }}
           />
+          </>
         )}
       </>
     );

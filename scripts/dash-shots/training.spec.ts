@@ -1,6 +1,6 @@
 /** A client's Training tab: the plan, the notes and the logged workouts, what a coach can do with them, what fails, and the client's own page. */
 import { expect, test, type Page } from '@playwright/test';
-import { ASHA_ID, PRIYA_ID, authSession } from './fixtures';
+import { ASHA_ID, COACH_ID, PRIYA_ID, authSession } from './fixtures';
 import { coachPage } from './meal-page';
 import { FAKE_SUPABASE } from './fake-supabase';
 
@@ -381,4 +381,55 @@ test('a client’s own page: the plan and notes to read, with nothing to change'
   await expect(plan(page).getByRole('combobox')).toHaveCount(0);
   await expect(page.getByRole('button', { name: /edit|confirm|copy|save/i })).toHaveCount(0);
   await expect(page.getByTestId('tab-meal')).toBeVisible();
+});
+
+/** A second template for Intermediate, Gym Workout, 4 days: saved before the newest one, its ids above and below that one's. */
+const templateRows = (name: string | null, coachId: string | null, savedOn: string, ids: number[]) => ids.map((id, n) => ({
+  id: `00000000-0000-4000-8000-${String(id).padStart(12, '0')}`, coach_id: coachId, template_name: name, level: 'Intermediate', workout_type: 'GYM_WORKOUT', sub_category: null,
+  days_per_week: 4, day_number: n + 1, focus: `${name ?? 'Unnamed'} ${n + 1}`, exercises: JSON.stringify([{ name: `${name ?? 'Unnamed'} move ${n + 1}`, sets: 3, reps: '10' }]), created_at: savedOn,
+}));
+
+test('two templates for one choice: every day is the newest one’s, the tab says which, and Confirm writes only those', async ({ page }) => {
+  coach.allow('users', 'workout_plans');
+  coach.tables.workout_templates = [
+    ...templateRows('Older split', COACH_ID, '2026-10-01T09:00:00+00:00', [999999999991, 2, 999999999993, 4]),
+    ...templateRows('Newest split', COACH_ID, '2026-12-01T09:00:00+00:00', [1, 999999999992, 3, 999999999994]),
+  ];
+  await page.goto(tab);
+  await expect(plan(page)).not.toContainText('From ');   // Asha's own rows come from no template
+  await another(page);
+  for (const n of [1, 2, 3, 4]) await expect(day(page, n)).toContainText(`Newest split ${n}`);
+  await expect(plan(page).getByText('From your template “Newest split”. You have 1 other for this choice under Templates.', { exact: true })).toBeVisible();
+  await confirmPlan(page).click();
+  await expect(page.getByText('Asha now follows this plan.', { exact: true })).toBeVisible();
+  expect(names(coach.writes[2].body)).toEqual([1, 2, 3, 4].map((n) => [`Newest split move ${n}`]));
+});
+
+test('shared templates are named as shared, one without a name too', async ({ page }) => {
+  coach.tables.workout_templates = [
+    ...templateRows('Gym starter', null, '2026-10-01T09:00:00+00:00', [11, 12, 13, 14]),
+  ];
+  await page.goto(tab);
+  await another(page);
+  await expect(plan(page).getByText('From the shared template “Gym starter”.', { exact: true })).toBeVisible();
+  coach.tables.workout_templates = [...coach.tables.workout_templates, ...templateRows(null, null, '2026-12-01T09:00:00+00:00', [21, 22, 23, 24])];
+  await page.reload();
+  await another(page);
+  await expect(plan(page).getByText('From a shared template. There is 1 other for this choice under Templates.', { exact: true })).toBeVisible();
+  await expect(day(page, 1)).toContainText('Unnamed 1');
+});
+
+test('a client’s own page gets the same whole template, and nothing about templates is said', async ({ page }) => {
+  coach.tables.workout_templates = [
+    ...templateRows('Older split', null, '2026-10-01T09:00:00+00:00', [999999999991, 2, 999999999993, 4]),
+    ...templateRows('Newest split', null, '2026-12-01T09:00:00+00:00', [1, 999999999992, 3, 999999999994]),
+  ];
+  coach.tables.users = coach.tables.users.map((u) => (u.id === ASHA_ID ? { ...u, active_workout_plan: JSON.stringify({ level: 'Intermediate', workoutType: 'GYM_WORKOUT', subCategory: '', daysPerWeek: 4 }) } : u));
+  const session = authSession('client');
+  const user = { ...session.user, app_metadata: { ...session.user.app_metadata, role: 'trial' }, user_metadata: { ...session.user.user_metadata, role: 'trial' } };
+  await page.addInitScript((value) => localStorage.setItem('sb-preview-auth-token', JSON.stringify(value)), { ...session, user });
+  await page.route('**/auth/v1/user', (route) => route.fulfill({ status: 200, headers: { 'access-control-allow-origin': '*' }, contentType: 'application/json', body: JSON.stringify(user) }));
+  await page.goto('/plans');
+  for (const n of [1, 2, 3, 4]) await expect(day(page, n)).toContainText(`Newest split ${n}`);
+  await expect(plan(page)).not.toContainText(/template/i);
 });
