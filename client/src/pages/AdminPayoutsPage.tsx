@@ -1,5 +1,5 @@
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
-import { useMemo, useState } from "react";
+import { useMemo, useRef, useState } from "react";
 import { MoneyChip, MoneyList, ReadGate, StaleReads, upToDate, useReturnFocus, type NamedRead } from "@/components/admin/money";
 import { readState, Tile } from "@/components/admin/reads";
 import { SearchBox } from "@/components/admin/table";
@@ -27,7 +27,9 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { ChevronLeft, ChevronRight, AlertTriangle } from "lucide-react";
 import { useToast } from "@/hooks/use-toast";
 import { fetchAllCoaches, fetchAllClients, fetchCoachClientHistory } from "@/lib/admin-utils";
-import { dueWords, dateWords, methodWords, periodWords, rupees, rupeesExact } from "@/lib/admin-money";
+import {
+  clampMonth, dueWords, dateWords, localDay, methodWords, monthNotBegun, payoutAmount, periodWords, rupees, rupeesExact, writeFailure,
+} from "@/lib/admin-money";
 import {
   fetchCoachCommissions,
   fetchClientPayments,
@@ -82,9 +84,10 @@ export default function AdminPayoutsPage() {
   const [payoutDialogOpen, setPayoutDialogOpen] = useState(false);
   const [selectedCoachForPayout, setSelectedCoachForPayout] = useState<any>(null);
   const [payoutMethod, setPayoutMethod] = useState("");
-  const [payoutDate, setPayoutDate] = useState(now.toISOString().split("T")[0]);
+  const [payoutDate, setPayoutDate] = useState("");
   const [payoutNotes, setPayoutNotes] = useState("");
   const [payoutAmountOverride, setPayoutAmountOverride] = useState("");
+  const opening = useRef(0);   // which opening of the dialog this is, so that a late success closes only its own
 
   // ---- Data fetching ----
   const coachesRead = useQuery({ queryKey: ["admin-coaches"], queryFn: fetchAllCoaches });
@@ -174,7 +177,11 @@ export default function AdminPayoutsPage() {
 
   // ---- Mutations ----
   const recordPayoutMutation = useMutation({
+    // The month goes with the call: one that waits for a connection must not take the month chosen since.
     mutationFn: (params: {
+      opening: number;
+      month: number;
+      year: number;
       coachId: string;
       grossAmount: number;
       commissionPercentage: number;
@@ -185,8 +192,8 @@ export default function AdminPayoutsPage() {
     }) =>
       upsertCoachPayout(
         params.coachId,
-        selectedMonth,
-        selectedYear,
+        params.month,
+        params.year,
         params.grossAmount,
         params.commissionPercentage,
         params.commissionAmount,
@@ -195,29 +202,28 @@ export default function AdminPayoutsPage() {
         params.date,
         params.notes,
       ),
-    onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ["admin-payouts"] });
+    onSuccess: (_data, sent) => {
       toast({ title: "Payout recorded successfully" });
-      setPayoutDialogOpen(false);
-      resetPayoutDialog();
+      if (sent.opening === opening.current) setPayoutDialogOpen(false);
     },
     onError: (err: any) => {
-      toast({ title: "Error", description: err.message, variant: "destructive" });
+      toast(writeFailure(err, "payout"));
+    },
+    // After an error too: a write whose answer was lost may be in.
+    onSettled: () => {
+      queryClient.invalidateQueries({ queryKey: ["admin-payouts"] });
     },
   });
 
   // ---- Handlers ----
-  function resetPayoutDialog() {
-    setSelectedCoachForPayout(null);
-    setPayoutMethod("");
-    setPayoutDate(new Date().toISOString().split("T")[0]);
-    setPayoutNotes("");
-    setPayoutAmountOverride("");
-  }
-
+  /** Every opening starts fresh, however the last one was closed, and with the day it is now. */
   function handleMarkAsPaid(row: any) {
+    opening.current += 1;
     setSelectedCoachForPayout(row);
     setPayoutAmountOverride(String(Math.round(row.commissionEarned * 100) / 100));
+    setPayoutMethod("");
+    setPayoutDate(localDay());
+    setPayoutNotes("");
     setPayoutDialogOpen(true);
   }
 
@@ -230,9 +236,13 @@ export default function AdminPayoutsPage() {
     }
   }
 
+  function handleYear(year: number) {
+    setSelectedYear(year);
+    setSelectedMonth(clampMonth(selectedMonth, year));
+  }
+
   function handleNextMonth() {
-    const isCurrentMo = selectedMonth === now.getMonth() + 1 && selectedYear === now.getFullYear();
-    if (isCurrentMo) return;
+    if (atLatestMonth) return;
 
     if (selectedMonth === 12) {
       setSelectedMonth(1);
@@ -242,7 +252,9 @@ export default function AdminPayoutsPage() {
     }
   }
 
-  const isCurrentMonth = selectedMonth === now.getMonth() + 1 && selectedYear === now.getFullYear();
+  // This month, or one after it: the month after would not have begun.
+  const atLatestMonth = monthNotBegun(selectedMonth === 12 ? 1 : selectedMonth + 1, selectedMonth === 12 ? selectedYear + 1 : selectedYear, now);
+  const notBegun = monthNotBegun(selectedMonth, selectedYear, now);
 
   // Build year options (2024 to current year)
   const yearOptions = [];
@@ -300,7 +312,7 @@ export default function AdminPayoutsPage() {
             ))}
           </SelectContent>
         </Select>
-        <Select value={String(selectedYear)} onValueChange={(v) => setSelectedYear(Number(v))}>
+        <Select value={String(selectedYear)} onValueChange={(v) => handleYear(Number(v))}>
           <SelectTrigger aria-label="Year" className="w-[100px] rounded-full">
             <SelectValue />
           </SelectTrigger>
@@ -312,7 +324,7 @@ export default function AdminPayoutsPage() {
             ))}
           </SelectContent>
         </Select>
-        <Button type="button" variant="secondary" size="icon" className="shrink-0" onClick={handleNextMonth} disabled={isCurrentMonth} aria-label="Next month">
+        <Button type="button" variant="secondary" size="icon" className="shrink-0" onClick={handleNextMonth} disabled={atLatestMonth} aria-label="Next month">
           <ChevronRight aria-hidden />
         </Button>
       </div>
@@ -356,7 +368,7 @@ export default function AdminPayoutsPage() {
                   { head: "Commission earned", numeric: true, cell: (row: any) => <span className="font-semibold">{rupees(row.commissionEarned)}</span> },
                   { head: "Status", cell: payoutState },
                 ]}
-                actions={(row: any) => row.commissionEarned > 0 && row.status !== "paid" && (
+                actions={(row: any) => !notBegun && row.commissionEarned > 0 && row.status !== "paid" && (
                   <Button type="button" variant="secondary" size="sm" className="min-h-11 lg:min-h-9" disabled={!canRecord} onClick={() => { returns.remember(); handleMarkAsPaid(row); }} aria-label={`Mark as paid: ${row.coachName}`}>
                     Mark as paid
                   </Button>
@@ -467,18 +479,25 @@ export default function AdminPayoutsPage() {
             </div>
           </div>
           <DialogFooter>
-            <Button variant="outline" onClick={() => { setPayoutDialogOpen(false); resetPayoutDialog(); }}>
+            <Button variant="outline" onClick={() => setPayoutDialogOpen(false)}>
               Cancel
             </Button>
             <Button
               onClick={() => {
-                if (!selectedCoachForPayout) return;
-                const amount = parseFloat(payoutAmountOverride) || selectedCoachForPayout.commissionEarned;
+                if (!selectedCoachForPayout || monthNotBegun(selectedMonth, selectedYear)) return;
+                const amount = payoutAmount(payoutAmountOverride);
+                if (amount === null) {
+                  toast({ title: "Enter an amount of 0 or more", variant: "destructive" });
+                  return;
+                }
                 recordPayoutMutation.mutate({
+                  opening: opening.current,
+                  month: selectedMonth,
+                  year: selectedYear,
                   coachId: selectedCoachForPayout.coachId,
                   grossAmount: selectedCoachForPayout.monthlyGross,
                   commissionPercentage: selectedCoachForPayout.commissionPercentage,
-                  commissionAmount: Math.round(amount * 100) / 100,
+                  commissionAmount: amount,
                   method: payoutMethod || undefined,
                   date: payoutDate || undefined,
                   notes: payoutNotes || undefined,

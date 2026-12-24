@@ -1,4 +1,4 @@
-/** How money, its states and its dates read on the admin's Business and Payouts pages. Display only: nothing here is written. */
+/** How money, its states and its dates read on the admin's Business and Payouts pages, and the small rules of what they save. */
 import { format, parseISO } from "date-fns";
 import { wholeShares } from "./admin-overview";
 import type { StatusTone } from "../components/dash/StatusChip";
@@ -48,6 +48,49 @@ export function dateWords(value: string | null | undefined): string {
   const day = parseISO(value);
   return Number.isNaN(day.getTime()) ? value : format(day, "d MMM yyyy");
 }
+
+/** The day it is where the admin is, as a date field and the database take it. Not the UTC day: that is yesterday until 05:30 in India. */
+export const localDay = (now: Date = new Date()): string => format(now, "yyyy-MM-dd");
+
+/** Whether a month (1 to 12) of a year is after the one it is now: nothing can be paid out for it. */
+export const monthNotBegun = (month: number, year: number, now: Date = new Date()): boolean =>
+  year > now.getFullYear() || (year === now.getFullYear() && month > now.getMonth() + 1);
+
+/** The month to show when a year is chosen: the one that was chosen, or the current one when that hasn't come in this year. */
+export const clampMonth = (month: number, year: number, now: Date = new Date()): number =>
+  (monthNotBegun(month, year, now) ? now.getMonth() + 1 : month);
+
+/** A client's status from what has been paid towards the deal, compared in whole paise. */
+export function paymentStatusFor(amounts: (number | string)[], total: number | string): "paid" | "partial" | "pending" {
+  const paise = (amount: number | string) => Math.round(Number(amount) * 100);
+  const paid = amounts.reduce<number>((sum, amount) => sum + paise(amount), 0);
+  if (paid >= paise(total)) return "paid";
+  return paid > 0 ? "partial" : "pending";
+}
+
+/** A typed payout amount, to the paisa. Null when it is less than 0 or not a number: nothing is put in its place. */
+export function payoutAmount(typed: string): number | null {
+  const amount = typed.trim() ? Number(typed) : NaN;
+  return Number.isFinite(amount) && amount >= 0 ? Math.round(amount * 100) / 100 : null;
+}
+
+export type Written = "payment" | "payout" | "deal amount" | "commission" | "delete";
+
+/**
+ * What to say when a write failed. The database refuses with a code. Without one there was no answer from it, and the write may
+ * have arrived. (A browser's own error can carry a short number as its code: that is no answer either.)
+ */
+export function writeFailure(error: { message?: string; code?: string | number }, what: Written) {
+  const refused = /^[0-9A-Z]{5}$|^PGRST/.test(String(error.code ?? ""));
+  return {
+    title: refused ? "Error" : "No answer from the server",
+    description: refused ? error.message : `This ${what} may have been saved. Check the figures before you ${what === "delete" ? "delete" : "record"} it again.`,
+    variant: "destructive" as const,
+  };
+}
+
+/** Said, without alarm, when a write is in and the client's status couldn't be worked out after it. */
+export const STATUS_NOT_UPDATED = "Its status couldn't be updated. It will be worked out again with the next payment.";
 
 /** Months are 1 to 12, as they are stored. */
 export const periodWords = (month: number, year: number) => format(new Date(year, month - 1, 1), "MMMM yyyy");

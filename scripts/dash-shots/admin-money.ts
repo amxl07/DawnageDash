@@ -56,14 +56,14 @@ export async function settled(page: Page, sent: unknown[], count: number) {
  * Holds the answer to the first request of this method on this table, until the returned call. `arrived` settles once it is waiting:
  * what happens between a write and the reload after it can be arranged.
  */
-export async function holdOne(page: Page, method: string, table: string) {
+export async function holdOne(page: Page, method: string, table: string, where = /./) {
   let release = () => {};
   let came = () => {};
   const wait = new Promise<void>((resolve) => { release = resolve; });
   const arrived = new Promise<void>((resolve) => { came = resolve; });
   let taken = false;
   await page.route((url) => url.hostname === 'preview.invalid' && url.pathname === `/rest/v1/${table}`, async (route) => {
-    if (!taken && route.request().method() === method) {
+    if (!taken && route.request().method() === method && where.test(route.request().url())) {
       taken = true;
       came();
       await wait;
@@ -72,3 +72,30 @@ export async function holdOne(page: Page, method: string, table: string) {
   });
   return { release, arrived };
 }
+
+const writeOn = (table: string) => (url: URL) => url.hostname === 'preview.invalid' && url.pathname === `/rest/v1/${table}`;
+
+/**
+ * The next write of this method on this table arrives and its answer is lost: `arrive` does to the fake's tables what the database did.
+ * Held, when `hold` is given, until it settles.
+ */
+export async function answerLost(page: Page, method: string, table: string, arrive: (body: any) => void, hold?: Promise<void>) {
+  let taken = false;
+  await page.route(writeOn(table), async (route) => {
+    const request = route.request();
+    if (taken || request.method() !== method) return route.fallback();
+    taken = true;
+    arrive(request.postData() ? request.postDataJSON() : null);
+    await hold;
+    await route.abort('failed');
+  });
+}
+
+/** Every write of this method on this table is refused by the database, with a code, or by something on the way, without one. */
+export async function refused(page: Page, method: string, table: string, error: { code?: string; message: string }, where = /./, status = 400) {
+  await page.route(writeOn(table), (route) => (route.request().method() !== method || !where.test(route.request().url()) ? route.fallback()
+    : route.fulfill({ status, contentType: 'application/json', headers: { 'access-control-allow-origin': '*' }, body: JSON.stringify(error) })));
+}
+
+/** By its markup: while a dialog is open, the messages over it are hidden from a search by role. */
+export const toasts = (page: Page) => page.locator('[role="region"][aria-label^="Notifications"]');

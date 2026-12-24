@@ -1,6 +1,6 @@
 /** The admin's Business page: every write it makes, byte for byte, and what it shows. */
 import { expect, test, type Page } from '@playwright/test';
-import { asAdmin, failing, held, holdOne, main, paymentOf, row, rowId, settled } from './admin-money';
+import { answerLost, asAdmin, failing, held, holdOne, main, paymentOf, refused, row, rowId, settled, toasts } from './admin-money';
 import { COACH_ID, NOW, type Row } from './fixtures';
 
 const PATH = '/admin/business';
@@ -38,6 +38,7 @@ test('writes: a first deal amount is added as pending', async ({ page }) => {
 
 test('writes: editing a deal amount changes that client’s row only', async ({ page }) => {
   const asha = rowId(tables, 'Asha Rao');
+  const payment = paymentOf(tables, 'Asha Rao');
   await open(page, 'Payments');
   await row(page, 'Asha Rao').getByTitle('Edit deal amount').click();
   await expect(dialog(page).getByPlaceholder('e.g. 30000')).toHaveValue('61200');
@@ -46,8 +47,11 @@ test('writes: editing a deal amount changes that client’s row only', async ({ 
   await dialog(page).getByPlaceholder('e.g. 30000').fill('50000');
   await dialog(page).getByPlaceholder('e.g. 3-month package, referred by...').fill('Renewal');
   await dialog(page).getByRole('button', { name: 'Save' }).click();
-  await settled(page, sent, 1);
-  expect(sent).toEqual([[`PATCH client_payments?client_id=eq.${asha}&select=*`, { total_amount: 50000, notes: 'Renewal', updated_at: STAMP }]]);
+  await settled(page, sent, 2);
+  expect(sent).toEqual([
+    [`PATCH client_payments?client_id=eq.${asha}&select=*`, { total_amount: 50000, notes: 'Renewal', updated_at: STAMP }],
+    [`PATCH client_payments?id=eq.${payment.id}`, { payment_status: 'pending', updated_at: STAMP }],
+  ]);
 });
 
 test('writes: a payment with its method and note, then the status that follows', async ({ page }) => {
@@ -344,7 +348,8 @@ for (const { dialogName, tab, opener, name, field, typed } of [
     await main(page).getByRole('tab', { name: tab }).click();
     await row(page, tab === 'Payments' ? 'Asha Rao' : 'Riya Menon').getByTitle(opener).click();
     await dialog(page).getByPlaceholder(field).fill(typed);
-    const reload = await holdOne(page, 'GET', 'client_payments');
+    // The page's own reload: saving a deal also reads it, to work its status out.
+    const reload = await holdOne(page, 'GET', 'client_payments', /select=\*/);
     write.release();
     await reload.arrived;
     const save = dialog(page).getByRole('button', { name, exact: true });
@@ -353,5 +358,272 @@ for (const { dialogName, tab, opener, name, field, typed } of [
     reload.release();
     await expect(save).toBeEnabled();
     await expect(dialog(page).getByPlaceholder(field)).toHaveValue(typed);
+  });
+}
+
+// ---- Money faults ----
+
+const amountField = (page: Page) => dialog(page).getByPlaceholder('e.g. 15000');
+const dateField = (page: Page) => dialog(page).locator('input[type="date"]');
+const noteField = (page: Page) => dialog(page).getByPlaceholder('e.g. First installment');
+const recordButton = (page: Page) => dialog(page).getByRole('button', { name: 'Record Payment' });
+const openPayment = async (page: Page, name: string) => { await row(page, name).getByTitle('Record payment').click(); };
+const fillPayment = async (page: Page, amount: string) => {
+  await amountField(page).fill(amount);
+  await dateField(page).fill('2026-12-01');
+  await pick(page, 'Cash');
+  await noteField(page).fill('Left over');
+};
+const expectFresh = async (page: Page, day = '2026-12-19') => {
+  await expect(amountField(page)).toHaveValue('');
+  await expect(dateField(page)).toHaveValue(day);
+  await expect(dialog(page).getByRole('combobox')).toHaveText('Select method');
+  await expect(noteField(page)).toHaveValue('');
+};
+
+for (const way of ['Escape', 'Cancel', 'the X', 'a click outside'] as const) {
+  test(`a payment dialog closed with ${way} leaves nothing for the next client`, async ({ page }) => {
+    await open(page, 'Payments');
+    await openPayment(page, 'Sana Qureshi');
+    await fillPayment(page, '700');
+    await page.waitForTimeout(500);   // the dialog library takes Escape and outside clicks a moment after it opens
+    if (way === 'Escape') await page.keyboard.press('Escape');
+    else if (way === 'Cancel') await dialog(page).getByRole('button', { name: 'Cancel' }).click();
+    else if (way === 'the X') await dialog(page).getByRole('button', { name: 'Close' }).click();
+    else await page.mouse.click(10, 10);
+    await expect(page.getByRole('dialog')).toHaveCount(0);
+    await openPayment(page, 'Asha Rao');
+    await expect(dialog(page)).toContainText('Asha Rao');
+    await expectFresh(page);
+    await settled(page, sent, 0);
+  });
+}
+
+test('a page left open overnight offers the new day', async ({ page }) => {
+  await open(page, 'Payments');
+  await openPayment(page, 'Asha Rao');
+  await expect(dateField(page)).toHaveValue('2026-12-19');
+  await dialog(page).getByRole('button', { name: 'Cancel' }).click();
+  await page.clock.setFixedTime(new Date('2026-12-20T04:00:00Z'));
+  await openPayment(page, 'Asha Rao');
+  await expect(dateField(page)).toHaveValue('2026-12-20');
+});
+
+test.describe('just after midnight in India, on the 1st', () => {
+  test.use({ timezoneId: 'Asia/Kolkata' });
+  test('a payment is dated that day, not the London one', async ({ page }) => {
+    await page.clock.setFixedTime(new Date('2026-12-31T19:30:00Z'));
+    await open(page, 'Payments');
+    await openPayment(page, 'Asha Rao');
+    await expect(dateField(page)).toHaveValue('2027-01-01');
+    await amountField(page).fill('100');
+    await recordButton(page).click();
+    await settled(page, sent, 2);
+    expect((sent[0][1] as Row).payment_date).toBe('2027-01-01');
+  });
+});
+
+const NOT_UPDATED = 'Its status couldn\'t be updated. It will be worked out again with the next payment.';
+for (const broken of ['the read of the deal', 'the read of the transactions', 'the write of the status'] as const) {
+  const breakIt = async (page: Page) => {
+    if (broken === 'the read of the deal') await failing(page, /client_payments\?select=total_amount/);
+    else if (broken === 'the read of the transactions') await failing(page, /payment_transactions\?select=amount/);
+    else await refused(page, 'PATCH', 'client_payments', { code: '42501', message: 'refused' });
+  };
+  const patches = broken === 'the write of the status' ? 1 : 0;
+
+  test(`when ${broken} fails after a payment, the payment counts and no wrong status is written`, async ({ page }) => {
+    const payment = paymentOf(tables, 'Sana Qureshi');
+    await open(page, 'Payments');
+    await openPayment(page, 'Sana Qureshi');
+    await amountField(page).fill('2000');
+    await breakIt(page);
+    await recordButton(page).click();
+    await expect(toasts(page)).toContainText('Payment recorded');
+    await expect(toasts(page)).toContainText(NOT_UPDATED);
+    await expect(toasts(page).locator('li.destructive')).toHaveCount(0);
+    await expect(page.getByRole('dialog')).toHaveCount(0);
+    await expect(row(page, 'Sana Qureshi').getByRole('cell').nth(2)).toHaveText('₹14,000');
+    await settled(page, sent, 1 + patches);
+    expect(sent.map(([to]) => to)).toEqual(['POST payment_transactions?select=*', ...(patches ? [`PATCH client_payments?id=eq.${payment.id}`] : [])]);
+    expect(paymentOf(tables, 'Sana Qureshi').payment_status).toBe('partial');
+  });
+
+  test(`when ${broken} fails after a delete, it says so and writes no wrong status`, async ({ page }) => {
+    const payment = paymentOf(tables, 'Sana Qureshi');
+    const transaction = tables.payment_transactions.find((t) => t.client_payment_id === payment.id)!;
+    await open(page, 'Payments');
+    await row(page, 'Sana Qureshi').getByTitle('View transactions').click();
+    await expect(dialog(page)).toContainText('Total Paid₹12,000');
+    await breakIt(page);
+    await dialog(page).getByRole('button', { name: /^Delete/ }).click();
+    await page.getByRole('alertdialog').getByRole('button', { name: 'Delete' }).click();
+    await expect(toasts(page)).toContainText('Transaction deleted');
+    await expect(toasts(page)).toContainText(NOT_UPDATED);
+    await expect(toasts(page).locator('li.destructive')).toHaveCount(0);
+    await expect(dialog(page)).toContainText('No payments recorded yet');
+    await settled(page, sent, 1 + patches);
+    expect(sent.map(([to]) => to)).toEqual([`DELETE payment_transactions?id=eq.${transaction.id}`, ...(patches ? [`PATCH client_payments?id=eq.${payment.id}`] : [])]);
+  });
+}
+
+test('a payment that arrived but wasn’t answered is shown, said to be perhaps saved, and there once', async ({ page }) => {
+  const payment = paymentOf(tables, 'Sana Qureshi');
+  const mine = () => tables.payment_transactions.filter((t) => t.client_payment_id === payment.id);
+  await open(page, 'Payments');
+  await openPayment(page, 'Sana Qureshi');
+  await fillPayment(page, '2000');
+  await expect(dialog(page)).toContainText('Sana Qureshi — Deal: ₹24,000 · Paid so far: ₹12,000');
+  await answerLost(page, 'POST', 'payment_transactions', (body) => { tables.payment_transactions = [...tables.payment_transactions, { id: 'lost', created_at: STAMP, ...body }]; });
+  const reread = await held(page, /payment_transactions\?select=\*&order/);
+  await recordButton(page).click();
+  await expect(toasts(page)).toContainText('No answer from the server');
+  await expect(toasts(page)).toContainText('This payment may have been saved. Check the figures before you record it again.');
+  await expect(recordButton(page)).toBeDisabled();
+  await expect(amountField(page)).toHaveValue('2000');
+  await expect(noteField(page)).toHaveValue('Left over');
+  reread();
+  await expect(recordButton(page)).toBeEnabled();
+  await expect(dialog(page)).toContainText('Paid so far: ₹14,000');
+  await expect(page.locator('main tbody tr').filter({ hasText: 'Sana Qureshi' }).locator('td').nth(2)).toHaveText('₹14,000');
+  await expect(amountField(page)).toHaveValue('2000');
+  await expect(dateField(page)).toHaveValue('2026-12-01');
+  await settled(page, sent, 1);
+  expect(mine()).toHaveLength(2);   // the fixture's one and this one
+});
+
+test('a delete that arrived but wasn’t answered is read again', async ({ page }) => {
+  await open(page, 'Payments');
+  await row(page, 'Sana Qureshi').getByTitle('View transactions').click();
+  await expect(dialog(page)).toContainText('Total Paid₹12,000');
+  const payment = paymentOf(tables, 'Sana Qureshi');
+  await answerLost(page, 'DELETE', 'payment_transactions', () => { tables.payment_transactions = tables.payment_transactions.filter((t) => t.client_payment_id !== payment.id); });
+  await dialog(page).getByRole('button', { name: /^Delete/ }).click();
+  await page.getByRole('alertdialog').getByRole('button', { name: 'Delete' }).click();
+  await expect(toasts(page)).toContainText('No answer from the server');
+  await expect(toasts(page)).toContainText('This delete may have been saved. Check the figures before you delete it again.');
+  await expect(dialog(page)).toContainText('No payments recorded yet');
+  await settled(page, sent, 1);
+});
+
+test('a delete whose answer is lost after its dialog was closed doesn’t open it again', async ({ page }) => {
+  await open(page, 'Payments');
+  await row(page, 'Sana Qureshi').getByTitle('View transactions').click();
+  let lose = () => {};
+  await answerLost(page, 'DELETE', 'payment_transactions', () => {}, new Promise<void>((resolve) => { lose = resolve; }));
+  await dialog(page).getByRole('button', { name: /^Delete/ }).click();
+  await page.getByRole('alertdialog').getByRole('button', { name: 'Delete' }).click();
+  await expect(page.getByRole('alertdialog')).toHaveCount(0);
+  await dialog(page).getByRole('button', { name: 'Close' }).click();
+  lose();
+  await expect(toasts(page)).toContainText('No answer from the server');
+  await settled(page, sent, 1);
+  await expect(page.getByRole('dialog')).toHaveCount(0);
+});
+
+for (const { what, tab, opener, name, method, table, field, typed, button, words } of [
+  { what: 'deal amount', tab: 'Payments', opener: 'Edit deal amount', name: 'Asha Rao', method: 'PATCH', table: 'client_payments', field: 'e.g. 30000', typed: '50000', button: 'Save', words: 'This deal amount' },
+  { what: 'commission', tab: 'Commissions', opener: 'Set commission %', name: 'Riya Menon', method: 'PATCH', table: 'coach_commissions', field: 'e.g. 15', typed: '40', button: 'Save', words: 'This commission' },
+] as const) {
+  test(`a ${what} that wasn’t answered is read again and said to be perhaps saved`, async ({ page }) => {
+    await open(page, tab);
+    await row(page, name).getByTitle(opener).click();
+    await dialog(page).getByPlaceholder(field).fill(typed);
+    await answerLost(page, method, table, (body) => {
+      tables[table] = tables[table].map((r) => (r[table === 'client_payments' ? 'client_id' : 'coach_id'] === rowId(tables, name) ? { ...r, ...body } : r));
+    });
+    const reread = await held(page, new RegExp(`${table}\\?select=\\*&order`));
+    await dialog(page).getByRole('button', { name: button, exact: true }).click();
+    await expect(toasts(page)).toContainText('No answer from the server');
+    await expect(toasts(page)).toContainText(`${words} may have been saved. Check the figures before you record it again.`);
+    await expect(dialog(page).getByRole('button', { name: button, exact: true })).toBeDisabled();
+    reread();
+    await expect(dialog(page).getByRole('button', { name: button, exact: true })).toBeEnabled();
+    await expect(dialog(page).getByPlaceholder(field)).toHaveValue(typed);
+    await expect(page.locator('main tbody tr').filter({ hasText: name })).toContainText(table === 'client_payments' ? '₹50,000' : '40%');
+    await settled(page, sent, 1);
+  });
+}
+
+test('a payment the database refuses keeps its own message, and what was typed', async ({ page }) => {
+  await open(page, 'Payments');
+  await openPayment(page, 'Sana Qureshi');
+  await fillPayment(page, '2000');
+  await refused(page, 'POST', 'payment_transactions', { code: '42501', message: 'new row violates row-level security policy' });
+  await recordButton(page).click();
+  await expect(toasts(page)).toContainText('Error');
+  await expect(toasts(page)).toContainText('new row violates row-level security policy');
+  await expect(toasts(page)).not.toContainText(/may have been saved|No answer/);
+  await expect(recordButton(page)).toBeEnabled();
+  await expect(amountField(page)).toHaveValue('2000');
+  await expect(noteField(page)).toHaveValue('Left over');
+  await settled(page, sent, 1);
+});
+
+// A success that comes late: the dialog open by then is another one, and keeps what is in it.
+for (const { what, tab, opener, method, table, field, button, typed, first, next, words } of [
+  { what: 'payment', tab: 'Payments', opener: 'Record payment', method: 'POST', table: 'payment_transactions', field: 'e.g. 15000', button: /^Record/, typed: '700', first: 'Sana Qureshi', next: 'Asha Rao', words: 'Payment recorded successfully' },
+  { what: 'payment (same client, opened again)', tab: 'Payments', opener: 'Record payment', method: 'POST', table: 'payment_transactions', field: 'e.g. 15000', button: /^Record/, typed: '700', first: 'Sana Qureshi', next: 'Sana Qureshi', words: 'Payment recorded successfully' },
+  { what: 'deal', tab: 'Payments', opener: 'Edit deal amount', method: 'PATCH', table: 'client_payments', field: 'e.g. 30000', button: /^Sav/, typed: '50000', first: 'Sana Qureshi', next: 'Asha Rao', words: 'Deal amount set successfully' },
+  { what: 'commission', tab: 'Commissions', opener: 'Set commission %', method: 'PATCH', table: 'coach_commissions', field: 'e.g. 15', button: /^Sav/, typed: '40', first: 'Riya Menon', next: 'Dev Patel', words: 'Commission updated successfully' },
+] as const) {
+  test(`a late success of a ${what} leaves the dialog opened since as it is`, async ({ page }) => {
+    await open(page, tab);
+    const write = await holdOne(page, method, table);
+    await row(page, first).getByTitle(opener).click();
+    await dialog(page).getByPlaceholder(field).fill('25');
+    await dialog(page).getByRole('button', { name: button }).click();
+    await write.arrived;
+    await dialog(page).getByRole('button', { name: 'Close' }).click();
+    await expect(page.getByRole('dialog')).toHaveCount(0);
+    await row(page, next).getByTitle(opener).click();
+    await dialog(page).getByPlaceholder(field).fill(typed);
+    write.release();
+    await expect(toasts(page)).toContainText(words);
+    await expect(dialog(page).getByRole('button', { name: button })).toBeEnabled();
+    await expect(dialog(page)).toContainText(next);
+    await expect(dialog(page).getByPlaceholder(field)).toHaveValue(typed);
+  });
+}
+
+test('nothing paid yet is “Paid so far: ₹0” in the payment dialog', async ({ page }) => {
+  await open(page, 'Payments');
+  await openPayment(page, 'Asha Rao');
+  await expect(dialog(page)).toContainText('Asha Rao — Deal: ₹61,200 · Paid so far: ₹0');
+});
+
+for (const { why, name, before, typed, after } of [
+  { why: 'a raised deal is no longer “Paid”', name: 'Priya Nair', before: 'paid', typed: '24000', after: 'partial' },
+  { why: 'saving a deal as it was puts a wrong status right', name: 'Asha Rao', before: 'paid', typed: '61200', after: 'pending' },
+] as const) {
+  test(why, async ({ page }) => {
+    const id = paymentOf(tables, name).id;
+    tables.client_payments = tables.client_payments.map((p) => (p.id === id ? { ...p, payment_status: before } : p));
+    await open(page, 'Payments');
+    await row(page, name).getByTitle('Edit deal amount').click();
+    await dialog(page).getByPlaceholder('e.g. 30000').fill(typed);
+    await dialog(page).getByRole('button', { name: 'Save' }).click();
+    await settled(page, sent, 2);
+    expect(sent[1]).toEqual([`PATCH client_payments?id=eq.${id}`, { payment_status: after, updated_at: STAMP }]);
+    await expect(toasts(page)).toContainText('Deal amount set successfully');
+    await expect(row(page, name)).toContainText(after === 'partial' ? 'Partly paid' : 'Pending');
+  });
+}
+
+for (const broken of ['the read of the transactions', 'the write of the status'] as const) {
+  test(`when ${broken} fails after a deal is edited, the amount counts as saved and no wrong status is written`, async ({ page }) => {
+    await open(page, 'Payments');
+    await row(page, 'Priya Nair').getByTitle('Edit deal amount').click();
+    await dialog(page).getByPlaceholder('e.g. 30000').fill('24000');
+    if (broken === 'the read of the transactions') await failing(page, /payment_transactions\?select=amount/);
+    else await refused(page, 'PATCH', 'client_payments', { code: '42501', message: 'refused' }, /\?id=eq\./);
+    await dialog(page).getByRole('button', { name: 'Save' }).click();
+    await expect(toasts(page)).toContainText('Deal amount saved');
+    await expect(toasts(page)).toContainText(NOT_UPDATED);
+    await expect(toasts(page).locator('li.destructive')).toHaveCount(0);
+    await expect(page.getByRole('dialog')).toHaveCount(0);
+    await expect(row(page, 'Priya Nair').getByRole('cell').nth(1)).toHaveText('₹24,000');
+    await settled(page, sent, broken === 'the write of the status' ? 2 : 1);
+    expect(paymentOf(tables, 'Priya Nair').payment_status).toBe('paid');
   });
 }

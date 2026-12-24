@@ -1,6 +1,6 @@
 /** The admin's Payouts page: every write it makes, byte for byte, and what it shows. */
 import { expect, test, type Page } from '@playwright/test';
-import { asAdmin, failing, held, holdOne, main, row, settled } from './admin-money';
+import { answerLost, asAdmin, failing, held, holdOne, main, refused, row, settled, toasts } from './admin-money';
 import { COACH_ID, NOW, type Row } from './fixtures';
 
 const PATH = '/admin/payouts';
@@ -209,4 +209,166 @@ test('the warning stays with figures from before a failed reload', async ({ page
   await dialog(page).getByRole('button', { name: 'Record Payout' }).click();
   await expect(main(page)).toContainText('These figures are from before.');
   await expect(main(page).getByRole('note', { name: 'Check before paying' })).toBeVisible();
+});
+
+// ---- Money faults ----
+
+const amountField = (page: Page) => dialog(page).locator('input[type="number"]');
+const dateField = (page: Page) => dialog(page).locator('input[type="date"]');
+const noteField = (page: Page) => dialog(page).getByPlaceholder('Any notes about this payout');
+const recordButton = (page: Page) => dialog(page).getByRole('button', { name: /^Record/ });
+
+for (const [typed, saved] of [['0', 0], ['750.50', 750.5]] as const) {
+  test(`a payout amount of ${typed} is saved as typed`, async ({ page }) => {
+    await page.goto(PATH);
+    await markPaid(page, 'Riya Menon').click();
+    await amountField(page).fill(typed);
+    await recordButton(page).click();
+    await settled(page, sent, 1);
+    expect((sent[0][1] as Row).commission_amount).toBe(saved);
+  });
+}
+
+test('a payout amount below 0 is not sent, and stays to be put right', async ({ page }) => {
+  await page.goto(PATH);
+  await markPaid(page, 'Riya Menon').click();
+  await amountField(page).fill('-5');
+  await recordButton(page).click();
+  await expect(toasts(page)).toContainText('Enter an amount of 0 or more');
+  await expect(toasts(page).locator('li.destructive')).toHaveCount(1);
+  await expect(amountField(page)).toHaveValue('-5');
+  await settled(page, sent, 0);
+});
+
+for (const way of ['Escape', 'the X', 'a click outside', 'Cancel'] as const) {
+  test(`a payout dialog closed with ${way} leaves nothing for the next coach`, async ({ page }) => {
+    await page.goto(PATH);
+    await markPaid(page, 'Riya Menon').click();
+    await amountField(page).fill('5');
+    await dateField(page).fill('2026-12-01');
+    await dialog(page).getByRole('combobox').click();
+    await page.getByRole('option', { name: 'Cash' }).click();
+    await noteField(page).fill('Left over');
+    await page.waitForTimeout(500);   // the dialog library takes Escape and outside clicks a moment after it opens
+    if (way === 'Escape') await page.keyboard.press('Escape');
+    else if (way === 'Cancel') await dialog(page).getByRole('button', { name: 'Cancel' }).click();
+    else if (way === 'the X') await dialog(page).getByRole('button', { name: 'Close' }).click();
+    else await page.mouse.click(10, 10);
+    await expect(page.getByRole('dialog')).toHaveCount(0);
+    await page.clock.setFixedTime(new Date('2026-12-20T04:00:00Z'));
+    await markPaid(page, 'Dev Patel').click();
+    await expect(dialog(page)).toContainText('Dev Patel');
+    await expect(amountField(page)).not.toHaveValue('5');
+    await expect(amountField(page)).not.toHaveValue('');
+    await expect(dateField(page)).toHaveValue('2026-12-20');
+    await expect(dialog(page).getByRole('combobox')).toHaveText('Select method');
+    await expect(noteField(page)).toHaveValue('');
+  });
+}
+
+test.describe('just after midnight in India, on the 1st', () => {
+  test.use({ timezoneId: 'Asia/Kolkata' });
+  test('the page is on January and a payout is dated that day', async ({ page }) => {
+    await page.clock.setFixedTime(new Date('2026-12-31T19:30:00Z'));
+    await page.goto(PATH);
+    await expect(main(page).getByRole('heading', { level: 2 })).toHaveText('January 2027 payouts');
+    await markPaid(page, 'Riya Menon').click();
+    await expect(dateField(page)).toHaveValue('2027-01-01');
+    await recordButton(page).click();
+    await settled(page, sent, 1);
+    expect(sent[0][1]).toMatchObject({ payout_month: 1, payout_year: 2027, payment_date: '2027-01-01' });
+  });
+});
+
+const chooseYear = async (page: Page, year: string) => {
+  await main(page).getByRole('combobox', { name: 'Year' }).click();
+  await page.getByRole('option', { name: year }).click();
+};
+
+test('choosing a year never lands on a month that hasn’t come', async ({ page }) => {
+  await page.clock.setFixedTime(new Date('2027-01-15T06:00:00Z'));
+  await page.goto(PATH);
+  await previousMonth(page);
+  await expect(main(page).getByRole('heading', { level: 2 })).toHaveText('December 2026 payouts');
+  await chooseYear(page, '2027');
+  await expect(main(page).getByRole('heading', { level: 2 })).toHaveText('January 2027 payouts');
+  await expect(main(page).getByRole('button', { name: 'Next month' })).toBeDisabled();
+});
+
+// The page can't be steered to a later month any more; a clock that is set back still puts the chosen one in the future.
+test('a month after this one has no “Next month” and no “Mark as paid”', async ({ page }) => {
+  await page.goto(PATH);
+  await expect(markPaid(page, 'Riya Menon')).toBeEnabled();
+  await page.clock.setFixedTime(new Date('2026-11-19T04:45:00Z'));
+  await main(page).getByRole('tab', { name: 'Payout history' }).click();
+  await main(page).getByRole('tab', { name: 'Monthly payouts' }).click();
+  await expect(main(page).getByRole('heading', { level: 2 })).toHaveText('December 2026 payouts');
+  await expect(main(page).getByRole('button', { name: 'Next month' })).toBeDisabled();
+  await expect(row(page, 'Riya Menon')).toContainText('₹14,160');
+  await expect(main(page).getByRole('button', { name: /^Mark as paid/ })).toHaveCount(0);
+});
+
+test('a dialog left open for a month that is now after this one sends nothing', async ({ page }) => {
+  await page.goto(PATH);
+  await markPaid(page, 'Riya Menon').click();
+  await page.clock.setFixedTime(new Date('2026-11-19T04:45:00Z'));
+  await recordButton(page).click();
+  await settled(page, sent, 0);
+});
+
+test('a payout that arrived but wasn’t answered is read again and said to be perhaps saved', async ({ page }) => {
+  await page.goto(PATH);
+  await markPaid(page, 'Riya Menon').click();
+  await noteField(page).fill('Kept');
+  await answerLost(page, 'POST', 'coach_payouts', (body) => { tables.coach_payouts = [...tables.coach_payouts, { id: 'lost', ...body }]; });
+  const reread = await held(page, /coach_payouts\?select=\*&order/);
+  await recordButton(page).click();
+  await expect(toasts(page)).toContainText('No answer from the server');
+  await expect(toasts(page)).toContainText('This payout may have been saved. Check the figures before you record it again.');
+  await expect(recordButton(page)).toBeDisabled();
+  reread();
+  await expect(recordButton(page)).toBeEnabled();
+  await expect(noteField(page)).toHaveValue('Kept');
+  await expect(page.locator('main tbody tr').filter({ hasText: 'Riya Menon' })).toContainText('Paid₹14,160');
+  await settled(page, sent, 1);
+});
+
+test('a payout the database refuses keeps its own message', async ({ page }) => {
+  await page.goto(PATH);
+  await markPaid(page, 'Riya Menon').click();
+  await noteField(page).fill('Kept');
+  await refused(page, 'POST', 'coach_payouts', { code: '23505', message: 'duplicate key value' });
+  await recordButton(page).click();
+  await expect(toasts(page)).toContainText('duplicate key value');
+  await expect(toasts(page)).not.toContainText(/may have been saved|No answer/);
+  await expect(recordButton(page)).toBeEnabled();
+  await expect(noteField(page)).toHaveValue('Kept');
+});
+
+test('a late success of one coach’s payout leaves the next coach’s dialog as it is', async ({ page }) => {
+  await page.goto(PATH);
+  const write = await holdOne(page, 'POST', 'coach_payouts');
+  await markPaid(page, 'Riya Menon').click();
+  await recordButton(page).click();
+  await write.arrived;
+  await dialog(page).getByRole('button', { name: 'Close' }).click();
+  await markPaid(page, 'Dev Patel').click();
+  await noteField(page).fill('For Dev');
+  write.release();
+  await expect(toasts(page)).toContainText('Payout recorded successfully');
+  await expect(recordButton(page)).toBeEnabled();
+  await expect(dialog(page)).toContainText('Dev Patel');
+  await expect(noteField(page)).toHaveValue('For Dev');
+});
+
+test('a payout still waiting for a connection is recorded for the month it was made for', async ({ page, context }) => {
+  await page.goto(PATH);
+  await markPaid(page, 'Riya Menon').click();
+  await context.setOffline(true);
+  await recordButton(page).click();
+  await dialog(page).getByRole('button', { name: 'Close' }).click();
+  await previousMonth(page);
+  await context.setOffline(false);
+  await settled(page, sent, 1);
+  expect(sent[0][1]).toMatchObject({ payout_month: 12, payout_year: 2026 });
 });

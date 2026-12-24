@@ -39,7 +39,7 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { IndianRupee, Plus, Pencil, Eye, Trash2 } from "lucide-react";
 import { useToast } from "@/hooks/use-toast";
 import { fetchAllCoaches, fetchAllClients } from "@/lib/admin-utils";
-import { dateWords, methodWords, paymentParts, rupees, rupeesExact } from "@/lib/admin-money";
+import { dateWords, localDay, methodWords, paymentParts, rupees, rupeesExact, STATUS_NOT_UPDATED, writeFailure } from "@/lib/admin-money";
 import {
   fetchCoachCommissions,
   upsertCoachCommission,
@@ -108,13 +108,18 @@ export default function AdminBusinessPage() {
   const [recordPaymentDialogOpen, setRecordPaymentDialogOpen] = useState(false);
   const [selectedPaymentForTransaction, setSelectedPaymentForTransaction] = useState<any>(null);
   const [transactionAmount, setTransactionAmount] = useState("");
-  const [transactionDate, setTransactionDate] = useState(new Date().toISOString().split("T")[0]);
+  const [transactionDate, setTransactionDate] = useState("");
   const [transactionMethod, setTransactionMethod] = useState("");
   const [transactionNotes, setTransactionNotes] = useState("");
 
   const [commissionDialogOpen, setCommissionDialogOpen] = useState(false);
   const [selectedCoachForCommission, setSelectedCoachForCommission] = useState<any>(null);
   const [commissionInput, setCommissionInput] = useState("");
+
+  // Which opening of each dialog this is, so that a late success closes only the dialog that sent it.
+  const amountOpening = useRef(0);
+  const paymentOpening = useRef(0);
+  const commissionOpening = useRef(0);
 
   const [viewTransactionsDialogOpen, setViewTransactionsDialogOpen] = useState(false);
   const [viewingPayment, setViewingPayment] = useState<any>(null);
@@ -207,17 +212,19 @@ export default function AdminBusinessPage() {
   }, [coachEarnings, commissionSearch]);
 
   // ---- Mutations ----
+  // Each reads its figures again however it ends: a write whose answer was lost may be in.
   const setAmountMutation = useMutation({
-    mutationFn: ({ clientId, amount, notes }: { clientId: string; amount: number; notes?: string }) =>
+    mutationFn: ({ clientId, amount, notes }: { opening: number; clientId: string; amount: number; notes?: string }) =>
       upsertClientPayment(clientId, amount, notes),
-    onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ["admin-payments"] });
-      toast({ title: "Deal amount set successfully" });
-      setSetAmountDialogOpen(false);
-      resetAmountDialog();
+    onSuccess: ({ statusUpdated }, sent) => {
+      toast(statusUpdated ? { title: "Deal amount set successfully" } : { title: "Deal amount saved", description: STATUS_NOT_UPDATED });
+      if (sent.opening === amountOpening.current) setSetAmountDialogOpen(false);
     },
     onError: (err: any) => {
-      toast({ title: "Error", description: err.message, variant: "destructive" });
+      toast(writeFailure(err, "deal amount"));
+    },
+    onSettled: () => {
+      queryClient.invalidateQueries({ queryKey: ["admin-payments"] });
     },
   });
 
@@ -229,76 +236,66 @@ export default function AdminBusinessPage() {
       method,
       notes,
     }: {
+      opening: number;
       paymentId: string;
       amount: number;
       date: string;
       method?: string;
       notes?: string;
     }) => addPaymentTransaction(paymentId, amount, date, method, notes),
-    onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ["admin-payments"] });
-      queryClient.invalidateQueries({ queryKey: ["admin-transactions"] });
-      toast({ title: "Payment recorded successfully" });
-      setRecordPaymentDialogOpen(false);
-      resetTransactionDialog();
+    onSuccess: ({ statusUpdated }, sent) => {
+      toast(statusUpdated ? { title: "Payment recorded successfully" } : { title: "Payment recorded", description: STATUS_NOT_UPDATED });
+      if (sent.opening === paymentOpening.current) setRecordPaymentDialogOpen(false);
     },
     onError: (err: any) => {
-      toast({ title: "Error", description: err.message, variant: "destructive" });
+      toast(writeFailure(err, "payment"));
+    },
+    onSettled: () => {
+      queryClient.invalidateQueries({ queryKey: ["admin-payments"] });
+      queryClient.invalidateQueries({ queryKey: ["admin-transactions"] });
     },
   });
 
   const setCommissionMutation = useMutation({
-    mutationFn: ({ coachId, percentage }: { coachId: string; percentage: number }) =>
+    mutationFn: ({ coachId, percentage }: { opening: number; coachId: string; percentage: number }) =>
       upsertCoachCommission(coachId, percentage),
-    onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ["admin-commissions"] });
+    onSuccess: (_data, sent) => {
       toast({ title: "Commission updated successfully" });
-      setCommissionDialogOpen(false);
-      resetCommissionDialog();
+      if (sent.opening === commissionOpening.current) setCommissionDialogOpen(false);
     },
     onError: (err: any) => {
-      toast({ title: "Error", description: err.message, variant: "destructive" });
+      toast(writeFailure(err, "commission"));
+    },
+    onSettled: () => {
+      queryClient.invalidateQueries({ queryKey: ["admin-commissions"] });
     },
   });
 
   const deleteTransactionMutation = useMutation({
     mutationFn: ({ transactionId, paymentId }: { transactionId: string; paymentId: string }) =>
       deletePaymentTransaction(transactionId, paymentId),
-    onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ["admin-payments"] });
-      queryClient.invalidateQueries({ queryKey: ["admin-transactions"] });
-      toast({ title: "Transaction deleted" });
+    onSuccess: ({ statusUpdated }) => {
+      toast({ title: "Transaction deleted", description: statusUpdated ? undefined : STATUS_NOT_UPDATED });
       // Refresh the viewing dialog
       if (viewingPayment) {
         handleViewTransactions(viewingPayment);
       }
     },
     onError: (err: any) => {
-      toast({ title: "Error", description: err.message, variant: "destructive" });
+      toast(writeFailure(err, "delete"));
+      // The history that is open may be from before the delete. A closed one stays closed.
+      if (viewTransactionsDialogOpen && viewingPayment) handleViewTransactions(viewingPayment);
+    },
+    onSettled: () => {
+      queryClient.invalidateQueries({ queryKey: ["admin-payments"] });
+      queryClient.invalidateQueries({ queryKey: ["admin-transactions"] });
     },
   });
 
   // ---- Handlers ----
-  function resetAmountDialog() {
-    setSelectedClientForAmount(null);
-    setAmountInput("");
-    setAmountNotes("");
-  }
-
-  function resetTransactionDialog() {
-    setSelectedPaymentForTransaction(null);
-    setTransactionAmount("");
-    setTransactionDate(new Date().toISOString().split("T")[0]);
-    setTransactionMethod("");
-    setTransactionNotes("");
-  }
-
-  function resetCommissionDialog() {
-    setSelectedCoachForCommission(null);
-    setCommissionInput("");
-  }
-
+  // Every opening of a dialog starts fresh, however the last one was closed, and with the day it is now.
   function handleSetAmount(client: any) {
+    amountOpening.current += 1;
     setSelectedClientForAmount(client);
     const existing = paymentByClient.get(client.id);
     setAmountInput(existing ? String(parseFloat(existing.total_amount)) : "");
@@ -312,11 +309,17 @@ export default function AdminBusinessPage() {
       toast({ title: "Set deal amount first", variant: "destructive" });
       return;
     }
+    paymentOpening.current += 1;
     setSelectedPaymentForTransaction({ ...payment, clientName: client.full_name || client.email });
+    setTransactionAmount("");
+    setTransactionDate(localDay());
+    setTransactionMethod("");
+    setTransactionNotes("");
     setRecordPaymentDialogOpen(true);
   }
 
   function handleSetCommission(coach: any) {
+    commissionOpening.current += 1;
     setSelectedCoachForCommission(coach);
     const existing = commissionByCoach.get(coach.coachId);
     setCommissionInput(existing ? String(parseFloat(existing.commission_percentage)) : String(coach.commissionPercentage || ""));
@@ -601,6 +604,7 @@ export default function AdminBusinessPage() {
                   return;
                 }
                 setAmountMutation.mutate({
+                  opening: amountOpening.current,
                   clientId: selectedClientForAmount.id,
                   amount,
                   notes: amountNotes || undefined,
@@ -622,7 +626,8 @@ export default function AdminBusinessPage() {
             <DialogDescription>
               {selectedPaymentForTransaction?.clientName} &mdash; Deal:{" "}
               {selectedPaymentForTransaction
-                ? rupeesExact(parseFloat(selectedPaymentForTransaction.total_amount))
+                // What is paid as the figures are now: the dialog covers the page, and after a lost answer this is what to check.
+                ? `${rupeesExact(parseFloat(selectedPaymentForTransaction.total_amount))} · Paid so far: ${rupeesExact(transactionsByPayment.get(selectedPaymentForTransaction.id) || 0)}`
                 : ""}
             </DialogDescription>
           </DialogHeader>
@@ -684,6 +689,7 @@ export default function AdminBusinessPage() {
                   return;
                 }
                 recordTransactionMutation.mutate({
+                  opening: paymentOpening.current,
                   paymentId: selectedPaymentForTransaction.id,
                   amount,
                   date: transactionDate,
@@ -737,6 +743,7 @@ export default function AdminBusinessPage() {
                   return;
                 }
                 setCommissionMutation.mutate({
+                  opening: commissionOpening.current,
                   coachId: selectedCoachForCommission.coachId,
                   percentage: pct,
                 });

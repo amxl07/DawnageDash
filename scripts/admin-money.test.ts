@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { dateWords, dueWords, methodWords, moneyStatus, paymentParts, periodWords, rupees, rupeesExact } from '../client/src/lib/admin-money';
+import { clampMonth, dateWords, dueWords, localDay, methodWords, moneyStatus, monthNotBegun, paymentParts, paymentStatusFor, payoutAmount, periodWords, rupees, rupeesExact, writeFailure } from '../client/src/lib/admin-money';
 
 test('rupees in Indian grouping: 0 is ₹0, a missing amount is a dash', () => {
   assert.equal(rupees(465600), '₹4,65,600');
@@ -52,4 +52,54 @@ test('dates, months and methods in words', () => {
   assert.equal(methodWords('upi'), 'UPI');
   assert.equal(methodWords(null), '–');
   assert.equal(methodWords('net_banking'), 'Net banking');
+});
+
+test('the day is the one where the admin is, not the one in London', () => {
+  const zone = process.env.TZ;
+  process.env.TZ = 'Asia/Kolkata';
+  try {
+    const oneAm = new Date('2026-12-31T19:30:00Z');   // 01:00 on 1 January in India
+    assert.equal(oneAm.toISOString().slice(0, 10), '2026-12-31');
+    assert.equal(localDay(oneAm), '2027-01-01');
+  } finally {
+    if (zone === undefined) delete process.env.TZ;
+    else process.env.TZ = zone;
+  }
+});
+
+test('a month that hasn’t come yet is never the chosen one', () => {
+  const june = new Date(2026, 5, 15);
+  for (let month = 1; month <= 12; month++) {
+    assert.equal(clampMonth(month, 2025, june), month);
+    assert.equal(clampMonth(month, 2026, june), Math.min(month, 6));
+    assert.equal(clampMonth(month, 2027, june), 6);
+    assert.equal(monthNotBegun(month, 2025, june), false);
+    assert.equal(monthNotBegun(month, 2026, june), month > 6);
+    assert.equal(monthNotBegun(month, 2027, june), true);
+  }
+});
+
+test('the status that follows from the payments, summed in whole paise', () => {
+  assert.equal(paymentStatusFor(['3333.33', '3333.33', '3333.34'], '10000'), 'paid');
+  assert.equal(paymentStatusFor([0.1, 0.7], 0.8), 'paid');   // 0.7999999999999999 as rupees
+  assert.equal(paymentStatusFor([10000.01], 10000), 'paid');
+  assert.equal(paymentStatusFor([9999.99], 10000), 'partial');
+  assert.equal(paymentStatusFor([0.01], 10000), 'partial');
+  assert.equal(paymentStatusFor([], 10000), 'pending');
+  assert.equal(paymentStatusFor([0], 10000), 'pending');
+});
+
+test('a payout amount is what was typed, to the paisa; less than 0 or not a number is none', () => {
+  assert.equal(payoutAmount('0'), 0);
+  assert.equal(payoutAmount('750.50'), 750.5);
+  assert.equal(payoutAmount('1234.567'), 1234.57);
+  for (const typed of ['-5', '-0.01', '-0.001', '', '  ', 'abc', '12abc', 'Infinity', '1e400']) assert.equal(payoutAmount(typed), null, typed);
+});
+
+test('a lost answer says so; a refusal keeps its own words', () => {
+  const lost = { message: 'TypeError: Failed to fetch', code: '' };
+  assert.deepEqual(writeFailure(lost, 'payment'), { title: 'No answer from the server', description: 'This payment may have been saved. Check the figures before you record it again.', variant: 'destructive' });
+  assert.equal(writeFailure({ message: 'Bad Gateway' }, 'payout').description, 'This payout may have been saved. Check the figures before you record it again.');
+  assert.equal(writeFailure(lost, 'delete').description, 'This delete may have been saved. Check the figures before you delete it again.');
+  assert.deepEqual(writeFailure({ message: 'refused', code: '42501' }, 'payment'), { title: 'Error', description: 'refused', variant: 'destructive' });
 });
