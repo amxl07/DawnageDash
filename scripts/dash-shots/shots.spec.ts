@@ -328,6 +328,10 @@ for (const theme of THEMES) {
         if (route.before) await route.before(page);
         await page.addStyleTag({ content: '*,*::before,*::after{animation:none!important;transition:none!important;caret-color:transparent!important}' });
         await page.waitForTimeout(route.settleMs ?? 500);
+        // In the shell only <main> scrolls: nothing in it may stretch the document past the window.
+        if (route.role === 'coach' || route.role === 'admin') {
+          expect(await page.evaluate(() => document.documentElement.scrollHeight - window.innerHeight), 'the page scrolls past its end').toBeLessThanOrEqual(1);
+        }
         await fitToContent(page, viewport.width, viewport.height);
 
         await page.screenshot({ path: join(OUT, `${route.name}-${viewport.name}-${theme}.png`), fullPage: true });
