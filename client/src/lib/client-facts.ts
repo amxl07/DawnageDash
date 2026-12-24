@@ -32,9 +32,9 @@ export function packageEnd(startDate: string | null | undefined, months: number 
   return startDate && months ? addMonths(startOfDay(parseISO(startDate)), months) : null;
 }
 
-/** A package's two dates as the Profile tab writes them ("31-08-2026"); '' for one there isn't. */
+/** A package's two dates as the Profile tab writes them ("31 Aug 2026"); '' for one there isn't. */
 export function packageDates(startDate: string | null | undefined, months: number | null | undefined): { start: string; end: string } {
-  const words = (day: Date | null) => (day ? format(day, 'dd-MM-yyyy') : '');
+  const words = (day: Date | null) => (day ? format(day, 'd MMM yyyy') : '');
   return { start: words(startDate ? parseISO(startDate) : null), end: words(packageEnd(startDate, months)) };
 }
 

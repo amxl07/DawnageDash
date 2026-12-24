@@ -232,6 +232,14 @@ export const ROUTES: Route[] = [
       await page.getByRole('button', { name: /^Day 1/ }).click();
     },
   },
+  {
+    name: '48-client-assessment', path: `/clients/${ASHA_ID}/profile`, role: 'coach', waitFor: /Asha Rao/,
+    before: async (page) => { await page.getByRole('tab', { name: 'Assessment', exact: true }).click(); await expect(page.getByRole('button', { name: /^About you/ })).toBeVisible(); },
+  },
+  {
+    name: '49-client-profile-edit', path: `/clients/${ASHA_ID}/profile`, role: 'coach', waitFor: /Asha Rao/,
+    before: async (page) => { await page.getByTestId('button-edit-profile').click(); await expect(page.getByRole('button', { name: 'Cancel' })).toBeVisible(); },
+  },
   { name: '16-admin-viewing-coach', path: '/coach/clients', role: 'admin', viewedCoachId: COACH_ID, waitFor: 'Viewing as Riya Menon' },
 ];
 
