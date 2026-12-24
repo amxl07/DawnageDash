@@ -426,7 +426,9 @@ export default function Plans({ section }: { section?: 'training' } = {}) {
         if (insertError) throw new Error("The days weren't saved. Press Confirm plan again.");
       }
 
-      queryClient.invalidateQueries({ queryKey: ['workoutPlans'] });
+      // The days are read again only when a template was copied. The client's own rows are as they were, and reading them again
+      // would replace what is typed and not yet saved.
+      if (isTemplate) queryClient.invalidateQueries({ queryKey: ['workoutPlans'] });
       queryClient.invalidateQueries({ queryKey: ['userProfile'] }); // what the client follows now
 
       toast({
@@ -517,6 +519,7 @@ export default function Plans({ section }: { section?: 'training' } = {}) {
       });
 
       queryClient.invalidateQueries({ queryKey: ['workoutPlans'] });
+      queryClient.invalidateQueries({ queryKey: ['userProfile'] }); // what the others follow now
     } catch (error: any) {
       toast({
         title: "Error",

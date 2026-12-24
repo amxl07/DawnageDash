@@ -60,18 +60,20 @@ export default function Profile() {
   });
 
   const baseline = useRef(formData);
+  /** Cancel is reading the profile again: the button that had the focus is gone until it is read. */
+  const focusEdit = useRef(false);
   const identity = useRef(targetUserId);
   const epoch = useRef(0);
-  if (identity.current !== targetUserId) { identity.current = targetUserId; epoch.current++; }
+  if (identity.current !== targetUserId) { identity.current = targetUserId; epoch.current++; focusEdit.current = false; }
   const [loadError,setLoadError] = useState(false);
   const [loadAttempt,setLoadAttempt] = useState(0);
   const [ready,setReady] = useState(false);
   /** A save failed since the last read: part of it may be in the database, so `baseline` can't be trusted. */
   const saveFailed = useRef(false);
-  /** Cancel is reading the profile again: the button that had the focus is gone until it is read. */
-  const focusEdit = useRef(false);
   useEffect(() => {
-    if (ready && focusEdit.current) { focusEdit.current = false; editButton.current?.focus(); }
+    if (!ready || !focusEdit.current) return;
+    focusEdit.current = false;
+    if (document.activeElement === document.body) editButton.current?.focus();   // not if they have gone on to something else
   }, [ready]);
   // Fetch user profile data from DB and questionnaire
   useEffect(() => {

@@ -190,6 +190,24 @@ test('a template that is gone leaves the list too', async ({ page }) => {
   await expect(item(page, 'Riya full body')).toHaveCount(0);
 });
 
+test('a new template with the name and choice of one that is gone opens empty, ready to edit', async ({ page }) => {
+  coach.tables.workout_templates = [...coach.tables.workout_templates, ...[1, 2].map((n): Row => ({
+    id: `gone-${n}`, coach_id: COACH_ID, template_name: 'Two day plan', level: 'Beginner', workout_type: 'GYM_WORKOUT', sub_category: null, days_per_week: 2, day_number: n,
+    focus: 'Old focus', exercises: '[]', created_at: '2026-01-01T00:00:00Z',
+  }))];
+  await page.goto('/coach/templates');
+  await expect(item(page, 'Two day plan')).toBeVisible();
+  coach.tables.workout_templates = coach.tables.workout_templates.filter((r) => r.template_name !== 'Two day plan');   // deleted elsewhere
+  await open(page, 'Two day plan');
+  await expect(page.getByText('This template isn\'t there any more.', { exact: false })).toBeVisible();
+  await newTemplate(page, 'Two day plan', '2');
+  await expect(editor(page, 'Two day plan')).toContainText('Not saved yet');
+  await expect(day(page, 1)).toContainText('No exercises yet');
+  await expect(day(page, 2)).toBeVisible();
+  await expect(saveButton(page)).toBeEnabled();
+  await expect(page.getByRole('status', { name: 'Loading the template' })).toHaveCount(0);
+});
+
 test('what is typed while a save is on its way stays, and stays unsaved', async ({ page }) => {
   coach.allow('workout_templates');
   let release = () => {};

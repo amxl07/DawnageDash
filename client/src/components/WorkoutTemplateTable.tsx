@@ -77,7 +77,9 @@ export function WorkoutTemplateTable({ templateKey, isNew, canEdit, scope, coach
   const latest = useRef(days);
   latest.current = days;
   useEffect(() => {
-    if (!data || isStale || applied.current === data) return;
+    if (!data || isStale) return;
+    // A read is used once. The exception: "New template" with the name and choice of the one open, which has gone, starts it empty.
+    if (applied.current === data && !(isNew && data.length === 0)) return;
     applied.current = data;
     if (unsaved.current) return;
     if (data.length > 0) {

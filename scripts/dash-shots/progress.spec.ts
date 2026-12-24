@@ -45,6 +45,9 @@ test('the download link shows when it has the keyboard focus', async ({ page }) 
   await expect(link).toHaveCSS('opacity', '0');
   await link.focus();
   await expect(link).toHaveCSS('opacity', '1');
+  // The ring is on the circle inside: the link sits in the corner of a box that cuts off whatever is drawn outside it.
+  await expect(link.locator('span')).not.toHaveCSS('box-shadow', 'none');
+  await expect(link).toHaveCSS('box-shadow', 'none');
 });
 
 test('a part never entered, and a day without one: “–”, not 0', async ({ page }) => {
