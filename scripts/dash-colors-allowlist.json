@@ -16,9 +16,7 @@
   "client/src/pages/AdminPayoutsPage.tsx",
   "client/src/pages/Dashboard.tsx",
   "client/src/pages/Login.tsx",
-  "client/src/pages/Plans.tsx",
   "client/src/pages/ResetPassword.tsx",
   "client/src/pages/TemplateBuilderPage.tsx",
-  "client/src/pages/WeeklyFeedback.tsx",
-  "client/src/pages/WorkoutLogs.tsx"
+  "client/src/pages/WeeklyFeedback.tsx"
 ]

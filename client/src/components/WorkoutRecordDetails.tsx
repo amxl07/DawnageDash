@@ -1,5 +1,6 @@
 import type { WorkoutRecord, WorkoutRecordSet } from '@/lib/workout-record';
 import { Input } from '@/components/ui/input';
+import { StatusChip } from '@/components/dash/StatusChip';
 
 type EditableField = 'weight' | 'reps' | 'duration' | 'rpe';
 type Props = {
@@ -17,16 +18,16 @@ export function WorkoutRecordDetails({ document, onSetChange }: Props) {
       const value = (set: WorkoutRecordSet, setIndex: number, field: EditableField, unit: string) => editable ?
         <Input aria-label={`${exercise.name} set ${set.setNumber} ${field}${unit ? ` in ${unit}` : ''}`}
           value={set[field]} onChange={event => onSetChange?.(exerciseIndex, setIndex, field, event.target.value)}
-          inputMode={field === 'reps' ? 'numeric' : 'decimal'} className="min-w-20 max-w-28 text-center" />
+          inputMode={field === 'reps' ? 'numeric' : 'decimal'} className="min-w-20 max-w-28 bg-card text-center" />
         : <span className="tabular-nums">{set[field] || '—'}{set[field] && unit ? ` ${unit}` : ''}</span>;
-      return <section key={exercise.id} aria-label={exercise.name} className="rounded-xl border bg-muted/20 p-4">
+      return <section key={exercise.id} aria-label={exercise.name} className="rounded-lg bg-sunken p-4 shadow-sunken">
         <div className="mb-3 flex flex-wrap items-start justify-between gap-2">
-          <h3 className="font-semibold">{exercise.name}</h3>
+          <h3 className="font-semibold text-foreground">{exercise.name}</h3>
           {exercise.sets.length ? <span className="text-xs text-muted-foreground">{exercise.sets.every(set => set.completed !== null)
             ? `${completed} of ${exercise.sets.length} sets complete` : `${exercise.sets.length} recorded sets`}</span> : null}
         </div>
         {exercise.summary ? <p className="text-sm text-muted-foreground">{exercise.summary}</p> : null}
-        {exercise.videoUrl ? <a href={exercise.videoUrl} target="_blank" rel="noopener noreferrer" className="inline-flex min-h-11 items-center text-sm text-primary underline">Watch exercise video</a> : null}
+        {exercise.videoUrl ? <a href={exercise.videoUrl} target="_blank" rel="noopener noreferrer" className="inline-flex min-h-11 items-center text-sm text-brand-ink underline">Watch exercise video</a> : null}
         {exercise.sets.length ? <div className="overflow-x-auto">
           <table className="w-full text-left text-sm">
             <caption className="sr-only">{exercise.name} recorded sets</caption>
@@ -43,7 +44,8 @@ export function WorkoutRecordDetails({ document, onSetChange }: Props) {
                 <td className="p-2">{value(set, setIndex, 'weight', 'kg')}</td><td className="p-2">{value(set, setIndex, 'reps', '')}</td>
               </>}
               <td className="p-2">{value(set, setIndex, 'rpe', '')}</td>
-              <td className="whitespace-nowrap p-2 text-xs text-muted-foreground">{set.completed === true ? 'Complete' : set.completed === false ? 'Incomplete' : 'Not specified'}</td>
+              <td className="whitespace-nowrap p-2 text-xs text-muted-foreground">{set.completed === null ? 'Not specified'
+                : <StatusChip tone={set.completed ? 'success' : 'neutral'} label={set.completed ? 'Complete' : 'Incomplete'} />}</td>
             </tr>)}</tbody>
           </table>
         </div> : null}

@@ -38,6 +38,7 @@ function Fact({ label, children, title, wrap }: { label: string; children: React
 export function useClientRow(clientId: string) {
   const query = useQuery({
     queryKey: ["client-header", clientId],
+    enabled: !!clientId,   // a page that only sometimes names a client passes ''
     staleTime: 0,
     refetchOnMount: "always",
     queryFn: async () => {

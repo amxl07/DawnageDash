@@ -20,6 +20,7 @@ const Stack = ({ parts }: { parts: ComponentType[] }) => (
   <div className="space-y-8">{parts.map((Part, i) => <Part key={i} />)}</div>
 );
 const TrainingPlan = () => <Plans section="training" />;
+const Workouts = () => <WorkoutLogs section="training" />;
 
 /**
  * The tab → body mapping. The pages shared with a client's own routes read the client from context and ignore the prop.
@@ -28,7 +29,7 @@ const TAB_BODIES: Record<ClientTab, ComponentType<{ clientId: string }>> = {
   overview: OverviewTab,
   "check-ins": CheckIns,
   progress: ProgressTab,
-  training: () => <Stack parts={[TrainingPlan, WorkoutLogs]} />,
+  training: () => <Stack parts={[TrainingPlan, Workouts]} />,
   nutrition: NutritionTab,
   feedback: FeedbackTab,
   profile: Profile,

@@ -217,6 +217,21 @@ export const ROUTES: Route[] = [
       await expect(page.getByRole('dialog').getByRole('img', { name: /^Front photo/ })).toHaveCount(2);
     },
   },
+  {
+    name: '46-client-training', path: `/clients/${ASHA_ID}/training`, role: 'coach', waitFor: 'Workouts logged',
+    before: async (page) => {
+      await page.getByRole('button', { name: /^Day 1/ }).click();
+      await page.getByRole('button', { name: /^View details of Full body A/ }).first().click();
+      await expect(page.getByRole('table').first()).toBeVisible();
+    },
+  },
+  {
+    name: '47-client-training-edit', path: `/clients/${ASHA_ID}/training`, role: 'coach', waitFor: 'Workouts logged',
+    before: async (page) => {
+      await page.getByTestId('button-edit-plan').click();
+      await page.getByRole('button', { name: /^Day 1/ }).click();
+    },
+  },
   { name: '16-admin-viewing-coach', path: '/coach/clients', role: 'admin', viewedCoachId: COACH_ID, waitFor: 'Viewing as Riya Menon' },
 ];
 

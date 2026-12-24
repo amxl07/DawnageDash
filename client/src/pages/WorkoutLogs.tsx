@@ -1,32 +1,38 @@
-import { useState, useMemo } from "react";
-import { Card } from "@/components/ui/card";
-import { Badge } from "@/components/ui/badge";
+import { useState } from "react";
 import { Button } from "@/components/ui/button";
-import {
-    Accordion,
-    AccordionContent,
-    AccordionItem,
-    AccordionTrigger,
-} from "@/components/ui/accordion";
-import { Calendar, Dumbbell, TrendingUp, Flame, Target, Award, CheckCircle2, Loader2, ChevronDown, ChevronUp, Plus, CalendarRange, Pencil } from "lucide-react";
+import { Accordion, AccordionContent, AccordionItem, AccordionTrigger } from "@/components/ui/accordion";
+import { ChevronDown, ChevronUp, Plus, Pencil } from "lucide-react";
 import { useQuery } from "@tanstack/react-query";
 import { supabase } from "@/lib/supabase";
 import { useAuth } from "@/contexts/AuthContext";
-import { MetricCard } from "@/components/MetricCard";
+import { useClientRow } from "@/components/client/ClientHeader";
+import { PageHeader } from "@/components/dash/PageHeader";
+import { StatTile } from "@/components/dash/StatTile";
+import { StatusChip } from "@/components/dash/StatusChip";
+import { CARD, CardError, CardSkeleton } from "@/components/overview/OverviewCard";
+import { Section } from "@/components/training/Section";
 import { WorkoutLogDialog } from "@/components/WorkoutLogDialog";
 import { WorkoutRecordDetails } from "@/components/WorkoutRecordDetails";
+import { useToday } from "@/hooks/useToday";
+import { firstName } from "@/lib/client-facts";
+import { factsLine, logDay, logStats, sessionFacts, weekGroups, weekTitle } from "@/lib/workout-facts";
 import { readWorkoutRecord } from "@/lib/workout-record";
-import { startOfWeek, endOfWeek, format, parseISO, isSameWeek } from "date-fns";
+import { startOfWeek, format, parseISO } from "date-fns";
 import { cn, userRole } from "@/lib/utils";
 
-export default function WorkoutLogs() {
+/** The client's own Workout logs page, and with `section="training"` the logged workouts on a coach's client page. */
+export default function WorkoutLogs({ section }: { section?: 'training' } = {}) {
     const { user, viewedUserId } = useAuth();
     const targetUserId = viewedUserId || user?.id;
     const isCoach = userRole(user) === 'coach';
+    const today = useToday();
     const [expandedLogId, setExpandedLogId] = useState<string | null>(null);
     const [isLogDialogOpen, setIsLogDialogOpen] = useState(false);
     const [editDate, setEditDate] = useState<Date | undefined>(undefined);
     const [editLogId, setEditLogId] = useState<string | undefined>(undefined);
+    // The client's first name, for the coach's words; the client page's header already reads this row.
+    const { data: client } = useClientRow(section && targetUserId ? targetUserId : '');
+    const name = firstName(client?.full_name);
 
     const handleEditLog = (log: { id: string; date: string }) => {
         setEditDate(parseISO(log.date));
@@ -40,7 +46,7 @@ export default function WorkoutLogs() {
         setIsLogDialogOpen(true);
     };
 
-    const { data: logs, isLoading } = useQuery({
+    const { data: logs, isError, refetch } = useQuery({
         queryKey: ['workoutLogs', targetUserId],
         queryFn: async () => {
             if (!targetUserId) return [];
@@ -57,285 +63,122 @@ export default function WorkoutLogs() {
         enabled: !!targetUserId,
     });
 
-    // Group logs by week
-    const weeklyLogs = useMemo(() => {
-        if (!logs) return [];
+    const thisWeek = format(startOfWeek(today, { weekStartsOn: 1 }), 'yyyy-MM-dd');
+    const logButton = (
+        <Button onClick={handleNewLog}>
+            <Plus aria-hidden /> Log workout
+        </Button>
+    );
 
-        const groups = new Map<string, typeof logs>();
-
-        logs.forEach(log => {
-            const date = parseISO(log.date);
-            // Get Monday of the week
-            const weekStart = startOfWeek(date, { weekStartsOn: 1 });
-            const key = format(weekStart, 'yyyy-MM-dd');
-
-            if (!groups.has(key)) {
-                groups.set(key, []);
-            }
-            groups.get(key)?.push(log);
-        });
-
-        // Convert to array and sort by date descending
-        return Array.from(groups.entries())
-            .map(([weekStartStr, weekLogs]) => {
-                const weekStart = parseISO(weekStartStr);
-                const weekEnd = endOfWeek(weekStart, { weekStartsOn: 1 });
-                return {
-                    weekStart,
-                    weekEnd,
-                    logs: weekLogs.sort((a, b) => new Date(b.date).getTime() - new Date(a.date).getTime())
-                };
-            })
-            .sort((a, b) => b.weekStart.getTime() - a.weekStart.getTime());
-    }, [logs]);
-
-    const calculateStats = (logs: any[]) => {
-        const totalWorkouts = logs.length;
-        const last7Days = logs.filter(log => {
-            const logDate = new Date(log.date);
-            const today = new Date();
-            const diffTime = Math.abs(today.getTime() - logDate.getTime());
-            const diffDays = Math.ceil(diffTime / (1000 * 60 * 60 * 24));
-            return diffDays <= 7;
-        });
-
-        const totalExercises = logs.reduce((acc, log) => acc + readWorkoutRecord(log.content).exercises.length, 0);
-
-        return {
-            totalWorkouts,
-            last7Days: last7Days.length,
-            avgPerWeek: totalWorkouts > 0 ? (totalWorkouts / Math.max(Math.ceil((new Date().getTime() - new Date(logs[logs.length - 1]?.date).getTime()) / (1000 * 60 * 60 * 24 * 7)), 1)).toFixed(1) : '0',
-            totalExercises,
-        };
-    };
-
-    const renderExerciseContent = (content: unknown) => <WorkoutRecordDetails document={readWorkoutRecord(content)} />;
-
-    const stats = logs ? calculateStats(logs) : null;
-
-    if (isLoading) {
-        return (
-            <div className="flex items-center justify-center min-h-screen">
-                <div className="text-center">
-                    <Loader2 className="w-12 h-12 animate-spin mx-auto mb-4 text-primary" />
-                    <p className="text-muted-foreground">Loading workout history...</p>
-                </div>
+    let content;
+    if (isError && !logs) {
+        content = <CardError what={name ? `${name}'s workouts` : viewedUserId && isCoach ? "the workouts" : "your workouts"} onRetry={() => void refetch()} />;
+    } else if (!logs) {
+        content = <CardSkeleton label="Loading workouts" lines={5} />;
+    } else if (!logs.length) {
+        const Title = section ? 'h3' : 'h2';
+        content = (
+            <div className={cn(CARD, "text-center")}>
+                <Title className="font-display text-lg font-medium text-foreground">No workouts logged yet</Title>
+                <p className="mt-1 text-sm text-muted-foreground">
+                    {viewedUserId && isCoach
+                        ? `${name ?? 'This client'} hasn't logged any. You can log one for them.`
+                        : "Workouts you log will appear here."}
+                </p>
             </div>
+        );
+    } else {
+        const stats = logStats(logs, today);
+        const weeks = weekGroups(logs);
+        content = (
+            <>
+                <div className="grid grid-cols-2 gap-3 sm:gap-4 lg:grid-cols-4">
+                    <StatTile label="Total workouts" value={stats.total} caption="All time" />
+                    <StatTile label="Last 7 days" value={stats.last7} caption="Workouts" />
+                    <StatTile label="Average per week" value={stats.perWeek} caption="Since the first one" />
+                    <StatTile label="Total exercises" value={stats.exercises} caption="Across all workouts" />
+                </div>
+                <Accordion key={targetUserId} type="multiple" className="space-y-3" defaultValue={[weeks[0].key]}>
+                    {weeks.map((week) => (
+                        <AccordionItem key={week.key} value={week.key} className="border-0">
+                            <AccordionTrigger className="min-h-11 gap-3 py-2 text-left hover:no-underline">
+                                <span className="flex min-w-0 flex-1 flex-wrap items-center gap-x-3 gap-y-1">
+                                    <span className="font-display text-lg font-medium text-foreground">{weekTitle(week.key, week.logs.length, today)}</span>
+                                    {week.key === thisWeek ? <StatusChip tone="neutral" label="This week" /> : null}
+                                </span>
+                            </AccordionTrigger>
+                            <AccordionContent className="px-1 pt-1">
+                                <ul className="space-y-3">
+                                    {week.logs.map((log) => {
+                                        const isExpanded = expandedLogId === log.id;
+                                        const date = logDay(log.date, today);
+                                        const facts = sessionFacts(log.content);
+                                        return (
+                                            <li key={log.id} className={cn(CARD, "max-sm:!p-4")}>
+                                                <div className="flex flex-wrap items-center justify-between gap-3">
+                                                    <div className="min-w-0">
+                                                        <h4 className="font-display text-lg font-medium leading-6 text-foreground [overflow-wrap:anywhere]">{log.title}</h4>
+                                                        <p className="text-sm text-muted-foreground">{date}</p>
+                                                        <p className="mt-1 text-sm tabular-nums text-foreground" title={facts.effort !== null ? "Effort is the average RPE, out of 10" : undefined}>
+                                                            {factsLine(facts).join(' · ')}
+                                                        </p>
+                                                    </div>
+                                                    <div className="flex flex-wrap items-center gap-2">
+                                                        <Button variant="ghost" size="sm" className="max-sm:min-h-11" onClick={() => handleEditLog(log)} aria-label={`Edit ${log.title}, ${date}`}>
+                                                            <Pencil aria-hidden /> Edit
+                                                        </Button>
+                                                        <Button
+                                                            variant="secondary"
+                                                            size="sm"
+                                                            className="max-sm:min-h-11"
+                                                            aria-expanded={isExpanded}
+                                                            aria-label={`${isExpanded ? 'Hide' : 'View'} details of ${log.title}, ${date}`}
+                                                            onClick={() => setExpandedLogId(isExpanded ? null : log.id)}
+                                                        >
+                                                            {isExpanded ? <ChevronUp aria-hidden /> : <ChevronDown aria-hidden />}
+                                                            {isExpanded ? 'Hide details' : 'View details'}
+                                                        </Button>
+                                                    </div>
+                                                </div>
+                                                {isExpanded && (
+                                                    <div className="mt-4">
+                                                        <WorkoutRecordDetails document={readWorkoutRecord(log.content)} />
+                                                    </div>
+                                                )}
+                                            </li>
+                                        );
+                                    })}
+                                </ul>
+                            </AccordionContent>
+                        </AccordionItem>
+                    ))}
+                </Accordion>
+            </>
         );
     }
 
+    const dialog = (
+        <WorkoutLogDialog
+            open={isLogDialogOpen}
+            onOpenChange={setIsLogDialogOpen}
+            initialDate={editDate}
+            initialLogId={editLogId}
+        />
+    );
+
+    if (section) {
+        return (
+            <>
+                <Section title="Workouts logged" actions={logButton}>{content}</Section>
+                {dialog}
+            </>
+        );
+    }
     return (
-        <div className="space-y-8 max-w-6xl mx-auto">
-            <div className="flex items-center justify-between flex-wrap gap-4">
-                <div>
-                    <h1 className="text-2xl md:text-4xl font-bold mb-2 bg-gradient-to-r from-foreground to-foreground/70 bg-clip-text">
-                        Workout Logs
-                    </h1>
-                    <p className="text-sm md:text-base text-muted-foreground">Your complete training journey and performance history</p>
-                </div>
-
-                <div className="flex items-center gap-2">
-                    {logs && logs.length > 0 && (
-                        <Badge variant="outline" className="hidden sm:flex h-10 px-4 text-base mr-2">
-                            <Flame className="w-4 h-4 mr-2 text-orange-500" />
-                            {stats?.last7Days} workouts this week
-                        </Badge>
-                    )}
-
-                    <Button className="rounded-xl shadow-lg hover:shadow-primary/20" onClick={handleNewLog}>
-                        <Plus className="w-4 h-4 mr-2" />
-                        Log Workout
-                    </Button>
-                </div>
-            </div>
-
-            {logs && logs.length > 0 && stats && (
-                <div className="grid grid-cols-1 md:grid-cols-4 gap-6">
-                    <MetricCard
-                        title="Total Workouts"
-                        value={stats.totalWorkouts.toString()}
-                        icon={Dumbbell}
-                        subtitle="All time"
-                    />
-                    <MetricCard
-                        title="This Week"
-                        value={stats.last7Days.toString()}
-                        icon={TrendingUp}
-                        subtitle="Last 7 days"
-                    />
-                    <MetricCard
-                        title="Avg Per Week"
-                        value={stats.avgPerWeek}
-                        icon={Target}
-                        subtitle="Training frequency"
-                    />
-                    <MetricCard
-                        title="Total Exercises"
-                        value={stats.totalExercises.toString()}
-                        icon={Award}
-                        subtitle="Exercises logged"
-                    />
-                </div>
-            )}
-
-            {!logs || logs.length === 0 ? (
-                <Card className="p-16 text-center border-dashed border-2">
-                    <div className="w-20 h-20 bg-gradient-to-br from-primary/20 to-primary/5 rounded-2xl flex items-center justify-center mx-auto mb-6">
-                        <Dumbbell className="w-10 h-10 text-primary" />
-                    </div>
-                    <h3 className="text-2xl font-bold mb-3">No Logs Found</h3>
-                    <p className="text-muted-foreground max-w-md mx-auto mb-6">
-                        {viewedUserId && isCoach
-                            ? "This client's workout history will appear here once they start logging. You can log workouts on their behalf."
-                            : "Your workout history will appear here once you start logging. Track your progress and watch your gains grow!"}
-                    </p>
-                    <Button onClick={handleNewLog}>
-                        <Plus className="w-4 h-4 mr-2" />
-                        Log First Workout
-                    </Button>
-                </Card>
-            ) : (
-                <div className="space-y-6">
-                    <Accordion
-                        type="multiple"
-                        className="space-y-4"
-                        defaultValue={weeklyLogs.length > 0 ? [format(weeklyLogs[0].weekStart, 'yyyy-MM-dd')] : undefined}
-                    >
-                        {weeklyLogs.map(({ weekStart, weekEnd, logs }, weekIndex) => {
-                            const weekLabel = `${format(weekStart, 'MMM d')} - ${format(weekEnd, 'MMM d, yyyy')}`;
-                            const isCurrentWeek = isSameWeek(new Date(), weekStart, { weekStartsOn: 1 });
-                            const uniqueKey = format(weekStart, 'yyyy-MM-dd');
-
-                            return (
-                                <AccordionItem key={uniqueKey} value={uniqueKey} className="border-0">
-                                    <div className="bg-card border rounded-2xl overflow-hidden shadow-sm">
-                                        <AccordionTrigger className="px-6 py-5 hover:no-underline bg-muted/5 hover:bg-muted/10 transition-colors">
-                                            <div className="flex items-center gap-4">
-                                                <div className={cn(
-                                                    "w-10 h-10 rounded-lg flex items-center justify-center",
-                                                    isCurrentWeek ? "bg-primary/10 text-primary" : "bg-muted text-muted-foreground"
-                                                )}>
-                                                    <CalendarRange className="w-5 h-5" />
-                                                </div>
-                                                <div className="text-left">
-                                                    <div className="font-bold flex items-center gap-2">
-                                                        {weekLabel}
-                                                        {isCurrentWeek && (
-                                                            <Badge variant="secondary" className="text-xs bg-primary/10 text-primary border-primary/20">
-                                                                Current Week
-                                                            </Badge>
-                                                        )}
-                                                    </div>
-                                                    <div className="text-sm text-muted-foreground font-medium">
-                                                        {logs.length} Workout{logs.length !== 1 ? 's' : ''}
-                                                    </div>
-                                                </div>
-                                            </div>
-                                        </AccordionTrigger>
-                                        <AccordionContent className="px-6 pb-6 pt-2">
-                                            <div className="grid grid-cols-1 gap-6 mt-4">
-                                                {logs.map((log, index) => {
-                                                    const isExpanded = expandedLogId === log.id;
-                                                    const logDate = new Date(log.date);
-
-                                                    const exerciseCount = readWorkoutRecord(log.content).exercises.length;
-
-                                                    return (
-                                                        <Card key={log.id} className={`overflow-hidden transition-all duration-300 ${isExpanded ? 'ring-2 ring-primary/20' : ''} hover:shadow-lg border-muted`}>
-                                                            <div className="relative border-b bg-gradient-to-br from-muted/30 to-background p-4 sm:p-6">
-                                                                <div className="flex items-start gap-3 sm:gap-6">
-                                                                    <div className="relative">
-                                                                        <div className="w-12 h-12 sm:w-16 sm:h-16 rounded-xl sm:rounded-2xl bg-gradient-to-br from-primary to-primary/70 flex flex-col items-center justify-center text-white shadow-lg">
-                                                                            <span className="text-lg sm:text-2xl font-bold leading-none">{logDate.getDate()}</span>
-                                                                            <span className="text-[8px] sm:text-[10px] uppercase font-medium opacity-90 leading-none mt-0.5">
-                                                                                {logDate.toLocaleDateString('en-US', { month: 'short' })}
-                                                                            </span>
-                                                                        </div>
-                                                                        <div className="absolute -bottom-1 -right-1 w-5 h-5 sm:w-6 sm:h-6 bg-success rounded-full flex items-center justify-center border-2 border-background">
-                                                                            <CheckCircle2 className="w-3 h-3 sm:w-3.5 sm:h-3.5 text-white" />
-                                                                        </div>
-                                                                    </div>
-
-                                                                    <div className="flex-1 min-w-0">
-                                                                        <h3 className="font-bold text-lg sm:text-2xl mb-1 sm:mb-2">{log.title}</h3>
-                                                                        <div className="flex flex-col sm:flex-row sm:items-center gap-1 sm:gap-3 text-xs sm:text-sm text-muted-foreground">
-                                                                            <div className="flex items-center gap-1.5">
-                                                                                <Calendar className="w-3.5 h-3.5 sm:w-4 sm:h-4" />
-                                                                                <span className="block sm:hidden">
-                                                                                    {logDate.toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric', year: 'numeric' })}
-                                                                                </span>
-                                                                                <span className="hidden sm:block">
-                                                                                    {logDate.toLocaleDateString('en-US', { weekday: 'long', month: 'long', day: 'numeric', year: 'numeric' })}
-                                                                                </span>
-                                                                            </div>
-                                                                            {exerciseCount > 0 && (
-                                                                                <>
-                                                                                    <span className="hidden sm:inline text-muted-foreground/40">•</span>
-                                                                                    <div className="flex items-center gap-1.5">
-                                                                                        <Dumbbell className="w-3.5 h-3.5 sm:w-4 sm:h-4" />
-                                                                                        {exerciseCount} exercise{exerciseCount !== 1 ? 's' : ''}
-                                                                                    </div>
-                                                                                </>
-                                                                            )}
-                                                                        </div>
-                                                                    </div>
-
-                                                                    <div className="flex items-center gap-1">
-                                                                        <Button
-                                                                            variant="ghost"
-                                                                            size="sm"
-                                                                            onClick={() => handleEditLog(log)}
-                                                                            className="rounded-xl"
-                                                                        >
-                                                                            <Pencil className="w-4 h-4 mr-2" />
-                                                                            Edit
-                                                                        </Button>
-                                                                        <Button
-                                                                            variant="ghost"
-                                                                            size="sm"
-                                                                            onClick={() => setExpandedLogId(isExpanded ? null : log.id)}
-                                                                            className="rounded-xl"
-                                                                        >
-                                                                            {isExpanded ? (
-                                                                                <>
-                                                                                    <ChevronUp className="w-4 h-4 mr-2" />
-                                                                                    Collapse
-                                                                                </>
-                                                                            ) : (
-                                                                                <>
-                                                                                    <ChevronDown className="w-4 h-4 mr-2" />
-                                                                                    View Details
-                                                                                </>
-                                                                            )}
-                                                                        </Button>
-                                                                    </div>
-                                                                </div>
-                                                            </div>
-
-                                                            {isExpanded && (
-                                                                <div className="p-6 bg-gradient-to-br from-background to-muted/10">
-                                                                    {renderExerciseContent(log.content)}
-                                                                </div>
-                                                            )}
-                                                        </Card>
-                                                    );
-                                                })}
-                                            </div>
-                                        </AccordionContent>
-                                    </div>
-                                </AccordionItem>
-                            );
-                        })}
-                    </Accordion>
-                </div>
-            )}
-
-            <WorkoutLogDialog
-                open={isLogDialogOpen}
-                onOpenChange={setIsLogDialogOpen}
-                initialDate={editDate}
-                initialLogId={editLogId}
-            />
+        <div className="space-y-6 max-w-6xl mx-auto">
+            <PageHeader title="Workout logs" actions={logButton} />
+            {content}
+            {dialog}
         </div>
     );
 }

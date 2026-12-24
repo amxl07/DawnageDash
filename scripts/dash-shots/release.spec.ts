@@ -256,7 +256,7 @@ const workoutsOf = (id: string) => (coach.tables.workout_plans ?? []).filter((w)
 test('no reload while a workout plan is being copied: every client gets all of it', async ({ page }) => {
   coach.allow('users', 'workout_plans');
   await page.goto(`/clients/${ASHA_ID}/training`);
-  await page.getByRole('button', { name: 'Copy to Another Client' }).first().click();
+  await page.getByRole('region', { name: 'Training plan' }).getByRole('button', { name: 'Copy to another client' }).click();
   const dialog = page.getByRole('dialog');
   for (const name of ['Priya Nair', 'Sana Qureshi']) await dialog.getByText(name).click();
   await pageCodeGone(page, 'CoachClientsPage');
@@ -275,7 +275,7 @@ test('no reload while a workout plan is being copied: every client gets all of i
 test('no reload in the middle of a workout save, which deletes before it writes', async ({ page }) => {
   coach.allow('workout_plans');
   await page.goto(`/clients/${ASHA_ID}/training`);
-  await page.getByRole('button', { name: 'Edit Plan' }).first().click();
+  await page.getByRole('button', { name: 'Edit plan' }).first().click();
   await pageCodeGone(page, 'CheckIns');
   const loads = countLoads(page);
   await slowWrites(page, 'workout_plans', 400);
