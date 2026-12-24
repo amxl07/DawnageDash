@@ -70,8 +70,8 @@ export default function CoachClaimPage() {
       });
 
       toast({
-        title: "Success",
-        description: `Client assigned with ${packageType} package for ${duration} months!`,
+        title: "Client claimed",
+        description: `${selectedClientName} is on your list now, with the ${PACKAGE_LABEL[packageType].replace("Package", "package")} for ${duration} months.`,
       });
 
       // ponytail: welcome email removed; the "send-welcome-email" function was never deployed
@@ -80,6 +80,7 @@ export default function CoachClaimPage() {
       // Invalidate both queries
       queryClient.invalidateQueries({ queryKey: ["unassigned-clients"] });
       queryClient.invalidateQueries({ queryKey: ["coach-clients"] });
+      queryClient.invalidateQueries({ queryKey: ["coachClients"] });   // the assign and copy lists
       queryClient.invalidateQueries({ queryKey: ["shell-clients"] });
       queryClient.invalidateQueries({ queryKey: ["admin-all-clients"] });
     } catch (error: any) {
@@ -146,7 +147,7 @@ export default function CoachClaimPage() {
                 <div className="space-y-1 text-sm">
                   {facts.joined && <p className="text-muted-foreground">Joined {facts.joined}</p>}
                   {facts.goal && <p className="text-foreground">Goal: {facts.goal}</p>}
-                  {facts.packageType && <p className="text-foreground">{PACKAGE_LABEL[facts.packageType]}</p>}
+                  {facts.packageType && <p className="text-foreground">Last package: {PACKAGE_LABEL[facts.packageType].replace(" Package", "")}</p>}
                 </div>
                 <Button
                   className="mt-auto w-full sm:w-auto sm:self-end"

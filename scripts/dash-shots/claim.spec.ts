@@ -52,7 +52,7 @@ test.describe('as the coach', () => {
     const card = (name: string) => page.getByRole('main').getByRole('listitem').filter({ hasText: name });
     await expect(card('Nisha Pillai')).toContainText('Joined 12 Dec 2026');
     await expect(card('Nisha Pillai')).toContainText('Goal: Lose 8 kg');
-    await expect(card('Nisha Pillai')).toContainText('Elite Package');
+    await expect(card('Nisha Pillai')).toContainText('Last package: Elite');
     await expect(card('Nisha Pillai')).toContainText('India');
     await expect(card('Farhan Qadri')).toContainText('Joined 15 Dec 2026');
     await expect(card('Farhan Qadri')).not.toContainText(/Goal|Package|–/);
@@ -84,7 +84,9 @@ test.describe('as the coach', () => {
     coach.tables.users = [...coach.tables.users, { ...WAITING[1], id: 'waiting-3', full_name: 'Lakshminarayanan Venkatasubramanian', email: 'lakshminarayanan.venkatasubramanian@example.invalid' }];
     await page.setViewportSize({ width: 320, height: 700 });
     await open(page);
-    for (const button of await page.getByRole('main').getByRole('button', { name: /^Claim / }).all()) expect((await button.boundingBox())!.height).toBeGreaterThanOrEqual(43.5);
+    const buttons = page.getByRole('main').getByRole('button', { name: /^Claim / });
+    await expect(buttons).toHaveCount(3);
+    for (const button of await buttons.all()) expect((await button.boundingBox())!.height).toBeGreaterThanOrEqual(43.5);
     expect(await page.getByRole('main').evaluate((el) => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(0);
   });
 
@@ -98,7 +100,9 @@ test.describe('as the coach', () => {
     await dialog(page).getByRole('radio', { name: /Elite Package/ }).click();
     await dialog(page).getByText('6 Months').click();
     await dialog(page).getByRole('button', { name: 'Confirm & Claim' }).click();
-    await expect(toasts(page)).toContainText('Client assigned with elite package for 6 months!');
+    await expect(toasts(page)).toContainText('Client claimed');
+    await expect(toasts(page)).toContainText('Farhan Qadri is on your list now, with the Elite package for 6 months.');
+    await expect(toasts(page)).not.toContainText('!');
     await expect(dialog(page)).toHaveCount(0);
     await expect(page.getByRole('main')).not.toContainText('Farhan Qadri');
     await expect(page.getByRole('main')).toContainText('Nisha Pillai');
@@ -108,6 +112,27 @@ test.describe('as the coach', () => {
     ]);
     expect(user('waiting-2').coach_id).toBe(COACH_ID);
     expect(user('waiting-1').coach_id).toBe(null);
+  });
+
+  test('a claimed client is in the lists for assigning next', async ({ page }) => {
+    coach.allow('users', 'coach_client_history');
+    const go = (path: string) => page.evaluate((to) => window.history.pushState({}, '', to), path);
+    const assignList = async () => {
+      await page.getByRole('region', { name: 'Your templates' }).getByRole('button', { name: /^Riya full body/ }).click();
+      await page.getByRole('button', { name: 'Assign to clients' }).click();
+      await expect(dialog(page).getByRole('listitem').first()).toBeVisible();
+    };
+    await page.goto('/coach/templates');
+    await assignList();
+    await expect(dialog(page)).not.toContainText('Farhan Qadri');
+    await page.keyboard.press('Escape');
+    await go('/coach/claim');
+    await claimOf(page, 'Farhan Qadri').click();
+    await dialog(page).getByRole('button', { name: 'Confirm & Claim' }).click();
+    await expect(dialog(page)).toHaveCount(0);
+    await go('/coach/templates');
+    await assignList();
+    await expect(dialog(page)).toContainText('Farhan Qadri');
   });
 
   test('Cancel writes nothing, and a refused claim says so and keeps the dialog', async ({ page }) => {
