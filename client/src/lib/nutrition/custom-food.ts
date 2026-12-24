@@ -1,6 +1,6 @@
 // The "Add a custom food" form, checked and turned into a food to save. Pure; relative imports only.
 import type { CustomFoodInput } from '../../hooks/useFoods';
-import { checkFood } from './food-checks';
+import { calorieWords, checkFood } from './food-checks';
 import { readNumber } from './numbers';
 import type { DietTag } from './types';
 
@@ -52,7 +52,7 @@ export function buildCustomFood(form: CustomFoodForm): CustomFoodResult {
   return {
     ok: true,
     warning: flags.includes('calorie_mismatch')
-      ? `The protein, carbs and fat add up to about ${Math.round(4 * n.protein + 4 * n.carbs + 9 * n.fats)} kcal, not ${Math.round(n.calories)}. Check the numbers.` : null,
+      ? `${calorieWords(n.calories, n.protein, n.carbs, n.fats)} Check the numbers.` : null,
     input: {
       name, serving_size: row.serving_size, serving_unit: servingUnit, ...n, diet_tag: form.diet as DietTag,
       portions: hasUnit ? [{ label, base_amount: piece ? 1 : grams!, ...(grams ? { grams } : {}) }] : [],

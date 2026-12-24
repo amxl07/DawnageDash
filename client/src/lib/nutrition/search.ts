@@ -111,6 +111,18 @@ function match({ name, words, extra, made, names, parts, aliases, aliasWords }: 
   return startIn(aliasWords) ? at(5) : null;
 }
 
+/**
+ * Whether a food answers a search of the food list: every word starts a word of its name, or of its other names, as in the
+ * builder's search. Text with nothing the builder can read in it (another script) is looked for as written.
+ */
+export function matchesName(food: Food, text: string): boolean {
+  const typed = text.trim().toLowerCase();
+  if (!typed) return true;
+  const words = tokens(typed);
+  if (words.length === 0) return [food.name, ...food.aliases].some((name) => name.toLowerCase().includes(typed));
+  return match(entryOf(food), words) !== null;
+}
+
 /** The unit a typed word names: its whole name, else what it starts with. */
 function unitNamed(word: string, { units }: Entry): UnitOption | undefined {
   const w = norm(word);

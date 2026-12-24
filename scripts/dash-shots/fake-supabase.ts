@@ -96,6 +96,14 @@ function select(tables: Record<string, Row[]>, table: string, url: URL): Row[] {
   return rows.slice(offset, limit === undefined ? undefined : offset + limit);
 }
 
+/** Row security of food_items (migration 2026-12-21_18): who reads and changes a row, and what a new or changed row must be. */
+const foodRules = (role: 'coach' | 'admin' | 'client', userId: string) => ({
+  mayTouch: (row: Row) => role === 'admin' || row.coach_id === userId,
+  mayRead: (row: Row) => role === 'admin' || row.coach_id == null || row.coach_id === userId,
+  maySave: (row: Row) => role === 'admin' || (role === 'coach' && row.coach_id === userId && row.verified !== true),
+});
+const FOOD_REFUSED = { code: '42501', details: null, hint: null, message: 'new row violates row-level security policy for table "food_items"' };
+
 export interface FakeWrite { table: string; method: string; body: unknown }
 /** What a test can tell the fake to get wrong: mark_weekly_reviewed refused (42501), or its connection dropped. */
 export interface FakeFaults { markReviewed?: 'refuse' | 'drop' }
@@ -111,6 +119,7 @@ export async function fakeSupabase(page: Page, role: 'coach' | 'admin' | 'client
   const tables: Record<string, Row[]> = { ...TABLES };
   const external: string[] = [];
   const session = authSession(role);
+  const food = foodRules(role, session.user.id);
 
   const reply = (route: Route, status: number, body: unknown, headers: Record<string, string> = {}) => route.fulfill({
     status, contentType: 'application/json', body: body === undefined ? '' : JSON.stringify(body), headers: { ...CORS, ...headers },
@@ -185,15 +194,18 @@ export async function fakeSupabase(page: Page, role: 'coach' | 'admin' | 'client
         const all = tables[table] ?? [];
         let echoed: Row[];
         if (method === 'POST') {
+          if (table === 'food_items' && !sent.every(food.maySave)) return reply(route, 403, FOOD_REFUSED);
           echoed = sent.map((row, n) => ({ id: `00000000-0000-4000-9000-${String(writes.length * 100 + n).padStart(12, '0')}`, hidden: false, ...row }));
           tables[table] = [...all, ...echoed];
         } else {
           // Like the real one: the rows the filters match are changed or removed, and those are what comes back.
           // Row security, as for updates of users (migration 2026-11-29_15): a row the caller may not change is simply not matched,
           // and nothing is an error.
-          const mayChange = (row: Row) => table !== 'users' || role === 'admin' || row.id === session.user.id
-            || (role === 'coach' && row.role === 'client' && (row.coach_id === session.user.id || row.coach_id == null));
+          const mayChange = (row: Row) => (table === 'food_items' ? food.mayTouch(row) : table !== 'users' || role === 'admin' || row.id === session.user.id
+            || (role === 'coach' && row.role === 'client' && (row.coach_id === session.user.id || row.coach_id == null)));
           const found = new Set(select(tables, table, url).filter(mayChange));
+          // A change that would leave the row as the caller may not write it is an error, and nothing is changed.
+          if (table === 'food_items' && method !== 'DELETE' && !Array.from(found).every((row) => food.maySave({ ...row, ...sent[0] }))) return reply(route, 403, FOOD_REFUSED);
           echoed = method === 'DELETE' ? Array.from(found) : [];
           tables[table] = method === 'DELETE' ? all.filter((row) => !found.has(row)) : all.map((row) => {
             if (!found.has(row)) return row;
@@ -208,7 +220,8 @@ export async function fakeSupabase(page: Page, role: 'coach' | 'admin' | 'client
         const counted: Record<string, string> = prefer.includes('count=exact') ? { 'content-range': echoed.length ? `0-${echoed.length - 1}/${echoed.length}` : '*/0' } : {};
         return wantsRows ? reply(route, method === 'POST' ? 201 : 200, (request.headers().accept ?? '').includes('vnd.pgrst.object') ? echoed[0] : echoed, counted) : reply(route, method === 'POST' ? 201 : 204, undefined, counted);
       }
-      const rows = select(tables, table, url).slice(0, MAX_ROWS);
+      const readable = table === 'food_items' ? { ...tables, food_items: (tables.food_items ?? []).filter(food.mayRead) } : tables;
+      const rows = select(readable, table, url).slice(0, MAX_ROWS);
       const total = rows.length;
       const headers = { 'content-range': total ? `0-${total - 1}/${total}` : '*/0' };
       if ((request.headers().accept ?? '').includes('vnd.pgrst.object')) {

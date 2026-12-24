@@ -1,11 +1,13 @@
 // A row of public.food_items as the builder's Food. Pure; relative imports only.
-import type { DietTag, Food, FoodPortion } from './types';
+import type { DietTag, Food, FoodNumber, FoodPortion } from './types';
 
 const DIET_TAGS: DietTag[] = ['veg', 'egg', 'non_veg', 'vegan'];
-const n = (v: unknown): number => {
-  const x = typeof v === 'number' ? v : typeof v === 'string' && v.trim() !== '' ? Number(v) : 0;
-  return Number.isFinite(x) ? x : 0;
+const NUMBERS: FoodNumber[] = ['serving_size', 'calories', 'protein', 'carbs', 'fats'];
+const given = (v: unknown): number | null => {
+  const x = typeof v === 'number' ? v : typeof v === 'string' && v.trim() !== '' ? Number(v) : NaN;
+  return Number.isFinite(x) ? x : null;
 };
+const n = (v: unknown): number => given(v) ?? 0;
 
 function toPortion(raw: unknown): FoodPortion | null {
   if (!raw || typeof raw !== 'object') return null;
@@ -24,10 +26,12 @@ export function foodFromRow(row: Record<string, unknown>): Food {
   let portions: unknown = row.portions;
   if (typeof portions === 'string') { try { portions = JSON.parse(portions); } catch { portions = []; } }
   const tag = row.diet_tag as DietTag;
+  const missing = NUMBERS.filter((key) => given(row[key]) === null || (key === 'serving_size' && n(row[key]) <= 0));
   return {
+    ...(missing.length ? { missing } : {}),
     id: String(row.id),
     name: String(row.name ?? ''),
-    serving_size: n(row.serving_size) || 100,
+    serving_size: n(row.serving_size) > 0 ? n(row.serving_size) : 100,
     serving_unit: typeof row.serving_unit === 'string' && row.serving_unit ? row.serving_unit : 'g',
     calories: n(row.calories), protein: n(row.protein), carbs: n(row.carbs), fats: n(row.fats),
     verified: row.verified === true,
