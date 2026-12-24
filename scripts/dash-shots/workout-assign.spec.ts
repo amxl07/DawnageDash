@@ -74,7 +74,7 @@ test('a template waiting for a connection offers nothing, and is read once it is
   await expect(page.getByPlaceholder('Exercise name').first()).toBeVisible();
 });
 
-test('a template without exercises is refused, and the client keeps their plan', async ({ page }) => {
+test('an empty template is refused, and the client keeps their plan', async ({ page }) => {
   const before = plan();
   expect(before.length).toBeGreaterThan(0);
   await page.goto('/coach/templates');
@@ -84,7 +84,18 @@ test('a template without exercises is refused, and the client keeps their plan',
   await choose(page, 'Riya full body');
   await expect(assignButton(page)).toBeVisible();
   await assignToAsha(page);
-  await expect(page.getByText("This template has no exercises, so it wasn't assigned. Your clients keep the plans they have.", { exact: true })).toBeVisible();
+  await expect(page.getByText("This template is empty, so it wasn't assigned. Your clients keep the plans they have.", { exact: true })).toBeVisible();
   expect(coach.writes).toEqual([]);
   expect(plan()).toEqual(before);
+});
+
+test('a template with only the days’ names, say a walk, can still be assigned', async ({ page }) => {
+  coach.allow('workout_plans', 'users');
+  coach.tables.workout_templates = coach.tables.workout_templates.map((row) => (row.template_name === 'Riya full body' ? { ...row, focus: '30 min walk', exercises: '[]' } : row));
+  await page.goto('/coach/templates');
+  await choose(page, 'Riya full body');
+  await expect(page.getByRole('tab', { name: /30 min walk/ }).first()).toBeVisible();
+  await assignToAsha(page);
+  await expect(title(page, 'Assigned')).toBeVisible();
+  expect(plan().map((row) => row.focus)).toEqual(['30 min walk', '30 min walk', '30 min walk']);
 });

@@ -567,8 +567,8 @@ export function useAssignWorkoutToClients() {
       clientIds: string[];
     }) => {
       // The plan a client has is deleted first, so an empty template would leave them with nothing.
-      if (!days.some(day => day.exercises.length > 0)) {
-        throw new Error("This template has no exercises, so it wasn't assigned. Your clients keep the plans they have.");
+      if (!days.some(day => day.exercises.length > 0 || day.focus.trim())) {
+        throw new Error("This template is empty, so it wasn't assigned. Your clients keep the plans they have.");
       }
 
       for (const clientId of clientIds) {
