@@ -66,13 +66,16 @@ export default function Profile() {
   const [loadError,setLoadError] = useState(false);
   const [loadAttempt,setLoadAttempt] = useState(0);
   const [ready,setReady] = useState(false);
+  /** A save failed since the last read: part of it may be in the database, so `baseline` can't be trusted. */
+  const saveFailed = useRef(false);
   // Fetch user profile data from DB and questionnaire
   useEffect(() => {
     async function fetchProfile() {
       if (!targetUserId) return;
       const generation = ++epoch.current;
       const active = () => identity.current === targetUserId && epoch.current === generation;
-      setReady(false); setLoadError(false); setIsEditing(false); setIsLoading(false); setTab("details");
+      setReady(false); setLoadError(false); setIsEditing(false); setIsLoading(false); setTab("details"); setOpenSections(undefined);
+      saveFailed.current = false;
       try {
         // A save that is still on its way for this person comes first: before that, half of it can be read.
         await withinTime(10_000, () => profileSettled(targetUserId));
@@ -153,9 +156,10 @@ export default function Profile() {
         answers: changedAnswers(overlap(before),overlap(snapshot)),
       }, queryClient);
       dismissAbout(`profile:${userId}`);
-      if (mounted()) { baseline.current=snapshot; setIsEditing(false); }
+      if (mounted()) { baseline.current=snapshot; saveFailed.current=false; setIsEditing(false); }
       if (seen()) toast({title:'Saved',description:'Profile saved to your account.'});
     } catch {
+      if (mounted()) saveFailed.current = true;
       if (seen()) toast({title:'Could not finish saving',description:'Your edits are still here. Retry to finish updating your profile and assessment.',variant:'destructive'});
       else {
         const whose = !signedIn() ? 'a' : viewedUserId ? `${firstName(snapshot.name) ?? 'the client'}'s` : 'your';
@@ -165,11 +169,18 @@ export default function Profile() {
     } finally { if (mounted()) setIsLoading(false); }
   };
 
-  const cancel = () => { setFormData(baseline.current); setIsEditing(false); editButton.current?.focus(); };
+  // Writes nothing. After a failed save it reads the profile again, to show what was in fact saved.
+  const cancel = () => {
+    setFormData(baseline.current); setIsEditing(false); editButton.current?.focus();
+    if (saveFailed.current) setLoadAttempt(n => n + 1);
+  };
 
-  if (loadError) return <CardError className="max-w-4xl" what="this profile" onRetry={()=>setLoadAttempt(n=>n+1)} />;
+  // In a client's workspace it is as wide as their header and the other tabs.
+  const width = viewedUserId ? undefined : "max-w-4xl";
+
+  if (loadError) return <CardError className={width} what="this profile" onRetry={()=>setLoadAttempt(n=>n+1)} />;
   if (!ready) return (
-    <div role="status" aria-label="Loading profile" className="max-w-4xl space-y-4">
+    <div role="status" aria-label="Loading profile" className={cn(width, "space-y-4")}>
       <Skeleton className="h-11 w-40 bg-secondary" />
       {[4, 5, 3].map((rows, i) => (
         <div key={i} className={CARD}>
@@ -199,7 +210,7 @@ export default function Profile() {
   const labelFor = (key: string) => (isEditing ? key : undefined);
 
   return (
-    <div className="max-w-4xl space-y-4">
+    <div className={cn(width, "space-y-4")}>
       <div className="flex min-h-11 flex-wrap items-center justify-between gap-3">
         <div className="min-w-0">
           <Title className={cn("font-display text-foreground", viewedUserId ? "text-[21px] font-medium leading-7" : "text-[28px] font-semibold leading-[34px]")} data-testid="text-profile-title">Profile</Title>
