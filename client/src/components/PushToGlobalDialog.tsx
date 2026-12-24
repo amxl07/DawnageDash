@@ -23,8 +23,8 @@ export function PushToGlobalDialog({ open, onOpenChange, onConfirm, isPending, t
           <AlertDialogTitle>Share a copy with all coaches?</AlertDialogTitle>
           <AlertDialogDescription asChild>
             <div className="flex flex-col gap-2 [overflow-wrap:anywhere]">
-              <p>Every coach can use “{templateLabel}”. Clients on this level, type and number of days who have no plan of their own may see it in the app.</p>
-              <p>A shared template with the same name, level, type and number of days is replaced. Yours stays as it is.{unsaved ? " Unsaved changes aren't shared: save them first." : ""}</p>
+              <p>Every coach can use “{templateLabel}”. Clients on this level, type, category and number of days who have no plan of their own may see it in the app.</p>
+              <p>A shared template with the same name, level, type, category and number of days is replaced. Yours stays as it is.{unsaved ? " Unsaved changes aren't shared: save them first." : ""}</p>
             </div>
           </AlertDialogDescription>
         </AlertDialogHeader>

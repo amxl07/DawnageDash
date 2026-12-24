@@ -19,7 +19,7 @@ export function WorkoutRecordDetails({ document, onSetChange }: Props) {
         <Input aria-label={`${exercise.name} set ${set.setNumber} ${field}${unit ? ` in ${unit}` : ''}`}
           value={set[field]} onChange={event => onSetChange?.(exerciseIndex, setIndex, field, event.target.value)}
           inputMode={field === 'reps' ? 'numeric' : 'decimal'} className="min-w-20 max-w-28 bg-card text-center" />
-        : <span className="tabular-nums">{set[field] || '—'}{set[field] && unit ? ` ${unit}` : ''}</span>;
+        : <span className="whitespace-nowrap tabular-nums">{set[field] || '—'}{set[field] && unit ? ` ${unit}` : ''}</span>;
       return <section key={exercise.id} aria-label={exercise.name} className="rounded-lg bg-sunken p-4 shadow-sunken">
         <div className="mb-3 flex flex-wrap items-start justify-between gap-2">
           <h3 className="font-semibold text-foreground">{exercise.name}</h3>

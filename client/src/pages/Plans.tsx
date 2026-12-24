@@ -424,17 +424,18 @@ export default function Plans({ section }: { section?: 'training' } = {}) {
         } else {
           deleteQuery = deleteQuery.is('sub_category', null);
         }
-        await deleteQuery;
-
-        const { error: insertError } = await supabase
+        // Nothing is inserted beside days that are still there: they would be there twice.
+        const { error: deleteError } = await deleteQuery;
+        const { error: insertError } = deleteError ? { error: deleteError } : await supabase
           .from('workout_plans')
           .insert(rows);
 
-        if (insertError) throw insertError;
-
-        queryClient.invalidateQueries({ queryKey: ['workoutPlans'] });
-        queryClient.invalidateQueries({ queryKey: ['userProfile'] }); // Refresh profile to confirm active logic
+        // The profile isn't read again, so "Confirm plan" stays.
+        if (insertError) throw new Error("The days weren't saved. Press Confirm plan again.");
       }
+
+      queryClient.invalidateQueries({ queryKey: ['workoutPlans'] });
+      queryClient.invalidateQueries({ queryKey: ['userProfile'] }); // what the client follows now
 
       toast({
         title: "Plan confirmed",
@@ -568,6 +569,9 @@ export default function Plans({ section }: { section?: 'training' } = {}) {
         variant: "destructive",
       });
       throw error;
+    } finally {
+      // An old note of theirs, kept from before, could be saved over the copy. Some may be written even when one failed.
+      void queryClient.invalidateQueries({ queryKey: ['trainingNote'] });
     }
   });
 

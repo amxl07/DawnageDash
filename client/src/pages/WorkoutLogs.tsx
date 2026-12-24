@@ -90,6 +90,8 @@ export default function WorkoutLogs({ section }: { section?: 'training' } = {}) 
     } else {
         const stats = logStats(logs, today);
         const weeks = weekGroups(logs);
+        // The client's own page has no section title above the weeks.
+        const LogTitle = section ? 'h4' : 'h3';
         content = (
             <>
                 <div className="grid grid-cols-2 gap-3 sm:gap-4 lg:grid-cols-4">
@@ -98,16 +100,17 @@ export default function WorkoutLogs({ section }: { section?: 'training' } = {}) 
                     <StatTile label="Average per week" value={stats.perWeek} caption="Since the first one" />
                     <StatTile label="Total exercises" value={stats.exercises} caption="Across all workouts" />
                 </div>
+                {/* The box that opens cuts what sticks out of it: it is wider than the cards, for their shadows. */}
                 <Accordion key={targetUserId} type="multiple" className="space-y-3" defaultValue={[weeks[0].key]}>
                     {weeks.map((week) => (
-                        <AccordionItem key={week.key} value={week.key} className="border-0">
-                            <AccordionTrigger className="min-h-11 gap-3 py-2 text-left hover:no-underline">
+                        <AccordionItem key={week.key} value={week.key} className="-mx-4 border-0 md:-mx-6">
+                            <AccordionTrigger level={section ? 'h3' : 'h2'} className="min-h-11 gap-3 px-4 py-2 text-left hover:no-underline md:px-6">
                                 <span className="flex min-w-0 flex-1 flex-wrap items-center gap-x-3 gap-y-1">
                                     <span className="font-display text-lg font-medium text-foreground">{weekTitle(week.key, week.logs.length, today)}</span>
                                     {week.key === thisWeek ? <StatusChip tone="neutral" label="This week" /> : null}
                                 </span>
                             </AccordionTrigger>
-                            <AccordionContent className="px-1 pt-1">
+                            <AccordionContent className="px-4 pt-1 md:px-6">
                                 <ul className="space-y-3">
                                     {week.logs.map((log) => {
                                         const isExpanded = expandedLogId === log.id;
@@ -117,10 +120,11 @@ export default function WorkoutLogs({ section }: { section?: 'training' } = {}) 
                                             <li key={log.id} className={cn(CARD, "max-sm:!p-4")}>
                                                 <div className="flex flex-wrap items-center justify-between gap-3">
                                                     <div className="min-w-0">
-                                                        <h4 className="font-display text-lg font-medium leading-6 text-foreground [overflow-wrap:anywhere]">{log.title}</h4>
+                                                        <LogTitle className="font-display text-lg font-medium leading-6 text-foreground [overflow-wrap:anywhere]">{log.title}</LogTitle>
                                                         <p className="text-sm text-muted-foreground">{date}</p>
                                                         <p className="mt-1 text-sm tabular-nums text-foreground" title={facts.effort !== null ? "Effort is the average RPE, out of 10" : undefined}>
-                                                            {factsLine(facts).join(' · ')}
+                                                            {/* A line may break between facts, not inside one. */}
+                                                            {factsLine(facts).map((fact) => fact.replace(/ /g, '\u00a0')).join(' · ')}
                                                         </p>
                                                     </div>
                                                     <div className="flex flex-wrap items-center gap-2">

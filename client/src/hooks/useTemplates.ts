@@ -1,5 +1,5 @@
 import { userRole } from "@/lib/utils";
-import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
+import { useQuery, useMutation, useQueryClient, type QueryClient } from "@tanstack/react-query";
 import { supabase } from "@/lib/supabase";
 import { whileGoing } from "@/lib/work-going";
 import { useAuth } from "@/contexts/AuthContext";
@@ -229,6 +229,13 @@ export function useWorkoutTemplateDetail(key: WorkoutHierarchyKey | null) {
   });
 }
 
+/** After a change to a template. The Training tab keeps the days a template offers under 'workoutPlans'. */
+function refreshTemplates(queryClient: QueryClient) {
+  queryClient.invalidateQueries({ queryKey: ['workoutTemplateList'] });
+  queryClient.invalidateQueries({ queryKey: ['workoutTemplateDetail'] });
+  queryClient.invalidateQueries({ queryKey: ['workoutPlans'] });
+}
+
 export function useSaveWorkoutTemplate() {
   const queryClient = useQueryClient();
 
@@ -271,10 +278,7 @@ export function useSaveWorkoutTemplate() {
       const { error: insError } = await supabase.from('workout_templates').insert(rows);
       if (insError) throw insError;
     },
-    onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ['workoutTemplateList'] });
-      queryClient.invalidateQueries({ queryKey: ['workoutTemplateDetail'] });
-    },
+    onSuccess: () => refreshTemplates(queryClient),
   });
 }
 
@@ -303,10 +307,7 @@ export function useDeleteWorkoutTemplate() {
       const { error } = await query;
       if (error) throw error;
     },
-    onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ['workoutTemplateList'] });
-      queryClient.invalidateQueries({ queryKey: ['workoutTemplateDetail'] });
-    },
+    onSuccess: () => refreshTemplates(queryClient),
   });
 }
 
@@ -423,15 +424,13 @@ export function usePushWorkoutToGlobal() {
 
       delQuery = addTemplateNameFilter(delQuery, key.templateName);
 
-      await delQuery;
+      const { error: delError } = await delQuery;
+      if (delError) throw delError;
 
       const { error: insError } = await supabase.from('workout_templates').insert(globalRows);
       if (insError) throw insError;
     },
-    onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ['workoutTemplateList'] });
-      queryClient.invalidateQueries({ queryKey: ['workoutTemplateDetail'] });
-    },
+    onSuccess: () => refreshTemplates(queryClient),
   });
 }
 
@@ -489,10 +488,7 @@ export function useCloneWorkoutToMine() {
         templateName: newName,
       } as WorkoutHierarchyKey;
     },
-    onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ['workoutTemplateList'] });
-      queryClient.invalidateQueries({ queryKey: ['workoutTemplateDetail'] });
-    },
+    onSuccess: () => refreshTemplates(queryClient),
   });
 }
 

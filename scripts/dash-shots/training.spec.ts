@@ -1,6 +1,6 @@
 /** A client's Training tab: the plan, the notes and the logged workouts, what a coach can do with them, what fails, and the client's own page. */
 import { expect, test, type Page } from '@playwright/test';
-import { ASHA_ID, authSession } from './fixtures';
+import { ASHA_ID, PRIYA_ID, authSession } from './fixtures';
 import { coachPage } from './meal-page';
 import { FAKE_SUPABASE } from './fake-supabase';
 
@@ -60,6 +60,110 @@ test('another plan: what Asha follows is said, and Confirm sends the same writes
   expect(coach.writes[2].body).toHaveLength(4);
   await expect(page.getByText('Plan confirmed', { exact: true })).toBeVisible();
   await expect(page.getByText('Asha now follows this plan.', { exact: true })).toBeVisible();
+});
+
+/** Another plan chosen: Intermediate, Gym Workout, 4 days, which Asha has no rows of her own for. */
+const another = async (page: Page) => {
+  await pick(page, 'Level', 'Intermediate');
+  await pick(page, 'Workout type', 'Gym Workout');
+  await pick(page, 'Days per week', '4 days');
+};
+const confirmPlan = (page: Page) => plan(page).getByRole('button', { name: 'Confirm plan' });
+
+test('a saved plan can be confirmed: the page then agrees that Asha follows it', async ({ page }) => {
+  coach.allow('users', 'workout_plans');
+  await page.goto(tab);
+  await another(page);
+  await page.getByTestId('button-edit-plan').click();
+  await page.getByTestId('button-save-plan').click();
+  await expect(page.getByTestId('button-edit-plan')).toBeVisible();
+  await expect(plan(page).getByRole('button', { name: 'Copy to another client' })).toBeVisible();   // the rows are Asha's now
+  await confirmPlan(page).click();
+  await expect(page.getByText('Asha now follows this plan.', { exact: true })).toBeVisible();
+  await expect(plan(page).getByText('Current plan')).toBeVisible();
+  await expect(plan(page)).not.toContainText('Asha follows');
+  await expect(confirmPlan(page)).toHaveCount(0);
+  expect(written()).toEqual(['DELETE workout_plans', 'POST workout_plans', 'PATCH users']);
+});
+
+for (const [what, method, expected] of [
+  ['the old days can’t be cleared', 'DELETE', ['PATCH users']],
+  ['the new days can’t be written', 'POST', ['PATCH users', 'DELETE workout_plans']],
+] as const) {
+  test(`confirming when ${what}: said, nothing more written, and the button stays`, async ({ page }) => {
+    coach.allow('users', 'workout_plans');
+    await page.route(`${FAKE_SUPABASE}/rest/v1/workout_plans**`, (route) => (route.request().method() === method
+      ? route.fulfill({ status: 500, headers: { 'access-control-allow-origin': '*' }, contentType: 'application/json', body: '{"message":"boom"}' })
+      : route.fallback()));
+    await page.goto(tab);
+    await another(page);
+    await confirmPlan(page).click();
+    await expect(page.getByText('The days weren\'t saved. Press Confirm plan again.', { exact: true })).toBeVisible();
+    await expect(page.getByText('Error', { exact: true })).toBeVisible();
+    await expect(page.getByText('Plan confirmed', { exact: true })).toHaveCount(0);
+    await expect(confirmPlan(page)).toBeVisible();
+    await expect(plan(page).getByText('Current plan')).toHaveCount(0);
+    expect(written()).toEqual(expected);
+  });
+}
+
+test('the copy dialog that can’t read the clients says so, and Retry brings them', async ({ page }) => {
+  const mend = await breakReads(page, 'users', 'coach_id=eq.');
+  await page.goto(tab);
+  await notes(page).getByRole('button', { name: 'Copy to another client' }).click();
+  const dialog = page.getByRole('dialog');
+  await expect(dialog.getByRole('alert')).toContainText('Couldn\'t load your clients.');
+  await expect(dialog).not.toContainText('No other clients to copy to');
+  mend();
+  await dialog.getByRole('button', { name: 'Retry' }).click();
+  await expect(dialog).toContainText('Priya Nair');
+});
+
+test('offline, the copy dialog waits: it doesn’t say there is nobody to copy to', async ({ page, context }) => {
+  await page.goto(tab);
+  await expect(notes(page).getByRole('textbox', { name: 'Training notes' })).toBeVisible();
+  await context.setOffline(true);
+  await notes(page).getByRole('button', { name: 'Copy to another client' }).click();
+  const dialog = page.getByRole('dialog');
+  await expect(dialog.getByRole('status', { name: 'Loading clients' })).toContainText('Waiting for a connection.');
+  await expect(dialog).not.toContainText('No other clients to copy to');
+  await context.setOffline(false);
+  await expect(dialog).toContainText('Priya Nair');
+});
+
+test('copied training notes are what the other client’s tab shows next', async ({ page }) => {
+  coach.allow('users');
+  const go = (id: string) => page.evaluate((to) => window.history.pushState({}, '', to), `/clients/${id}/training`);
+  const note = notes(page).getByRole('textbox', { name: 'Training notes' });
+  await page.goto(`/clients/${PRIYA_ID}/training`);
+  await expect(note).toBeVisible();
+  const before = await note.inputValue();
+  await go(ASHA_ID);
+  await expect(note).toHaveValue(/Start with machines/);
+  const source = await note.inputValue();
+  expect(before).not.toBe(source);
+  await notes(page).getByRole('button', { name: 'Copy to another client' }).click();
+  await page.getByRole('dialog').getByText('Priya Nair').click();
+  await page.getByRole('dialog').getByRole('button', { name: 'Copy to 1 Client' }).click();
+  await expect(page.getByRole('dialog')).toHaveCount(0);
+  await go(PRIYA_ID);
+  await expect(note).toHaveValue(source);
+});
+
+test('a template changed under Templates is what Asha’s Training tab offers next', async ({ page }) => {
+  coach.allow('workout_templates');
+  await page.goto(tab);
+  await another(page);
+  await openDay(page, 1);
+  await expect(day(page, 1)).not.toContainText('Changed focus');
+  await page.getByRole('navigation').getByRole('link', { name: 'Templates' }).click();
+  await page.getByRole('region', { name: 'Your templates' }).getByRole('button', { name: /^Riya upper lower/ }).click();
+  await page.getByRole('textbox', { name: 'Focus of day 1' }).fill('Changed focus');
+  await page.getByRole('button', { name: 'Save template' }).click();
+  await expect(page.getByText('Template saved', { exact: true })).toBeVisible();
+  await page.evaluate((to) => window.history.pushState({}, '', to), tab);
+  await another(page);
+  await expect(day(page, 1)).toContainText('Changed focus');
 });
 
 test('edit, change and save sends the whole plan; cancel sends nothing', async ({ page }) => {
@@ -218,6 +322,27 @@ test('logged workouts: weeks, what each was, details, and Edit opens the log', a
   await expect(page.getByRole('dialog')).toContainText('Log Workout');
 });
 
+test('the log cards line up with the headings, and a fact doesn’t break inside', async ({ page }) => {
+  await page.goto(tab);
+  const card = logs(page).getByRole('listitem').filter({ hasText: 'Fri 18 Dec' });
+  await expect(card).toBeVisible();
+  const heading = (await logs(page).getByRole('heading', { level: 2 }).boundingBox())!;
+  const box = (await card.boundingBox())!;
+  const section = (await logs(page).boundingBox())!;
+  expect([Math.round(box.x), Math.round(box.width)]).toEqual([Math.round(heading.x), Math.round(section.width)]);
+  // Nothing between the card and the section cuts its shadow off at the sides.
+  expect(await card.evaluate((li) => {
+    for (let el = li.parentElement; el && el.tagName !== 'SECTION'; el = el.parentElement) {
+      const cut = getComputedStyle(el).overflowX !== 'visible';
+      if (cut && li.getBoundingClientRect().left - el.getBoundingClientRect().left < 24) return el.className;
+    }
+    return null;
+  })).toBeNull();
+  const facts = await card.locator('p.tabular-nums').textContent();
+  expect(facts).toContain('4\u00a0exercises · 12\u00a0sets');
+  expect(facts).toMatch(/[\d,.]+\u00a0kg/);
+});
+
 test('the workouts can’t be read: not “none”, and Retry brings them', async ({ page }) => {
   const mend = await breakReads(page, 'workout_logs');
   await page.goto(tab);
@@ -227,6 +352,19 @@ test('the workouts can’t be read: not “none”, and Retry brings them', asyn
   mend();
   await logs(page).getByRole('button', { name: 'Retry' }).click();
   await expect(logs(page)).toContainText('14–20 Dec');
+});
+
+test('a client’s own workout logs: the page title, then the weeks, then each workout', async ({ page }) => {
+  const session = authSession('client');
+  const user = { ...session.user, app_metadata: { ...session.user.app_metadata, role: 'trial' }, user_metadata: { ...session.user.user_metadata, role: 'trial' } };
+  await page.addInitScript((value) => localStorage.setItem('sb-preview-auth-token', JSON.stringify(value)), { ...session, user });
+  await page.route('**/auth/v1/user', (route) => route.fulfill({ status: 200, headers: { 'access-control-allow-origin': '*' }, contentType: 'application/json', body: JSON.stringify(user) }));
+  await page.goto('/workout-logs');
+  const main = page.getByRole('main');
+  await expect(main.getByRole('listitem').first()).toBeVisible();
+  const levels = await main.locator('h1, h2, h3, h4').evaluateAll((all) => all.map((h) => Number(h.tagName[1])));
+  expect(levels.slice(0, 3)).toEqual([1, 2, 3]);
+  expect(levels.every((level, i) => i === 0 || level - levels[i - 1] <= 1)).toBe(true);
 });
 
 test('a client’s own page: the plan and notes to read, with nothing to change', async ({ page }) => {
