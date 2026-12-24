@@ -31,9 +31,11 @@ export function reviewChip(review: RosterEntry['review'], today: Date): Chip | n
 }
 
 export function packageEndsChip(pkg: RosterEntry['pkg'], today: Date): string | null {
-  if (!pkg.endingSoon || !pkg.endDate) return null;
-  const left = -ageOf(pkg.endDate, today);
-  return `Package ends ${soonDay(parseISO(pkg.endDate), left)}`;
+  if (!pkg.toRenew || !pkg.endDate) return null;
+  const age = ageOf(pkg.endDate, today);
+  const day = parseISO(pkg.endDate);
+  if (age <= 0) return `Package ends ${soonDay(day, -age)}`;
+  return `Package ended ${age === 1 ? 'yesterday' : format(day, 'EEE d MMM')}`;
 }
 
 /** "Vikram, Karan + 3 more" */

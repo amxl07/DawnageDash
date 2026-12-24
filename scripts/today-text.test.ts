@@ -25,7 +25,7 @@ function client(name: string, over: { status?: Entry['status']; lastCheckIn?: st
     ...base, id: name, name, status: over.status ?? 'on_track', silent: over.silent ?? false,
     lastCheckIn: over.lastCheckIn ?? null, daysSinceCheckIn: over.days ?? null, joinedDaysAgo: over.joinedDaysAgo ?? 30,
     review: { state: 'none', daysSince: null, latestId: null, latestAt: null, label: '', ...over.review },
-    pkg: { progress: 0, startDate: null, months: null, endDate: null, endingSoon: false, ended: false, ...over.pkg },
+    pkg: { progress: 0, startDate: null, months: null, endDate: null, endingSoon: false, ended: false, toRenew: false, ...over.pkg },
   };
 }
 
@@ -62,13 +62,35 @@ test('an overdue one says how long ago, or that there never was one; the rest ha
 });
 
 test('a package that ends soon says which day', () => {
-  const chip = (n: number, endingSoon = true) => packageEndsChip({ progress: 1, startDate: '2026-01-01', months: 3, endDate: iso(-n), endingSoon, ended: false }, TODAY);
+  const chip = (n: number, toRenew = true) => packageEndsChip({ progress: 1, startDate: '2026-01-01', months: 3, endDate: iso(-n), endingSoon: toRenew, ended: false, toRenew }, TODAY);
   assert.equal(chip(0), 'Package ends today');
   assert.equal(chip(1), 'Package ends tomorrow');
   assert.equal(chip(5), 'Package ends Thu 24 Dec');
   assert.equal(chip(14), 'Package ends Sat 2 Jan');
   assert.equal(chip(30, false), null);
 });
+
+for (const zone of ['Asia/Kolkata', 'America/New_York']) {
+  test(`a lapsed package says which day it ended, for 14 days (${zone})`, () => {
+    const before = process.env.TZ;
+    process.env.TZ = zone;
+    try {
+      // Through the roster, so that the day the chip stops is the day the card does.
+      const chip = (endDay: number) => {
+        const [input] = rosterInputs(TODAY);
+        const client = { ...input.client, package_start_date: `2026-11-${String(endDay).padStart(2, '0')}`, package_duration: 1 };
+        return packageEndsChip(buildRosterEntry({ ...input, client, today: new Date(2026, 11, 19, 0, 30) }).pkg, new Date(2026, 11, 19, 0, 30));
+      };
+      assert.equal(chip(19), 'Package ends today');
+      assert.equal(chip(18), 'Package ended yesterday');
+      assert.equal(chip(14), 'Package ended Mon 14 Dec');
+      assert.equal(chip(5), 'Package ended Sat 5 Dec');
+      assert.equal(chip(4), null);
+    } finally {
+      if (before === undefined) delete process.env.TZ; else process.env.TZ = before;
+    }
+  });
+}
 
 test('the design’s four captions', () => {
   const all = design();

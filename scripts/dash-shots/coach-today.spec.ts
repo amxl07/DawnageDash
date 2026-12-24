@@ -256,6 +256,30 @@ test.describe('as the coach', () => {
     await expect(notices).toContainText('Neha Kapoor: Student Package, 1 month.');
   });
 
+  test('a client whose package ended 5 days ago stays on Today until it is renewed', async ({ page }) => {
+    coach.allow('users');
+    const priya = designClient('Priya').id;
+    // On track with nothing to review, so only the package puts them here.
+    coach.tables.users = coach.tables.users.map((u) => (u.id === priya ? { ...u, package_duration: 1, package_start_date: '2026-11-14' } : u));
+    await open(page);
+    await page.getByRole('button', { name: /^Show \d+ more$/ }).click();
+    const lapsed = card(page, 'Priya Nair');
+    await expect(lapsed).toContainText('On track');
+    await expect(lapsed).toContainText('Package ended Mon 14 Dec');
+    await expect(page.getByText('7 clients need you today · 4 weekly check-ins to review')).toBeVisible();
+    await expect(tile(page, 'Ending in 14 days')).toHaveText(/Ending in 14 days1Neha Kapoor · 24 Dec/);
+    await lapsed.getByRole('button', { name: 'Renew package' }).click();
+    const dialog = page.getByRole('dialog', { name: 'Renew package: Priya Nair' });
+    await expect(dialog).toHaveAccessibleDescription('The current package ended on 14 December.');
+    await expect(dialog.getByRole('textbox')).toHaveValue('14-12-2026');
+    await dialog.getByRole('button', { name: 'Renew package' }).click();
+    await expect(dialog).toHaveCount(0);
+    expect(coach.writes).toEqual([{ table: 'users', method: 'PATCH', body: { package_type: 'elite', package_duration: 1, package_start_date: '2026-12-14' } }]);
+    await expect(lapsed).toHaveCount(0);
+    await expect(page.getByText('6 clients need you today · 4 weekly check-ins to review')).toBeVisible();
+    await expect(tile(page, 'Ending in 14 days')).toContainText('1');
+  });
+
   /** A client of the design whose card leaves the queue once reviewed, like Asha's and Sana's. */
   const awaitingReview = (first: string) => {
     const id = designClient(first).id;

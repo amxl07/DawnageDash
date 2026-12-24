@@ -13,7 +13,7 @@ const ENTRIES = rosterInputs(TODAY, [...USERS, EMPTY_CLIENT]).map(buildRosterEnt
 const of = (first: string) => ENTRIES.find((e) => e.name.startsWith(`${first} `))!;
 const names = (list: RosterEntry[]) => list.map((e) => e.name.split(' ')[0]);
 const pkg = (endDate: string | null, more: Partial<RosterEntry['pkg']> = {}): RosterEntry['pkg'] =>
-  ({ progress: 0.5, startDate: '2026-01-01', months: 3, endDate, endingSoon: false, ended: false, ...more });
+  ({ progress: 0.5, startDate: '2026-01-01', months: 3, endDate, endingSoon: false, ended: false, toRenew: false, ...more });
 
 test('the view is the URL’s, and anything else means all', () => {
   assert.equal(parseView('view=silent'), 'silent');

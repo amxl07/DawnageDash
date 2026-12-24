@@ -79,14 +79,17 @@ export interface RosterEntry {
   week: { days: DayMark[]; checkIns: number; workouts: number; workoutTarget: number };
   weight: { points: { date: string; kg: number }[]; change30d: number | null };
   review: { state: ReviewState; daysSince: number | null; latestId: string | null; latestAt: string | null; label: string };
-  pkg: { progress: number; startDate: string | null; months: number | null; endDate: string | null; endingSoon: boolean; ended: boolean };
+  pkg: { progress: number; startDate: string | null; months: number | null; endDate: string | null; endingSoon: boolean; ended: boolean; toRenew: boolean };
   isNew: boolean;
   hasPlan: boolean;
   note: string | null;
 }
 
 const SILENT_DAYS = 3;
+/** A package this close to its end is "ending soon": two weeks to agree the next term while this one still runs. */
 const ENDING_DAYS = 14;
+/** A client stays on Today this long after their package ended: a renewal often comes late, and afterwards it is no longer news. */
+const LAPSED_DAYS = 14;
 const NEW_DAYS = 14;
 const REVIEW_DAYS = 14;
 const OVERDUE_AFTER_DAYS = 10;
@@ -224,10 +227,11 @@ function packageOf(client: ClientRow, today: Date): RosterEntry['pkg'] {
   const months = client.package_duration || null;
   const known = { startDate: client.package_start_date, months };
   const end = packageEnd(client.package_start_date, months);
-  if (!start || !end) return { ...known, progress: 0, endDate: null, endingSoon: false, ended: false };
+  if (!start || !end) return { ...known, progress: 0, endDate: null, endingSoon: false, ended: false, toRenew: false };
   const left = differenceInCalendarDays(end, today);
   const progress = Math.min(1, Math.max(0, daysSince(start, today) / differenceInCalendarDays(end, start)));
-  return { ...known, progress, endDate: isoDay(end), endingSoon: left >= 0 && left <= ENDING_DAYS, ended: left < 0 };
+  const toRenew = left >= -LAPSED_DAYS && left <= ENDING_DAYS;
+  return { ...known, progress, endDate: isoDay(end), endingSoon: left >= 0 && left <= ENDING_DAYS, ended: left < 0, toRenew };
 }
 
 export function workoutPlanOf(json: string | null): { target: number; own: boolean } {
@@ -326,14 +330,14 @@ export function rosterCounts(entries: RosterEntry[]) {
 
 export function needsYou(entries: RosterEntry[]): RosterEntry[] {
   return entries
-    .filter((e) => e.status !== 'on_track' || e.review.state === 'to_review' || e.pkg.endingSoon)
+    .filter((e) => e.status !== 'on_track' || e.review.state === 'to_review' || e.pkg.toRenew)
     .sort((a, b) => b.score - a.score || a.name.localeCompare(b.name));
 }
 
 export function primaryAction(entry: RosterEntry):
   { kind: 'review' | 'renew' | 'open'; label: 'Review check-in' | 'Renew package' | 'Open client' } {
   if (entry.review.state === 'to_review') return { kind: 'review', label: 'Review check-in' };
-  if (entry.pkg.endingSoon) return { kind: 'renew', label: 'Renew package' };
+  if (entry.pkg.toRenew) return { kind: 'renew', label: 'Renew package' };
   return { kind: 'open', label: 'Open client' };
 }
 

@@ -77,7 +77,7 @@ export function NeedsYou({ entries, today }: { entries: RosterEntry[]; today: Da
   const renew = async (packageType: PackageType, duration: number, startDate?: string) => {
     if (!renewing) return;
     setSaving(true);
-    acting(renewing.id, (e) => !e.pkg.endingSoon);
+    acting(renewing.id, (e) => !e.pkg.toRenew);
     if (await savePackage(renewing, { package: packageType, duration, startDate })) setOpen(false);
     else acted.current = null;
     setSaving(false);

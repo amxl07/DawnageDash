@@ -191,7 +191,7 @@ test('entry for a client with no records', () => {
   assert.deepEqual(e.reasons, ['No check-ins yet', 'No measurements yet', 'No progress photos yet']);
   assert.deepEqual([e.status, e.score, e.silent], ['attention', 55, true]);
   assert.deepEqual([e.review.state, e.review.label], ['overdue', 'Overdue · 40 days']);
-  assert.deepEqual(e.pkg, { progress: 0, startDate: null, months: null, endDate: null, endingSoon: false, ended: false });
+  assert.deepEqual(e.pkg, { progress: 0, startDate: null, months: null, endDate: null, endingSoon: false, ended: false, toRenew: false });
   assert.deepEqual(e.weight, { points: [], change30d: null });
   assert.deepEqual(e.week, { days: ['missed', 'missed', 'missed', 'missed', 'missed', 'future', 'future'], checkIns: 0, workouts: 0, workoutTarget: 0 });
   assert.deepEqual([e.goal, e.hasPlan, e.note, e.packageName, e.isNew], [null, false, null, 'Standard', false]);
@@ -300,6 +300,50 @@ test('ending soon is 0 to 14 days left', () => {
   assert.deepEqual(flags('2026-12-18'), [false, true]);
   assert.equal(pkg('2026-12-18').progress, 1);
   assert.equal(pkg('2026-12-19').progress, 1);
+});
+
+/** A one-month package ending on this day of December 2026, read on the morning of the 19th. */
+const endingOn = (day: number, today: Date, over: Parameters<typeof input>[0] = {}) =>
+  entry({ ...over, today, client: { package_start_date: `2026-11-${String(day).padStart(2, '0')}`, package_duration: 1, ...over.client } });
+
+for (const zone of ['Asia/Kolkata', 'America/New_York']) {
+  test(`a package is to renew from 14 days before its end to 14 days after it (${zone})`, () => {
+    const before = process.env.TZ;
+    process.env.TZ = zone;
+    try {
+      for (const hour of [0, 23]) {
+        const today = new Date(2026, 11, 19, hour, 30);
+        const flags = (day: number) => { const { endingSoon, ended, toRenew } = endingOn(day, today).pkg; return [endingSoon, ended, toRenew]; };
+        assert.deepEqual(flags(19), [true, false, true], 'ends today');
+        assert.deepEqual(flags(18), [false, true, true], 'ended yesterday');
+        assert.deepEqual(flags(5), [false, true, true], 'ended 14 days ago');
+        assert.deepEqual(flags(4), [false, true, false], 'ended 15 days ago');
+        assert.equal(entry({ today }).pkg.toRenew, false, 'no package');
+        // Renewed from the day the old term ended, 5 days ago.
+        assert.equal(entry({ today, client: { package_start_date: '2026-12-14', package_duration: 3 } }).pkg.toRenew, false, 'renewed');
+      }
+    } finally {
+      if (before === undefined) delete process.env.TZ; else process.env.TZ = before;
+    }
+  });
+}
+
+test('a lapsed package puts an on-track client in Needs you, to renew, after a check-in to review', () => {
+  // Checked in every day, weekly check-in reviewed, measured and photographed: nothing but the package.
+  const steady = {
+    checkIns: daily(0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13),
+    weekly: [weeklyRow('w', 2)], reviewedIds: new Set(['w']),
+    measurements: [{ user_id: 'c', date: ago(2) }], photos: [{ user_id: 'c', date: ago(2) }],
+  };
+  const lapsed = endingOn(14, TODAY, steady);
+  assert.equal(lapsed.status, 'on_track');
+  assert.equal(lapsed.review.state, 'reviewed');
+  assert.deepEqual(needsYou([lapsed]), [lapsed]);
+  assert.equal(primaryAction(lapsed).kind, 'renew');
+  assert.deepEqual(filterView([lapsed], 'ending'), [], 'not among those ending soon');
+  assert.deepEqual(needsYou([endingOn(4, TODAY, steady)]), []);
+  const waiting = endingOn(14, TODAY, { ...steady, reviewedIds: new Set<string>() });
+  assert.equal(primaryAction(waiting).kind, 'review');
 });
 
 test('a package ends the same day months later, or on the last day of a shorter month', () => {
