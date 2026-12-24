@@ -19,6 +19,14 @@ test('status: no coach, quiet after more than 14 days or with nothing, else acti
   assert.equal(clientStatus('x', null, NOW).tone, 'warning');
 });
 
+test('without any check-in, someone who joined 14 days ago or less is not “quiet”', () => {
+  assert.deepEqual(clientStatus('x', null, NOW, '2026-12-05T23:00:00'), { tone: 'neutral', label: 'No check-ins yet' });
+  assert.deepEqual(clientStatus('x', null, NOW, '2026-12-04T01:00:00'), { tone: 'warning', label: 'Quiet for 14 days' });
+  assert.equal(clientStatus('x', null, NOW, null).label, 'Quiet for 14 days');
+  assert.equal(clientStatus('x', '2026-12-04', NOW, '2026-12-18T09:00:00').label, 'Quiet for 14 days');
+  assert.equal(clientStatus(null, null, NOW, '2026-12-18T09:00:00').label, 'No coach');
+});
+
 test('the last check-in is a day in words; only 60 days are read, so none is not “never”', () => {
   assert.equal(lastCheckInWords('2026-12-17'), 'Thu 17 Dec');
   assert.equal(lastCheckInWords(null), 'None in 60 days');

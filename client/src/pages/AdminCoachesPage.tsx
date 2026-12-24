@@ -35,7 +35,7 @@ type SortDirection = "asc" | "desc";
 
 const SORTS: [SortField, string][] = [
   ["name", "Coach"], ["clients", "Clients"], ["compliance", "Compliance"], ["retention", "Retention"], ["workoutRate", "Workout rate"],
-  ["satisfaction", "Satisfaction"], ["needsAttention", "Needs attention"], ["attention", "Attention"], ["expiring", "Expiring"],
+  ["satisfaction", "Satisfaction"], ["needsAttention", "Needs attention"], ["attention", "Score"], ["expiring", "Expiring"],
 ];
 
 const LEVEL: Record<"low" | "medium" | "high", { tone: StatusTone; label: string }> = {
@@ -137,7 +137,7 @@ function CoachTable({ rows, parts, sorting, onView, onToggle }: ListProps) {
             <SortHead sorts={[["retention", "Retention"]]} sorting={sorting} />
             <SortHead sorts={[["workoutRate", "Workout rate"]]} sorting={sorting} />
             <SortHead sorts={[["satisfaction", "Satisfaction"]]} sorting={sorting} />
-            <SortHead sorts={[["needsAttention", "Needs attention"], ["attention", "Attention"]]} sorting={sorting} />
+            <SortHead sorts={[["needsAttention", "Needs attention"], ["attention", "Score"]]} sorting={sorting} />
             <SortHead sorts={[["expiring", "Expiring"]]} sorting={sorting} />
             <th scope="col" className={HEAD}><span className="sr-only">Actions</span></th>
           </tr>
@@ -524,7 +524,7 @@ export default function AdminCoachesPage() {
             {extra.status === "failed" ? (
               <div role="alert" className="flex flex-wrap items-center gap-x-3 gap-y-1 text-sm">
                 <span className="text-danger">Couldn't load some of the coaches’ numbers</span>
-                <Button type="button" size="sm" variant="secondary" className="min-h-11 sm:min-h-9" onClick={extra.retry}>Retry</Button>
+                <Button type="button" size="sm" variant="secondary" className="min-h-11 sm:min-h-9" aria-label="Retry the coaches’ numbers" onClick={extra.retry}>Retry</Button>
               </div>
             ) : null}
             {sorted.length === 0 ? (

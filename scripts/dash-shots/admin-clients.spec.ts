@@ -63,7 +63,11 @@ test('sorting applies inside each section', async ({ page }) => {
   await expect(head('Compliance')).toHaveAttribute('aria-sort', 'ascending');
   expect((await names(page))[0]).toBe('Arjun Mehta');
   await head('Last check-in').getByRole('button').click();
-  expect((await names(page))[0]).toBe('Arjun Mehta');
+  await expect(head('Last check-in')).toHaveAttribute('aria-sort', 'ascending');
+  await expect(table(page).locator('tbody tr td:nth-of-type(4)')).toHaveText([
+    'Mon 7 Dec', 'Thu 10 Dec', 'Sat 12 Dec', 'Sun 13 Dec', 'Tue 15 Dec', 'Wed 16 Dec', 'Thu 17 Dec', 'Fri 18 Dec', 'Fri 18 Dec',
+    'Sat 19 Dec', 'Sat 19 Dec', 'Sat 19 Dec', 'Sat 19 Dec', 'Sat 19 Dec',
+  ]);
   await head('Coach').getByRole('button').click();
   await expect(row(page, (await names(page))[0]).getByRole('cell').first()).toHaveText('Dev Patel');
   await expect(main(page).getByRole('heading', { level: 2 }).first()).toHaveText('Without a coach (1)');

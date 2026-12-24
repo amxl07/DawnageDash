@@ -51,7 +51,7 @@ interface Reads { coaches: Read; checkIns: Read }
 /** Each fact of one client, the same in the table and on the cards. */
 function facts({ client, compliance, lastCheckIn, coachName }: ClientRow, reads: Reads, today: Date) {
   const status = () => {
-    const { tone, label } = clientStatus(client.coach_id, lastCheckIn, today);
+    const { tone, label } = clientStatus(client.coach_id, lastCheckIn, today, client.created_at);
     return <StatusChip tone={tone} label={label} />;
   };
   return {

@@ -118,6 +118,9 @@ test('sorting from the headers, and search', async ({ page }) => {
   expect(await order(page)).toEqual(['Meera Joshi', 'Dev Patel', 'Riya Menon']);
   await table(page).getByRole('button', { name: 'Needs attention' }).click();
   expect((await order(page))[0]).toBe('Riya Menon');
+  await table(page).getByRole('button', { name: 'Score', exact: true }).click();
+  expect(await order(page)).toEqual(['Riya Menon', 'Dev Patel', 'Meera Joshi']);
+  await expect(table(page).getByRole('button', { name: 'Attention', exact: true })).toHaveCount(0);
   await main(page).getByRole('searchbox', { name: 'Search coaches by name or email' }).fill('dev.patel@');
   expect(await order(page)).toEqual(['Dev Patel']);
   await main(page).getByRole('searchbox').fill('nobody');
@@ -169,6 +172,17 @@ test('check-ins that can’t be read are not 0, and come back with Retry', async
   await expect(main(page)).not.toContainText('Couldn\'t load');
 });
 
+test('a phone: the Retry for the coaches’ numbers says what it reloads, and is 44px high', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  const mend = await failing(page, /\/rest\/v1\/weekly_check_ins/);
+  await page.goto(PATH);
+  const retry = main(page).getByRole('button', { name: 'Retry the coaches’ numbers' });
+  expect((await retry.boundingBox())!.height).toBeGreaterThanOrEqual(44);
+  await mend();
+  await retry.click();
+  await expectNumbers(page);
+});
+
 test('coaches that can’t be read are not “no coaches”, and come back with Retry', async ({ page }) => {
   const mend = await failing(page, /\/rest\/v1\/users\?.*role=eq\.coach/);
   await page.goto(PATH);
@@ -207,6 +221,7 @@ test('a phone: cards, 44px buttons, sorting from a list, nothing scrolls sideway
   await page.goto(PATH);
   await expect(main(page).getByRole('article', { name: 'Riya Menon' })).toContainText('8 of 8 ever assigned');
   await expect(table(page)).toHaveCount(0);
+  await expect(main(page).getByRole('combobox', { name: 'Sort by' }).locator('option')).toContainText(['Needs attention', 'Score']);
   await main(page).getByRole('combobox', { name: 'Sort by' }).selectOption('name');
   await expect(main(page).getByRole('article').first()).toHaveAttribute('aria-label', 'Riya Menon');
   await main(page).getByRole('button', { name: 'Descending order. Turn it round' }).click();
