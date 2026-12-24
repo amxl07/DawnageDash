@@ -58,6 +58,8 @@ test('another plan: what Asha follows is said, and Confirm sends the same writes
   expect(written()).toEqual(['PATCH users', 'DELETE workout_plans', 'POST workout_plans']);
   expect(coach.writes[0].body).toEqual({ active_workout_plan: JSON.stringify({ level: 'Intermediate', workoutType: 'GYM_WORKOUT', subCategory: '', daysPerWeek: 4 }) });
   expect(coach.writes[2].body).toHaveLength(4);
+  await expect(page.getByText('Plan confirmed', { exact: true })).toBeVisible();
+  await expect(page.getByText('Asha now follows this plan.', { exact: true })).toBeVisible();
 });
 
 test('edit, change and save sends the whole plan; cancel sends nothing', async ({ page }) => {
@@ -153,6 +155,39 @@ test('the plan can’t be read: nothing to edit or confirm, and Retry brings the
   await plan(page).getByRole('button', { name: 'Retry' }).click();
   await expect(day(page, 1)).toContainText('Full body A');
   await expect(page.getByTestId('button-edit-plan')).toBeVisible();
+});
+
+test('the coach’s own templates can’t be read: no shared plan in their place, and Retry brings theirs', async ({ page }) => {
+  const mend = await breakReads(page, 'workout_templates', 'coach_id=eq.');
+  await page.goto(tab);
+  await pick(page, 'Level', 'Intermediate');   // Asha has no rows of her own for this one
+  await pick(page, 'Workout type', 'Gym Workout');
+  await pick(page, 'Days per week', '4 days');
+  await expect(plan(page)).toContainText("Couldn't load Asha's training plan");
+  await expect(page.getByTestId('button-edit-plan')).toHaveCount(0);
+  await expect(plan(page).getByRole('button', { name: /confirm|copy/i })).toHaveCount(0);
+  await expect(day(page, 1)).toHaveCount(0);
+  mend();
+  await plan(page).getByRole('button', { name: 'Retry' }).click();
+  await expect(day(page, 1)).toContainText('Full body A');
+  await expect(day(page, 1)).toContainText('4 exercises');
+  await expect(plan(page).getByRole('button', { name: 'Confirm plan' })).toBeVisible();
+});
+
+test('offline, a plan not yet read is not an empty plan: nothing to edit or confirm until it arrives', async ({ page, context }) => {
+  await page.goto(tab);
+  await expect(day(page, 1)).toContainText('Full body A');
+  await context.setOffline(true);
+  await pick(page, 'Level', 'Intermediate');
+  await pick(page, 'Workout type', 'Gym Workout');
+  await pick(page, 'Days per week', '4 days');
+  await expect(plan(page).getByRole('status', { name: 'Loading the training plan' })).toBeVisible();
+  await expect(page.getByTestId('button-edit-plan')).toHaveCount(0);
+  await expect(plan(page).getByRole('button', { name: /confirm|copy/i })).toHaveCount(0);
+  await expect(day(page, 1)).toHaveCount(0);
+  await context.setOffline(false);
+  await expect(day(page, 1)).toContainText('Full body A');
+  await expect(plan(page).getByRole('button', { name: 'Confirm plan' })).toBeVisible();
 });
 
 test('the followed plan can’t be read: it says so, and Retry brings the picker', async ({ page }) => {

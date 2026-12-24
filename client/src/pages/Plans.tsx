@@ -189,7 +189,7 @@ export default function Plans({ section }: { section?: 'training' } = {}) {
 
   // Query workout plans based on selections
   // First tries user's custom plans, then falls back to global templates
-  const { data: workoutPlans, isLoading: isLoadingWorkouts, isError: isWorkoutError, refetch: refetchWorkouts } = useQuery({
+  const { data: workoutPlans, isError: isWorkoutError, refetch: refetchWorkouts } = useQuery({
     queryKey: ['workoutPlans', targetUserId, effectiveCoachId, level, workoutType, subCategory, daysPerWeek],
     queryFn: async () => {
       // First: Try to get user's custom workout plans
@@ -245,7 +245,8 @@ export default function Plans({ section }: { section?: 'training' } = {}) {
           coachQuery = coachQuery.is('sub_category', null);
         }
 
-        const { data: coachTemplates } = await coachQuery.order('day_number', { ascending: true });
+        const { data: coachTemplates, error: coachError } = await coachQuery.order('day_number', { ascending: true });
+        if (coachError) throw coachError;
 
         if (coachTemplates && coachTemplates.length > 0) {
           const dedupedCoach = deduplicateByDayNumber(coachTemplates);
@@ -436,8 +437,8 @@ export default function Plans({ section }: { section?: 'training' } = {}) {
       }
 
       toast({
-        title: "Plan Confirmed",
-        description: "This workout plan has been assigned to your profile."
+        title: "Plan confirmed",
+        description: `${name ?? 'The client'} now follows this plan.`
       });
 
     } catch (error: any) {
@@ -518,7 +519,7 @@ export default function Plans({ section }: { section?: 'training' } = {}) {
       }
 
       toast({
-        title: "Workout Plan Copied",
+        title: "Workout plan copied",
         description: `Plan copied to ${targetClientIds.length} client${targetClientIds.length > 1 ? 's' : ''} successfully.`,
       });
 
@@ -557,7 +558,7 @@ export default function Plans({ section }: { section?: 'training' } = {}) {
       }
 
       toast({
-        title: "Training Notes Copied",
+        title: "Training notes copied",
         description: `Notes copied to ${targetClientIds.length} client${targetClientIds.length > 1 ? 's' : ''} successfully.`,
       });
     } catch (error: any) {
@@ -606,7 +607,8 @@ export default function Plans({ section }: { section?: 'training' } = {}) {
   } else {
     // A failed read is never shown as an empty plan: a coach could save that over the real one.
     const failed = isSelectionComplete && isWorkoutError && !workoutPlans;
-    const ready = isSelectionComplete && !isLoadingWorkouts && !failed;
+    // Nothing read yet, whether on its way or waiting for a connection, is not an empty plan either.
+    const ready = isSelectionComplete && !!workoutPlans;
     planBody = (
       <>
         {isCoach && (
@@ -649,12 +651,12 @@ export default function Plans({ section }: { section?: 'training' } = {}) {
           </div>
         ) : failed ? (
           <CardError what={what} onRetry={() => void refetchWorkouts()} />
-        ) : isLoadingWorkouts ? (
+        ) : !workoutPlans ? (
           <CardSkeleton label="Loading the training plan" lines={5} />
         ) : (
           // EditableWorkoutPlan now uses AuthContext internally for user ID
           <EditableWorkoutPlan
-            initialPlan={workoutPlans && workoutPlans.length > 0 ? workoutPlans : defaultWorkoutPlan}
+            initialPlan={workoutPlans.length > 0 ? workoutPlans : defaultWorkoutPlan}
             level={level}
             workoutType={workoutType as WorkoutType}
             subCategory={subCategory || null}

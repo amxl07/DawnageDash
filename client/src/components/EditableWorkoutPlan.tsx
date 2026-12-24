@@ -282,7 +282,7 @@ export function EditableWorkoutPlan({
 
       toast({
         title: "Success",
-        description: "Workout plan saved successfully!",
+        description: "Workout plan saved.",
       });
 
       onSave?.(workoutPlan);
