@@ -208,3 +208,25 @@ test('a phone: nothing scrolls sideways, and each coach can be viewed', async ({
   ));
   expect(overflow).toBe(0);
 });
+
+test('more than 1000 check-ins: every one is counted, and nobody who sends theirs is “quiet”', async ({ page }) => {
+  // The older ones first, so that today’s come after the first 1000 rows, which is all one read answers with.
+  const [recent, older] = [tables.daily_check_ins.filter((c) => c.date === '2026-12-19'), tables.daily_check_ins.filter((c) => c.date !== '2026-12-19')];
+  const filler = Array.from({ length: 1100 }, (_, n) => ({ ...older[0], id: `00000000-0000-4000-7000-${String(n).padStart(12, '0')}`, date: '2026-11-20' }));
+  tables.daily_check_ins = [...filler, ...older, ...recent.map((c, n) => ({ ...c, id: `ffffffff-0000-4000-8000-${String(n).padStart(12, '0')}` }))];
+  await page.goto(PATH);
+  await expect(value(page, 'Check-ins today')).toHaveText('5');
+  await page.goto('/admin/clients');
+  const asha = main(page).getByRole('row').filter({ hasText: 'Asha Rao' });
+  await expect(asha).toContainText('Sat 19 Dec');
+  await expect(asha).not.toContainText('Quiet for 14 days');
+});
+
+test('more than 1000 weekly check-ins are read in pages, newest first', async ({ page }) => {
+  const one = tables.weekly_check_ins[0];
+  tables.weekly_check_ins = [...tables.weekly_check_ins, ...Array.from({ length: 1100 }, (_, n) => ({ ...one, id: `00000000-0000-4000-7100-${String(n).padStart(12, '0')}`, created_at: '2026-09-01T09:00:00+00:00' }))];
+  const asked: string[] = [];
+  page.on('request', (r) => { const url = new URL(r.url()); if (r.method() === 'GET' && url.pathname === '/rest/v1/weekly_check_ins' && url.searchParams.has('order')) asked.push(`${url.searchParams.get('order')} ${url.searchParams.get('offset')}`); });
+  await page.goto(PATH);
+  await expect.poll(() => asked).toEqual(expect.arrayContaining(['created_at.desc,id.asc 0', 'created_at.desc,id.asc 1000']));
+});

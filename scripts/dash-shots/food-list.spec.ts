@@ -270,9 +270,12 @@ test.describe('coach', () => {
 
   test('a read that waits for a connection says what it waits for, and nothing can be saved meanwhile', async ({ page }) => {
     await open(page);
+    await page.route('**/assets/CoachTodayPage-*.js', async (route) => { await new Promise((r) => setTimeout(r, 1500)); await route.continue(); });
     await edit(page, 'Besan chilla').click();
     await dialog(page).getByRole('button', { name: 'Cancel' }).click();
     await page.getByRole('navigation').getByRole('link', { name: 'Today' }).click();
+    // Today itself, its file loaded, before the connection goes: until then the food list is only out of sight.
+    await expect(page.getByRole('heading', { level: 1, name: /^Good / })).toBeVisible();
     await expect(table(page)).toHaveCount(0);
     await page.context().setOffline(true);
     await page.getByRole('navigation').getByRole('link', { name: 'Food list' }).click();
