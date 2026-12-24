@@ -660,7 +660,7 @@ test.describe('as an admin viewing a coach', () => {
 
   test('from the admin dashboard too', async ({ page }) => {
     await page.goto('/admin/dashboard');
-    await page.getByRole('main').getByText('Riya Menon', { exact: true }).click();
+    await page.getByRole('main').getByRole('button', { name: 'View as coach Riya Menon' }).click();
     await expect(page).toHaveURL(/\/coach\/today$/);
     await expect(page.getByRole('heading', { level: 1, name: 'Good morning, Riya' })).toBeVisible();
     expect(await page.evaluate(() => sessionStorage.getItem('dawnage_viewed_coach_id'))).toBe(COACH_ID);
