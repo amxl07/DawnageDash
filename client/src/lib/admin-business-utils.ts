@@ -1,7 +1,7 @@
 import { format } from "date-fns";
 import { supabase } from "@/lib/supabase";
 import { whileGoing } from "@/lib/work-going";
-import { paymentStatusFor } from "@/lib/admin-money";
+import { noAnswer, paymentStatusFor } from "@/lib/admin-money";
 
 // ============================================================================
 // COACH COMMISSIONS
@@ -79,7 +79,7 @@ export const upsertClientPayment = (clientId: string, totalAmount: number, notes
       .eq("client_id", clientId)
       .select()
       .single();
-    if (error) throw error;
+    if (error) await failAfterStatus(error, existing.id);
     return { statusUpdated: await recalculatePaymentStatus(existing.id) };
   } else {
     const { error } = await supabase
@@ -153,7 +153,7 @@ export const addPaymentTransaction = (
     })
     .select()
     .single();
-  if (error) throw error;
+  if (error) await failAfterStatus(error, clientPaymentId);
 
   // After adding a transaction, auto-update the payment status
   return { statusUpdated: await recalculatePaymentStatus(clientPaymentId) };
@@ -164,11 +164,20 @@ export const deletePaymentTransaction = (transactionId: string, clientPaymentId:
     .from("payment_transactions")
     .delete()
     .eq("id", transactionId);
-  if (error) throw error;
+  if (error) await failAfterStatus(error, clientPaymentId);
 
   // Recalculate status after deletion
   return { statusUpdated: await recalculatePaymentStatus(clientPaymentId) };
 });
+
+/**
+ * A write that failed, thrown on. Without an answer it may have arrived, and then nobody will send it again: the status is worked
+ * out once from what is there, so that it doesn't stay behind.
+ */
+async function failAfterStatus(error: { code?: string }, clientPaymentId: string): Promise<never> {
+  if (noAnswer(error)) await recalculatePaymentStatus(clientPaymentId);
+  throw error;
+}
 
 // Auto-recalculate payment status based on transactions. A status is written only from two reads that worked; false means it
 // couldn't be worked out or written, and the one there is stays.

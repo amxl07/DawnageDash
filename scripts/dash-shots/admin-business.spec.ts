@@ -478,7 +478,7 @@ test('a payment that arrived but wasn’t answered is shown, said to be perhaps 
   const reread = await held(page, /payment_transactions\?select=\*&order/);
   await recordButton(page).click();
   await expect(toasts(page)).toContainText('No answer from the server');
-  await expect(toasts(page)).toContainText('This payment may have been saved. Check the figures before you record it again.');
+  await expect(toasts(page)).toContainText('Sana Qureshi\'s payment may have been saved. Check their figures before you record it again.');
   await expect(recordButton(page)).toBeDisabled();
   await expect(amountField(page)).toHaveValue('2000');
   await expect(noteField(page)).toHaveValue('Left over');
@@ -488,7 +488,7 @@ test('a payment that arrived but wasn’t answered is shown, said to be perhaps 
   await expect(page.locator('main tbody tr').filter({ hasText: 'Sana Qureshi' }).locator('td').nth(2)).toHaveText('₹14,000');
   await expect(amountField(page)).toHaveValue('2000');
   await expect(dateField(page)).toHaveValue('2026-12-01');
-  await settled(page, sent, 1);
+  await settled(page, sent, 2);   // the payment, then its status
   expect(mine()).toHaveLength(2);   // the fixture's one and this one
 });
 
@@ -501,9 +501,10 @@ test('a delete that arrived but wasn’t answered is read again', async ({ page 
   await dialog(page).getByRole('button', { name: /^Delete/ }).click();
   await page.getByRole('alertdialog').getByRole('button', { name: 'Delete' }).click();
   await expect(toasts(page)).toContainText('No answer from the server');
-  await expect(toasts(page)).toContainText('This delete may have been saved. Check the figures before you delete it again.');
+  await expect(toasts(page)).toContainText('Sana Qureshi\'s payment may have been deleted. Check their payments before you delete it again.');
   await expect(dialog(page)).toContainText('No payments recorded yet');
-  await settled(page, sent, 1);
+  await settled(page, sent, 2);
+  expect(sent[1]).toEqual([`PATCH client_payments?id=eq.${payment.id}`, { payment_status: 'pending', updated_at: STAMP }]);
 });
 
 test('a delete whose answer is lost after its dialog was closed doesn’t open it again', async ({ page }) => {
@@ -517,13 +518,13 @@ test('a delete whose answer is lost after its dialog was closed doesn’t open i
   await dialog(page).getByRole('button', { name: 'Close' }).click();
   lose();
   await expect(toasts(page)).toContainText('No answer from the server');
-  await settled(page, sent, 1);
+  await settled(page, sent, 2);
   await expect(page.getByRole('dialog')).toHaveCount(0);
 });
 
 for (const { what, tab, opener, name, method, table, field, typed, button, words } of [
-  { what: 'deal amount', tab: 'Payments', opener: 'Edit deal amount', name: 'Asha Rao', method: 'PATCH', table: 'client_payments', field: 'e.g. 30000', typed: '50000', button: 'Save', words: 'This deal amount' },
-  { what: 'commission', tab: 'Commissions', opener: 'Set commission %', name: 'Riya Menon', method: 'PATCH', table: 'coach_commissions', field: 'e.g. 15', typed: '40', button: 'Save', words: 'This commission' },
+  { what: 'deal amount', tab: 'Payments', opener: 'Edit deal amount', name: 'Asha Rao', method: 'PATCH', table: 'client_payments', field: 'e.g. 30000', typed: '50000', button: 'Save', words: 'Asha Rao\'s deal amount' },
+  { what: 'commission', tab: 'Commissions', opener: 'Set commission %', name: 'Riya Menon', method: 'PATCH', table: 'coach_commissions', field: 'e.g. 15', typed: '40', button: 'Save', words: 'Riya Menon\'s commission' },
 ] as const) {
   test(`a ${what} that wasn’t answered is read again and said to be perhaps saved`, async ({ page }) => {
     await open(page, tab);
@@ -535,13 +536,13 @@ for (const { what, tab, opener, name, method, table, field, typed, button, words
     const reread = await held(page, new RegExp(`${table}\\?select=\\*&order`));
     await dialog(page).getByRole('button', { name: button, exact: true }).click();
     await expect(toasts(page)).toContainText('No answer from the server');
-    await expect(toasts(page)).toContainText(`${words} may have been saved. Check the figures before you record it again.`);
+    await expect(toasts(page)).toContainText(`${words} may have been saved. Check it before you set it again.`);
     await expect(dialog(page).getByRole('button', { name: button, exact: true })).toBeDisabled();
     reread();
     await expect(dialog(page).getByRole('button', { name: button, exact: true })).toBeEnabled();
     await expect(dialog(page).getByPlaceholder(field)).toHaveValue(typed);
     await expect(page.locator('main tbody tr').filter({ hasText: name })).toContainText(table === 'client_payments' ? '₹50,000' : '40%');
-    await settled(page, sent, 1);
+    await settled(page, sent, table === 'client_payments' ? 2 : 1);
   });
 }
 
@@ -627,3 +628,261 @@ for (const broken of ['the read of the transactions', 'the write of the status']
     expect(paymentOf(tables, 'Priya Nair').payment_status).toBe('paid');
   });
 }
+
+// ---- Fix round 1 ----
+
+/** The dialog takes half a minute to fade out, so that it can be pressed while it goes. */
+const slowFade = (page: Page) => page.addStyleTag({ content: '[role="dialog"][data-state="closed"] { animation-duration: 30s !important; }' });
+const leaving = (page: Page) => page.locator('[role="dialog"][data-state="closed"]');
+const press = (button: HTMLElement | SVGElement) => (button as HTMLButtonElement).click();
+
+for (const { what, tab, name, opener, field, typed, button, method, table, shown } of [
+  { what: 'payment', tab: 'Payments', name: 'Sana Qureshi', opener: 'Record payment', field: 'e.g. 15000', typed: '700', button: 'Record Payment', method: 'POST', table: 'payment_transactions', shown: '₹12,700' },
+  { what: 'deal amount', tab: 'Payments', name: 'Asha Rao', opener: 'Edit deal amount', field: 'e.g. 30000', typed: '50000', button: 'Save', method: 'PATCH', table: 'client_payments', shown: '₹50,000' },
+  { what: 'commission', tab: 'Commissions', name: 'Riya Menon', opener: 'Set commission %', field: 'e.g. 15', typed: '40', button: 'Save', method: 'PATCH', table: 'coach_commissions', shown: '40%' },
+] as const) {
+  // A deal's save is followed by its status: that is a second PATCH, and not a second save.
+  const saves = () => sent.filter(([to]) => to.startsWith(`${method} ${table}?`) && !to.includes('?id=eq.'));
+
+  test(`a ${what} pressed twice at once is sent once`, async ({ page }) => {
+    await open(page, tab);
+    await row(page, name).getByTitle(opener).click();
+    await dialog(page).getByPlaceholder(field).fill(typed);
+    await dialog(page).getByRole('button', { name: button, exact: true }).evaluate((b) => { (b as HTMLButtonElement).click(); (b as HTMLButtonElement).click(); });
+    await expect(page.getByRole('dialog')).toHaveCount(0);
+    await page.waitForTimeout(400);
+    expect(saves()).toHaveLength(1);
+  });
+
+  test(`a ${what} dialog that is fading out after its save can’t send it again`, async ({ page }) => {
+    await open(page, tab);
+    await row(page, name).getByTitle(opener).click();
+    await dialog(page).getByPlaceholder(field).fill(typed);
+    await slowFade(page);
+    await dialog(page).getByRole('button', { name: button, exact: true }).click();
+    await expect(page.locator('main tbody tr').filter({ hasText: name })).toContainText(shown);   // the figures are back
+    const gone = leaving(page).locator('button').filter({ hasText: new RegExp(`^${button}$`) });
+    await expect(gone).toBeDisabled();
+    await gone.evaluate(press);
+    await page.waitForTimeout(400);
+    expect(saves()).toHaveLength(1);
+  });
+}
+
+const sidebar = (page: Page, name: 'Business' | 'Payouts') => page.getByRole('link', { name, exact: true }).first();
+const BUSY = 'Another payment is still being saved.';
+
+/** Both pages have been opened, so that leaving and coming back needs nothing from the network. */
+const visitBoth = async (page: Page) => {
+  await page.goto('/admin/payouts');
+  await expect(main(page).getByRole('heading', { level: 1 })).toHaveText('Payouts');
+  await sidebar(page, 'Business').click();
+  await main(page).getByRole('tab', { name: 'Payments' }).click();
+};
+const leaveAndReturn = async (page: Page) => {
+  await sidebar(page, 'Payouts').click();
+  await expect(main(page).getByRole('heading', { level: 1 })).toHaveText('Payouts');
+  await sidebar(page, 'Business').click();
+  await main(page).getByRole('tab', { name: 'Payments' }).click();
+};
+
+for (const how of ['an answer that is still out', 'no connection'] as const) {
+  test(`a payment under way with ${how} is not offered again after leaving the page and coming back`, async ({ page, context }) => {
+    const payment = paymentOf(tables, 'Sana Qureshi');
+    await visitBoth(page);
+    const write = how === 'no connection' ? null : await holdOne(page, 'POST', 'payment_transactions');
+    await openPayment(page, 'Sana Qureshi');
+    await amountField(page).fill('2000');
+    if (!write) await context.setOffline(true);
+    await recordButton(page).click();
+    await write?.arrived;
+    await dialog(page).getByRole('button', { name: 'Close' }).click();
+    await leaveAndReturn(page);
+    await openPayment(page, 'Sana Qureshi');
+    await amountField(page).fill('2000');
+    await expect(dialog(page).getByRole('status').filter({ hasText: BUSY })).toBeVisible();
+    await expect(dialog(page).getByRole('button', { name: /^Record/ })).toBeDisabled();
+    if (write) write.release();
+    else await context.setOffline(false);
+    await expect(toasts(page)).toContainText('Payment recorded successfully');
+    await expect(dialog(page)).toContainText('Paid so far: ₹14,000');
+    await expect(dialog(page)).not.toContainText(BUSY);
+    await expect(recordButton(page)).toBeEnabled();
+    await expect(amountField(page)).toHaveValue('2000');
+    expect(tables.payment_transactions.filter((t) => t.client_payment_id === payment.id)).toHaveLength(2);
+    await settled(page, sent, 2);
+  });
+}
+
+test('a payment that ends while another page is open has its figures read again', async ({ page }) => {
+  await visitBoth(page);
+  const write = await holdOne(page, 'POST', 'payment_transactions');
+  await openPayment(page, 'Sana Qureshi');
+  await amountField(page).fill('2000');
+  await recordButton(page).click();
+  await write.arrived;
+  await dialog(page).getByRole('button', { name: 'Close' }).click();
+  await sidebar(page, 'Payouts').click();
+  write.release();
+  await expect(toasts(page)).toContainText('Payment recorded successfully');
+  await sidebar(page, 'Business').click();
+  await main(page).getByRole('tab', { name: 'Payments' }).click();
+  await expect(row(page, 'Sana Qureshi').getByRole('cell').nth(2)).toHaveText('₹14,000');
+});
+
+for (const { kind, tab, opener, method, table, field, button, first, next } of [
+  { kind: 'payment', tab: 'Payments', opener: 'Record payment', method: 'POST', table: 'payment_transactions', field: 'e.g. 15000', button: /^Record/, first: 'Sana Qureshi', next: 'Asha Rao' },
+  { kind: 'deal amount', tab: 'Payments', opener: 'Edit deal amount', method: 'PATCH', table: 'client_payments', field: 'e.g. 30000', button: /^Sav/, first: 'Sana Qureshi', next: 'Asha Rao' },
+  { kind: 'commission', tab: 'Commissions', opener: 'Set commission %', method: 'PATCH', table: 'coach_commissions', field: 'e.g. 15', button: /^Sav/, first: 'Riya Menon', next: 'Dev Patel' },
+] as const) {
+  test(`while a ${kind} is on its way, another dialog of that kind says why it waits, and its own says nothing`, async ({ page }) => {
+    await open(page, tab);
+    const write = await holdOne(page, method, table);
+    await row(page, first).getByTitle(opener).click();
+    await dialog(page).getByPlaceholder(field).fill('25');
+    await dialog(page).getByRole('button', { name: button }).click();
+    await write.arrived;
+    await expect(dialog(page).getByRole('button', { name: button })).toBeDisabled();
+    await expect(dialog(page)).not.toContainText('is still being saved');
+    await dialog(page).getByRole('button', { name: 'Close' }).click();
+    await row(page, next).getByTitle(opener).click();
+    await expect(dialog(page).getByRole('status').filter({ hasText: `Another ${kind} is still being saved.` })).toBeVisible();
+    write.release();
+    await expect(dialog(page)).not.toContainText('is still being saved');
+  });
+}
+
+test('while a delete is on its way, no delete is offered, also after leaving the page', async ({ page }) => {
+  await visitBoth(page);
+  await row(page, 'Sana Qureshi').getByTitle('View transactions').click();
+  const write = await holdOne(page, 'DELETE', 'payment_transactions');
+  await dialog(page).getByRole('button', { name: /^Delete/ }).click();
+  await page.getByRole('alertdialog').getByRole('button', { name: 'Delete' }).click();
+  await write.arrived;
+  await dialog(page).getByRole('button', { name: 'Close' }).click();
+  await leaveAndReturn(page);
+  await row(page, 'Sana Qureshi').getByTitle('View transactions').click();
+  await expect(dialog(page).getByRole('button', { name: /^Delete/ })).toBeDisabled();
+  write.release();
+  await expect(toasts(page)).toContainText('Transaction deleted');
+});
+
+test('a delete that succeeds after its history was closed doesn’t open it again', async ({ page }) => {
+  await open(page, 'Payments');
+  await row(page, 'Sana Qureshi').getByTitle('View transactions').click();
+  const write = await holdOne(page, 'DELETE', 'payment_transactions');
+  await dialog(page).getByRole('button', { name: /^Delete/ }).click();
+  await page.getByRole('alertdialog').getByRole('button', { name: 'Delete' }).click();
+  await write.arrived;
+  await dialog(page).getByRole('button', { name: 'Close' }).click();
+  await expect(page.getByRole('dialog')).toHaveCount(0);
+  write.release();
+  await expect(toasts(page)).toContainText('Transaction deleted');
+  await settled(page, sent, 2);
+  await expect(page.getByRole('dialog')).toHaveCount(0);
+});
+
+test('the success messages name the client and the amount', async ({ page }) => {
+  await open(page, 'Payments');
+  await openPayment(page, 'Sana Qureshi');
+  await amountField(page).fill('5000');
+  await recordButton(page).click();
+  await expect(toasts(page)).toContainText('Payment recorded successfullySana Qureshi, ₹5,000');
+  await row(page, 'Sana Qureshi').getByTitle('View transactions').click();
+  await dialog(page).getByRole('button', { name: 'Delete ₹5,000 of 19 Dec 2026' }).click();
+  await page.getByRole('alertdialog').getByRole('button', { name: 'Delete' }).click();
+  await expect(toasts(page)).toContainText('Transaction deletedSana Qureshi, ₹5,000');
+});
+
+test('when the status can’t be updated, the client is named before that is said', async ({ page }) => {
+  await open(page, 'Payments');
+  await openPayment(page, 'Sana Qureshi');
+  await amountField(page).fill('5000');
+  await failing(page, /payment_transactions\?select=amount/);
+  await recordButton(page).click();
+  await expect(toasts(page)).toContainText(`Payment recordedSana Qureshi, ₹5,000. ${NOT_UPDATED}`);
+});
+
+test('a lost answer that comes over another client’s dialog names its own client', async ({ page }) => {
+  await open(page, 'Payments');
+  await openPayment(page, 'Sana Qureshi');
+  await amountField(page).fill('2000');
+  let lose = () => {};
+  await answerLost(page, 'POST', 'payment_transactions', () => {}, new Promise<void>((resolve) => { lose = resolve; }));
+  await recordButton(page).click();
+  await dialog(page).getByRole('button', { name: 'Close' }).click();
+  await openPayment(page, 'Asha Rao');
+  lose();
+  await expect(toasts(page)).toContainText('Sana Qureshi\'s payment may have been saved. Check their figures before you record it again.');
+});
+
+for (const { what, tab, opener, field, button, method, table, first, next } of [
+  { what: 'payment', tab: 'Payments', opener: 'Record payment', field: 'e.g. 15000', button: /^Record/, method: 'POST', table: 'payment_transactions', first: 'Sana Qureshi', next: 'Asha Rao' },
+  { what: 'deal', tab: 'Payments', opener: 'Edit deal amount', field: 'e.g. 30000', button: /^Sav/, method: 'PATCH', table: 'client_payments', first: 'Sana Qureshi', next: 'Asha Rao' },
+  { what: 'commission', tab: 'Commissions', opener: 'Set commission %', field: 'e.g. 15', button: /^Sav/, method: 'PATCH', table: 'coach_commissions', first: 'Riya Menon', next: 'Dev Patel' },
+] as const) {
+  test(`a refused ${what} is named once its dialog is no longer the open one`, async ({ page }) => {
+    await open(page, tab);
+    let refuse = () => {};
+    const wait = new Promise<void>((resolve) => { refuse = resolve; });
+    await page.route((url) => url.pathname === `/rest/v1/${table}`, async (route) => {
+      if (route.request().method() !== method) return route.fallback();
+      await wait;
+      await route.fulfill({ status: 400, contentType: 'application/json', headers: { 'access-control-allow-origin': '*' }, body: JSON.stringify({ code: '42501', message: 'refused here' }) });
+    });
+    await row(page, first).getByTitle(opener).click();
+    await dialog(page).getByPlaceholder(field).fill('25');
+    await dialog(page).getByRole('button', { name: button }).click();
+    await dialog(page).getByRole('button', { name: 'Close' }).click();
+    await row(page, next).getByTitle(opener).click();
+    refuse();
+    await expect(toasts(page)).toContainText(`${first}: refused here`);
+  });
+}
+
+for (const what of ['payment', 'deal'] as const) {
+  test(`a lost answer of a ${what} is followed by its status`, async ({ page }) => {
+    const payment = paymentOf(tables, 'Sana Qureshi');   // 12,000 of 24,000 paid
+    const status = [`PATCH client_payments?id=eq.${payment.id}`, { payment_status: what === 'payment' ? 'paid' : 'partial', updated_at: STAMP }];
+    tables.client_payments = tables.client_payments.map((p) => (p.id === payment.id && what === 'deal' ? { ...p, payment_status: 'paid' } : p));
+    await open(page, 'Payments');
+    if (what === 'payment') {
+      await openPayment(page, 'Sana Qureshi');
+      await amountField(page).fill('12000');
+      await answerLost(page, 'POST', 'payment_transactions', (body) => { tables.payment_transactions = [...tables.payment_transactions, { id: 'lost', created_at: STAMP, ...body }]; });
+      await recordButton(page).click();
+    } else {
+      await row(page, 'Sana Qureshi').getByTitle('Edit deal amount').click();
+      await dialog(page).getByPlaceholder('e.g. 30000').fill('30000');
+      await answerLost(page, 'PATCH', 'client_payments', (body) => { tables.client_payments = tables.client_payments.map((p) => (p.id === payment.id ? { ...p, ...body } : p)); });
+      await dialog(page).getByRole('button', { name: 'Save' }).click();
+    }
+    await expect(toasts(page)).toContainText('No answer from the server');
+    await settled(page, sent, 2);
+    expect(sent[1]).toEqual(status);
+    await expect(page.locator('main tbody tr').filter({ hasText: 'Sana Qureshi' })).toContainText(what === 'payment' ? 'Paid' : 'Partly paid');
+  });
+}
+
+test('with nothing getting through, a lost payment writes no status and says only that', async ({ page }) => {
+  await open(page, 'Payments');
+  await openPayment(page, 'Sana Qureshi');
+  await amountField(page).fill('2000');
+  await page.route(/preview\.invalid\/rest\//, (route) => (route.request().method() === 'OPTIONS' ? route.fallback() : route.abort('failed')));
+  await recordButton(page).click();
+  await expect(toasts(page)).toContainText('No answer from the server');
+  await expect(toasts(page).locator('li')).toHaveCount(1);
+  await settled(page, sent, 1);
+});
+
+test('a first deal whose answer is lost is one write', async ({ page }) => {
+  const asha = rowId(tables, 'Asha Rao');
+  tables.client_payments = tables.client_payments.filter((p) => p.client_id !== asha);
+  await open(page, 'Payments');
+  await row(page, 'Asha Rao').getByTitle('Set deal amount').click();
+  await dialog(page).getByPlaceholder('e.g. 30000').fill('30000');
+  await answerLost(page, 'POST', 'client_payments', () => {});
+  await dialog(page).getByRole('button', { name: 'Save' }).click();
+  await expect(toasts(page)).toContainText('No answer from the server');
+  await settled(page, sent, 1);
+});

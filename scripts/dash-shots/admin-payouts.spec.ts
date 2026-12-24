@@ -324,7 +324,7 @@ test('a payout that arrived but wasn’t answered is read again and said to be p
   const reread = await held(page, /coach_payouts\?select=\*&order/);
   await recordButton(page).click();
   await expect(toasts(page)).toContainText('No answer from the server');
-  await expect(toasts(page)).toContainText('This payout may have been saved. Check the figures before you record it again.');
+  await expect(toasts(page)).toContainText('Riya Menon\'s payout for December 2026 may have been saved. Check it before you record it again.');
   await expect(recordButton(page)).toBeDisabled();
   reread();
   await expect(recordButton(page)).toBeEnabled();
@@ -371,4 +371,74 @@ test('a payout still waiting for a connection is recorded for the month it was m
   await context.setOffline(false);
   await settled(page, sent, 1);
   expect(sent[0][1]).toMatchObject({ payout_month: 12, payout_year: 2026 });
+});
+
+// ---- Fix round 1 ----
+
+test('a payout pressed twice at once is sent once', async ({ page }) => {
+  await page.goto(PATH);
+  await markPaid(page, 'Riya Menon').click();
+  await recordButton(page).evaluate((b) => { (b as HTMLButtonElement).click(); (b as HTMLButtonElement).click(); });
+  await expect(page.getByRole('dialog')).toHaveCount(0);
+  await page.waitForTimeout(400);
+  expect(sent).toHaveLength(1);
+});
+
+test('a payout dialog that is fading out after its save can’t send it again', async ({ page }) => {
+  await page.goto(PATH);
+  await markPaid(page, 'Riya Menon').click();
+  await page.addStyleTag({ content: '[role="dialog"][data-state="closed"] { animation-duration: 30s !important; }' });
+  await recordButton(page).click();
+  await expect(page.locator('main tbody tr').filter({ hasText: 'Riya Menon' })).toContainText('Paid₹14,160');
+  const gone = page.locator('[role="dialog"][data-state="closed"] button').filter({ hasText: 'Record Payout' });
+  await expect(gone).toBeDisabled();
+  await gone.evaluate((b) => (b as HTMLButtonElement).click());
+  await settled(page, sent, 1);
+});
+
+const sidebar = (page: Page, name: 'Business' | 'Payouts') => page.getByRole('link', { name, exact: true }).first();
+
+test('a payout under way is not offered again after leaving the page and coming back', async ({ page }) => {
+  await page.goto('/admin/business');
+  await expect(main(page).getByRole('heading', { level: 1 })).toHaveText('Business');
+  await sidebar(page, 'Payouts').click();
+  const write = await holdOne(page, 'POST', 'coach_payouts');
+  await markPaid(page, 'Riya Menon').click();
+  await recordButton(page).click();
+  await write.arrived;
+  await dialog(page).getByRole('button', { name: 'Close' }).click();
+  await sidebar(page, 'Business').click();
+  await expect(main(page).getByRole('heading', { level: 1 })).toHaveText('Business');
+  await sidebar(page, 'Payouts').click();
+  await markPaid(page, 'Dev Patel').click();
+  await expect(dialog(page).getByRole('status').filter({ hasText: 'Another payout is still being saved.' })).toBeVisible();
+  await expect(recordButton(page)).toBeDisabled();
+  write.release();
+  await expect(toasts(page)).toContainText('Payout recorded successfullyRiya Menon, December 2026');
+  await expect(dialog(page)).not.toContainText('is still being saved');
+  await expect(recordButton(page)).toBeEnabled();
+  await settled(page, sent, 1);
+});
+
+test('a gateway’s error without a code is no answer, and a refusal is named once its dialog is gone', async ({ page }) => {
+  await page.goto(PATH);
+  await markPaid(page, 'Riya Menon').click();
+  await refused(page, 'POST', 'coach_payouts', { message: 'Bad Gateway' }, /./, 502);
+  await recordButton(page).click();
+  await expect(toasts(page)).toContainText('No answer from the server');
+  await expect(toasts(page)).toContainText('Riya Menon\'s payout for December 2026 may have been saved.');
+  await dialog(page).getByRole('button', { name: 'Close' }).click();
+  let refuse = () => {};
+  const wait = new Promise<void>((resolve) => { refuse = resolve; });
+  await page.route((url) => url.pathname === '/rest/v1/coach_payouts', async (route) => {
+    if (route.request().method() !== 'POST') return route.fallback();
+    await wait;
+    await route.fulfill({ status: 400, contentType: 'application/json', headers: { 'access-control-allow-origin': '*' }, body: JSON.stringify({ code: '42501', message: 'refused here' }) });
+  });
+  await markPaid(page, 'Riya Menon').click();
+  await recordButton(page).click();
+  await dialog(page).getByRole('button', { name: 'Close' }).click();
+  await markPaid(page, 'Dev Patel').click();
+  refuse();
+  await expect(toasts(page)).toContainText('Riya Menon: refused here');
 });

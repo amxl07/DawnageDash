@@ -1,5 +1,5 @@
-import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
-import { useMemo, useState, useCallback, useRef } from "react";
+import { useQuery, useMutation, useQueryClient, useIsMutating } from "@tanstack/react-query";
+import { useMemo, useState, useCallback, useRef, useEffect } from "react";
 import { MoneyChip, MoneyList, ReadGate, StaleReads, upToDate, useReturnFocus, type NamedRead } from "@/components/admin/money";
 import { StackedBar } from "@/components/admin/charts";
 import { Tile } from "@/components/admin/reads";
@@ -57,6 +57,17 @@ import {
 const PART_FILL: Record<string, string> = {
   paid: "bg-success", partial: "bg-warning", pending: "bg-muted-foreground", overdue: "bg-danger", no_deal: "bg-muted-foreground/30",
 };
+
+// One key for each kind of write: one that is on its way holds back the next, on whichever visit of the page it was sent.
+const WRITES = {
+  deal: ["admin-write", "deal amount"],
+  payment: ["admin-write", "payment"],
+  commission: ["admin-write", "commission"],
+  delete: ["admin-write", "delete"],
+};
+
+/** Why a dialog's button waits for a write another dialog sent. */
+const StillSaving = ({ what }: { what: string }) => <p role="status" className="text-sm text-muted-foreground">Another {what} is still being saved.</p>;
 
 const countOf = (n: number, one: string) => `${n} ${one}${n === 1 ? "" : "s"}`;
 const nameOf = (person: any): string => person?.full_name || person?.email || "–";
@@ -211,17 +222,35 @@ export default function AdminBusinessPage() {
     return list;
   }, [coachEarnings, commissionSearch]);
 
+  // What is on the screen, for a write that ends late, also after the page was left: each dialog's opening (0: closed), and whose history.
+  const onScreen = useRef({ deal: 0, payment: 0, commission: 0, history: "" });
+  onScreen.current = {
+    deal: setAmountDialogOpen ? amountOpening.current : 0,
+    payment: recordPaymentDialogOpen ? paymentOpening.current : 0,
+    commission: commissionDialogOpen ? commissionOpening.current : 0,
+    history: viewTransactionsDialogOpen ? viewingPayment?.id ?? "" : "",
+  };
+  useEffect(() => () => { onScreen.current = { deal: 0, payment: 0, commission: 0, history: "" }; }, []);
+
+  const dealBusy = useIsMutating({ mutationKey: WRITES.deal }) > 0;
+  const paymentBusy = useIsMutating({ mutationKey: WRITES.payment }) > 0;
+  const commissionBusy = useIsMutating({ mutationKey: WRITES.commission }) > 0;
+  const deleteBusy = useIsMutating({ mutationKey: WRITES.delete }) > 0;
+
   // ---- Mutations ----
   // Each reads its figures again however it ends: a write whose answer was lost may be in.
   const setAmountMutation = useMutation({
-    mutationFn: ({ clientId, amount, notes }: { opening: number; clientId: string; amount: number; notes?: string }) =>
+    mutationKey: WRITES.deal,
+    mutationFn: ({ clientId, amount, notes }: { opening: number; name?: string; clientId: string; amount: number; notes?: string }) =>
       upsertClientPayment(clientId, amount, notes),
     onSuccess: ({ statusUpdated }, sent) => {
       toast(statusUpdated ? { title: "Deal amount set successfully" } : { title: "Deal amount saved", description: STATUS_NOT_UPDATED });
-      if (sent.opening === amountOpening.current) setSetAmountDialogOpen(false);
+      if (sent.opening !== amountOpening.current) return;
+      setAmountInput("");   // so that the dialog can't send it again while it fades out
+      setSetAmountDialogOpen(false);
     },
-    onError: (err: any) => {
-      toast(writeFailure(err, "deal amount"));
+    onError: (err: any, sent) => {
+      toast(writeFailure(err, "deal amount", { name: sent.name, open: onScreen.current.deal === sent.opening }));
     },
     onSettled: () => {
       queryClient.invalidateQueries({ queryKey: ["admin-payments"] });
@@ -229,6 +258,7 @@ export default function AdminBusinessPage() {
   });
 
   const recordTransactionMutation = useMutation({
+    mutationKey: WRITES.payment,
     mutationFn: ({
       paymentId,
       amount,
@@ -237,6 +267,7 @@ export default function AdminBusinessPage() {
       notes,
     }: {
       opening: number;
+      name?: string;
       paymentId: string;
       amount: number;
       date: string;
@@ -244,11 +275,14 @@ export default function AdminBusinessPage() {
       notes?: string;
     }) => addPaymentTransaction(paymentId, amount, date, method, notes),
     onSuccess: ({ statusUpdated }, sent) => {
-      toast(statusUpdated ? { title: "Payment recorded successfully" } : { title: "Payment recorded", description: STATUS_NOT_UPDATED });
-      if (sent.opening === paymentOpening.current) setRecordPaymentDialogOpen(false);
+      const said = `${sent.name || "This client"}, ${rupeesExact(sent.amount)}`;
+      toast(statusUpdated ? { title: "Payment recorded successfully", description: said } : { title: "Payment recorded", description: `${said}. ${STATUS_NOT_UPDATED}` });
+      if (sent.opening !== paymentOpening.current) return;
+      setTransactionAmount("");
+      setRecordPaymentDialogOpen(false);
     },
-    onError: (err: any) => {
-      toast(writeFailure(err, "payment"));
+    onError: (err: any, sent) => {
+      toast(writeFailure(err, "payment", { name: sent.name, open: onScreen.current.payment === sent.opening }));
     },
     onSettled: () => {
       queryClient.invalidateQueries({ queryKey: ["admin-payments"] });
@@ -257,14 +291,17 @@ export default function AdminBusinessPage() {
   });
 
   const setCommissionMutation = useMutation({
-    mutationFn: ({ coachId, percentage }: { opening: number; coachId: string; percentage: number }) =>
+    mutationKey: WRITES.commission,
+    mutationFn: ({ coachId, percentage }: { opening: number; name?: string; coachId: string; percentage: number }) =>
       upsertCoachCommission(coachId, percentage),
     onSuccess: (_data, sent) => {
       toast({ title: "Commission updated successfully" });
-      if (sent.opening === commissionOpening.current) setCommissionDialogOpen(false);
+      if (sent.opening !== commissionOpening.current) return;
+      setCommissionInput("");
+      setCommissionDialogOpen(false);
     },
-    onError: (err: any) => {
-      toast(writeFailure(err, "commission"));
+    onError: (err: any, sent) => {
+      toast(writeFailure(err, "commission", { name: sent.name, open: onScreen.current.commission === sent.opening }));
     },
     onSettled: () => {
       queryClient.invalidateQueries({ queryKey: ["admin-commissions"] });
@@ -272,19 +309,20 @@ export default function AdminBusinessPage() {
   });
 
   const deleteTransactionMutation = useMutation({
-    mutationFn: ({ transactionId, paymentId }: { transactionId: string; paymentId: string }) =>
+    mutationKey: WRITES.delete,
+    mutationFn: ({ transactionId, paymentId }: { name?: string; amount: number; transactionId: string; paymentId: string }) =>
       deletePaymentTransaction(transactionId, paymentId),
-    onSuccess: ({ statusUpdated }) => {
-      toast({ title: "Transaction deleted", description: statusUpdated ? undefined : STATUS_NOT_UPDATED });
-      // Refresh the viewing dialog
-      if (viewingPayment) {
-        handleViewTransactions(viewingPayment);
-      }
+    onSuccess: ({ statusUpdated }, sent) => {
+      const said = `${sent.name || "This client"}, ${rupeesExact(sent.amount)}`;
+      toast({ title: "Transaction deleted", description: statusUpdated ? said : `${said}. ${STATUS_NOT_UPDATED}` });
+      // Refresh the history, if it is still the one open. A closed one stays closed.
+      if (onScreen.current.history === sent.paymentId) handleViewTransactions(viewingPayment);
     },
-    onError: (err: any) => {
-      toast(writeFailure(err, "delete"));
-      // The history that is open may be from before the delete. A closed one stays closed.
-      if (viewTransactionsDialogOpen && viewingPayment) handleViewTransactions(viewingPayment);
+    onError: (err: any, sent) => {
+      const open = onScreen.current.history === sent.paymentId;
+      toast(writeFailure(err, "delete", { name: sent.name, open }));
+      // The history that is open may be from before the delete.
+      if (open) handleViewTransactions(viewingPayment);
     },
     onSettled: () => {
       queryClient.invalidateQueries({ queryKey: ["admin-payments"] });
@@ -592,6 +630,7 @@ export default function AdminBusinessPage() {
               />
             </div>
           </div>
+          {setAmountDialogOpen && dealBusy && !(setAmountMutation.isPending && setAmountMutation.variables?.opening === amountOpening.current) && <StillSaving what="deal amount" />}
           <DialogFooter>
             <Button variant="outline" onClick={() => setSetAmountDialogOpen(false)}>
               Cancel
@@ -603,14 +642,16 @@ export default function AdminBusinessPage() {
                   toast({ title: "Enter a valid amount", variant: "destructive" });
                   return;
                 }
+                if (queryClient.isMutating({ mutationKey: WRITES.deal })) return;   // two presses before the button has changed
                 setAmountMutation.mutate({
                   opening: amountOpening.current,
+                  name: selectedClientForAmount.full_name || selectedClientForAmount.email,
                   clientId: selectedClientForAmount.id,
                   amount,
                   notes: amountNotes || undefined,
                 });
               }}
-              disabled={setAmountMutation.isPending || !canPay}
+              disabled={!setAmountDialogOpen || setAmountMutation.isPending || dealBusy || !canPay}
             >
               {setAmountMutation.isPending ? "Saving..." : "Save"}
             </Button>
@@ -673,6 +714,7 @@ export default function AdminBusinessPage() {
               />
             </div>
           </div>
+          {recordPaymentDialogOpen && paymentBusy && !(recordTransactionMutation.isPending && recordTransactionMutation.variables?.opening === paymentOpening.current) && <StillSaving what="payment" />}
           <DialogFooter>
             <Button variant="outline" onClick={() => setRecordPaymentDialogOpen(false)}>
               Cancel
@@ -688,8 +730,10 @@ export default function AdminBusinessPage() {
                   toast({ title: "Select a date", variant: "destructive" });
                   return;
                 }
+                if (queryClient.isMutating({ mutationKey: WRITES.payment })) return;
                 recordTransactionMutation.mutate({
                   opening: paymentOpening.current,
+                  name: selectedPaymentForTransaction.clientName,
                   paymentId: selectedPaymentForTransaction.id,
                   amount,
                   date: transactionDate,
@@ -697,7 +741,7 @@ export default function AdminBusinessPage() {
                   notes: transactionNotes || undefined,
                 });
               }}
-              disabled={recordTransactionMutation.isPending || !canPay}
+              disabled={!recordPaymentDialogOpen || recordTransactionMutation.isPending || paymentBusy || !canPay}
             >
               {recordTransactionMutation.isPending ? "Recording..." : "Record Payment"}
             </Button>
@@ -731,6 +775,7 @@ export default function AdminBusinessPage() {
               </p>
             </div>
           </div>
+          {commissionDialogOpen && commissionBusy && !(setCommissionMutation.isPending && setCommissionMutation.variables?.opening === commissionOpening.current) && <StillSaving what="commission" />}
           <DialogFooter>
             <Button variant="outline" onClick={() => setCommissionDialogOpen(false)}>
               Cancel
@@ -742,13 +787,15 @@ export default function AdminBusinessPage() {
                   toast({ title: "Enter a valid percentage (0-100)", variant: "destructive" });
                   return;
                 }
+                if (queryClient.isMutating({ mutationKey: WRITES.commission })) return;
                 setCommissionMutation.mutate({
                   opening: commissionOpening.current,
+                  name: selectedCoachForCommission.coachName,
                   coachId: selectedCoachForCommission.coachId,
                   percentage: pct,
                 });
               }}
-              disabled={setCommissionMutation.isPending || !canSetCommission}
+              disabled={!commissionDialogOpen || setCommissionMutation.isPending || commissionBusy || !canSetCommission}
             >
               {setCommissionMutation.isPending ? "Saving..." : "Save"}
             </Button>
@@ -798,7 +845,7 @@ export default function AdminBusinessPage() {
                         variant="secondary"
                         size="icon"
                         className="shrink-0"
-                        disabled={deleteTransactionMutation.isPending || !canPay}
+                        disabled={deleteTransactionMutation.isPending || deleteBusy || !canPay}
                         aria-label={`Delete ${rupeesExact(parseFloat(t.amount))} of ${dateWords(t.payment_date)}`}
                         onClick={(event) => { deleteAsker.current = event.currentTarget; toDelete.current = t; setDeleting(t); setAsking(true); }}
                       >
@@ -837,11 +884,13 @@ export default function AdminBusinessPage() {
             <AlertDialogCancel>Keep it</AlertDialogCancel>
             <AlertDialogAction
               className={buttonVariants({ variant: "destructive" })}
-              disabled={!canPay}
+              disabled={!canPay || deleteBusy}
               onClick={() => {
                 const t = toDelete.current;
                 toDelete.current = null;
-                if (t) deleteTransactionMutation.mutate({ transactionId: t.id, paymentId: t.client_payment_id });
+                if (!t || queryClient.isMutating({ mutationKey: WRITES.delete })) return;
+                const person = clientMap.get(viewed?.client_id);
+                deleteTransactionMutation.mutate({ name: person?.full_name || person?.email, amount: parseFloat(t.amount), transactionId: t.id, paymentId: t.client_payment_id });
               }}
             >
               Delete

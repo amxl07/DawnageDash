@@ -96,10 +96,20 @@ test('a payout amount is what was typed, to the paisa; less than 0 or not a numb
   for (const typed of ['-5', '-0.01', '-0.001', '', '  ', 'abc', '12abc', 'Infinity', '1e400']) assert.equal(payoutAmount(typed), null, typed);
 });
 
-test('a lost answer says so; a refusal keeps its own words', () => {
+test('a lost answer names who it is about; a refusal keeps its own words, with the name once its dialog is gone', () => {
   const lost = { message: 'TypeError: Failed to fetch', code: '' };
-  assert.deepEqual(writeFailure(lost, 'payment'), { title: 'No answer from the server', description: 'This payment may have been saved. Check the figures before you record it again.', variant: 'destructive' });
-  assert.equal(writeFailure({ message: 'Bad Gateway' }, 'payout').description, 'This payout may have been saved. Check the figures before you record it again.');
-  assert.equal(writeFailure(lost, 'delete').description, 'This delete may have been saved. Check the figures before you delete it again.');
-  assert.deepEqual(writeFailure({ message: 'refused', code: '42501' }, 'payment'), { title: 'Error', description: 'refused', variant: 'destructive' });
+  const said = (what: Parameters<typeof writeFailure>[1], about: Parameters<typeof writeFailure>[2]) => writeFailure(lost, what, about).description;
+  assert.deepEqual(writeFailure(lost, 'payment', { name: 'Sana Kapoor', open: true }), {
+    title: 'No answer from the server', description: 'Sana Kapoor\'s payment may have been saved. Check their figures before you record it again.', variant: 'destructive',
+  });
+  assert.equal(said('deal amount', { name: 'Sana Kapoor' }), 'Sana Kapoor\'s deal amount may have been saved. Check it before you set it again.');
+  assert.equal(said('delete', { name: 'Sana Kapoor' }), 'Sana Kapoor\'s payment may have been deleted. Check their payments before you delete it again.');
+  assert.equal(said('payout', { name: 'Rahul Menon', period: 'November 2026' }), 'Rahul Menon\'s payout for November 2026 may have been saved. Check it before you record it again.');
+  assert.equal(said('commission', { name: 'Rahul Menon' }), 'Rahul Menon\'s commission may have been saved. Check it before you set it again.');
+  assert.equal(said('payment', {}), 'This client\'s payment may have been saved. Check their figures before you record it again.');
+  assert.equal(said('commission', {}), 'This coach\'s commission may have been saved. Check it before you set it again.');
+  assert.equal(writeFailure({ message: 'Bad Gateway' }, 'payout', { period: 'May 2026' }).description, 'This coach\'s payout for May 2026 may have been saved. Check it before you record it again.');
+  const refusal = { message: 'refused', code: '42501' };
+  assert.deepEqual(writeFailure(refusal, 'payment', { name: 'Sana Kapoor', open: true }), { title: 'Error', description: 'refused', variant: 'destructive' });
+  assert.equal(writeFailure(refusal, 'payment', { name: 'Sana Kapoor' }).description, 'Sana Kapoor: refused');
 });

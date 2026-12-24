@@ -1,5 +1,5 @@
-import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
-import { useMemo, useRef, useState } from "react";
+import { useQuery, useMutation, useQueryClient, useIsMutating } from "@tanstack/react-query";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { MoneyChip, MoneyList, ReadGate, StaleReads, upToDate, useReturnFocus, type NamedRead } from "@/components/admin/money";
 import { readState, Tile } from "@/components/admin/reads";
 import { SearchBox } from "@/components/admin/table";
@@ -44,6 +44,9 @@ const MONTH_NAMES = [
   "January", "February", "March", "April", "May", "June",
   "July", "August", "September", "October", "November", "December",
 ];
+
+// A payout on its way holds back the next, on whichever visit of the page it was sent.
+const WRITE = ["admin-write", "payout"];
 
 const countOf = (n: number, one: string) => `${n} ${one}${n === 1 ? "" : "s"}`;
 
@@ -175,11 +178,19 @@ export default function AdminPayoutsPage() {
     return list;
   }, [allPayouts, coaches, historyFilter, historySearch]);
 
+  // The opening of the dialog that is on the screen (0: closed), for a write that ends late, also after the page was left.
+  const onScreen = useRef(0);
+  onScreen.current = payoutDialogOpen ? opening.current : 0;
+  useEffect(() => () => { onScreen.current = 0; }, []);
+  const payoutBusy = useIsMutating({ mutationKey: WRITE }) > 0;
+
   // ---- Mutations ----
   const recordPayoutMutation = useMutation({
+    mutationKey: WRITE,
     // The month goes with the call: one that waits for a connection must not take the month chosen since.
     mutationFn: (params: {
       opening: number;
+      name?: string;
       month: number;
       year: number;
       coachId: string;
@@ -203,11 +214,13 @@ export default function AdminPayoutsPage() {
         params.notes,
       ),
     onSuccess: (_data, sent) => {
-      toast({ title: "Payout recorded successfully" });
-      if (sent.opening === opening.current) setPayoutDialogOpen(false);
+      toast({ title: "Payout recorded successfully", description: `${sent.name || "This coach"}, ${periodWords(sent.month, sent.year)}` });
+      if (sent.opening !== opening.current) return;
+      setPayoutAmountOverride("");   // so that the dialog can't send it again while it fades out
+      setPayoutDialogOpen(false);
     },
-    onError: (err: any) => {
-      toast(writeFailure(err, "payout"));
+    onError: (err: any, sent) => {
+      toast(writeFailure(err, "payout", { name: sent.name, period: periodWords(sent.month, sent.year), open: onScreen.current === sent.opening }));
     },
     // After an error too: a write whose answer was lost may be in.
     onSettled: () => {
@@ -478,6 +491,9 @@ export default function AdminPayoutsPage() {
               />
             </div>
           </div>
+          {payoutDialogOpen && payoutBusy && !(recordPayoutMutation.isPending && recordPayoutMutation.variables?.opening === opening.current) && (
+            <p role="status" className="text-sm text-muted-foreground">Another payout is still being saved.</p>
+          )}
           <DialogFooter>
             <Button variant="outline" onClick={() => setPayoutDialogOpen(false)}>
               Cancel
@@ -490,8 +506,10 @@ export default function AdminPayoutsPage() {
                   toast({ title: "Enter an amount of 0 or more", variant: "destructive" });
                   return;
                 }
+                if (queryClient.isMutating({ mutationKey: WRITE })) return;   // two presses before the button has changed
                 recordPayoutMutation.mutate({
                   opening: opening.current,
+                  name: selectedCoachForPayout.coachName,
                   month: selectedMonth,
                   year: selectedYear,
                   coachId: selectedCoachForPayout.coachId,
@@ -503,7 +521,7 @@ export default function AdminPayoutsPage() {
                   notes: payoutNotes || undefined,
                 });
               }}
-              disabled={recordPayoutMutation.isPending || !payoutAmountOverride || !canRecord}
+              disabled={!payoutDialogOpen || recordPayoutMutation.isPending || payoutBusy || !payoutAmountOverride || !canRecord}
             >
               {recordPayoutMutation.isPending ? "Recording..." : "Record Payout"}
             </Button>

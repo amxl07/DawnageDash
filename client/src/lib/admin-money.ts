@@ -77,14 +77,33 @@ export function payoutAmount(typed: string): number | null {
 export type Written = "payment" | "payout" | "deal amount" | "commission" | "delete";
 
 /**
- * What to say when a write failed. The database refuses with a code. Without one there was no answer from it, and the write may
- * have arrived. (A browser's own error can carry a short number as its code: that is no answer either.)
+ * Whether a failed write got no answer from the database, which refuses with a code: the write may have arrived.
+ * (A browser's own error can carry a short number as its code: that is no answer either.)
  */
-export function writeFailure(error: { message?: string; code?: string | number }, what: Written) {
-  const refused = /^[0-9A-Z]{5}$|^PGRST/.test(String(error.code ?? ""));
+export const noAnswer = (error: { code?: string | number }): boolean => !/^[0-9A-Z]{5}$|^PGRST/.test(String(error.code ?? ""));
+
+/**
+ * What to say when a write failed. Messages can come over another dialog, so they say who they are about: `name` as the page shows
+ * it, `period` for a payout, `open` when the dialog that sent it is still on the screen.
+ */
+export function writeFailure(
+  error: { message?: string; code?: string | number },
+  what: Written,
+  { name, period, open }: { name?: string; period?: string; open?: boolean },
+) {
+  const someone = what === "payout" || what === "commission" ? "This coach" : "This client";
+  const whose = `${name || someone}'s`;
+  const lost: Record<Written, string> = {
+    payment: `${whose} payment may have been saved. Check their figures before you record it again.`,
+    "deal amount": `${whose} deal amount may have been saved. Check it before you set it again.`,
+    delete: `${whose} payment may have been deleted. Check their payments before you delete it again.`,
+    payout: `${whose} payout for ${period} may have been saved. Check it before you record it again.`,
+    commission: `${whose} commission may have been saved. Check it before you set it again.`,
+  };
+  const unanswered = noAnswer(error);
   return {
-    title: refused ? "Error" : "No answer from the server",
-    description: refused ? error.message : `This ${what} may have been saved. Check the figures before you ${what === "delete" ? "delete" : "record"} it again.`,
+    title: unanswered ? "No answer from the server" : "Error",
+    description: unanswered ? lost[what] : open ? error.message : `${name || someone}: ${error.message}`,
     variant: "destructive" as const,
   };
 }
