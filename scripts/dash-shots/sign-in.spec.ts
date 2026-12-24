@@ -481,6 +481,8 @@ test.describe('on a phone, and for screen readers and password managers', () => 
     await tall(page, back, page.getByRole('button', { name: 'Send reset link', exact: true }));
     await email(page).fill(EMAIL);
     await page.getByRole('button', { name: 'Send reset link', exact: true }).click();
+    // The confirmation, not the form on its way out: that one's button is gone while it is being measured.
+    await expect(heading(page, 'Check your email')).toBeVisible();
     await tall(page, back);
     await page.goto(recoveryPath('coach'));
     await expect(page.locator('#new-password')).toHaveAttribute('autocomplete', 'new-password');
