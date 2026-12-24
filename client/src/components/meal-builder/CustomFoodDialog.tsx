@@ -1,21 +1,15 @@
 import { useRef, useState, type FormEvent } from "react";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
-import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
-import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group";
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { buildCustomFood, emptyCustomFood, type CustomFoodErrors, type CustomFoodForm } from "@/lib/nutrition/custom-food";
-import type { DietTag, Food } from "@/lib/nutrition/types";
-import { useBuilderFoods } from "./food-context";
-import { focusFirstError, NumberField } from "./NumberField";
-
-const DIETS: { id: DietTag; label: string }[] = [
-  { id: "veg", label: "Vegetarian" }, { id: "vegan", label: "Vegan" }, { id: "egg", label: "Contains egg" }, { id: "non_veg", label: "Non-vegetarian" },
-];
-const NUMBERS = [["calories", "Calories", "kcal"], ["protein", "Protein", "g"], ["carbs", "Carbs", "g"], ["fats", "Fat", "g"]] as const;
+import type { Food } from "@/lib/nutrition/types";
+import type { useFoods } from "@/hooks/useFoods";
+import { BasisChoice, FoodFields, UnitFields } from "./FoodFields";
+import { focusFirstError } from "./NumberField";
 
 export interface CustomFoodDialogProps {
+  /** The food list's own, so the dialog works in the builder and on the Food list page. */
+  addCustomFood: ReturnType<typeof useFoods>["addCustomFood"];
   /** Filled in from the search field. */
   initialName: string;
   onSaved: (food: Food) => void;
@@ -24,8 +18,7 @@ export interface CustomFoodDialogProps {
 }
 
 /** Adds a food to the coach's own list. It stays marked "unverified" until an admin has checked it. */
-export function CustomFoodDialog({ initialName, onSaved, onClose }: CustomFoodDialogProps) {
-  const { addCustomFood } = useBuilderFoods();
+export function CustomFoodDialog({ addCustomFood, initialName, onSaved, onClose }: CustomFoodDialogProps) {
   const [open, setOpen] = useState(true);
   const [form, setForm] = useState<CustomFoodForm>(() => emptyCustomFood(initialName));
   const [checked, setChecked] = useState(false);
@@ -63,39 +56,11 @@ export function CustomFoodDialog({ initialName, onSaved, onClose }: CustomFoodDi
           <DialogDescription>It goes to your own food list, marked unverified until an admin has checked it.</DialogDescription>
         </DialogHeader>
         <form onSubmit={submit} noValidate className="space-y-4">
-          <div className="space-y-1.5">
-            <Label htmlFor="custom-food-name">Name</Label>
-            <Input id="custom-food-name" value={form.name} onChange={(e) => set({ name: e.target.value })} aria-invalid={!!errors.name} aria-describedby={errors.name ? "custom-food-name-error" : undefined} autoComplete="off" />
-            {errors.name ? <p id="custom-food-name-error" className="text-xs font-medium text-danger">{errors.name}</p> : null}
-          </div>
-          <fieldset>
-            <legend className="mb-2 text-sm font-medium">The numbers below are for</legend>
-            <RadioGroup value={form.basis} onValueChange={(basis) => set({ basis: basis as CustomFoodForm["basis"] })} className="flex gap-5">
-              <Label className="flex items-center gap-2"><RadioGroupItem value="100g" />100 g</Label>
-              <Label className="flex items-center gap-2"><RadioGroupItem value="piece" />1 piece</Label>
-            </RadioGroup>
-          </fieldset>
-          <div className="grid grid-cols-2 gap-3">
-            {NUMBERS.map(([key, label, suffix]) => (
-              <NumberField key={key} label={label} suffix={suffix} value={form[key]} onChange={(v) => set({ [key]: v })} error={errors[key]} />
-            ))}
-          </div>
-          <div className="space-y-1.5">
-            <Label htmlFor="custom-food-diet">Diet</Label>
-            <Select value={form.diet} onValueChange={(diet) => set({ diet: diet as DietTag })}>
-              <SelectTrigger id="custom-food-diet" aria-invalid={!!errors.diet} aria-describedby={errors.diet ? "custom-food-diet-error" : undefined}><SelectValue placeholder="Choose" /></SelectTrigger>
-              <SelectContent>{DIETS.map((d) => <SelectItem key={d.id} value={d.id}>{d.label}</SelectItem>)}</SelectContent>
-            </Select>
-            {errors.diet ? <p id="custom-food-diet-error" className="text-xs font-medium text-danger">{errors.diet}</p> : null}
-          </div>
-          <div className="grid grid-cols-2 gap-3">
-            <div className="space-y-1.5">
-              <Label htmlFor="custom-food-unit">Unit (optional)</Label>
-              <Input id="custom-food-unit" value={form.unitLabel} placeholder="cup" onChange={(e) => set({ unitLabel: e.target.value })} aria-invalid={!!errors.unitLabel} aria-describedby={errors.unitLabel ? "custom-food-unit-error" : undefined} autoComplete="off" />
-              {errors.unitLabel ? <p id="custom-food-unit-error" className="text-xs font-medium text-danger">{errors.unitLabel}</p> : null}
-            </div>
-            <NumberField label={form.basis === "piece" ? "Weight (optional)" : "Weight of one unit"} suffix="g" value={form.unitGrams} onChange={(unitGrams) => set({ unitGrams })} error={errors.unitGrams} />
-          </div>
+          <FoodFields
+            form={form} errors={errors} set={set}
+            base={<BasisChoice value={form.basis} onChange={(basis) => set({ basis })} />}
+            units={<UnitFields form={form} errors={errors} set={set} weightLabel={form.basis === "piece" ? "Weight (optional)" : "Weight of one unit"} />}
+          />
           {result.ok && result.warning ? <p className="rounded-md bg-warning-soft px-3 py-2.5 text-sm text-warning">{result.warning}</p> : null}
           {failure ? <p role="alert" className="rounded-md bg-danger-soft px-3 py-2.5 text-sm text-danger">Couldn't save this food: {failure}</p> : null}
           <DialogFooter className="gap-2 sm:space-x-0">

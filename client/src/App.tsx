@@ -29,6 +29,7 @@ const AdminClientsPage = lazyPage(() => import("@/pages/AdminClientsPage"));
 const AdminBusinessPage = lazyPage(() => import("@/pages/AdminBusinessPage"));
 const AdminPayoutsPage = lazyPage(() => import("@/pages/AdminPayoutsPage"));
 const TemplateBuilderPage = lazyPage(() => import("@/pages/TemplateBuilderPage"));
+const FoodListPage = lazyPage(() => import("@/pages/FoodListPage"));
 const CheckIns = lazyPage(() => import("@/pages/CheckIns"));
 const Measurements = lazyPage(() => import("@/pages/Measurements"));
 const Plans = lazyPage(() => import("@/pages/Plans"));
@@ -141,6 +142,11 @@ function Router() {
         <Route path="/coach/templates">
           <ProtectedRoute>
             <TemplateBuilderPage />
+          </ProtectedRoute>
+        </Route>
+        <Route path="/foods">
+          <ProtectedRoute>
+            {role === 'coach' || role === 'admin' ? <FoodListPage /> : <Redirect replace to="/" />}
           </ProtectedRoute>
         </Route>
         <Route path="/check-ins">

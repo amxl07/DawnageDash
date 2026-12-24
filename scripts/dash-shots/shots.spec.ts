@@ -6,6 +6,7 @@ import { ADMIN_ID, ASHA_ID, COACH_ID, ITEM_PLAN, NOW, PRIYA_ID, SANA_ID, authSes
 import { draftKey } from './meal-page';
 import { pageErrors } from './page-errors';
 import { designClient, designRoster } from './today-data';
+import { addFoods } from './food-data';
 import { allReviewed, nothingYet, overviewDesign } from './overview-data';
 import { toTemplateContent } from '../../client/src/lib/nutrition/plan-io';
 
@@ -272,6 +273,12 @@ export const ROUTES: Route[] = [
   {
     name: '49-client-profile-edit', path: `/clients/${ASHA_ID}/profile`, role: 'coach', waitFor: /Asha Rao/,
     before: async (page) => { await page.getByTestId('button-edit-profile').click(); await expect(page.getByRole('button', { name: 'Cancel' })).toBeVisible(); },
+  },
+  { name: '56-foods-coach', path: '/foods', role: 'coach', waitFor: 'Besan chilla', data: addFoods },
+  { name: '57-foods-admin', path: '/foods', role: 'admin', waitFor: 'Paneer tikka', data: addFoods },
+  {
+    name: '58-food-edit', path: '/foods', role: 'admin', waitFor: 'Soaked poha', data: addFoods,
+    before: async (page) => { await page.getByRole('button', { name: 'Edit Soaked poha' }).click(); await expect(page.getByRole('dialog').getByRole('group', { name: 'Unit 1' })).toBeVisible(); },
   },
   { name: '16-admin-viewing-coach', path: '/coach/clients', role: 'admin', viewedCoachId: COACH_ID, waitFor: 'Viewing as Riya Menon' },
 ];

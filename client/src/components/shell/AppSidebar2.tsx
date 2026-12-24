@@ -1,5 +1,5 @@
 import type { LucideIcon } from "lucide-react";
-import { CalendarDays, IndianRupee, LayoutDashboard, LayoutTemplate, UserCheck, Users, Wallet } from "lucide-react";
+import { CalendarDays, IndianRupee, LayoutDashboard, LayoutTemplate, UserCheck, Users, Utensils, Wallet } from "lucide-react";
 import { Link, useLocation } from "wouter";
 import logoUrl from "@assets/logo.png";
 import { useAuth } from "@/contexts/AuthContext";
@@ -22,8 +22,7 @@ const coachItems: Item[] = [
   { title: "Today", url: "/coach/today", icon: CalendarDays },
   { title: "Clients", url: "/coach/clients", icon: Users, activeFor: ["/coach/clients", "/coach/claim", "/clients"] },
   { title: "Templates", url: "/coach/templates", icon: LayoutTemplate },
-  // TODO(plan C card C11): show once /foods is routed
-  // { title: "Food list", url: "/foods", icon: Utensils },
+  { title: "Food list", url: "/foods", icon: Utensils },
 ];
 
 const adminItems: Item[] = [
@@ -33,8 +32,7 @@ const adminItems: Item[] = [
   { title: "Business", url: "/admin/business", icon: IndianRupee },
   { title: "Payouts", url: "/admin/payouts", icon: Wallet },
   { title: "Templates", url: "/admin/templates", icon: LayoutTemplate },
-  // TODO(plan C card C11): show once /foods is routed
-  // { title: "Food list", url: "/foods", icon: Utensils },
+  { title: "Food list", url: "/foods", icon: Utensils },
 ];
 
 const isOn = (location: string, paths: string[]) => paths.some((p) => location === p || location.startsWith(`${p}/`));

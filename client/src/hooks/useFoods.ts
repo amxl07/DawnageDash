@@ -24,12 +24,16 @@ export interface CustomFoodInput {
  * Loaded once (24 h stale time). addCustomFood inserts a coach-owned, unverified food, returns it,
  * and throws the Supabase message on error (the UI shows it).
  */
-export function useFoods() {
+export function useFoods({ fresh = false }: {
+  /** Read the list again on arriving, however new the copy at hand is: for the page that changes it. */
+  fresh?: boolean;
+} = {}) {
   const queryClient = useQueryClient();
   const { user } = useAuth();
   const query = useQuery({
     queryKey: ['foods'],
     staleTime: 24 * 60 * 60 * 1000,
+    refetchOnMount: fresh ? 'always' : true,
     queryFn: async (): Promise<Food[]> => {
       // Page through the list (the API returns at most 1000 rows a call) until a short page, so it never truncates.
       const PAGE = 1000;
@@ -65,5 +69,9 @@ export function useFoods() {
   };
 
   const foods = useMemo(() => query.data ?? [], [query.data]);
-  return { foods, isLoading: query.isLoading, error: query.error, refetch: query.refetch, addCustomFood };
+  return {
+    foods, isLoading: query.isLoading, error: query.error, refetch: query.refetch, addCustomFood,
+    /** Whether the list has been read at all, and whether a read of it is failed, going on, or waiting for a connection. */
+    read: { loaded: query.data !== undefined, failed: query.isError, fetching: query.fetchStatus === 'fetching', waiting: query.fetchStatus === 'paused' },
+  };
 }

@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { buildEdit, changeUnit, editForm, emptyUnit, unitMode, type EditResult, type FoodEditForm } from '../client/src/lib/nutrition/food-edit';
-import { checkList } from '../client/src/lib/nutrition/food-page';
+import { checkList, flagWords } from '../client/src/lib/nutrition/food-page';
 import { foodFromRow } from '../client/src/lib/nutrition/food-row';
 import type { Food } from '../client/src/lib/nutrition/types';
 
@@ -52,7 +52,8 @@ test('an admin’s change keeps a verified food verified only while it passes th
 
 test('a mismatch is a warning; more than 100 g in 100 g is refused, as when adding', () => {
   const warned = built(food(), { calories: '300' });
-  assert.ok(warned.ok && warned.warning === 'The protein, carbs and fat add up to about 130 kcal, not 300. Check the numbers.');
+  assert.ok(warned.ok);
+  assert.deepEqual(flagWords(warned.next), ['The protein, carbs and fat add up to about 130 kcal, not 300.']);
   const refused = built(food(), { carbs: '99' });
   assert.ok(!refused.ok && refused.errors.protein === "Protein, carbs and fat can't add up to more than 100 g in 100 g.");
 });

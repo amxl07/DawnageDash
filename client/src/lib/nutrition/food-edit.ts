@@ -1,6 +1,6 @@
 // The "Edit food" form: filled from a food, checked, and turned into the columns that changed. Pure; relative imports only.
 import { emptyCustomFood, type CustomFoodForm } from './custom-food';
-import { calorieWords, checkFood } from './food-checks';
+import { checkFood } from './food-checks';
 import { foodRowOf, verifyBlock, type CheckedList } from './food-page';
 import { readNumber } from './numbers';
 import type { Food, FoodNumber, FoodPortion } from './types';
@@ -23,8 +23,8 @@ export type EditResult =
     ok: true;
     /** The columns to write; empty when nothing changed. */
     patch: Record<string, unknown>;
-    /** Something to double-check; saving is still allowed. */
-    warning: string | null;
+    /** The food as it would be saved. */
+    next: Food;
     /** Why an admin's change takes the "verified" off. */
     unverified: string | null;
   }
@@ -173,8 +173,5 @@ export function buildEdit(food: Food, form: FoodEditForm, { admin, list }: { adm
       if (unverified) patch.verified = false;
     }
   }
-  return {
-    ok: true, patch, unverified,
-    warning: numbersChanged && flags.includes('calorie_mismatch') ? `${calorieWords(next.calories, next.protein, next.carbs, next.fats)} Check the numbers.` : null,
-  };
+  return { ok: true, patch, next, unverified };
 }
