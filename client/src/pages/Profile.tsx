@@ -68,6 +68,11 @@ export default function Profile() {
   const [ready,setReady] = useState(false);
   /** A save failed since the last read: part of it may be in the database, so `baseline` can't be trusted. */
   const saveFailed = useRef(false);
+  /** Cancel is reading the profile again: the button that had the focus is gone until it is read. */
+  const focusEdit = useRef(false);
+  useEffect(() => {
+    if (ready && focusEdit.current) { focusEdit.current = false; editButton.current?.focus(); }
+  }, [ready]);
   // Fetch user profile data from DB and questionnaire
   useEffect(() => {
     async function fetchProfile() {
@@ -172,7 +177,7 @@ export default function Profile() {
   // Writes nothing. After a failed save it reads the profile again, to show what was in fact saved.
   const cancel = () => {
     setFormData(baseline.current); setIsEditing(false); editButton.current?.focus();
-    if (saveFailed.current) setLoadAttempt(n => n + 1);
+    if (saveFailed.current) { focusEdit.current = true; setLoadAttempt(n => n + 1); }
   };
 
   // In a client's workspace it is as wide as their header and the other tabs.

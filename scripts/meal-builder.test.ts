@@ -453,3 +453,12 @@ test('items keep their shape through every edit', () => {
   const d = duplicateItem(draft(), 'breakfast', 0, 'lunch');
   assert.deepEqual(d.meals[2].items.at(-1), i);
 });
+
+test('buildCustomFood: a unit named after a base unit is refused in words that are true', () => {
+  const said = (unitLabel: string) => {
+    const r = buildCustomFood({ ...emptyCustomFood('Lassi'), calories: '60', protein: '3', carbs: '5', fats: '3', diet: 'veg', unitLabel, unitGrams: '200' });
+    return r.ok ? null : r.errors.unitLabel;
+  };
+  assert.equal(said('g'), 'Grams are already there. Name a household unit.');
+  assert.equal(said('ml'), 'This food is measured in grams, not ml. Name a household unit.');
+});

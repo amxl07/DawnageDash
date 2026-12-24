@@ -184,7 +184,7 @@ test.describe('coach', () => {
     // Meanwhile it stops being theirs: the update matches no row, and that is no database error.
     stored('Besan chilla').coach_id = null;
     await save(page).click();
-    await expect(dialog(page).getByRole('alert')).toHaveText("Couldn't save this food: It was changed or removed since the list was read. Check it and try again.");
+    await expect(dialog(page).getByRole('alert')).toHaveText("Couldn't save this food: It was changed or removed since the list was read. Close this and open it again to see it as it is now.");
     await expect(dialog(page).getByLabel('Calories')).toHaveValue('200');
     await dialog(page).getByRole('button', { name: 'Cancel' }).click();
     stored('Ragi ladoo').coach_id = null;
@@ -203,7 +203,7 @@ test.describe('coach', () => {
     await edit(page, 'Besan chilla').click();
     await dialog(page).getByLabel('Calories').fill('200');
     await save(page).click();
-    await expect(dialog(page).getByRole('alert')).toContainText('It was changed or removed since the list was read.');
+    await expect(dialog(page).getByRole('alert')).toContainText('It was changed or removed since the list was read. Close this and open it again to see it as it is now.');
     await expect(dialog(page).getByRole('status')).toHaveText("Couldn't load the food list again, so it may be out of date.");
     await expect(save(page)).toHaveAttribute('aria-disabled', 'true');
     await save(page).click({ force: true });
@@ -454,7 +454,7 @@ test.describe('admin', () => {
       // Someone else gets there first: another number, or an admin who verifies it.
       Object.assign(stored('Soaked poha'), change);
       await save(page).click();
-      await expect(dialog(page).getByRole('alert')).toHaveText("Couldn't save this food: It was changed or removed since the list was read. Check it and try again.");
+      await expect(dialog(page).getByRole('alert')).toHaveText("Couldn't save this food: It was changed or removed since the list was read. Close this and open it again to see it as it is now.");
       await expect(dialog(page).getByLabel('Fat')).toHaveValue('3');
       expect(stored('Soaked poha').fats).toBe(2);
       await dialog(page).getByRole('button', { name: 'Cancel' }).click();

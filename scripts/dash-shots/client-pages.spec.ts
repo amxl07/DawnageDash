@@ -193,6 +193,19 @@ test('Cancel puts the form back and sends nothing; a later save writes only what
   expect(JSON.stringify(coach.writes)).not.toMatch(/Sesame|Nepal/);
 });
 
+test('Cancel after a save that failed reads the profile again, and focus is back on Edit', async ({ page }) => {
+  coach.allow('users', 'onboarding_questionnaire');
+  await page.route('**/rest/v1/users?*', (route) => (route.request().method() === 'PATCH' ? route.abort('failed') : route.fallback()));
+  await page.goto(`/clients/${ASHA_ID}/profile`);
+  await page.getByTestId('button-edit-profile').click();
+  await page.getByLabel('Country').fill('Nepal');
+  await page.getByTestId('button-edit-profile').click();
+  await expect(notices(page)).toContainText('Could not finish saving');
+  await page.getByRole('button', { name: 'Cancel' }).click();
+  await expect(page.getByTestId('button-edit-profile')).toHaveText('Edit profile');
+  await expect(page.getByTestId('button-edit-profile')).toBeFocused();
+});
+
 test('what isn’t filled in says so: no allergies is not “none reported”', async ({ page }) => {
   setUser(PRIYA_ID, { profile_data: {}, country: null, phone_number: null, package_start_date: null, package_duration: null });
   coach.tables.onboarding_questionnaire = coach.tables.onboarding_questionnaire.map((r) => (r.user_id === PRIYA_ID ? { ...r, answers: '{}' } : r));
