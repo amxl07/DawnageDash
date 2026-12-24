@@ -296,7 +296,7 @@ export default function AdminClientsPage() {
   ].filter((read) => read.status === "failed");
   const { without, withCoach } = splitByCoach(sorted);
   const sections = [
-    { title: "Without a coach", rows: without },
+    { title: "Unassigned", rows: without },
     { title: "With a coach", rows: withCoach },
   ].filter((section) => section.rows.length);
   const unassigned = (clients || []).filter((c: any) => !c.coach_id).length;
@@ -306,7 +306,7 @@ export default function AdminClientsPage() {
     <div className="space-y-6">
       <PageHeader
         title="Clients"
-        subtitle={list.status === "ready" ? `${clients!.length} ${clients!.length === 1 ? "client" : "clients"} · ${unassigned} without a coach` : undefined}
+        subtitle={list.status === "ready" ? `${clients!.length} ${clients!.length === 1 ? "client" : "clients"} · ${unassigned} unassigned` : undefined}
       />
 
       <div className="flex flex-col gap-3 sm:flex-row sm:flex-wrap sm:items-center">
@@ -317,7 +317,7 @@ export default function AdminClientsPage() {
           </SelectTrigger>
           <SelectContent>
             <SelectItem value="all">All coaches</SelectItem>
-            <SelectItem value="unassigned">Without a coach</SelectItem>
+            <SelectItem value="unassigned">Unassigned</SelectItem>
             {(coaches || []).map((c: any) => (
               <SelectItem key={c.id} value={c.id}>
                 {c.full_name || c.email}

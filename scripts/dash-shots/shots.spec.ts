@@ -168,7 +168,7 @@ export const ROUTES: Route[] = [
   },
   { name: '13-admin-clients', path: '/admin/clients', role: 'admin', waitFor: 'Vikram Shah' },
   {
-    name: '52-admin-clients-unassigned', path: '/admin/clients', role: 'admin', waitFor: 'Without a coach (2)',
+    name: '52-admin-clients-unassigned', path: '/admin/clients', role: 'admin', waitFor: 'Unassigned (2)',
     data: (tables) => {
       tables.users = [...tables.users, ...['Nisha Pillai', 'Farhan Qadri'].map((full_name, n): Row => ({
         id: `waiting-${n}`, role: 'client', coach_id: null, full_name, email: `waiting.${n + 1}@example.invalid`, package_type: null,

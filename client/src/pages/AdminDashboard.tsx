@@ -221,7 +221,8 @@ export default function AdminDashboard() {
   const clientIds = useMemo(() => (clientsRead.data || []).map((c: any) => c.id), [clientsRead.data]);
 
   const checkInsQuery = useQuery({
-    queryKey: ["admin-all-checkins", clientIds],
+    // The day is in the key: a tab left open past midnight reads again.
+    queryKey: ["admin-all-checkins", clientIds, today.toDateString()],
     queryFn: () => fetchCheckInsForClients(clientIds),
     enabled: clientIds.length > 0,
   });

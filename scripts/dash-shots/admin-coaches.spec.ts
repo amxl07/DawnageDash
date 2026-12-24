@@ -12,13 +12,13 @@ let tables: Record<string, Row[]>;
 test.beforeEach(async ({ page }) => {
   errors = await pageErrors(page);
   await page.clock.setFixedTime(NOW);
+  // The table needs 1440; narrower screens have cards.
   await page.setViewportSize({ width: 1440, height: 900 });
   const fake = await fakeSupabase(page, 'admin');
   writes = fake.writes;
   tables = fake.tables;
   await page.addInitScript((session) => localStorage.setItem('sb-preview-auth-token', JSON.stringify(session)), authSession('admin'));
 });
-// The table needs 1440; narrower screens have cards.
 test.afterEach(() => { expect(errors).toEqual([]); });
 
 const main = (page: Page) => page.getByRole('main');
@@ -118,8 +118,13 @@ test('sorting from the headers, and search', async ({ page }) => {
   expect(await order(page)).toEqual(['Meera Joshi', 'Dev Patel', 'Riya Menon']);
   await table(page).getByRole('button', { name: 'Needs attention' }).click();
   expect((await order(page))[0]).toBe('Riya Menon');
+  await head('Coach').getByRole('button').click();   // another order first, so that Score has something to change
+  expect(await order(page)).toEqual(['Riya Menon', 'Meera Joshi', 'Dev Patel']);
   await table(page).getByRole('button', { name: 'Score', exact: true }).click();
   expect(await order(page)).toEqual(['Riya Menon', 'Dev Patel', 'Meera Joshi']);
+  // The other way round: the order the coaches were read in is the one above, so only this shows that the column sorts.
+  await table(page).getByRole('button', { name: 'Score', exact: true }).click();
+  expect(await order(page)).toEqual(['Meera Joshi', 'Dev Patel', 'Riya Menon']);
   await expect(table(page).getByRole('button', { name: 'Attention', exact: true })).toHaveCount(0);
   await main(page).getByRole('searchbox', { name: 'Search coaches by name or email' }).fill('dev.patel@');
   expect(await order(page)).toEqual(['Dev Patel']);
@@ -181,6 +186,33 @@ test('a phone: the Retry for the coaches’ numbers says what it reloads, and is
   await mend();
   await retry.click();
   await expectNumbers(page);
+});
+
+test('history that alone can’t be read: retention is “–”, the rest stands, and Retry brings it', async ({ page }) => {
+  const mend = await failing(page, /\/rest\/v1\/coach_client_history/);
+  await page.goto(PATH);
+  await expect(value(page, 'Retention')).toContainText('–');
+  await expect(value(page, 'Retention')).not.toContainText(/\d/);
+  await expect(value(page, 'Compliance')).toHaveText('72%Fair');
+  await expect(value(page, 'Satisfaction')).toHaveText('90%Good');
+  await expect(row(page, 'Riya Menon').getByRole('cell').nth(2)).toHaveText('–');
+  await mend();
+  await main(page).getByRole('button', { name: /^Retry/ }).first().click();
+  await expectNumbers(page);
+  await expect(main(page)).not.toContainText('Couldn\'t load');
+});
+
+test('weekly reviews that alone can’t be read: satisfaction is “–”, the rest stands, and Retry brings it', async ({ page }) => {
+  const mend = await failing(page, /\/rest\/v1\/weekly_check_ins/);
+  await page.goto(PATH);
+  await expect(value(page, 'Satisfaction')).toContainText('–');
+  await expect(value(page, 'Satisfaction')).not.toContainText(/\d/);
+  await expect(value(page, 'Retention')).toHaveText('100%Good');
+  await expect(value(page, 'Compliance')).toHaveText('72%Fair');
+  await mend();
+  await main(page).getByRole('button', { name: 'Retry the coaches’ numbers' }).click();
+  await expectNumbers(page);
+  await expect(main(page)).not.toContainText('Couldn\'t load');
 });
 
 test('coaches that can’t be read are not “no coaches”, and come back with Retry', async ({ page }) => {
