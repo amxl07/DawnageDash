@@ -1,10 +1,10 @@
 import { useState } from "react";
 import { Card } from "@/components/ui/card";
-import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Image as ImageIcon, Plus, Edit2, AlertCircle } from "lucide-react";
-import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { supabase } from "@/lib/supabase";
+import { useQueryClient } from "@tanstack/react-query";
+import { format, parseISO } from "date-fns";
+import { useProgressPhotos } from "@/hooks/useProgressReads";
 import { useAuth } from "@/contexts/AuthContext";
 import { PrivatePhotoThumbnail } from "@/components/PrivatePhotoThumbnail";
 import { PhotosUploadDialog } from "@/components/PhotosUploadDialog";
@@ -18,22 +18,7 @@ export default function Media() {
   const [selectedDate, setSelectedDate] = useState<Date | undefined>(undefined);
 
   // Fetch photos
-  const { data: weeklyPhotos, isLoading, isError, refetch } = useQuery({
-    queryKey: ['weeklyProgressPhotos', user?.id, targetUserId],
-    queryFn: async () => {
-      if (!targetUserId) return [];
-
-      const { data, error } = await supabase
-        .from('weekly_progress_photos')
-        .select('*')
-        .eq('user_id', targetUserId)
-        .order('date', { ascending: false });
-
-      if (error) throw error;
-      return data;
-    },
-    enabled: !!targetUserId && !!user?.id,
-  });
+  const { data: weeklyPhotos, isLoading, isError, refetch } = useProgressPhotos(user?.id, targetUserId);
 
   const handleLogPhotos = () => {
     setSelectedDate(undefined);
@@ -110,14 +95,10 @@ export default function Media() {
               <Card key={record.id} className={`p-4 rounded-2xl hover-elevate group relative ${isBaseline ? 'border-2 border-primary/50' : ''}`}>
                 <div className="flex items-start justify-between mb-4">
                   <div>
-                    <div className="flex items-center gap-2 mb-1">
-                      <h3 className="text-lg font-bold">{isBaseline ? 'Week 0 (Baseline)' : `Week ${weekNum}`}</h3>
-                      <Badge variant="outline" className="rounded-full">
-                        {new Date(record.date).toLocaleDateString()}
-                      </Badge>
-                    </div>
+                    <h3 className="mb-1 text-lg font-bold">{format(parseISO(record.date), 'd MMM yyyy')}</h3>
+                    {isBaseline && <p className="text-xs text-muted-foreground">First set</p>}
                     {!isComplete && (
-                      <div className="flex items-center gap-1 text-xs text-orange-500">
+                      <div className="flex items-center gap-1 text-xs text-warning">
                         <AlertCircle className="w-3 h-3" />
                         <span>{photosCount}/4 photos</span>
                       </div>
@@ -129,6 +110,7 @@ export default function Media() {
                       size="icon"
                       onClick={() => handleEditPhotos(record.date)}
                       className="text-muted-foreground hover:text-primary"
+                      aria-label={`Edit the photos of ${format(parseISO(record.date), 'd MMM yyyy')}`}
                     >
                       <Edit2 className="w-4 h-4" />
                     </Button>
@@ -136,10 +118,10 @@ export default function Media() {
                 </div>
 
                 <div className="grid grid-cols-4 gap-2">
-                  <PrivatePhotoThumbnail reference={record.front_url} ownerId={record.user_id} label="Front" />
-                  <PrivatePhotoThumbnail reference={record.back_url} ownerId={record.user_id} label="Back" />
-                  <PrivatePhotoThumbnail reference={record.side_left_url} ownerId={record.user_id} label="Left" />
-                  <PrivatePhotoThumbnail reference={record.side_right_url} ownerId={record.user_id} label="Right" />
+                  <PrivatePhotoThumbnail reference={record.front_url} ownerId={record.user_id} label="Front" date={format(parseISO(record.date), 'd MMM')} />
+                  <PrivatePhotoThumbnail reference={record.back_url} ownerId={record.user_id} label="Back" date={format(parseISO(record.date), 'd MMM')} />
+                  <PrivatePhotoThumbnail reference={record.side_left_url} ownerId={record.user_id} label="Left" date={format(parseISO(record.date), 'd MMM')} />
+                  <PrivatePhotoThumbnail reference={record.side_right_url} ownerId={record.user_id} label="Right" date={format(parseISO(record.date), 'd MMM')} />
                 </div>
               </Card>
             );

@@ -181,7 +181,9 @@ ALL_CLIENTS.forEach((spec, index) => {
     for (let p = 0; p < 3; p++) {
       const gap = spec.photoGap + p * 14;
       if (gap >= spec.startedDaysAgo) break;
-      progressPhotos.push({ id: uuid(6, i * 100 + p), user_id: id, date: isoDate(gap), front_url: null, back_url: null, side_left_url: null, side_right_url: null, created_at: stamp(gap) });
+      // Only Asha's sets have pictures (the fake signs them and draws a plain figure); her oldest lacks two angles.
+      const shot = (angle: string, missing = false) => (i === ASHA && !missing ? `${id}/${isoDate(gap)}/${angle}_1.jpg` : null);
+      progressPhotos.push({ id: uuid(6, i * 100 + p), user_id: id, date: isoDate(gap), front_url: shot('front'), back_url: shot('back', p === 2), side_left_url: shot('side_left', p === 2), side_right_url: shot('side_right'), created_at: stamp(gap) });
     }
   }
 

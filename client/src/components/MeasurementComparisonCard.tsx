@@ -1,10 +1,5 @@
-import { Card } from "@/components/ui/card";
-import { Badge } from "@/components/ui/badge";
-import { TrendingDown, TrendingUp, Minus } from "lucide-react";
-
 interface ComparisonData {
   current: {
-    week: number;
     date: string;
     weight?: number;
     chest: number;
@@ -14,7 +9,6 @@ interface ComparisonData {
     arm: number;
   };
   start: {
-    week: number;
     date: string;
     weight?: number;
     chest: number;
@@ -29,91 +23,34 @@ interface MeasurementComparisonCardProps {
   data: ComparisonData;
 }
 
+const PARTS = [["chest", "Chest"], ["waist", "Waist"], ["hip", "Hips"], ["thigh", "Thighs"], ["arm", "Arms"]] as const;
+
+/** No colour for up or down: whether a change is good depends on the goal. 0 is a part that wasn't entered. */
+function changeWords(current: number, start: number): string {
+  if (!current || !start) return "Not measured both times";
+  const change = Math.round((current - start) * 10) / 10;
+  return change === 0 ? "No change" : `${change < 0 ? "−" : "+"}${Math.abs(change)} cm`;
+}
+
+const cm = (value: number) => (value ? `${value} cm` : "–");
+
 export function MeasurementComparisonCard({ data }: MeasurementComparisonCardProps) {
-  const calculateChange = (current: number, start: number) => {
-    const diff = current - start;
-    return {
-      value: Math.abs(diff),
-      isDecrease: diff < 0,
-      percentage: ((diff / start) * 100).toFixed(1),
-    };
-  };
-
-  const renderChange = (current: number, start: number, isWeightMetric: boolean = false) => {
-    const change = calculateChange(current, start);
-
-    if (change.value === 0) {
-      return (
-        <div className="flex items-center gap-1 text-muted-foreground">
-          <Minus className="w-4 h-4" />
-          <span className="text-sm font-semibold">No change</span>
-        </div>
-      );
-    }
-
-    const isGood = isWeightMetric ? change.isDecrease : !change.isDecrease;
-    const color = isGood ? 'text-success' : 'text-primary';
-
-    return (
-      <div className={`flex items-center gap-1 ${color}`}>
-        {change.isDecrease ? <TrendingDown className="w-4 h-4" /> : <TrendingUp className="w-4 h-4" />}
-        <span className="text-sm font-semibold">
-          {change.isDecrease ? '-' : '+'}{change.value.toFixed(1)} ({change.percentage}%)
-        </span>
-      </div>
-    );
-  };
-
-  const measurements = [
-    // Weight removed
-    { label: 'Chest', current: data.current.chest, start: data.start.chest, unit: 'cm', isWeightMetric: false },
-    { label: 'Waist', current: data.current.waist, start: data.start.waist, unit: 'cm', isWeightMetric: true },
-    { label: 'Hip', current: data.current.hip, start: data.start.hip, unit: 'cm', isWeightMetric: true },
-    { label: 'Thigh', current: data.current.thigh, start: data.start.thigh, unit: 'cm', isWeightMetric: true },
-    { label: 'Arm', current: data.current.arm, start: data.start.arm, unit: 'cm', isWeightMetric: false },
-  ];
-
   return (
-    <Card className="p-6 rounded-2xl" data-testid="card-measurement-comparison">
-      <div className="mb-6">
-        <h3 className="text-2xl font-bold mb-2">Progress Comparison</h3>
-        <div className="flex items-center gap-3">
-          <Badge variant="outline" className="rounded-full">
-            Week {data.start.week}: {data.start.date}
-          </Badge>
-          <span className="text-muted-foreground">→</span>
-          <Badge className="rounded-full">
-            Week {data.current.week}: {data.current.date}
-          </Badge>
-        </div>
-      </div>
-
-      <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
-        {measurements.map((measurement) => (
-          <div key={measurement.label} className="p-4 rounded-xl bg-muted/30">
-            <div className="flex items-center justify-between mb-3">
-              <span className="text-sm font-medium text-muted-foreground">{measurement.label}</span>
-              {renderChange(measurement.current, measurement.start, measurement.isWeightMetric)}
-            </div>
-            <div className="flex items-baseline gap-3">
-              <div>
-                <p className="text-xs text-muted-foreground mb-1">Current</p>
-                <p className="text-2xl font-bold font-display">
-                  {measurement.current}
-                  <span className="text-sm text-muted-foreground ml-1">{measurement.unit}</span>
-                </p>
-              </div>
-              <div className="text-right">
-                <p className="text-xs text-muted-foreground mb-1">Start</p>
-                <p className="text-lg font-semibold text-muted-foreground font-display">
-                  {measurement.start}
-                  <span className="text-xs ml-1">{measurement.unit}</span>
-                </p>
-              </div>
-            </div>
+    <section className="rounded-lg bg-card p-5 shadow-raised" data-testid="card-measurement-comparison">
+      <h2 className="font-display text-lg font-medium text-foreground">Progress comparison</h2>
+      <p className="mb-4 text-xs text-muted-foreground">First entry {data.start.date} · latest {data.current.date}</p>
+      <dl className="grid grid-cols-2 gap-3 md:grid-cols-3 lg:grid-cols-5">
+        {PARTS.map(([key, label]) => (
+          <div key={key} className="rounded-md bg-sunken p-4 shadow-sunken">
+            <dt className="text-xs text-muted-foreground">{label}</dt>
+            <dd>
+              <span className="block font-display text-2xl font-medium tabular-nums text-foreground">{cm(data.current[key])}</span>
+              <span className="block text-xs text-muted-foreground">Start {cm(data.start[key])}</span>
+              <span className="mt-1 block text-sm font-semibold text-foreground">{changeWords(data.current[key], data.start[key])}</span>
+            </dd>
           </div>
         ))}
-      </div>
-    </Card>
+      </dl>
+    </section>
   );
 }

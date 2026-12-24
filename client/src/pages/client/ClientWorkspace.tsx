@@ -9,8 +9,7 @@ import { clientPath, isClientTab, type ClientTab } from "@/lib/client-routes";
 
 const OverviewTab = lazyPage(() => import("@/pages/client/OverviewTab"));
 const CheckIns = lazyPage(() => import("@/pages/CheckIns"));
-const Measurements = lazyPage(() => import("@/pages/Measurements"));
-const Media = lazyPage(() => import("@/pages/Media"));
+const ProgressTab = lazyPage(() => import("@/pages/client/ProgressTab"));
 const Plans = lazyPage(() => import("@/pages/Plans"));
 const WorkoutLogs = lazyPage(() => import("@/pages/WorkoutLogs"));
 const FeedbackTab = lazyPage(() => import("@/pages/client/FeedbackTab"));
@@ -28,7 +27,7 @@ const TrainingPlan = () => <Plans section="training" />;
 const TAB_BODIES: Record<ClientTab, ComponentType<{ clientId: string }>> = {
   overview: OverviewTab,
   "check-ins": CheckIns,
-  progress: () => <Stack parts={[Measurements, Media]} />,
+  progress: ProgressTab,
   training: () => <Stack parts={[TrainingPlan, WorkoutLogs]} />,
   nutrition: NutritionTab,
   feedback: FeedbackTab,

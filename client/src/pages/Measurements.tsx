@@ -6,6 +6,9 @@ import { MetricCard } from "@/components/MetricCard";
 import { Button } from "@/components/ui/button";
 import { TrendingDown, Ruler, Target, Plus } from "lucide-react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { format, parseISO } from "date-fns";
+import { useBodyMeasurements } from "@/hooks/useProgressReads";
+import { measurementRows } from "@/lib/progress";
 import { supabase } from "@/lib/supabase";
 import { useAuth } from "@/contexts/AuthContext";
 import { calculateWeeklyAverages } from "@/lib/checkin-utils";
@@ -20,22 +23,7 @@ export default function Measurements() {
   const [selectedDate, setSelectedDate] = useState<Date | undefined>(undefined);
 
   // Fetch measurements from Supabase
-  const { data: bodyMeasurements, isLoading } = useQuery({
-    queryKey: ['bodyMeasurements', targetUserId],
-    queryFn: async () => {
-      if (!targetUserId) return [];
-
-      const { data, error } = await supabase
-        .from('body_measurements')
-        .select('*')
-        .eq('user_id', targetUserId)
-        .order('date', { ascending: false });
-
-      if (error) throw error;
-      return data;
-    },
-    enabled: !!targetUserId,
-  });
+  const { data: bodyMeasurements, isLoading } = useBodyMeasurements(targetUserId);
 
   const handleAddMeasurement = () => {
     setSelectedDate(undefined);
@@ -57,7 +45,7 @@ export default function Measurements() {
     const weekNum = bodyMeasurements.length - 1 - index;
     return {
       rawDate: measurement.date, // Keep raw date for editing
-      date: new Date(measurement.date).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' }),
+      date: format(parseISO(measurement.date), 'd MMM yyyy'),
       weekNumber: weekNum,
       measurements: {
         chest: parseFloat(measurement.chest || '0'),
@@ -72,16 +60,8 @@ export default function Measurements() {
     };
   }) || [];
 
-  // Transform measurements for progress chart
-  // Week 0 is the first entry (baseline), then Week 1, 2, etc.
-  const progressData = bodyMeasurements?.slice().reverse().map((measurement, index) => ({
-    week: `W${index}`,
-    chest: parseFloat(measurement.chest || '0'),
-    waist: parseFloat(measurement.waist || '0'),
-    hip: parseFloat(measurement.hips || '0'),
-    thigh: parseFloat(measurement.thighs || '0'),
-    arm: parseFloat(measurement.arms || '0'),
-  })) || [];
+  // Oldest first; a part that wasn't entered is a gap, not 0.
+  const progressData = measurementRows(bodyMeasurements ?? []);
 
   // Comparison data (current vs start)
   const currentMeasurement = bodyMeasurements?.[0];
@@ -89,8 +69,7 @@ export default function Measurements() {
 
   const comparisonData = currentMeasurement && startMeasurement ? {
     current: {
-      week: (bodyMeasurements?.length || 1) - 1, // Latest week number (0-indexed)
-      date: new Date(currentMeasurement.date).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' }),
+      date: format(parseISO(currentMeasurement.date), 'd MMM yyyy'),
       chest: parseFloat(currentMeasurement.chest || '0'),
       waist: parseFloat(currentMeasurement.waist || '0'),
       hip: parseFloat(currentMeasurement.hips || '0'),
@@ -98,8 +77,7 @@ export default function Measurements() {
       arm: parseFloat(currentMeasurement.arms || '0'),
     },
     start: {
-      week: 0, // Week 0 = Baseline
-      date: new Date(startMeasurement.date).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' }),
+      date: format(parseISO(startMeasurement.date), 'd MMM yyyy'),
       chest: parseFloat(startMeasurement.chest || '0'),
       waist: parseFloat(startMeasurement.waist || '0'),
       hip: parseFloat(startMeasurement.hips || '0'),
@@ -209,7 +187,7 @@ export default function Measurements() {
         />
       </div>
 
-      {progressData.length > 0 && <MeasurementProgressChart data={progressData} />}
+      {progressData.length > 0 && <MeasurementProgressChart data={progressData} heading="h2" />}
 
       {comparisonData && <MeasurementComparisonCard data={comparisonData} />}
 

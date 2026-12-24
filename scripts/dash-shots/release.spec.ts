@@ -153,7 +153,7 @@ test('no reload while the only copy of the changes is on the screen', async ({ p
   await open(page, PRIYA_ID, 'Rice, raw');
   await amount(page, 'Rice, raw').fill('80');
   await expect(status(page)).toHaveText("Unpublished changes · not saved on this device");
-  await pageCodeGone(page, 'Measurements');
+  await pageCodeGone(page, 'ProgressTab');
   const loads = countLoads(page);
   // Back and Forward leave without a question.
   await page.evaluate((path) => history.pushState(null, '', path), `/clients/${PRIYA_ID}/progress`);

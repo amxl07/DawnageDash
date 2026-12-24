@@ -29,7 +29,7 @@ export function VideoDialog({ videoId, title, children }: VideoDialogProps) {
                 <DialogHeader>
                     <DialogTitle>{title}</DialogTitle>
                 </DialogHeader>
-                <div className="relative w-full pb-[56.25%] rounded-xl overflow-hidden bg-black shadow-lg border border-border">
+                <div className="relative w-full pb-[56.25%] rounded-xl overflow-hidden bg-scrim shadow-raised border border-border">
                     <iframe
                         src={`https://www.youtube.com/embed/${videoId}?rel=0&modestbranding=1`}
                         title={title}

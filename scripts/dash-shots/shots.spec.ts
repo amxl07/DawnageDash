@@ -209,6 +209,14 @@ export const ROUTES: Route[] = [
     name: '43-client-check-ins-empty', path: `/clients/${ASHA_ID}/check-ins`, role: 'coach', waitFor: 'No check-ins yet',
     data: (tables) => { tables.daily_check_ins = tables.daily_check_ins.filter((r) => r.user_id !== ASHA_ID); },
   },
+  { name: '44-client-progress', path: `/clients/${ASHA_ID}/progress`, role: 'coach', waitFor: 'Progress photos', settleMs: 1800 },
+  {
+    name: '45-client-progress-compare', path: `/clients/${ASHA_ID}/progress`, role: 'coach', waitFor: 'Progress photos', settleMs: 1800,
+    before: async (page) => {
+      await page.getByRole('button', { name: 'Compare' }).click();
+      await expect(page.getByRole('dialog').getByRole('img', { name: /^Front photo/ })).toHaveCount(2);
+    },
+  },
   { name: '16-admin-viewing-coach', path: '/coach/clients', role: 'admin', viewedCoachId: COACH_ID, waitFor: 'Viewing as Riya Menon' },
 ];
 

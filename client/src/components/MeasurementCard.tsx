@@ -1,10 +1,9 @@
-import { Card } from "@/components/ui/card";
-import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { TrendingDown, TrendingUp, Minus, Edit2 } from "lucide-react";
+import { Edit2 } from "lucide-react";
 
 interface MeasurementCardProps {
   date: string;
+  /** Which entry this is, counting from 0 for the first: it is not a week. */
   weekNumber: number;
   measurements: {
     weight?: number;
@@ -14,90 +13,40 @@ interface MeasurementCardProps {
     thigh?: number;
     arm?: number;
   };
-  changes?: {
-    weight: number;
-  };
   onEdit?: () => void;
 }
 
-export function MeasurementCard({ date, weekNumber, measurements, changes, onEdit }: MeasurementCardProps) {
-  const isBaseline = weekNumber === 0;
+const PARTS = [["chest", "Chest"], ["waist", "Waist"], ["hip", "Hips"], ["thigh", "Thighs"], ["arm", "Arms"]] as const;
 
-  const renderChange = (value: number | undefined) => {
-    if (!value || value === 0) return <Minus className="w-3 h-3 text-muted-foreground" />;
-    if (value < 0) return (
-      <div className="flex items-center gap-1 text-success">
-        <TrendingDown className="w-3 h-3" />
-        <span className="text-xs font-semibold">{Math.abs(value).toFixed(1)} kg</span>
-      </div>
-    );
-    return (
-      <div className="flex items-center gap-1 text-primary">
-        <TrendingUp className="w-3 h-3" />
-        <span className="text-xs font-semibold">+{value.toFixed(1)} kg</span>
-      </div>
-    );
-  };
-
+export function MeasurementCard({ date, weekNumber, measurements, onEdit }: MeasurementCardProps) {
   return (
-    <Card className={`p-6 rounded-2xl hover-elevate ${isBaseline ? 'border-2 border-primary/50' : ''}`} data-testid={`card-measurement-week-${weekNumber}`}>
-      <div className="flex items-start justify-between mb-4">
+    <div className="rounded-lg bg-card p-5 shadow-raised" data-testid={`card-measurement-week-${weekNumber}`}>
+      <div className="mb-4 flex items-center justify-between gap-3">
         <div>
-          <div className="flex items-center gap-2 mb-1">
-            <h3 className="text-lg font-bold">{isBaseline ? 'Week 0 (Baseline)' : `Week ${weekNumber}`}</h3>
-            <Badge variant="outline" className="rounded-full">
-              {date}
-            </Badge>
-          </div>
+          <h3 className="font-display text-lg font-medium text-foreground">{date}</h3>
+          {weekNumber === 0 && <p className="text-xs text-muted-foreground">First entry</p>}
         </div>
-        <div className="flex items-center gap-2">
-          {changes && renderChange(changes.weight)}
-          {onEdit && (
-            <Button variant="ghost" size="icon" className="h-8 w-8 text-muted-foreground hover:text-primary" onClick={onEdit}>
-              <Edit2 className="w-4 h-4" />
-            </Button>
-          )}
-        </div>
+        {onEdit && (
+          <Button variant="ghost" size="icon" className="text-muted-foreground" onClick={onEdit} aria-label={`Edit the measurements for ${date}`}>
+            <Edit2 />
+          </Button>
+        )}
       </div>
 
-      <div className="grid grid-cols-2 md:grid-cols-3 gap-4">
+      <dl className="grid grid-cols-2 gap-4 sm:grid-cols-3 lg:grid-cols-5">
         {measurements.weight !== undefined && (
-          <div className="space-y-1">
-            <p className="text-xs text-muted-foreground">Weight</p>
-            <p className="text-2xl font-bold font-display" data-testid="text-weight-value">{measurements.weight} kg</p>
+          <div>
+            <dt className="text-xs text-muted-foreground">Weight</dt>
+            <dd className="font-display text-lg font-medium text-foreground" data-testid="text-weight-value">{measurements.weight} kg</dd>
           </div>
         )}
-        {measurements.chest && (
-          <div className="space-y-1">
-            <p className="text-xs text-muted-foreground">Chest</p>
-            <p className="text-lg font-semibold font-display">{measurements.chest} cm</p>
+        {PARTS.map(([key, label]) => (
+          <div key={key}>
+            <dt className="text-xs text-muted-foreground">{label}</dt>
+            <dd className="font-display text-lg font-medium tabular-nums text-foreground">{measurements[key] ? `${measurements[key]} cm` : "–"}</dd>
           </div>
-        )}
-        {measurements.waist && (
-          <div className="space-y-1">
-            <p className="text-xs text-muted-foreground">Waist</p>
-            <p className="text-lg font-semibold font-display">{measurements.waist} cm</p>
-          </div>
-        )}
-        {measurements.hip && (
-          <div className="space-y-1">
-            <p className="text-xs text-muted-foreground">Hip</p>
-            <p className="text-lg font-semibold font-display">{measurements.hip} cm</p>
-          </div>
-        )}
-        {measurements.thigh && (
-          <div className="space-y-1">
-            <p className="text-xs text-muted-foreground">Thigh</p>
-            <p className="text-lg font-semibold font-display">{measurements.thigh} cm</p>
-          </div>
-        )}
-        {measurements.arm && (
-          <div className="space-y-1">
-            <p className="text-xs text-muted-foreground">Arm</p>
-            <p className="text-lg font-semibold font-display">{measurements.arm} cm</p>
-          </div>
-        )}
-      </div>
-    </Card>
+        ))}
+      </dl>
+    </div>
   );
 }
