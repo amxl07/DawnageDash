@@ -71,7 +71,7 @@ test.describe('coach', () => {
     await expect(row(page, 'Blank bar')).toContainText('Numbers missing');
     await expect(row(page, 'Mystery bar')).toContainText('Fails check');
     await expect(row(page, 'Mystery bar').getByTitle('The protein, carbs and fat add up to about 420 kcal, not 300.')).toBeVisible();
-    await expect(row(page, 'Mystery bar').getByRole('button')).toHaveCount(0);
+    await expect(row(page, 'Mystery bar').getByRole('button', { name: /^(Edit|More actions)/ })).toHaveCount(0);
     await expect(row(page, 'Besan chilla').getByRole('button')).toHaveCount(2);
     await expect(main(page)).not.toContainText('Old poha');
     await expect(main(page)).not.toContainText('Paneer tikka');   // another coach's
@@ -109,13 +109,13 @@ test.describe('coach', () => {
     await page.evaluate(() => { (window as unknown as { same: boolean }).same = true; });
     await main(page).getByRole('button', { name: 'Add food' }).click();
     await dialog(page).getByLabel('Name').fill('Sattu drink');
-    for (const [label, value] of [['Calories', '80'], ['Protein', '5'], ['Carbs', '12'], ['Fat', '1.2']]) await dialog(page).getByLabel(label).fill(value);
+    for (const [label, value] of [['Calories', '80'], ['Protein', '5'], ['Carbs', '12'], ['Fat', '1.25']]) await dialog(page).getByLabel(label).fill(value);
     await dialog(page).getByLabel('Diet').click();
     await page.getByRole('option', { name: 'Vegan', exact: true }).click();
     await dialog(page).getByRole('button', { name: 'Add food' }).click();
     await expect(dialog(page)).toHaveCount(0);
     await expect(row(page, 'Sattu drink')).toContainText('Unverified');
-    expect(sent()).toEqual([['POST', expect.objectContaining({ name: 'Sattu drink', coach_id: COACH_ID, verified: false, calories: 80, fats: 1.2, diet_tag: 'vegan', portions: [] })]]);
+    expect(sent()).toEqual([['POST', expect.objectContaining({ name: 'Sattu drink', coach_id: COACH_ID, verified: false, calories: 80, fats: 1.25, diet_tag: 'vegan', portions: [] })]]);
     await page.getByRole('navigation').getByRole('link', { name: 'Clients', exact: true }).click();
     await main(page).getByRole('link', { name: 'Priya Nair' }).click();
     await main(page).getByRole('tab', { name: 'Nutrition' }).click();
@@ -184,7 +184,7 @@ test.describe('coach', () => {
     // Meanwhile it stops being theirs: the update matches no row, and that is no database error.
     stored('Besan chilla').coach_id = null;
     await save(page).click();
-    await expect(dialog(page).getByRole('alert')).toHaveText("Couldn't save this food: You can't change this food. It belongs to someone else or was removed.");
+    await expect(dialog(page).getByRole('alert')).toHaveText("Couldn't save this food: It was changed or removed since the list was read. Check it and try again.");
     await expect(dialog(page).getByLabel('Calories')).toHaveValue('200');
     await dialog(page).getByRole('button', { name: 'Cancel' }).click();
     stored('Ragi ladoo').coach_id = null;
@@ -203,7 +203,7 @@ test.describe('coach', () => {
     await edit(page, 'Besan chilla').click();
     await dialog(page).getByLabel('Calories').fill('200');
     await save(page).click();
-    await expect(dialog(page).getByRole('alert')).toContainText("You can't change this food.");
+    await expect(dialog(page).getByRole('alert')).toContainText('It was changed or removed since the list was read.');
     await expect(dialog(page).getByRole('status')).toHaveText("Couldn't load the food list again, so it may be out of date.");
     await expect(save(page)).toHaveAttribute('aria-disabled', 'true');
     await save(page).click({ force: true });
@@ -311,7 +311,7 @@ test.describe('coach', () => {
     }
     expect(await page.evaluate(() => document.querySelector('main')!.scrollWidth - document.querySelector('main')!.clientWidth)).toBeLessThanOrEqual(0);
     await edit(page, 'Besan chilla').click();
-    expect((await save(page).boundingBox())!.height).toBeGreaterThanOrEqual(44);
+    await expect.poll(async () => (await save(page).boundingBox())!.height).toBeGreaterThanOrEqual(44);
   });
 
   test('by keyboard: the menu, the dialog, and the focus back where it was', async ({ page }) => {
@@ -411,7 +411,7 @@ test.describe('admin', () => {
     await save(page).click();
     await expect(unit(2)).toContainText('Enter an amount above 0.');
     await unit(2).getByLabel('Amount in g').fill('150');
-    await expect(unit(2).getByLabel('Weight in g')).toHaveValue('150');
+    await expect(unit(2).getByLabel('Weight in g')).toHaveCount(0);   // in grams the amount is the weight
     await save(page).click();
     await expect(dialog(page)).toHaveCount(0);
     await expect(row(page, 'Besan chilla')).toContainText('chilla 60 g · katori 150 g');
@@ -432,7 +432,105 @@ test.describe('admin', () => {
       await page.setViewportSize({ width, height: 800 });
       await open(page);
       expect(await table(page).evaluate((t) => t.parentElement!.scrollWidth - t.parentElement!.clientWidth), `at ${width}`).toBeLessThanOrEqual(0);
+      const [a, b] = [await edit(page, 'Almonds').boundingBox(), await more(page, 'Almonds').boundingBox()];
+      expect(Math.abs(a!.y + a!.height / 2 - (b!.y + b!.height / 2)), `Edit and More beside each other at ${width}`).toBeLessThan(2);
+      expect(await row(page, 'Almonds').getByRole('cell').nth(5).evaluate((cell) => parseFloat(getComputedStyle(cell).paddingLeft)), 'a gap between Fat and Diet').toBeGreaterThanOrEqual(32);
     }
+  });
+
+  test('a weight is asked for only where it says something: a counted food', async ({ page }) => {
+    tables.food_items = [...tables.food_items, { ...stored('Soaked poha'), id: 'pieces', name: 'Counted thing', serving_size: 1, serving_unit: 'pcs', portions: [{ label: 'ladoo', base_amount: 1, grams: 40 }] }];
+    await open(page);
+    await edit(page, 'Counted thing').click();
+    await expect(dialog(page).getByRole('group', { name: 'Unit 1' }).getByLabel('Weight in g')).toHaveValue('40');
+    await expect(dialog(page).getByRole('group', { name: 'Unit 1' }).getByLabel('How many pieces')).toHaveValue('1');
+  });
+
+  test('a food changed since it was read is not saved over, and what was typed stays', async ({ page }) => {
+    await open(page);
+    for (const change of [{ calories: 999 }, { verified: true }]) {
+      await edit(page, 'Soaked poha').click();
+      await dialog(page).getByLabel('Fat').fill('3');
+      // Someone else gets there first: another number, or an admin who verifies it.
+      Object.assign(stored('Soaked poha'), change);
+      await save(page).click();
+      await expect(dialog(page).getByRole('alert')).toHaveText("Couldn't save this food: It was changed or removed since the list was read. Check it and try again.");
+      await expect(dialog(page).getByLabel('Fat')).toHaveValue('3');
+      expect(stored('Soaked poha').fats).toBe(2);
+      await dialog(page).getByRole('button', { name: 'Cancel' }).click();
+      await expect(dialog(page)).toHaveCount(0);
+    }
+  });
+
+  test('a change to a food that fails the check is sent as unverified', async ({ page }) => {
+    await open(page);
+    await edit(page, 'Mystery bar').click();
+    await dialog(page).getByLabel('Name').fill('Mystery bar 2');
+    await save(page).click();
+    await expect(dialog(page)).toHaveCount(0);
+    expect(sent()).toEqual([['PATCH', { name: 'Mystery bar 2', verified: false }]]);
+  });
+
+  test('a refusal far down the list is in sight, and its line goes with the next change that works', async ({ page }) => {
+    await open(page);
+    stored('Wheat bread').hidden = false;
+    stored('Upma (Cooked)').verified = false;
+    await page.reload();
+    await main(page).getByRole('button', { name: 'Show 50 more' }).click();
+    stored('Upma (Cooked)').calories = 999;
+    await more(page, 'Upma (Cooked)').click();
+    await item(page, /^Verify/).click();
+    const toast = page.getByRole('region', { name: /^Notifications/ }).locator('li').filter({ hasText: "Couldn't verify Upma (Cooked)" });
+    await expect(toast).toBeInViewport();
+    await expect(main(page).getByRole('alert')).toContainText("Couldn't verify Upma (Cooked)");
+    await edit(page, 'Soaked poha').click();
+    await dialog(page).getByLabel('Fat').fill('3');
+    await save(page).click();
+    await expect(dialog(page)).toHaveCount(0);
+    await expect(main(page).getByRole('alert')).toHaveCount(0);
+  });
+
+  test('why nothing can be changed is in sight far down the list', async ({ page }) => {
+    await open(page);
+    await main(page).getByRole('button', { name: 'Show 50 more' }).click();
+    await answering(page, 'GET', (route) => route.abort('failed'));
+    await more(page, 'Wheat bread').click();
+    await item(page, /^Hide/).click();
+    const why = main(page).getByRole('alert').filter({ hasText: "Couldn't load the food list again" });
+    await expect(why).toBeInViewport();
+    await expect(main(page).getByRole('button', { name: 'Retry the food list' })).toBeInViewport();
+  });
+
+  test('showing again a verified food whose name is taken by now takes “verified” off and says so', async ({ page }) => {
+    tables.food_items = [...tables.food_items, { ...stored('Oats'), id: 'old-oats', hidden: true }];
+    await open(page);
+    await tab(page, 'Hidden').click();
+    await more(page, 'Oats').click();
+    await item(page, /^Show again/).click();
+    await expect(page.getByRole('region', { name: /^Notifications/ }).locator('li').filter({ hasText: 'Oats is shown again, no longer verified' }))
+      .toContainText('Another food has the same name.');
+    expect(sent()).toEqual([['PATCH', { hidden: false, verified: false }]]);
+  });
+
+  test('“Verified” holds no food that says “Fails check”', async ({ page }) => {
+    await open(page);
+    await tab(page, 'Verified').click();
+    await expect(row(page, 'Almonds')).toBeVisible();
+    await expect(row(page, 'Full fat paneer')).toHaveCount(0);
+    await expect(table(page)).not.toContainText('Fails check');
+  });
+
+  test('why a food fails can be opened in the table by keyboard, and is written on the phone', async ({ page }) => {
+    const why = 'The protein, carbs and fat add up to about 420 kcal, not 300.';
+    await open(page);
+    await row(page, 'Mystery bar').getByRole('button', { name: /^Fails check/ }).focus();
+    await page.keyboard.press('Enter');
+    await expect(page.getByRole('dialog')).toHaveText(why);
+    await page.keyboard.press('Escape');
+    await page.setViewportSize({ width: 390, height: 844 });
+    const line = main(page).getByRole('article', { name: 'Mystery bar' }).getByText(why);
+    await expect(line).toBeVisible();
+    expect((await line.boundingBox())!.width).toBeGreaterThan(100);   // on the card, not only for a screen reader
   });
 
   test('adding makes a food of their own, unverified', async ({ page }) => {

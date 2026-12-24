@@ -1,7 +1,7 @@
 // The "Edit food" form: filled from a food, checked, and turned into the columns that changed. Pure; relative imports only.
 import { emptyCustomFood, type CustomFoodForm } from './custom-food';
 import { checkFood } from './food-checks';
-import { foodRowOf, verifyBlock, type CheckedList } from './food-page';
+import { baseAmount, foodRowOf, verifyBlock, type CheckedList } from './food-page';
 import { readNumber } from './numbers';
 import type { Food, FoodNumber, FoodPortion } from './types';
 import { isMassUnit } from './units';
@@ -54,36 +54,43 @@ export function editForm(food: Food): FoodEditForm {
   };
 }
 
-/** A change to a row of the units editor. A weight that only repeated the amount (g and ml foods) follows it. */
-export function changeUnit(row: UnitRow, patch: Partial<UnitRow>, servingUnit: string): UnitRow {
-  const next = { ...row, ...patch };
-  if (patch.amount !== undefined && isMassUnit(servingUnit) && row.grams === row.amount && (servingUnit === 'g' || row.amount !== '')) next.grams = patch.amount;
-  return next;
-}
-
-const tenth = (v: number) => Math.round(v * 10) / 10;
+/** The columns have two decimals. */
+const hundredth = (v: number) => Math.round(v * 100) / 100;
 const above0 = (value: string): number | null => { const n = readNumber(value); return n !== null && n > 0 ? n : null; };
-const GRAMS_THERE = 'Grams are already there. Name a household unit.';
-
+/** Why "g", "ml" or the base unit itself can't be the name of a unit, in words that are true for the food. */
 function labelError(label: string, servingUnit: string): string | null {
   const l = label.toLowerCase();
-  if (l === 'g' || l === 'ml') return GRAMS_THERE;
-  return l === servingUnit.toLowerCase() ? `“${label}” is already there. Name a household unit.` : null;
+  const base = servingUnit.toLowerCase();
+  const household = 'Name a household unit.';
+  if (l === base) return `${l === 'g' ? 'Grams are' : l === 'ml' ? 'ml is' : `“${label}” is`} already there. ${household}`;
+  if (l !== 'g' && l !== 'ml') return null;
+  const is = isMassUnit(servingUnit)
+    ? `measured in ${base === 'g' ? 'grams' : base}`
+    : `counted in ${baseAmount(2, servingUnit).replace(/^2 /, '')}`;
+  return `This food is ${is}, not ${l === 'g' ? 'grams' : 'ml'}. ${household}`;
 }
 
-/** The units editor's rows as portions. */
+/**
+ * The units editor's rows as portions. A weight is typed only for a counted food: in grams it is the amount, and in ml none
+ * is offered, so there it follows the amount once that changes and is otherwise left as it was.
+ */
 function rowUnits(food: Food, rows: UnitRow[], before: UnitRow[], errors: EditErrors): FoodPortion[] {
-  const seen = new Set<string>();
+  const mass = isMassUnit(food.serving_unit);
+  const names = rows.map((row) => row.label.trim().toLowerCase());
+  const untouched = rows.map((row) => row.from !== null && JSON.stringify(row) === JSON.stringify(before[row.from]));
   return rows.map((row, i) => {
+    // A row nobody touched is the food's own unit, to the last decimal.
+    if (untouched[i]) return food.portions[row.from!];
     const label = row.label.trim();
     const amount = above0(row.amount);
-    const grams = row.grams.trim() ? above0(row.grams) : undefined;
     const step = row.step.trim() ? above0(row.step) : undefined;
-    const wrong = !label ? 'Name the unit, for example katori.'
-      : seen.has(label.toLowerCase()) ? 'Another unit has this name.' : labelError(label, food.serving_unit);
-    seen.add(label.toLowerCase());
-    // A row nobody touched is the food's own unit, to the last decimal.
-    if (row.from !== null && JSON.stringify(row) === JSON.stringify(before[row.from])) return food.portions[row.from];
+    const kept = row.from !== null && row.amount === before[row.from].amount;
+    const grams = !mass ? (row.grams.trim() ? above0(row.grams) : undefined)
+      : kept ? food.portions[row.from!].grams
+        : food.serving_unit === 'g' ? amount ?? undefined : undefined;
+    // Of two rows with one name, the changed one is told: an earlier one, or one nobody touched, had it first.
+    const taken = names.some((name, at) => at !== i && name === names[i] && (at < i || untouched[at]));
+    const wrong = !label ? 'Name the unit, for example katori.' : taken ? 'Another unit has this name.' : labelError(label, food.serving_unit);
     if (wrong) errors[`units.${i}.label`] = wrong;
     if (amount === null) errors[`units.${i}.amount`] = 'Enter an amount above 0.';
     if (grams === null) errors[`units.${i}.grams`] = 'Enter the weight in grams, or leave it empty.';
@@ -106,10 +113,10 @@ function oneUnit(food: Food, form: FoodEditForm, errors: EditErrors): FoodPortio
   if (!label) return [];
 
   const base = mass ? value ?? 0 : was?.base_amount ?? 1;
-  // The weight: typed for a counted food; the amount itself in grams; in ml only while the old one still holds.
+  // The weight: typed for a counted food; the amount itself in grams; in ml only while the amount is the same.
   const grams = !mass ? value ?? undefined
     : food.serving_unit === 'g' ? base
-      : was?.base_amount === base ? was.grams : was?.grams === was?.base_amount && was ? base : undefined;
+      : was?.base_amount === base ? was.grams : undefined;
   return [{
     label, ...(was?.plural && was.label === label ? { plural: was.plural } : {}), base_amount: base,
     ...(grams ? { grams } : {}), ...(was?.step ? { step: was.step } : {}),
@@ -119,7 +126,8 @@ function oneUnit(food: Food, form: FoodEditForm, errors: EditErrors): FoodPortio
 /**
  * The form against the food it was filled from. Only what was changed is checked and sent, so what the form doesn't show,
  * or shows rounded or empty, stays as it is. A coach's change is always unverified (row security asks for it); an admin's
- * keeps a verified food verified only while it passes the check.
+ * takes "verified" off whenever the food as saved doesn't pass the check, also one that wasn't verified when it was read:
+ * someone may have verified it since.
  */
 export function buildEdit(food: Food, form: FoodEditForm, { admin, list }: { admin: boolean; list: CheckedList }): EditResult {
   const before = editForm(food);
@@ -143,7 +151,7 @@ export function buildEdit(food: Food, form: FoodEditForm, { admin, list }: { adm
     if (!changed(key)) continue;
     const n = readNumber(form[key]);
     if (n === null) { errors[key] = 'Enter a number, 0 or more.'; continue; }
-    const value = key === 'calories' ? Math.round(n) : tenth(n);
+    const value = key === 'calories' ? Math.round(n) : hundredth(n);
     if (value === food[key] && !missing.has(key)) continue;
     next[key] = patch[key] = value;
     missing.delete(key);
@@ -168,9 +176,10 @@ export function buildEdit(food: Food, form: FoodEditForm, { admin, list }: { adm
   let unverified: string | null = null;
   if (Object.keys(patch).length) {
     if (!admin) patch.verified = false;
-    else if (food.verified) {
-      unverified = verifyBlock(next, list, food);
-      if (unverified) patch.verified = false;
+    else {
+      const reason = verifyBlock(next, list, food);
+      if (reason) patch.verified = false;
+      if (food.verified) unverified = reason;
     }
   }
   return { ok: true, patch, next, unverified };

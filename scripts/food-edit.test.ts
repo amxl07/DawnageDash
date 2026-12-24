@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { buildEdit, changeUnit, editForm, emptyUnit, unitMode, type EditResult, type FoodEditForm } from '../client/src/lib/nutrition/food-edit';
+import { buildEdit, editForm, emptyUnit, unitMode, type EditResult, type FoodEditForm } from '../client/src/lib/nutrition/food-edit';
 import { checkList, flagWords } from '../client/src/lib/nutrition/food-page';
 import { foodFromRow } from '../client/src/lib/nutrition/food-row';
 import type { Food } from '../client/src/lib/nutrition/types';
@@ -26,8 +26,8 @@ test('the form is filled from the row, and saving it untouched changes nothing',
   assert.deepEqual(patch(built(food({ calories: null, diet_tag: null, serving_size: null }))), {});
 });
 
-test('only the columns that changed are sent; calories whole, the others to one decimal', () => {
-  assert.deepEqual(patch(built(food(), { protein: '3.45', calories: '140.6' }, true)), { calories: 141, protein: 3.5 });
+test('only the columns that changed are sent; calories whole, the others to the column’s two decimals', () => {
+  assert.deepEqual(patch(built(food(), { protein: '3.45', carbs: '25.256', calories: '140.6' }, true)), { calories: 141, protein: 3.45, carbs: 25.26 });
   assert.deepEqual(patch(built(food({ verified: false }), { name: '  Poha, cooked ' }, true)), { name: 'Poha, cooked' });
   assert.deepEqual(patch(built(food(), { diet: 'vegan' }, true)), { diet_tag: 'vegan' });
 });
@@ -116,24 +116,74 @@ test('the admin’s units: add, change, remove; untouched ones keep what the for
 
 test('the units editor checks in words', () => {
   const u = (label: string, amount = '10', over = {}) => ({ ...emptyUnit(), label, amount, ...over });
-  const r = built(food(), { units: [u(''), u('cup', '0'), u('Cup'), u('ml'), u('spoon', '5', { grams: 'x', step: '-1' })] }, true);
+  const r = built(food(), { units: [u(''), u('cup', '0'), u('Cup'), u('g'), u('spoon', '5', { step: '-1' })] }, true);
   assert.ok(!r.ok);
   assert.deepEqual(r.errors, {
     'units.0.label': 'Name the unit, for example katori.',
     'units.1.amount': 'Enter an amount above 0.',
     'units.2.label': 'Another unit has this name.',
     'units.3.label': 'Grams are already there. Name a household unit.',
-    'units.4.grams': 'Enter the weight in grams, or leave it empty.',
     'units.4.step': 'Enter a step above 0, or leave it empty.',
   });
-  const piece = built(food({ serving_size: 1, serving_unit: 'pcs', portions: [] }), { units: [u('pcs', '1')] }, true);
-  assert.ok(!piece.ok && piece.errors['units.0.label'] === '“pcs” is already there. Name a household unit.');
+  const piece = built(food({ serving_size: 1, serving_unit: 'pcs', portions: [] }), { units: [u('pcs', '1'), u('spoon', '1', { grams: 'x' })] }, true);
+  assert.ok(!piece.ok);
+  assert.deepEqual(piece.errors, {
+    'units.0.label': '“pcs” is already there. Name a household unit.',
+    'units.1.grams': 'Enter the weight in grams, or leave it empty.',
+  });
 });
 
-test('in a food measured in grams, a weight that equalled the amount follows it', () => {
-  const [katori] = editForm(food()).units;
-  assert.equal(changeUnit(katori, { amount: '200' }, 'g').grams, '200');
-  assert.equal(changeUnit({ ...katori, grams: '140' }, { amount: '200' }, 'g').grams, '140');
-  assert.equal(changeUnit({ ...emptyUnit() }, { amount: '30' }, 'g').grams, '30');
-  assert.equal(changeUnit({ ...emptyUnit() }, { amount: '2' }, 'pcs').grams, '');
+test('two units can’t get the same name, whichever of the two was renamed', () => {
+  const f = food({ portions: [{ label: 'cup', base_amount: 200, grams: 200 }, { label: 'katori', base_amount: 150, grams: 150 }] });
+  const [cup, katori] = editForm(f).units;
+  const first = built(f, { units: [{ ...cup, label: 'Katori' }, katori] }, true);
+  assert.ok(!first.ok);
+  assert.deepEqual(first.errors, { 'units.0.label': 'Another unit has this name.' });
+  const second = built(f, { units: [cup, { ...katori, label: 'cup' }] }, true);
+  assert.ok(!second.ok);
+  assert.deepEqual(second.errors, { 'units.1.label': 'Another unit has this name.' });
+});
+
+test('“g” and “ml” as a unit are refused in words that are true for the food', () => {
+  const said = (serving_unit: string, label: string) => {
+    const r = built(food({ serving_unit, serving_size: serving_unit === 'pcs' ? 1 : 100, portions: [] }), { units: [{ ...emptyUnit(), label, amount: '5' }] }, true);
+    assert.ok(!r.ok);
+    return r.errors['units.0.label'];
+  };
+  assert.equal(said('g', 'g'), 'Grams are already there. Name a household unit.');
+  assert.equal(said('g', 'ml'), 'This food is measured in grams, not ml. Name a household unit.');
+  assert.equal(said('ml', 'ml'), 'ml is already there. Name a household unit.');
+  assert.equal(said('ml', 'G'), 'This food is measured in ml, not grams. Name a household unit.');
+  assert.equal(said('pcs', 'g'), 'This food is counted in pieces, not grams. Name a household unit.');
+  assert.equal(said('scoop', 'ml'), 'This food is counted in scoops, not ml. Name a household unit.');
+});
+
+test('in grams a unit’s weight is its amount once the amount changes; a unit nobody touched keeps what it has', () => {
+  const f = food({ portions: [{ label: 'katori', base_amount: 150, grams: 180 }] });
+  const [katori] = editForm(f).units;
+  assert.deepEqual(patch(built(f, { units: [{ ...katori, amount: '200' }] }, true)).portions, [{ label: 'katori', base_amount: 200, grams: 200 }]);
+  assert.deepEqual(patch(built(f, { units: [katori, { ...emptyUnit(), label: 'cup', amount: '30' }] }, true)).portions, [
+    { label: 'katori', base_amount: 150, grams: 180 }, { label: 'cup', base_amount: 30, grams: 30 },
+  ]);
+  // A weight left in the form by hand can't disagree either: it isn't offered for grams.
+  assert.deepEqual(patch(built(f, { units: [{ ...katori, grams: '999', amount: '160' }] }, true)).portions, [{ label: 'katori', base_amount: 160, grams: 160 }]);
+});
+
+test('in ml no weight is offered: a new amount drops the old one', () => {
+  const f = food({ serving_unit: 'ml', portions: [{ label: 'glass', base_amount: 200, grams: 206 }] });
+  const [glass] = editForm(f).units;
+  assert.deepEqual(patch(built(f, { units: [{ ...glass, amount: '250' }] }, true)).portions, [{ label: 'glass', base_amount: 250 }]);
+  assert.deepEqual(patch(built(f, { units: [{ ...glass, label: 'tumbler' }] }, true)).portions, [{ label: 'tumbler', base_amount: 200, grams: 206 }]);
+  assert.deepEqual(patch(built(f, { units: [glass, { ...emptyUnit(), label: 'cup', amount: '150' }] }, true)).portions?.[1], { label: 'cup', base_amount: 150 });
+  // The same for a coach's one unit, also where the old weight only repeated the ml.
+  const own = food({ serving_unit: 'ml', portions: [{ label: 'glass', base_amount: 200, grams: 200 }] });
+  assert.deepEqual(patch(built(own, { unitGrams: '250' })).portions, [{ label: 'glass', base_amount: 250 }]);
+});
+
+test('an admin’s change to a failing food is sent as unverified, whatever it was when read', () => {
+  const failing = food({ verified: false, calories: 900 });
+  assert.deepEqual(patch(built(failing, { fats: '2.5' }, true)), { fats: 2.5, verified: false });
+  const twin = built(food({ verified: false, coach_id: null }), { fats: '2.5' }, true, [food({ id: 'f2', coach_id: null })]);
+  assert.deepEqual(patch(twin), { fats: 2.5, verified: false });
+  assert.deepEqual(patch(built(food({ verified: false }), { fats: '2.5' }, true)), { fats: 2.5 });
 });

@@ -6,6 +6,7 @@ import { StatusChip, type StatusTone } from "@/components/dash/StatusChip";
 import { CARD } from "@/components/overview/OverviewCard";
 import { Button } from "@/components/ui/button";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
+import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { actionsFor, baseWords, dietWord, flagWords, foodStatus, sourceWords, unitWords, verifyBlock, type CheckedList, type FoodStatus, type Viewer } from "@/lib/nutrition/food-page";
 import { formatAmount, formatKcal } from "@/lib/nutrition/summary";
 import type { Food, FoodNumber } from "@/lib/nutrition/types";
@@ -29,14 +30,32 @@ const CHIPS: Record<FoodStatus, [StatusTone, string]> = {
   verified: ["success", "Verified"], unverified: ["neutral", "Unverified"],
 };
 
+/** The chip. Why a food fails opens from it: a title alone is out of reach of keyboard and touch. */
 function Status({ food }: { food: Food }) {
   const [tone, label] = CHIPS[foodStatus(food)];
   const why = flagWords(food).join(" ");
+  if (!why) return <StatusChip tone={tone} label={label} />;
   return (
-    <span title={why || undefined}>
+    <Popover>
+      <PopoverTrigger asChild>
+        <button type="button" title={why} aria-label={`${label}: ${why}`} className="inline-flex min-h-11 items-center rounded-full">
+          <StatusChip tone={tone} label={label} />
+        </button>
+      </PopoverTrigger>
+      <PopoverContent className="w-64 text-sm">{why}</PopoverContent>
+    </Popover>
+  );
+}
+
+/** On a card there is room to write the reason out. */
+function CardStatus({ food }: { food: Food }) {
+  const [tone, label] = CHIPS[foodStatus(food)];
+  const why = flagWords(food).join(" ");
+  return (
+    <div>
       <StatusChip tone={tone} label={label} />
-      {why ? <span className="sr-only">{why}</span> : null}
-    </span>
+      {why ? <p className="mt-1 text-xs text-muted-foreground">{why}</p> : null}
+    </div>
   );
 }
 
@@ -71,9 +90,8 @@ function Actions({ food, list, viewer, held, onAction }: Omit<FoodRowsProps, "fo
   const why = "text-xs font-normal text-muted-foreground";
   const choose = (action: FoodAction) => () => { chosen.current = action; };
 
-  // One over the other in a table below 1280px, so it needs no sideways scroll.
   return (
-    <span className="flex items-center justify-end gap-1 md:flex-col md:py-0 xl:flex-row">
+    <span className="flex items-center justify-end gap-1">
       {can.edit ? (
         // aria-disabled rather than disabled: the button keeps the focus while the list is read again.
         <Button type="button" size="sm" variant="secondary" className={cn("min-h-11 md:min-h-9", held && "opacity-50")} aria-disabled={held}
@@ -129,7 +147,12 @@ function Actions({ food, list, viewer, held, onAction }: Omit<FoodRowsProps, "fo
 
 const COLUMNS = ["Name", "Per", "kcal", "Protein", "Carbs", "Fat", "Diet", "Units", "Status"];
 const RIGHT = new Set(["kcal", "Protein", "Carbs", "Fat"]);
-const NUMBER = cn(CELL, "text-right");
+/** Ten columns in a table 860px wide at 1024: less air between them until there is room. */
+const TIGHT = "max-xl:px-1 max-xl:tracking-normal";
+const BODY = cn(CELL, TIGHT);
+const NUMBER = cn(BODY, "text-right");
+/** A left-aligned column after right-aligned figures needs room of its own, as in the money tables. */
+const AFTER_FIGURES = "pl-8 max-xl:pl-8";
 
 function FoodTable({ foods, ...rest }: FoodRowsProps) {
   return (
@@ -137,25 +160,25 @@ function FoodTable({ foods, ...rest }: FoodRowsProps) {
       <table aria-label="Foods" className="w-full border-collapse">
         <thead>
           <tr className="border-b border-border">
-            {COLUMNS.map((column) => <th key={column} scope="col" className={cn(HEAD, RIGHT.has(column) && "text-right", column === "kcal" && "normal-case")}>{column}</th>)}
-            <th scope="col" className={HEAD}><span className="sr-only">Actions</span></th>
+            {COLUMNS.map((column) => <th key={column} scope="col" className={cn(HEAD, TIGHT, RIGHT.has(column) && "text-right", column === "kcal" && "normal-case", column === "Diet" && AFTER_FIGURES)}>{column}</th>)}
+            <th scope="col" className={cn(HEAD, TIGHT)}><span className="sr-only">Actions</span></th>
           </tr>
         </thead>
         <tbody>
           {foods.map((food) => (
             <tr key={food.id} className="h-16 border-b border-border last:border-0">
-              <th scope="row" className={cn(CELL, "min-w-[150px] max-w-[280px] text-left font-normal [overflow-wrap:anywhere]")}>
+              <th scope="row" className={cn(BODY, "min-w-[110px] xl:min-w-[150px] max-w-[280px] text-left font-normal [overflow-wrap:anywhere]")}>
                 <Name food={food} viewer={rest.viewer} />
               </th>
-              <td className={cn(CELL, "whitespace-nowrap")}>{baseWords(food)}</td>
+              <td className={cn(BODY, "whitespace-nowrap")}>{baseWords(food)}</td>
               <td className={NUMBER}>{value(food, "calories")}</td>
               <td className={NUMBER}>{value(food, "protein")}</td>
               <td className={NUMBER}>{value(food, "carbs")}</td>
               <td className={NUMBER}>{value(food, "fats")}</td>
-              <td className={cn(CELL, "whitespace-nowrap")}>{dietWord(food)}</td>
-              <td className={cn(CELL, "max-w-[220px]")}><Units food={food} /></td>
-              <td className={CELL}><Status food={food} /></td>
-              <td className={cn(CELL, "text-right")}><Actions food={food} {...rest} /></td>
+              <td className={cn(BODY, "whitespace-nowrap", AFTER_FIGURES)}>{dietWord(food)}</td>
+              <td className={cn(BODY, "max-w-[220px]")}><Units food={food} /></td>
+              <td className={BODY}><Status food={food} /></td>
+              <td className={cn(BODY, "text-right")}><Actions food={food} {...rest} /></td>
             </tr>
           ))}
         </tbody>
@@ -182,7 +205,7 @@ function FoodCards({ foods, ...rest }: FoodRowsProps) {
             <h2 className="min-w-0 text-sm [overflow-wrap:anywhere]"><Name food={food} viewer={rest.viewer} /></h2>
             <Actions food={food} {...rest} />
           </div>
-          <div><Status food={food} /></div>
+          <CardStatus food={food} />
           <dl className="grid grid-cols-4 gap-3 text-sm tabular-nums">
             <Fact label="kcal">{value(food, "calories")}</Fact>
             <Fact label="Protein">{value(food, "protein")}</Fact>

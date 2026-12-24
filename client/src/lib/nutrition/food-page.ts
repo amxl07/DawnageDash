@@ -84,6 +84,15 @@ export function verifyBlock(food: Food, list: CheckedList, listed: Food = food):
   return words.length ? words.join(' ') : null;
 }
 
+/**
+ * What "Show again" writes. While it was hidden another food may have taken its name, or it may not pass for another reason:
+ * then it comes back unverified, and `unverified` says why where that takes a "verified" off.
+ */
+export function showAgain(food: Food, list: CheckedList): { patch: { hidden: false; verified?: false }; unverified: string | null } {
+  const reason = verifyBlock({ ...food, hidden: false }, list, food);
+  return { patch: { hidden: false, ...(reason && food.verified ? { verified: false as const } : {}) }, unverified: food.verified ? reason : null };
+}
+
 // ---------------------------------------------------------------- who may do what
 
 export interface FoodActions { edit: boolean; remove: boolean; verify: boolean; hide: boolean; show: boolean }
@@ -111,11 +120,11 @@ export const filtersFor = (admin: boolean): { id: FoodView; label: string }[] =>
 function belongs(food: Food, view: FoodView, list: CheckedList, viewer: Viewer): boolean {
   if (view === 'hidden') return viewer.admin && !!food.hidden;
   if (food.hidden) return false;
-  if (view === 'verified') return food.verified;
-  if (view === 'unverified') return !food.verified;
   if (view === 'mine') return food.coach_id === viewer.id;
-  if (view === 'fails') return (list.flags.get(food.id)?.length ?? 0) > 0;
-  return true;
+  if (view === 'all') return true;
+  // The other tabs hold exactly the foods whose chip says so.
+  const status = statusOf(food, list.flags.get(food.id) ?? []);
+  return view === 'fails' ? status === 'fails' || status === 'missing' : status === view;
 }
 
 export const inView = (list: CheckedList, viewer: Viewer, view: FoodView, text = ''): Food[] =>

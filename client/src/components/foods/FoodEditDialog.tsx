@@ -7,10 +7,11 @@ import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { buildEdit, changeUnit, editForm, emptyUnit, unitMode, type FoodEditForm, type UnitRow } from "@/lib/nutrition/food-edit";
+import { buildEdit, editForm, emptyUnit, unitMode, type FoodEditForm, type UnitRow } from "@/lib/nutrition/food-edit";
 import { baseAmount, flagWords, unitWords, type CheckedList } from "@/lib/nutrition/food-page";
 import type { Food } from "@/lib/nutrition/types";
 import { isMassUnit } from "@/lib/nutrition/units";
+import { cn } from "@/lib/utils";
 
 export interface FoodEditDialogProps {
   /** As it was when the dialog was opened. */
@@ -19,7 +20,7 @@ export interface FoodEditDialogProps {
   list: CheckedList;
   /** Why nothing can be saved right now (the list is being read, or couldn't be), or null. */
   blocked: string | null;
-  save: (id: string, patch: Record<string, unknown>) => Promise<void>;
+  save: (food: Food, patch: Record<string, unknown>) => Promise<void>;
   onClosed: () => void;
 }
 
@@ -49,7 +50,7 @@ export function FoodEditDialog({ food, admin, list, blocked, save, onClosed }: F
     setSaving(true);
     setFailure(null);
     try {
-      await save(food.id, result.patch);
+      await save(food, result.patch);
       setOpen(false);
     } catch (error) {
       setFailure(error instanceof Error ? error.message : "Unknown error");
@@ -119,7 +120,7 @@ function UnitsEditor({ food, rows, errors, onChange }: { food: Food; rows: UnitR
     onChange(rows.filter((_, at) => at !== i));
     setTimeout(() => list.current?.querySelector<HTMLElement>("button[data-add-unit]")?.focus());
   };
-  const change = (i: number, patch: Partial<UnitRow>) => onChange(rows.map((row, at) => (at === i ? changeUnit(row, patch, unit) : row)));
+  const change = (i: number, patch: Partial<UnitRow>) => onChange(rows.map((row, at) => (at === i ? { ...row, ...patch } : row)));
 
   return (
     <div ref={list} className="space-y-3">
@@ -138,9 +139,10 @@ function UnitsEditor({ food, rows, errors, onChange }: { food: Food; rows: UnitR
               </div>
             ))}
           </div>
-          <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
+          <div className={cn("grid grid-cols-2 gap-3", !mass && "sm:grid-cols-3")}>
             <NumberField label={mass ? `Amount in ${unit}` : `How many ${counted}`} suffix={mass ? unit : "×"} value={row.amount} onChange={(amount) => change(i, { amount })} error={errors[`units.${i}.amount`]} />
-            <NumberField label="Weight in g" suffix="g" value={row.grams} onChange={(grams) => change(i, { grams })} error={errors[`units.${i}.grams`]} />
+            {/* In grams the amount is the weight, and for ml no weight is asked. */}
+            {mass ? null : <NumberField label="Weight in g" suffix="g" value={row.grams} onChange={(grams) => change(i, { grams })} error={errors[`units.${i}.grams`]} />}
             <NumberField label="Step (optional)" suffix="×" value={row.step} placeholder="0.5" onChange={(step) => change(i, { step })} error={errors[`units.${i}.step`]} />
           </div>
           <Button type="button" variant="ghost" size="sm" className="min-h-11 text-danger sm:min-h-9" aria-label={`Remove unit ${row.label.trim() || i + 1}`} onClick={() => remove(i)}>

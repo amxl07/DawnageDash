@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { foodFromRow } from '../client/src/lib/nutrition/food-row';
 import {
-  actionsFor, baseWords, checkList, dietWord, filterCounts, filtersFor, flagWords, foodStatus, inView, sourceWords, unitWords, verifyBlock,
+  actionsFor, baseWords, checkList, dietWord, filterCounts, filtersFor, flagWords, foodStatus, inView, showAgain, sourceWords, unitWords, verifyBlock,
 } from '../client/src/lib/nutrition/food-page';
 
 const row = (over: Record<string, unknown> = {}) => ({
@@ -83,11 +83,11 @@ test('the filters, sorted by name; hidden rows only under “Hidden”, which on
   assert.deepEqual(names(COACH, 'verified'), ['Zucchini']);
   assert.deepEqual(names(COACH, 'mine'), ['Banana bread']);
   assert.deepEqual(names(COACH, 'fails'), ['Bad rice']);
-  assert.deepEqual(names(ADMIN, 'unverified'), ['apple', 'Bad rice', 'Banana bread', 'Their ladoo']);
+  assert.deepEqual(names(ADMIN, 'unverified'), ['apple', 'Banana bread', 'Their ladoo']);   // “Bad rice” says “Fails check”
   assert.deepEqual(names(ADMIN, 'hidden'), ['Old row']);
   assert.deepEqual(filtersFor(false).map((f) => f.label), ['All', 'Verified', 'Yours', 'Fails check']);
   assert.deepEqual(filtersFor(true).map((f) => f.label), ['All', 'Verified', 'Yours', 'Fails check', 'Unverified', 'Hidden']);
-  assert.deepEqual(filterCounts(checkList(LIST), COACH), { all: 5, verified: 1, mine: 1, fails: 1, unverified: 4, hidden: 0 });
+  assert.deepEqual(filterCounts(checkList(LIST), COACH), { all: 5, verified: 1, mine: 1, fails: 1, unverified: 3, hidden: 0 });
   assert.equal(filterCounts(checkList(LIST), ADMIN).hidden, 1);
 });
 
@@ -98,6 +98,22 @@ test('search looks in names and other names, and combines with the filter', () =
   assert.deepEqual(names(COACH, 'verified', 'ban'), []);
   assert.deepEqual(names(COACH, 'all', 'पोहा'), []);   // nothing to read in it: not “everything”
   assert.deepEqual(names(COACH, 'all', '   '), names(COACH, 'all'));
+});
+
+test('“Verified” holds only the foods whose chip says so', () => {
+  const list = checkList([food({ id: 'a', name: 'Good', verified: true }), food({ id: 'b', name: 'Wrong', verified: true, calories: 900 }), food({ id: 'c', name: 'Gap', verified: true, calories: null })]);
+  assert.deepEqual(inView(list, COACH, 'verified').map((f) => f.name), ['Good']);
+  assert.deepEqual(inView(list, COACH, 'fails').map((f) => f.name), ['Gap', 'Wrong']);
+  assert.equal(filterCounts(list, COACH).verified, 1);
+});
+
+test('showing a food again takes “verified” off when it no longer passes', () => {
+  const hidden = food({ verified: true, hidden: true });
+  assert.deepEqual(showAgain(hidden, checkList([hidden])), { patch: { hidden: false }, unverified: null });
+  assert.deepEqual(showAgain(hidden, checkList([hidden, food({ id: 'twin', verified: true })])),
+    { patch: { hidden: false, verified: false }, unverified: 'Another food has the same name.' });
+  const plain = food({ hidden: true });
+  assert.deepEqual(showAgain(plain, checkList([plain])), { patch: { hidden: false }, unverified: null });
 });
 
 test('5,000 foods: searching stays quick', () => {

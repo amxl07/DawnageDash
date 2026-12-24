@@ -15,7 +15,7 @@ import { useFoodAdmin } from "@/hooks/useFoodAdmin";
 import { useFoods } from "@/hooks/useFoods";
 import { useMediaQuery } from "@/hooks/useMediaQuery";
 import { toast } from "@/hooks/use-toast";
-import { checkList, filterCounts, filtersFor, inView, type FoodView } from "@/lib/nutrition/food-page";
+import { checkList, filterCounts, filtersFor, inView, showAgain, type FoodView } from "@/lib/nutrition/food-page";
 import { foodCredit } from "@/lib/nutrition/food-source";
 import { customFromQuery } from "@/lib/nutrition/search";
 import type { Food } from "@/lib/nutrition/types";
@@ -23,8 +23,8 @@ import { cn, userRole } from "@/lib/utils";
 
 const PAGE = 50;
 const NONE: Record<FoodView, string> = {
-  all: "The food list is empty.", verified: "No food is verified yet.", mine: "You haven't added a food yet.",
-  fails: "No food fails the check.", unverified: "No food is unverified.", hidden: "No food is hidden.",
+  all: "The food list is empty.", verified: "No food is marked Verified yet.", mine: "You haven't added a food yet.",
+  fails: "No food fails the check.", unverified: "No food is marked Unverified.", hidden: "No food is hidden.",
 };
 const count = (n: number) => n.toLocaleString("en-US");
 
@@ -69,15 +69,19 @@ export default function FoodListPage() {
 
   const add = (name: string) => { if (!blocked) setOpened({ action: "add", name, n: ++opening.current }); };
 
-  const write = async (what: string, request: () => Promise<void>) => {
+  const write = async (what: string, request: () => Promise<void>, done?: () => void) => {
     if (busy.current) return;
     busy.current = true;
     setWriting(true);
     setRefusal(null);
     try {
       await request();
+      done?.();
     } catch (error) {
-      setRefusal(`Couldn't ${what}: ${error instanceof Error ? error.message : "Unknown error"}`);
+      const message = error instanceof Error ? error.message : "Unknown error";
+      setRefusal(`Couldn't ${what}: ${message}`);
+      // The line is above the filters, out of sight from a row further down.
+      toast({ title: `Couldn't ${what}`, description: message, variant: "destructive" });
     } finally {
       busy.current = false;
       setWriting(false);
@@ -91,8 +95,17 @@ export default function FoodListPage() {
     focus.restore();
     if (blocked) return;
     if (action === "verify") void write(`verify ${food.name}`, () => changes.verify(food));
-    else void write(`${action === "hide" ? "hide" : "show"} ${food.name}`, () => changes.setHidden(food.id, action === "hide"));
+    else if (action === "hide") void write(`hide ${food.name}`, () => changes.setHidden(food.id, { hidden: true }));
+    else {
+      const { patch, unverified } = showAgain(food, list);
+      void write(`show ${food.name}`, () => changes.setHidden(food.id, patch), () => {
+        if (unverified) toast({ title: `${food.name} is shown again, no longer verified`, description: unverified });
+      });
+    }
   };
+  // A change that works, from a dialog too, puts an earlier refusal away.
+  const save = async (food: Food, patch: Record<string, unknown>) => { await changes.update(food, patch); setRefusal(null); };
+  const remove = async (id: string) => { await changes.remove(id); setRefusal(null); };
   const latest = useRef(act);
   latest.current = act;
   const onAction = useCallback((action: FoodAction, food: Food, opener: HTMLElement) => latest.current(action, food, opener), []);
@@ -112,16 +125,21 @@ export default function FoodListPage() {
         )}
       />
 
-      {failed ? (
-        <div role="alert" className={cn(CARD, "flex flex-wrap items-center justify-between gap-3 text-sm")}>
-          <span>
-            <span className="block font-display text-lg font-medium">{read.loaded ? "Couldn't load the food list again, so it may be out of date." : "Couldn't load the food list"}</span>
-            <span className="text-muted-foreground">{read.loaded ? "Nothing can be changed until it has been read." : "Check your connection and try again."}</span>
-          </span>
-          <Button type="button" variant="secondary" aria-label="Retry the food list" onClick={() => void refetch()}>Retry</Button>
+      {/* Why every row's buttons are dead stays in sight, however far down the list. The offsets undo the padding of <main>. */}
+      {failed || waits ? (
+        <div className="sticky -top-4 z-20 space-y-2 bg-background py-2 md:-top-6 xl:-top-8">
+          {failed ? (
+            <div role="alert" className={cn(CARD, "flex flex-wrap items-center justify-between gap-3 text-sm")}>
+              <span>
+                <span className="block font-display text-lg font-medium">{read.loaded ? "Couldn't load the food list again, so it may be out of date." : "Couldn't load the food list"}</span>
+                <span className="text-muted-foreground">{read.loaded ? "Nothing can be changed until it has been read." : "Check your connection and try again."}</span>
+              </span>
+              <Button type="button" variant="secondary" aria-label="Retry the food list" onClick={() => void refetch()}>Retry</Button>
+            </div>
+          ) : null}
+          {waits ? <p role="status" className="text-sm text-muted-foreground">{waits}</p> : null}
         </div>
       ) : null}
-      {waits ? <p role="status" className="text-sm text-muted-foreground">{waits}</p> : null}
       {refusal ? <p role="alert" className="rounded-md bg-danger-soft px-3 py-2.5 text-sm text-danger [overflow-wrap:anywhere]">{refusal}</p> : null}
 
       {!read.loaded ? (read.failed && !read.fetching ? null : <CardSkeleton label="Loading the food list" lines={8} />) : (
@@ -163,14 +181,14 @@ export default function FoodListPage() {
 
       {opened?.action === "add" ? (
         <CustomFoodDialog key={opened.n} addCustomFood={addCustomFood} initialName={opened.name}
-          onSaved={(food) => toast({ title: `${food.name} added to your foods` })}
+          onSaved={(food) => { setRefusal(null); toast({ title: `${food.name} added to your foods` }); }}
           onClose={() => { setOpened(null); addButton.current?.focus(); }} />
       ) : null}
       {opened?.action === "edit" ? (
-        <FoodEditDialog key={opened.n} food={opened.food} admin={admin} list={list} blocked={blocked} save={changes.update} onClosed={closed} />
+        <FoodEditDialog key={opened.n} food={opened.food} admin={admin} list={list} blocked={blocked} save={save} onClosed={closed} />
       ) : null}
       {opened?.action === "delete" ? (
-        <DeleteFoodDialog key={opened.n} food={opened.food} blocked={blocked} remove={changes.remove} onClosed={closed} />
+        <DeleteFoodDialog key={opened.n} food={opened.food} blocked={blocked} remove={remove} onClosed={closed} />
       ) : null}
     </div>
   );

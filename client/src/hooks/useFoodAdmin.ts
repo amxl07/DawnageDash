@@ -22,14 +22,23 @@ export function useFoodAdmin() {
   };
   const table = () => supabase.from('food_items');
 
+  /** A change that only goes through while the row still says what was read: someone else may have changed it since. */
+  const asRead = (food: Food, patch: Record<string, unknown>) => {
+    let request = table().update(patch).eq('id', food.id).eq('name', food.name).eq('verified', food.verified);
+    for (const key of ['calories', 'protein', 'carbs', 'fats'] as const) {
+      request = food.missing?.includes(key) ? request.is(key, null) : request.eq(key, food[key]);
+    }
+    request = food.missing?.includes('serving_size') ? request.or('serving_size.is.null,serving_size.lte.0') : request.eq('serving_size', food.serving_size);
+    return write(request.select(), CHANGED);
+  };
+
   return {
-    /** Only the columns that changed. */
-    update: (id: string, patch: Record<string, unknown>) => write(table().update(patch).eq('id', id).select()),
+    /** Only the columns that changed, to the food as the dialog was opened on it. */
+    update: (food: Food, patch: Record<string, unknown>) => asRead(food, patch),
     remove: (id: string) => write(table().delete().eq('id', id).select()),
-    /** Marks the food checked, only while its row still says what was checked: a coach may have changed it since. */
-    verify: (food: Food) => write(table().update({ verified: true }).eq('id', food.id).eq('name', food.name)
-      .eq('serving_size', food.serving_size).eq('calories', food.calories).eq('protein', food.protein).eq('carbs', food.carbs).eq('fats', food.fats)
-      .select(), CHANGED),
-    setHidden: (id: string, hidden: boolean) => write(table().update({ hidden }).eq('id', id).select()),
+    /** Marks the food checked. */
+    verify: (food: Food) => asRead(food, { verified: true }),
+    /** Hides or shows: `patch` holds `hidden`, and `verified: false` for a food that comes back unverified. */
+    setHidden: (id: string, patch: { hidden: boolean; verified?: false }) => write(table().update(patch).eq('id', id).select()),
   };
 }

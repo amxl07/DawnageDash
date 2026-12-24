@@ -5,7 +5,7 @@ import { useAuth } from '@/contexts/AuthContext';
 import { foodFromRow } from '@/lib/nutrition/food-row';
 import type { DietTag, Food, FoodPortion } from '@/lib/nutrition/types';
 
-const tenth = (v: number) => Math.round(v * 10) / 10;
+const hundredth = (v: number) => Math.round(v * 100) / 100;
 
 export interface CustomFoodInput {
   name: string;
@@ -56,7 +56,7 @@ export function useFoods({ fresh = false }: {
       serving_size: input.serving_size,
       serving_unit: input.serving_unit,
       calories: Math.round(input.calories),   // the column is an integer
-      protein: tenth(input.protein), carbs: tenth(input.carbs), fats: tenth(input.fats),
+      protein: hundredth(input.protein), carbs: hundredth(input.carbs), fats: hundredth(input.fats),
       diet_tag: input.diet_tag ?? null,
       aliases: input.aliases ?? [],
       portions: input.portions ?? [],
