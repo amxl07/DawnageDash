@@ -143,7 +143,7 @@ function SortableExerciseRow({
 
 export function WorkoutTemplateTable({ templateKey, canEdit, scope, coachId, canEditGlobal, onCloned }: WorkoutTemplateTableProps & { onCloned?: (key: WorkoutHierarchyKey) => void }) {
   const { toast } = useToast();
-  const { data: templateData, isLoading } = useWorkoutTemplateDetail(templateKey);
+  const { data: templateData, isError, isFetching, isPaused, refetch } = useWorkoutTemplateDetail(templateKey);
   const saveTemplate = useSaveWorkoutTemplate();
   const pushToGlobal = usePushWorkoutToGlobal();
   const assignToClients = useAssignWorkoutToClients();
@@ -307,10 +307,20 @@ export function WorkoutTemplateTable({ templateKey, canEdit, scope, coachId, can
     }
   };
 
-  if (isLoading) {
+  // Until this template has been read, `days` is empty or still holds the one shown before: assigning or saving that would replace a plan with it.
+  if (!templateData) {
     return (
       <Card className="flex items-center justify-center h-[calc(100vh-320px)]">
-        <Loader2 className="w-6 h-6 animate-spin text-muted-foreground" />
+        {isPaused ? (
+          <p role="status" className="text-sm text-muted-foreground">Waiting for a connection.</p>
+        ) : isError && !isFetching ? (
+          <div role="alert" className="flex flex-col items-center gap-3 px-4 text-center text-sm">
+            <p>Couldn't load this template.</p>
+            <Button variant="outline" size="sm" onClick={() => void refetch()}>Try again</Button>
+          </div>
+        ) : (
+          <Loader2 className="w-6 h-6 animate-spin text-muted-foreground" />
+        )}
       </Card>
     );
   }
