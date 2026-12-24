@@ -155,7 +155,15 @@ export const ROUTES: Route[] = [
       tables.daily_check_ins = tables.daily_check_ins.filter((c) => c.user_id !== ASHA_ID);
     },
   },
-  { name: '14-admin-business', path: '/admin/business', role: 'admin', waitFor: /Business|Revenue/i },
+  { name: '14-admin-business', path: '/admin/business', role: 'admin', waitFor: 'Zoya Ansari' },
+  {
+    name: '53-admin-payments', path: '/admin/business', role: 'admin', waitFor: 'Zoya Ansari',
+    before: async (page) => { await page.getByRole('tab', { name: 'Payments' }).click(); await expect(page.getByRole('main')).toContainText('asha.rao@'); },
+  },
+  {
+    name: '54-admin-commissions', path: '/admin/business', role: 'admin', waitFor: 'Zoya Ansari',
+    before: async (page) => { await page.getByRole('tab', { name: 'Commissions' }).click(); await expect(page.getByRole('main')).toContainText('All deals'); },
+  },
   { name: '15-admin-payouts', path: '/admin/payouts', role: 'admin', waitFor: /Payout/i },
   { name: '17-client-overview', path: `/clients/${ASHA_ID}/overview`, role: 'coach', waitFor: 'Week 9 of 26', data: overviewDesign, settleMs: 1800 },
   { name: '38-client-feedback', path: `/clients/${ASHA_ID}/feedback`, role: 'coach', waitFor: 'weekly check-ins', data: overviewDesign },
