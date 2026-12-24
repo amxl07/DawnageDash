@@ -135,7 +135,7 @@ export function PackageSelectDialog({
 
                 <div className="py-4 space-y-6">
                     <div className="space-y-3">
-                        <Label className="text-sm font-medium text-muted-foreground uppercase tracking-wide">Package Tier</Label>
+                        <Label className="text-xs font-semibold uppercase tracking-[0.4px] text-muted-foreground">Package Tier</Label>
                         <RadioGroup
                             value={selectedPackage}
                             onValueChange={(value) => setSelectedPackage(value as PackageType)}
@@ -145,21 +145,21 @@ export function PackageSelectDialog({
                             <Label
                                 htmlFor="elite"
                                 className={cn(
-                                    "flex items-center justify-between p-4 rounded-xl border-2 cursor-pointer transition-all hover:bg-muted/50",
+                                    "flex items-center justify-between p-4 rounded-md border-2 cursor-pointer transition-all hover:bg-secondary",
                                     selectedPackage === 'elite'
                                         ? "border-gold bg-gold/5"
-                                        : "border-muted"
+                                        : "border-border"
                                 )}
                             >
                                 <div className="flex items-center gap-3">
                                     <div className={cn(
                                         "p-2 rounded-full",
-                                        selectedPackage === 'elite' ? "bg-gold text-white" : "bg-muted text-muted-foreground"
+                                        selectedPackage === 'elite' ? "bg-gold text-background" : "bg-muted text-muted-foreground"
                                     )}>
                                         <Crown className="w-5 h-5" />
                                     </div>
                                     <div>
-                                        <div className="font-bold text-base">{PACKAGE_LABEL.elite}</div>
+                                        <div className="font-display text-base font-semibold">{PACKAGE_LABEL.elite}</div>
                                         <div className="text-xs text-muted-foreground">Full coaching suite + priority support</div>
                                     </div>
                                 </div>
@@ -170,46 +170,46 @@ export function PackageSelectDialog({
                             <Label
                                 htmlFor="standard"
                                 className={cn(
-                                    "flex items-center justify-between p-4 rounded-xl border-2 cursor-pointer transition-all hover:bg-muted/50",
+                                    "flex items-center justify-between p-4 rounded-md border-2 cursor-pointer transition-all hover:bg-secondary",
                                     selectedPackage === 'standard'
-                                        ? "border-blue-500 bg-blue-500/5"
-                                        : "border-muted"
+                                        ? "border-primary bg-primary/5"
+                                        : "border-border"
                                 )}
                             >
                                 <div className="flex items-center gap-3">
                                     <div className={cn(
                                         "p-2 rounded-full",
-                                        selectedPackage === 'standard' ? "bg-blue-500 text-white" : "bg-muted text-muted-foreground"
+                                        selectedPackage === 'standard' ? "bg-primary text-primary-foreground" : "bg-muted text-muted-foreground"
                                     )}>
                                         <Star className="w-5 h-5" />
                                     </div>
                                     <div>
-                                        <div className="font-bold text-base">{PACKAGE_LABEL.standard}</div>
+                                        <div className="font-display text-base font-semibold">{PACKAGE_LABEL.standard}</div>
                                         <div className="text-xs text-muted-foreground">Standard coaching + weekly check-ins</div>
                                     </div>
                                 </div>
-                                <RadioGroupItem value="standard" id="standard" className="text-blue-500 border-blue-500" />
+                                <RadioGroupItem value="standard" id="standard" />
                             </Label>
 
                             {/* Beginner Package */}
                             <Label
                                 htmlFor="beginner"
                                 className={cn(
-                                    "flex items-center justify-between p-4 rounded-xl border-2 cursor-pointer transition-all hover:bg-muted/50",
+                                    "flex items-center justify-between p-4 rounded-md border-2 cursor-pointer transition-all hover:bg-secondary",
                                     selectedPackage === 'beginner'
                                         ? "border-foreground/20 bg-muted"
-                                        : "border-muted"
+                                        : "border-border"
                                 )}
                             >
                                 <div className="flex items-center gap-3">
                                     <div className={cn(
                                         "p-2 rounded-full",
-                                        selectedPackage === 'beginner' ? "bg-sidebar-foreground text-sidebar-background" : "bg-muted text-muted-foreground"
+                                        selectedPackage === 'beginner' ? "bg-foreground text-background" : "bg-muted text-muted-foreground"
                                     )}>
                                         <Shield className="w-5 h-5" />
                                     </div>
                                     <div>
-                                        <div className="font-bold text-base">{PACKAGE_LABEL.beginner}</div>
+                                        <div className="font-display text-base font-semibold">{PACKAGE_LABEL.beginner}</div>
                                         <div className="text-xs text-muted-foreground">Access to plans + monthly review</div>
                                     </div>
                                 </div>
@@ -219,7 +219,7 @@ export function PackageSelectDialog({
                     </div>
 
                     <div className="space-y-3">
-                        <Label className="text-sm font-medium text-muted-foreground uppercase tracking-wide">Duration</Label>
+                        <Label className="text-xs font-semibold uppercase tracking-[0.4px] text-muted-foreground">Duration</Label>
                         <RadioGroup
                             value={selectedDuration.toString()}
                             onValueChange={(value) => setSelectedDuration(parseInt(value))}
@@ -228,14 +228,14 @@ export function PackageSelectDialog({
                             <Label
                                 htmlFor="duration-3"
                                 className={cn(
-                                    "flex items-center justify-center p-4 rounded-xl border-2 cursor-pointer transition-all hover:bg-muted/50",
+                                    "flex items-center justify-center p-4 rounded-md border-2 cursor-pointer transition-all hover:bg-secondary",
                                     selectedDuration === 3
                                         ? "border-primary bg-primary/5"
-                                        : "border-muted"
+                                        : "border-border"
                                 )}
                             >
                                 <div className="text-center">
-                                    <div className="font-bold text-lg">3 Months</div>
+                                    <div className="font-display text-lg font-semibold">3 Months</div>
                                     <RadioGroupItem value="3" id="duration-3" className="sr-only" />
                                 </div>
                             </Label>
@@ -243,14 +243,14 @@ export function PackageSelectDialog({
                             <Label
                                 htmlFor="duration-6"
                                 className={cn(
-                                    "flex items-center justify-center p-4 rounded-xl border-2 cursor-pointer transition-all hover:bg-muted/50",
+                                    "flex items-center justify-center p-4 rounded-md border-2 cursor-pointer transition-all hover:bg-secondary",
                                     selectedDuration === 6
                                         ? "border-primary bg-primary/5"
-                                        : "border-muted"
+                                        : "border-border"
                                 )}
                             >
                                 <div className="text-center">
-                                    <div className="font-bold text-lg">6 Months</div>
+                                    <div className="font-display text-lg font-semibold">6 Months</div>
                                     <RadioGroupItem value="6" id="duration-6" className="sr-only" />
                                 </div>
                             </Label>
@@ -258,14 +258,14 @@ export function PackageSelectDialog({
                                 <Label
                                     htmlFor="duration-other"
                                     className={cn(
-                                        "flex items-center justify-center p-4 rounded-xl border-2 cursor-pointer transition-all hover:bg-muted/50",
+                                        "flex items-center justify-center p-4 rounded-md border-2 cursor-pointer transition-all hover:bg-secondary",
                                         selectedDuration === otherDuration
                                             ? "border-primary bg-primary/5"
-                                            : "border-muted"
+                                            : "border-border"
                                     )}
                                 >
                                     <div className="text-center">
-                                        <div className="font-bold text-lg">{otherDuration} {otherDuration === 1 ? 'Month' : 'Months'}</div>
+                                        <div className="font-display text-lg font-semibold">{otherDuration} {otherDuration === 1 ? 'Month' : 'Months'}</div>
                                         <RadioGroupItem value={String(otherDuration)} id="duration-other" className="sr-only" />
                                     </div>
                                 </Label>
@@ -276,7 +276,7 @@ export function PackageSelectDialog({
                     {/* Start Date - not asked when claiming */}
                     {mode !== 'claim' && (
                         <div className="space-y-3">
-                            <Label className="text-sm font-medium text-muted-foreground uppercase tracking-wide">{mode === 'renew' ? 'Start Date' : 'Start Date (Optional)'}</Label>
+                            <Label className="text-xs font-semibold uppercase tracking-[0.4px] text-muted-foreground">{mode === 'renew' ? 'Start Date' : 'Start Date (Optional)'}</Label>
                             <div className="flex gap-2">
                                 <input
                                     type="text"
@@ -284,7 +284,7 @@ export function PackageSelectDialog({
                                     value={dateInputValue}
                                     onChange={handleDateInputChange}
                                     onBlur={handleDateInputBlur}
-                                    className="flex-1 p-3 rounded-xl border-2 border-muted bg-background text-foreground focus:border-primary focus:outline-none transition-all font-mono"
+                                    className="min-w-0 flex-1 rounded-md border border-input bg-sunken p-3 font-mono text-foreground shadow-sunken focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
                                 />
                                 <Popover>
                                     <PopoverTrigger asChild>
