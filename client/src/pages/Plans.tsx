@@ -518,8 +518,6 @@ export default function Plans({ section }: { section?: 'training' } = {}) {
         description: `Plan copied to ${targetClientIds.length} client${targetClientIds.length > 1 ? 's' : ''} successfully.`,
       });
 
-      queryClient.invalidateQueries({ queryKey: ['workoutPlans'] });
-      queryClient.invalidateQueries({ queryKey: ['userProfile'] }); // what the others follow now
     } catch (error: any) {
       toast({
         title: "Error",
@@ -527,6 +525,10 @@ export default function Plans({ section }: { section?: 'training' } = {}) {
         variant: "destructive",
       });
       throw error; // Re-throw so dialog knows it failed
+    } finally {
+      // Some may be written even when one failed.
+      queryClient.invalidateQueries({ queryKey: ['workoutPlans'] });
+      queryClient.invalidateQueries({ queryKey: ['userProfile'] }); // what the others follow now
     }
   });
 
@@ -658,6 +660,8 @@ export default function Plans({ section }: { section?: 'training' } = {}) {
           {(isCoach || isAdmin) && workoutPlans[0]?.from ? <p className="text-sm text-muted-foreground">{workoutPlans[0].from}</p> : null}
           {/* EditableWorkoutPlan now uses AuthContext internally for user ID */}
           <EditableWorkoutPlan
+            // Another client or choice starts a new editor, so that typed days can't be saved under it.
+            key={[targetUserId, level, workoutType, subCategory, daysPerWeek].join('|')}
             initialPlan={workoutPlans.length > 0 ? workoutPlans : defaultWorkoutPlan}
             level={level}
             workoutType={workoutType as WorkoutType}

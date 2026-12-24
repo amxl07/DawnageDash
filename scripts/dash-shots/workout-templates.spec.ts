@@ -208,6 +208,36 @@ test('a new template with the name and choice of one that is gone opens empty, r
   await expect(page.getByRole('status', { name: 'Loading the template' })).toHaveCount(0);
 });
 
+test('a day saved twice in one template: the editor and Assign take the newer row, as the Training tab does', async ({ page }) => {
+  coach.allow('workout_plans', 'users');
+  const first = own('Riya full body')[0];
+  // Saved later, and its id is the lower one.
+  coach.tables.workout_templates = [...coach.tables.workout_templates, { ...first, id: '00000000-0000-4000-0000-000000000001', focus: 'Saved later', created_at: '2026-12-01T09:00:00+00:00' }];
+  await page.goto('/coach/templates');
+  await open(page, 'Riya full body');
+  await expect(day(page, 1)).toContainText('Saved later');
+  await assign(page, 'Priya Nair');
+  await toasted(page, 'Assigned to 1 client');
+  expect((coach.writes.find((w) => w.table === 'workout_plans' && w.method === 'POST')!.body as Row[])[0].focus).toBe('Saved later');
+});
+
+test('a copy under a name already taken for this choice writes nothing and says so', async ({ page }) => {
+  coach.allow('workout_templates');
+  addShared();
+  await page.goto('/coach/templates');
+  await showShared(page);
+  await open(page, 'Gym starter');
+  await copy(page, 'Gym starter (Copy)');
+  await toasted(page, 'Copied to your templates');
+  await showShared(page);
+  await open(page, 'Gym starter');
+  const written = coach.writes.length;
+  await copy(page, 'Gym starter (Copy)');
+  await expect(page.getByText('You already have a template called “Gym starter (Copy)” for this choice. Choose another name.', { exact: true })).toBeVisible();
+  await expect(page.getByRole('dialog').getByRole('textbox', { name: 'Template name' })).toHaveValue('Gym starter (Copy)');
+  expect(coach.writes).toHaveLength(written);
+});
+
 test('what is typed while a save is on its way stays, and stays unsaved', async ({ page }) => {
   coach.allow('workout_templates');
   let release = () => {};

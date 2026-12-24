@@ -1,6 +1,7 @@
 import { userRole } from "@/lib/utils";
 import { useQuery, useMutation, useQueryClient, type QueryClient } from "@tanstack/react-query";
 import { supabase } from "@/lib/supabase";
+import { pickTemplate } from '@/lib/workout-templates';
 import { whileGoing } from "@/lib/work-going";
 import { useAuth } from "@/contexts/AuthContext";
 import type { Level } from "@/lib/workout-constants";
@@ -201,17 +202,8 @@ export function useWorkoutTemplateDetail(key: WorkoutHierarchyKey | null) {
       const { data, error } = await query.order('day_number', { ascending: true });
       if (error) throw error;
 
-      // Deduplicate by day_number (keep latest)
-      const seen = new Map<number, any>();
-      for (const row of data || []) {
-        const existing = seen.get(row.day_number);
-        if (!existing || row.id > existing.id) {
-          seen.set(row.day_number, row);
-        }
-      }
-
-      return Array.from(seen.values())
-        .sort((a, b) => a.day_number - b.day_number)
+      // One row per day, as the Training tab picks them.
+      return pickTemplate<any>(data || []).days
         .map(plan => {
           const exercises = plan.exercises ? JSON.parse(plan.exercises) : [];
           return {
@@ -468,6 +460,19 @@ export function useCloneWorkoutToMine() {
       const { data, error: fetchError } = await query;
       if (fetchError) throw fetchError;
       if (!data || data.length === 0) throw new Error('No template data found to clone');
+
+      // Rows added under a name that is taken would double that template.
+      let taken = supabase
+        .from('workout_templates')
+        .select('id')
+        .eq('coach_id', targetCoachId)
+        .eq('level', sourceKey.level)
+        .eq('workout_type', sourceKey.workoutType)
+        .eq('days_per_week', sourceKey.daysPerWeek);
+      taken = addTemplateNameFilter(addSubCategoryFilter(taken, sourceKey.subCategory), newName);
+      const { data: there, error: takenError } = await taken.limit(1);
+      if (takenError) throw takenError;
+      if (there?.length) throw new Error(`You already have a template called “${newName}” for this choice. Choose another name.`);
 
       // Insert as personal template with new name
       const clonedRows = data.map(({ id, coach_id, created_at, updated_at, template_name, ...rest }) => ({

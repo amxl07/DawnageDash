@@ -287,6 +287,15 @@ export const ROUTES: Route[] = [
     },
   },
   {
+    name: '67-client-training-template', path: `/clients/${ASHA_ID}/training`, role: 'coach', waitFor: 'From your template',
+    // She follows a choice she has no days of her own for, and the coach has two templates for it.
+    data: (tables) => {
+      tables.users = tables.users.map((u) => (u.id === ASHA_ID ? { ...u, active_workout_plan: JSON.stringify({ level: 'Intermediate', workoutType: 'GYM_WORKOUT', subCategory: '', daysPerWeek: 4 }) } : u));
+      tables.workout_templates = [...tables.workout_templates, ...tables.workout_templates.filter((r) => r.template_name === 'Riya upper lower')
+        .map((r) => ({ ...r, id: `older-${r.day_number}`, template_name: 'Riya older split', created_at: '2026-09-01T09:00:00+00:00' }))];
+    },
+  },
+  {
     name: '48-client-assessment', path: `/clients/${ASHA_ID}/profile`, role: 'coach', waitFor: /Asha Rao/,
     before: async (page) => { await page.getByRole('tab', { name: 'Assessment', exact: true }).click(); await expect(page.getByRole('button', { name: /^About you/ })).toBeVisible(); },
   },

@@ -227,6 +227,9 @@ export function EditableWorkoutPlan({
 
 
   useEffect(() => {
+    // What is being typed is never replaced by a read; "Cancel" shows the latest. `isEditing` is left out of the dependencies on
+    // purpose: with it, ending an edit would put the plan from before the save back until the new read arrives.
+    if (isEditing) return;
     const sorted = [...initialPlan]
       .map(day => ({
         ...day,

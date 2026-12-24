@@ -1,6 +1,6 @@
 /** A client's Training tab: the plan, the notes and the logged workouts, what a coach can do with them, what fails, and the client's own page. */
 import { expect, test, type Page } from '@playwright/test';
-import { ASHA_ID, COACH_ID, NOW, PRIYA_ID, authSession } from './fixtures';
+import { ADMIN_ID, ASHA_ID, COACH_ID, NOW, PRIYA_ID, authSession } from './fixtures';
 import { coachPage } from './meal-page';
 import { FAKE_SUPABASE } from './fake-supabase';
 
@@ -474,4 +474,156 @@ test('a copied plan is what the other client’s tab says they follow', async ({
   await expect(plan(page).getByRole('combobox', { name: 'Level' })).toContainText('Beginner');
   await expect(plan(page).getByText('Current plan')).toBeVisible();
   await expect(plan(page)).not.toContainText('follows');
+});
+
+const exerciseName = (page: Page) => day(page, 1).getByRole('textbox', { name: 'Exercise name' }).first();
+const editFirstName = async (page: Page, value: string) => {
+  await page.getByTestId('button-edit-plan').click();
+  await openDay(page, 1);
+  await exerciseName(page).fill(value);
+};
+const planFor4 = { level: 'Intermediate', workoutType: 'GYM_WORKOUT', subCategory: '', daysPerWeek: 4 };
+/** Another moment: days read again get new ids where the exercises have none. */
+const later = (page: Page) => page.clock.setFixedTime(new Date(NOW.getTime() + 60_000));
+/** A copy goes to these clients. */
+const copyTo = async (page: Page, ...who: string[]) => {
+  await plan(page).getByRole('button', { name: 'Copy to another client' }).click();
+  const dialog = page.getByRole('dialog');
+  for (const name of who) await dialog.getByRole('checkbox', { name }).click();
+  await dialog.getByRole('button', { name: /^Copy to \d/ }).click();
+};
+const withoutIds = () => {
+  coach.tables.workout_plans = coach.tables.workout_plans.map((r) => ({ ...r, exercises: JSON.stringify((JSON.parse(r.exercises as string) as { id?: string }[]).map(({ id, ...rest }) => rest)) }));
+};
+
+test('a template edited and not saved: “Confirm plan” keeps what was typed, and “Save plan” saves it for this choice', async ({ page }) => {
+  coach.allow('users', 'workout_plans');
+  await page.goto(tab);
+  await another(page);
+  await editFirstName(page, 'Box squat');
+  await confirmPlan(page).click();
+  await expect(plan(page).getByText('Current plan')).toBeVisible();
+  await page.waitForLoadState('networkidle');   // the copied days have been read
+  await expect(exerciseName(page)).toHaveValue('Box squat');
+  await expect(page.getByTestId('button-save-plan')).toBeVisible();
+  const before = coach.writes.length;
+  await page.getByTestId('button-save-plan').click();
+  await expect(page.getByTestId('button-edit-plan')).toBeVisible();
+  expect(written().slice(before)).toEqual(['DELETE workout_plans', 'POST workout_plans']);
+  const rows = coach.writes.at(-1)!.body as Record<string, unknown>[];
+  const copied = coach.writes[before - 1].body as Record<string, unknown>[];   // what Confirm wrote
+  expect(rows.map(({ exercises, ...rest }) => rest)).toEqual(copied.map(({ exercises, ...rest }) => ({ ...rest, sub_category: null })));
+  expect(names(rows)).toEqual(names(copied).map((list, d) => (d ? list : ['Box squat', ...list.slice(1)])));
+  expect(rows[0]).toMatchObject({ user_id: ASHA_ID, level: 'Intermediate', workout_type: 'GYM_WORKOUT', days_per_week: 4 });
+  await page.waitForLoadState('networkidle');   // the saved days are read, and shown closed
+  await openDay(page, 1);
+  await expect(day(page, 1)).toContainText('Box squat');
+});
+
+test('after “Save plan” the days read again are shown, and “Cancel” shows them too', async ({ page }) => {
+  coach.allow('workout_plans');
+  await page.goto(tab);
+  await editFirstName(page, 'Box squat');
+  await page.getByTestId('button-save-plan').click();
+  await expect(page.getByTestId('button-edit-plan')).toBeVisible();
+  await page.waitForLoadState('networkidle');
+  await editFirstName(page, 'Front squat');
+  await page.getByTestId('button-cancel-edit').click();
+  await expect(day(page, 1)).toContainText('Box squat');   // the day stays open
+  await expect(day(page, 1)).not.toContainText('Front squat');
+});
+
+test('“Cancel” after a confirm during an edit shows the confirmed days', async ({ page }) => {
+  coach.allow('users', 'workout_plans');
+  await page.goto(tab);
+  await another(page);
+  await editFirstName(page, 'Box squat');
+  await confirmPlan(page).click();
+  await expect(plan(page).getByText('Current plan')).toBeVisible();
+  await page.waitForLoadState('networkidle');
+  await expect(exerciseName(page)).toHaveValue('Box squat');
+  await page.getByTestId('button-cancel-edit').click();
+  await openDay(page, 1);
+  await expect(day(page, 1)).toContainText('Leg press');
+  await expect(day(page, 1)).not.toContainText('Box squat');
+});
+
+test('a plan being edited stays as typed when it is copied to another client', async ({ page }) => {
+  coach.allow('users', 'workout_plans');
+  withoutIds();
+  await page.goto(tab);
+  await editFirstName(page, 'Box squat');
+  await later(page);
+  await copyTo(page, 'Priya Nair');
+  await expect(page.getByText('Workout plan copied', { exact: true })).toBeVisible();
+  await page.waitForLoadState('networkidle');
+  await expect(exerciseName(page)).toHaveValue('Box squat');
+});
+
+test('another choice or client during an edit starts fresh: their days, nothing typed', async ({ page }) => {
+  const go = (id: string) => page.evaluate((to) => window.history.pushState({}, '', to), `/clients/${id}/training`);
+  const five = () => pick(page, 'Days per week', '5 days');
+  const fresh = async () => {
+    await expect(page.getByTestId('button-edit-plan')).toBeVisible();
+    await expect(page.getByTestId('button-save-plan')).toHaveCount(0);
+    await expect(plan(page)).not.toContainText('Box squat');
+  };
+  // Priya follows the same choice as the one typed into below. Both are read once first, so that going back to them is at once.
+  coach.tables.users = coach.tables.users.map((u) => (u.id === PRIYA_ID ? { ...u, active_workout_plan: JSON.stringify(planFor4) } : u));
+  await page.goto(`/clients/${PRIYA_ID}/training`);
+  await expect(day(page, 4)).toBeVisible();
+  await go(ASHA_ID);
+  await expect(page.getByRole('heading', { level: 1 })).toContainText('Asha');
+  await another(page);
+  await expect(day(page, 4)).toBeVisible();
+  await five();
+  await expect(day(page, 5)).toBeVisible();
+  await pick(page, 'Days per week', '4 days');
+  await editFirstName(page, 'Box squat');
+  await five();   // only the days change, so nothing else takes the editor down
+  await expect(day(page, 5)).toBeVisible();
+  await fresh();
+  await pick(page, 'Days per week', '4 days');
+  await editFirstName(page, 'Box squat');
+  await go(PRIYA_ID);
+  await expect(page.getByRole('heading', { level: 1 })).toContainText('Priya');
+  await expect(day(page, 4)).toBeVisible();
+  await fresh();
+});
+
+test('a copy that failed part way: those who got the plan show it', async ({ page }) => {
+  coach.allow('users', 'workout_plans');
+  coach.tables.users = coach.tables.users.map((u) => (u.id === PRIYA_ID ? { ...u, active_workout_plan: JSON.stringify(planFor4) } : u));
+  const go = (id: string) => page.evaluate((to) => window.history.pushState({}, '', to), `/clients/${id}/training`);
+  const neha = coach.tables.users.find((u) => u.full_name === 'Neha Kapoor')!;
+  await page.route(`${FAKE_SUPABASE}/rest/v1/users?id=eq.${neha.id}`, (route) => (route.request().method() !== 'PATCH' ? route.fallback()
+    : route.fulfill({ status: 500, headers: { 'access-control-allow-origin': '*' }, contentType: 'application/json', body: '{"message":"boom"}' })));
+  await page.goto(`/clients/${PRIYA_ID}/training`);
+  await expect(plan(page).getByRole('combobox', { name: 'Level' })).toContainText('Intermediate');
+  await go(ASHA_ID);
+  // The dialog is told of the failure by a rejection it doesn't catch; that is as it was, and not what this test is about.
+  await page.evaluate(() => window.addEventListener('unhandledrejection', (e) => e.preventDefault()));
+  await copyTo(page, 'Priya Nair', 'Neha Kapoor');
+  await expect(page.getByText('boom', { exact: true })).toBeVisible();
+  await page.keyboard.press('Escape');
+  await go(PRIYA_ID);
+  await expect(page.getByRole('heading', { level: 1 })).toContainText('Priya');
+  await expect(plan(page).getByRole('combobox', { name: 'Level' })).toContainText('Beginner');
+});
+
+test('an admin viewing as the coach: the coach’s own template comes first, and the line says which', async ({ page }) => {
+  coach.tables.workout_templates = [
+    ...templateRows('Coach split', COACH_ID, '2026-10-01T09:00:00+00:00', [31, 32, 33, 34]),
+    ...templateRows('Gym starter', null, '2026-12-01T09:00:00+00:00', [41, 42, 43, 44]),
+  ];
+  coach.tables.users = coach.tables.users.map((u) => (u.id === ASHA_ID ? { ...u, active_workout_plan: JSON.stringify(planFor4) } : u));
+  await page.addInitScript((id) => sessionStorage.setItem('dawnage_viewed_coach_id', id), COACH_ID);
+  await page.addInitScript((id) => {
+    const stored = JSON.parse(localStorage.getItem('sb-preview-auth-token')!);
+    stored.user = { ...stored.user, id, app_metadata: { ...stored.user.app_metadata, role: 'admin' }, user_metadata: { ...stored.user.user_metadata, role: 'admin' } };
+    localStorage.setItem('sb-preview-auth-token', JSON.stringify(stored));
+  }, ADMIN_ID);
+  await page.goto(tab);
+  await expect(day(page, 1)).toContainText('Coach split 1');
+  await expect(plan(page).getByText('From your template “Coach split”.', { exact: true })).toBeVisible();
 });
