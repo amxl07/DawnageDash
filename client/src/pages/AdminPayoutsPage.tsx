@@ -1,18 +1,13 @@
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { useMemo, useState } from "react";
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
-import { Badge } from "@/components/ui/badge";
+import { MoneyChip, MoneyList, ReadGate, StaleReads, upToDate, useReturnFocus, type NamedRead } from "@/components/admin/money";
+import { Tile } from "@/components/admin/reads";
+import { SearchBox } from "@/components/admin/table";
+import { PageHeader } from "@/components/dash/PageHeader";
+import { StatusChip } from "@/components/dash/StatusChip";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import {
-  Table,
-  TableBody,
-  TableCell,
-  TableHead,
-  TableHeader,
-  TableRow,
-} from "@/components/ui/table";
 import {
   Dialog,
   DialogContent,
@@ -29,18 +24,10 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
-import {
-  IndianRupee,
-  CircleCheck,
-  Clock,
-  ChevronLeft,
-  ChevronRight,
-  Search,
-  Wallet,
-  AlertTriangle,
-} from "lucide-react";
+import { ChevronLeft, ChevronRight, AlertTriangle } from "lucide-react";
 import { useToast } from "@/hooks/use-toast";
 import { fetchAllCoaches, fetchAllClients, fetchCoachClientHistory } from "@/lib/admin-utils";
+import { dueWords, dateWords, methodWords, periodWords, rupees, rupeesExact } from "@/lib/admin-money";
 import {
   fetchCoachCommissions,
   fetchClientPayments,
@@ -56,65 +43,33 @@ const MONTH_NAMES = [
   "July", "August", "September", "October", "November", "December",
 ];
 
-function formatCurrency(amount: number) {
-  return new Intl.NumberFormat("en-IN", {
-    style: "currency",
-    currency: "INR",
-    maximumFractionDigits: 0,
-  }).format(amount);
-}
+const countOf = (n: number, one: string) => `${n} ${one}${n === 1 ? "" : "s"}`;
 
-function getPayoutStatusBadge(status: string) {
-  switch (status) {
-    case "paid":
-      return <Badge className="bg-green-500/15 text-green-600 border-green-500/30"><CircleCheck className="w-3 h-3 mr-1" />Paid</Badge>;
-    case "pending":
-    default:
-      return <Badge className="bg-yellow-500/15 text-yellow-600 border-yellow-500/30"><Clock className="w-3 h-3 mr-1" />Pending</Badge>;
-  }
-}
-
+/** What the month's figures had to assume or leave out. */
 function WarningsBanner({ warnings }: { warnings: PayoutWarnings }) {
-  const hasWarnings =
-    warnings.clientsWithoutHistory.length > 0 ||
-    warnings.clientsWithoutPackageDuration.length > 0;
-
-  if (!hasWarnings) return null;
+  const { clientsWithoutHistory: assumed, clientsWithoutPackageDuration: left } = warnings;
+  if (!assumed.length && !left.length) return null;
 
   return (
-    <Card className="border-yellow-500/50 bg-yellow-500/5">
-      <CardContent className="py-3 px-4">
-        <div className="flex items-start gap-2">
-          <AlertTriangle className="w-4 h-4 text-yellow-600 mt-0.5 shrink-0" />
-          <div className="space-y-1 text-sm">
-            {warnings.clientsWithoutHistory.length > 0 && (
-              <p>
-                <span className="font-medium text-yellow-700">
-                  {warnings.clientsWithoutHistory.length} client(s) without assignment history
-                </span>
-                <span className="text-muted-foreground"> (using current coach as fallback): </span>
-                <span className="text-muted-foreground">{warnings.clientsWithoutHistory.join(", ")}</span>
-              </p>
-            )}
-            {warnings.clientsWithoutPackageDuration.length > 0 && (
-              <p>
-                <span className="font-medium text-red-600">
-                  {warnings.clientsWithoutPackageDuration.length} client(s) missing package duration
-                </span>
-                <span className="text-muted-foreground"> (skipped from calculation): </span>
-                <span className="text-muted-foreground">{warnings.clientsWithoutPackageDuration.join(", ")}</span>
-              </p>
-            )}
-          </div>
-        </div>
-      </CardContent>
-    </Card>
+    <div role="note" aria-label="Check before paying" className="flex items-start gap-3 rounded-lg bg-warning-soft p-4 text-sm text-foreground">
+      <AlertTriangle aria-hidden className="mt-0.5 h-4 w-4 shrink-0 text-warning" />
+      <div className="min-w-0 space-y-1 [overflow-wrap:anywhere]">
+        <p className="font-semibold text-warning">Check before paying</p>
+        {assumed.length > 0 && (
+          <p>{countOf(assumed.length, "client")} without assignment history (their current coach is assumed): {assumed.join(", ")}</p>
+        )}
+        {left.length > 0 && (
+          <p>{countOf(left.length, "client")} missing package duration (left out of these figures): {left.join(", ")}</p>
+        )}
+      </div>
+    </div>
   );
 }
 
 export default function AdminPayoutsPage() {
   const { toast } = useToast();
   const queryClient = useQueryClient();
+  const returns = useReturnFocus();
 
   const now = new Date();
   const [selectedMonth, setSelectedMonth] = useState(now.getMonth() + 1); // 1-12
@@ -132,14 +87,32 @@ export default function AdminPayoutsPage() {
   const [payoutAmountOverride, setPayoutAmountOverride] = useState("");
 
   // ---- Data fetching ----
-  const { data: coaches = [] } = useQuery({ queryKey: ["admin-coaches"], queryFn: fetchAllCoaches });
-  const { data: clients = [] } = useQuery({ queryKey: ["admin-all-clients"], queryFn: fetchAllClients });
-  const { data: commissions = [] } = useQuery({ queryKey: ["admin-commissions"], queryFn: fetchCoachCommissions });
-  const { data: payments = [] } = useQuery({ queryKey: ["admin-payments"], queryFn: fetchClientPayments });
-  const { data: history = [], isLoading: historyLoading } = useQuery({ queryKey: ["admin-coach-history"], queryFn: fetchCoachClientHistory });
-  const { data: allPayouts = [], isLoading: payoutsLoading } = useQuery({ queryKey: ["admin-payouts"], queryFn: fetchCoachPayouts });
+  const coachesRead = useQuery({ queryKey: ["admin-coaches"], queryFn: fetchAllCoaches });
+  const clientsRead = useQuery({ queryKey: ["admin-all-clients"], queryFn: fetchAllClients });
+  const commissionsRead = useQuery({ queryKey: ["admin-commissions"], queryFn: fetchCoachCommissions });
+  const paymentsRead = useQuery({ queryKey: ["admin-payments"], queryFn: fetchClientPayments });
+  const historyRead = useQuery({ queryKey: ["admin-coach-history"], queryFn: fetchCoachClientHistory });
+  const payoutsRead = useQuery({ queryKey: ["admin-payouts"], queryFn: fetchCoachPayouts });
 
-  const isLoading = historyLoading || payoutsLoading;
+  const { data: coaches = [] } = coachesRead;
+  const { data: clients = [] } = clientsRead;
+  const { data: commissions = [] } = commissionsRead;
+  const { data: payments = [] } = paymentsRead;
+  const { data: history = [] } = historyRead;
+  const { data: allPayouts = [] } = payoutsRead;
+
+  const reads = {
+    coaches: { what: "coaches", read: coachesRead },
+    clients: { what: "clients", read: clientsRead },
+    commissions: { what: "commissions", read: commissionsRead },
+    payments: { what: "payments", read: paymentsRead },
+    history: { what: "coach history", read: historyRead },
+    payouts: { what: "payouts", read: payoutsRead },
+  } satisfies Record<string, NamedRead>;
+  const monthReads = Object.values(reads);
+  const historyReads = [reads.coaches, reads.payouts];
+  const figures = monthReads.map((r) => r.read);
+  const canRecord = upToDate(monthReads);
 
   // ---- Computed data ----
   const { results: monthlyPayouts, warnings } = useMemo(
@@ -282,34 +255,41 @@ export default function AdminPayoutsPage() {
     (m) => selectedYear < now.getFullYear() || m.value <= now.getMonth() + 1,
   );
 
-  if (isLoading) {
+  const paidCount = payoutsForMonth.filter((p: any) => p.status === "paid").length;
+  const period = periodWords(selectedMonth, selectedYear);
+  const earning = coachPayoutRows.filter((r) => r.commissionEarned > 0).length;
+  const coachesWithEarnings = `${earning} ${earning === 1 ? "coach" : "coaches"} with earnings`;
+  const tabClass = "min-h-11 sm:min-h-9";
+
+  const payoutState = (row: any) => {
+    const record = row.payoutRecord;
+    if (!record && row.commissionEarned === 0) return <StatusChip tone="neutral" label="Nothing due" />;
     return (
-      <div className="flex items-center justify-center h-64">
-        <div className="w-8 h-8 border-4 border-primary border-t-transparent rounded-full animate-spin" />
-      </div>
+      <>
+        <MoneyChip status={row.status} />
+        {row.status === "paid" && record && (
+          <span className="mt-1 block text-xs text-muted-foreground">
+            {rupeesExact(parseFloat(record.commission_amount || 0))} &middot; {methodWords(record.payment_method)} &middot; {dateWords(record.payment_date)}
+          </span>
+        )}
+      </>
     );
-  }
+  };
 
   return (
     <div className="space-y-6">
-      <div>
-        <h1 className="text-2xl font-bold tracking-tight">Coach Payouts</h1>
-        <p className="text-muted-foreground">
-          Monthly coach commission payouts — payout for {MONTH_NAMES[selectedMonth - 1]} is due by{" "}
-          {MONTH_NAMES[selectedMonth % 12]} 4th, {selectedMonth === 12 ? selectedYear + 1 : selectedYear}
-        </p>
-      </div>
+      <PageHeader title="Payouts" subtitle={`Payout for ${period} is due by ${dueWords(selectedMonth, selectedYear)}`} />
+      <StaleReads reads={monthReads} />
 
-      {/* Warnings Banner */}
-      <WarningsBanner warnings={warnings} />
+      {canRecord && <WarningsBanner warnings={warnings} />}
 
       {/* Month/Year Selector */}
       <div className="flex items-center gap-2">
-        <Button variant="outline" size="icon" onClick={handlePrevMonth}>
-          <ChevronLeft className="w-4 h-4" />
+        <Button type="button" variant="secondary" size="icon" className="shrink-0" onClick={handlePrevMonth} aria-label="Previous month">
+          <ChevronLeft aria-hidden />
         </Button>
         <Select value={String(selectedMonth)} onValueChange={(v) => setSelectedMonth(Number(v))}>
-          <SelectTrigger className="w-[140px]">
+          <SelectTrigger aria-label="Month" className="w-[140px] rounded-full">
             <SelectValue />
           </SelectTrigger>
           <SelectContent>
@@ -321,7 +301,7 @@ export default function AdminPayoutsPage() {
           </SelectContent>
         </Select>
         <Select value={String(selectedYear)} onValueChange={(v) => setSelectedYear(Number(v))}>
-          <SelectTrigger className="w-[100px]">
+          <SelectTrigger aria-label="Year" className="w-[100px] rounded-full">
             <SelectValue />
           </SelectTrigger>
           <SelectContent>
@@ -332,147 +312,69 @@ export default function AdminPayoutsPage() {
             ))}
           </SelectContent>
         </Select>
-        <Button variant="outline" size="icon" onClick={handleNextMonth} disabled={isCurrentMonth}>
-          <ChevronRight className="w-4 h-4" />
+        <Button type="button" variant="secondary" size="icon" className="shrink-0" onClick={handleNextMonth} disabled={isCurrentMonth} aria-label="Next month">
+          <ChevronRight aria-hidden />
         </Button>
       </div>
 
-      {/* Summary KPI Cards */}
-      <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
-        <Card>
-          <CardHeader className="flex flex-row items-center justify-between pb-2">
-            <CardTitle className="text-sm font-medium text-muted-foreground">Total Payable</CardTitle>
-            <IndianRupee className="w-4 h-4 text-muted-foreground" />
-          </CardHeader>
-          <CardContent>
-            <div className="text-2xl font-bold">{formatCurrency(summary.totalPayable)}</div>
-            <p className="text-xs text-muted-foreground">
-              {coachPayoutRows.filter((r) => r.commissionEarned > 0).length} coaches with earnings
-            </p>
-          </CardContent>
-        </Card>
-
-        <Card>
-          <CardHeader className="flex flex-row items-center justify-between pb-2">
-            <CardTitle className="text-sm font-medium text-muted-foreground">Total Paid Out</CardTitle>
-            <CircleCheck className="w-4 h-4 text-green-500" />
-          </CardHeader>
-          <CardContent>
-            <div className="text-2xl font-bold text-green-600">{formatCurrency(summary.totalPaidOut)}</div>
-            <p className="text-xs text-muted-foreground">
-              {payoutsForMonth.filter((p: any) => p.status === "paid").length} payouts completed
-            </p>
-          </CardContent>
-        </Card>
-
-        <Card>
-          <CardHeader className="flex flex-row items-center justify-between pb-2">
-            <CardTitle className="text-sm font-medium text-muted-foreground">Total Pending</CardTitle>
-            <Clock className="w-4 h-4 text-yellow-500" />
-          </CardHeader>
-          <CardContent>
-            <div className="text-2xl font-bold text-yellow-600">{formatCurrency(summary.totalPending)}</div>
-            <p className="text-xs text-muted-foreground">
-              {MONTH_NAMES[selectedMonth - 1]} {selectedYear}
-            </p>
-          </CardContent>
-        </Card>
+      <div className="grid grid-cols-1 gap-4 md:grid-cols-3">
+        <Tile label="Payable" reads={figures} value={() => rupees(summary.totalPayable)} caption={() => coachesWithEarnings} />
+        <Tile label="Paid out" reads={figures} value={() => rupees(summary.totalPaidOut)} caption={() => `${countOf(paidCount, "payout")} completed`} />
+        <Tile label="Pending" reads={figures} value={() => rupees(summary.totalPending)} caption={() => period} />
       </div>
 
       <Tabs value={activeTab} onValueChange={setActiveTab}>
-        <TabsList className="grid w-full grid-cols-2 max-w-xs">
-          <TabsTrigger value="monthly">Monthly Payouts</TabsTrigger>
-          <TabsTrigger value="history">Payout History</TabsTrigger>
+        <TabsList className="grid h-auto w-full max-w-sm grid-cols-2">
+          <TabsTrigger value="monthly" className={tabClass}>Monthly payouts</TabsTrigger>
+          <TabsTrigger value="history" className={tabClass}>Payout history</TabsTrigger>
         </TabsList>
 
         {/* ================================================================ */}
         {/* MONTHLY PAYOUTS TAB */}
         {/* ================================================================ */}
-        <TabsContent value="monthly" className="space-y-4">
-          <Card>
-            <CardHeader>
-              <CardTitle className="text-base">
-                {MONTH_NAMES[selectedMonth - 1]} {selectedYear} — Coach Payouts
-              </CardTitle>
-            </CardHeader>
-            <CardContent className="p-0">
-              <Table>
-                <TableHeader>
-                  <TableRow>
-                    <TableHead>Coach</TableHead>
-                    <TableHead className="text-right">Commission %</TableHead>
-                    <TableHead className="text-right">Monthly Gross</TableHead>
-                    <TableHead className="text-right">Commission Earned</TableHead>
-                    <TableHead>Status</TableHead>
-                    <TableHead className="text-right">Actions</TableHead>
-                  </TableRow>
-                </TableHeader>
-                <TableBody>
-                  {coachPayoutRows.length === 0 ? (
-                    <TableRow>
-                      <TableCell colSpan={6} className="text-center py-8 text-muted-foreground">
-                        No coaches found
-                      </TableCell>
-                    </TableRow>
-                  ) : (
-                    coachPayoutRows.map((row) => (
-                      <TableRow key={row.coachId} className={row.commissionEarned === 0 ? "opacity-50" : ""}>
-                        <TableCell>
-                          <div>
-                            <p className="font-medium">{row.coachName}</p>
-                            <p className="text-xs text-muted-foreground">{row.totalClients} active clients</p>
-                          </div>
-                        </TableCell>
-                        <TableCell className="text-right">
-                          {row.commissionPercentage > 0 ? (
-                            `${row.commissionPercentage}%`
-                          ) : (
-                            <span className="text-red-500 text-xs">Not set</span>
-                          )}
-                        </TableCell>
-                        <TableCell className="text-right">{formatCurrency(row.monthlyGross)}</TableCell>
-                        <TableCell className="text-right font-semibold">{formatCurrency(row.commissionEarned)}</TableCell>
-                        <TableCell>{getPayoutStatusBadge(row.status)}</TableCell>
-                        <TableCell className="text-right">
-                          {row.commissionEarned > 0 && row.status !== "paid" && (
-                            <Button size="sm" onClick={() => handleMarkAsPaid(row)}>
-                              <Wallet className="w-4 h-4 mr-1" />
-                              Mark Paid
-                            </Button>
-                          )}
-                          {row.status === "paid" && row.payoutRecord && (
-                            <span className="text-xs text-muted-foreground">
-                              {row.payoutRecord.payment_method?.replace("_", " ") || "—"} &middot;{" "}
-                              {row.payoutRecord.payment_date || "—"}
-                            </span>
-                          )}
-                        </TableCell>
-                      </TableRow>
-                    ))
-                  )}
-                </TableBody>
-              </Table>
-            </CardContent>
-          </Card>
+        <TabsContent value="monthly" className="space-y-3">
+          <div>
+            <h2 className="font-display text-lg font-medium">{period} payouts</h2>
+            <p className="text-xs text-muted-foreground">Monthly gross is this month's share of each client's deal, whether or not the client has paid it yet.</p>
+          </div>
+          <ReadGate reads={monthReads} label="the payouts">
+            {() => (
+              <MoneyList
+                label={`${period} payouts`} rows={coachPayoutRows} rowKey={(row: any) => row.coachId} empty="No coaches found" minWidth={680}
+                name={{
+                  head: "Coach",
+                  cell: (row: any) => (
+                    <>
+                      <span className="block font-semibold">{row.coachName}</span>
+                      <span className="block text-xs text-muted-foreground">{countOf(row.totalClients, "client")} this month</span>
+                    </>
+                  ),
+                }}
+                columns={[
+                  { head: "Commission", numeric: true, cell: (row: any) => (commissions.some((c: any) => c.coach_id === row.coachId) ? `${row.commissionPercentage}%` : "Not set") },
+                  { head: "Monthly gross", numeric: true, cell: (row: any) => rupees(row.monthlyGross) },
+                  { head: "Commission earned", numeric: true, cell: (row: any) => <span className="font-semibold">{rupees(row.commissionEarned)}</span> },
+                  { head: "Status", cell: payoutState },
+                ]}
+                actions={(row: any) => row.commissionEarned > 0 && row.status !== "paid" && (
+                  <Button type="button" variant="secondary" size="sm" className="min-h-11 lg:min-h-9" disabled={!canRecord} onClick={() => { returns.remember(); handleMarkAsPaid(row); }} aria-label={`Mark as paid: ${row.coachName}`}>
+                    Mark as paid
+                  </Button>
+                )}
+              />
+            )}
+          </ReadGate>
         </TabsContent>
 
         {/* ================================================================ */}
         {/* PAYOUT HISTORY TAB */}
         {/* ================================================================ */}
         <TabsContent value="history" className="space-y-4">
-          <div className="flex flex-col sm:flex-row gap-3">
-            <div className="relative flex-1">
-              <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-muted-foreground" />
-              <Input
-                placeholder="Search by coach name..."
-                value={historySearch}
-                onChange={(e) => setHistorySearch(e.target.value)}
-                className="pl-10"
-              />
-            </div>
+          <div className="flex flex-col gap-3 sm:flex-row">
+            <SearchBox value={historySearch} onChange={setHistorySearch} label="Search by coach name" className="sm:max-w-sm" />
             <Select value={historyFilter} onValueChange={setHistoryFilter}>
-              <SelectTrigger className="w-[140px]">
-                <SelectValue placeholder="Status" />
+              <SelectTrigger aria-label="Status" className="rounded-full sm:w-44">
+                <SelectValue />
               </SelectTrigger>
               <SelectContent>
                 <SelectItem value="all">All</SelectItem>
@@ -482,50 +384,23 @@ export default function AdminPayoutsPage() {
             </Select>
           </div>
 
-          <Card>
-            <CardContent className="p-0">
-              <Table>
-                <TableHeader>
-                  <TableRow>
-                    <TableHead>Coach</TableHead>
-                    <TableHead>Period</TableHead>
-                    <TableHead className="text-right">Monthly Gross</TableHead>
-                    <TableHead className="text-right">Commission %</TableHead>
-                    <TableHead className="text-right">Amount Paid</TableHead>
-                    <TableHead>Method</TableHead>
-                    <TableHead>Date Paid</TableHead>
-                    <TableHead>Status</TableHead>
-                  </TableRow>
-                </TableHeader>
-                <TableBody>
-                  {filteredHistory.length === 0 ? (
-                    <TableRow>
-                      <TableCell colSpan={8} className="text-center py-8 text-muted-foreground">
-                        No payout records found
-                      </TableCell>
-                    </TableRow>
-                  ) : (
-                    filteredHistory.map((record: any) => (
-                      <TableRow key={record.id}>
-                        <TableCell className="font-medium">{record.coachName}</TableCell>
-                        <TableCell>
-                          {MONTH_NAMES[record.payout_month - 1]} {record.payout_year}
-                        </TableCell>
-                        <TableCell className="text-right">{formatCurrency(parseFloat(record.gross_amount || 0))}</TableCell>
-                        <TableCell className="text-right">{parseFloat(record.commission_percentage || 0)}%</TableCell>
-                        <TableCell className="text-right font-semibold">
-                          {formatCurrency(parseFloat(record.commission_amount || 0))}
-                        </TableCell>
-                        <TableCell className="capitalize">{record.payment_method?.replace("_", " ") || "—"}</TableCell>
-                        <TableCell>{record.payment_date || "—"}</TableCell>
-                        <TableCell>{getPayoutStatusBadge(record.status)}</TableCell>
-                      </TableRow>
-                    ))
-                  )}
-                </TableBody>
-              </Table>
-            </CardContent>
-          </Card>
+          <ReadGate reads={historyReads} label="the payout history">
+            {() => (
+              <MoneyList
+                label="Payout history" rows={filteredHistory} rowKey={(r: any) => r.id} empty="No payout records found" tableFrom={1280} minWidth={860}
+                name={{ head: "Coach", cell: (r: any) => <span className="font-semibold">{r.coachName}</span> }}
+                columns={[
+                  { head: "Period", cell: (r: any) => periodWords(r.payout_month, r.payout_year) },
+                  { head: "Monthly gross", numeric: true, cell: (r: any) => rupeesExact(parseFloat(r.gross_amount || 0)) },
+                  { head: "Commission", numeric: true, cell: (r: any) => `${parseFloat(r.commission_percentage || 0)}%` },
+                  { head: "Amount", numeric: true, cell: (r: any) => <span className="font-semibold">{rupeesExact(parseFloat(r.commission_amount || 0))}</span> },
+                  { head: "Method", cell: (r: any) => methodWords(r.payment_method) },
+                  { head: "Date paid", cell: (r: any) => dateWords(r.payment_date) },
+                  { head: "Status", cell: (r: any) => <MoneyChip status={r.status} /> },
+                ]}
+              />
+            )}
+          </ReadGate>
         </TabsContent>
       </Tabs>
 
@@ -533,7 +408,7 @@ export default function AdminPayoutsPage() {
       {/* RECORD PAYOUT DIALOG */}
       {/* ================================================================ */}
       <Dialog open={payoutDialogOpen} onOpenChange={setPayoutDialogOpen}>
-        <DialogContent>
+        <DialogContent className="max-h-[90dvh] overflow-y-auto" onCloseAutoFocus={returns.onCloseAutoFocus}>
           <DialogHeader>
             <DialogTitle>Record Payout</DialogTitle>
             <DialogDescription>
@@ -544,7 +419,7 @@ export default function AdminPayoutsPage() {
             <div className="grid grid-cols-2 gap-4 text-sm">
               <div>
                 <span className="text-muted-foreground">Monthly Gross (Deal Portion)</span>
-                <p className="font-semibold">{formatCurrency(selectedCoachForPayout?.monthlyGross || 0)}</p>
+                <p className="font-semibold">{rupeesExact(selectedCoachForPayout?.monthlyGross || 0)}</p>
               </div>
               <div>
                 <span className="text-muted-foreground">Commission Rate</span>
@@ -552,18 +427,18 @@ export default function AdminPayoutsPage() {
               </div>
             </div>
             <div className="space-y-2">
-              <Label>Payout Amount (INR)</Label>
+              <Label htmlFor="payout-amount">Payout Amount (INR)</Label>
               <Input
                 type="number"
                 value={payoutAmountOverride}
                 onChange={(e) => setPayoutAmountOverride(e.target.value)}
-                placeholder="Commission amount"
+                id="payout-amount" placeholder="Commission amount"
               />
             </div>
             <div className="space-y-2">
-              <Label>Payment Method</Label>
+              <Label htmlFor="payout-method">Payment Method</Label>
               <Select value={payoutMethod} onValueChange={setPayoutMethod}>
-                <SelectTrigger>
+                <SelectTrigger id="payout-method">
                   <SelectValue placeholder="Select method" />
                 </SelectTrigger>
                 <SelectContent>
@@ -575,19 +450,19 @@ export default function AdminPayoutsPage() {
               </Select>
             </div>
             <div className="space-y-2">
-              <Label>Payment Date</Label>
+              <Label htmlFor="payout-date">Payment Date</Label>
               <Input
-                type="date"
+                id="payout-date" type="date"
                 value={payoutDate}
                 onChange={(e) => setPayoutDate(e.target.value)}
               />
             </div>
             <div className="space-y-2">
-              <Label>Notes (optional)</Label>
+              <Label htmlFor="payout-notes">Notes (optional)</Label>
               <Input
                 value={payoutNotes}
                 onChange={(e) => setPayoutNotes(e.target.value)}
-                placeholder="Any notes about this payout"
+                id="payout-notes" placeholder="Any notes about this payout"
               />
             </div>
           </div>
@@ -609,7 +484,7 @@ export default function AdminPayoutsPage() {
                   notes: payoutNotes || undefined,
                 });
               }}
-              disabled={recordPayoutMutation.isPending || !payoutAmountOverride}
+              disabled={recordPayoutMutation.isPending || !payoutAmountOverride || !canRecord}
             >
               {recordPayoutMutation.isPending ? "Recording..." : "Record Payout"}
             </Button>

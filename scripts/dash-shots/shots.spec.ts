@@ -164,7 +164,11 @@ export const ROUTES: Route[] = [
     name: '54-admin-commissions', path: '/admin/business', role: 'admin', waitFor: 'Zoya Ansari',
     before: async (page) => { await page.getByRole('tab', { name: 'Commissions' }).click(); await expect(page.getByRole('main')).toContainText('All deals'); },
   },
-  { name: '15-admin-payouts', path: '/admin/payouts', role: 'admin', waitFor: /Payout/i },
+  { name: '15-admin-payouts', path: '/admin/payouts', role: 'admin', waitFor: 'Riya Menon' },
+  {
+    name: '55-admin-payout-dialog', path: '/admin/payouts', role: 'admin', waitFor: 'Riya Menon',
+    before: async (page) => { await page.getByRole('button', { name: 'Mark as paid: Riya Menon' }).click(); await expect(page.getByRole('dialog')).toBeVisible(); },
+  },
   { name: '17-client-overview', path: `/clients/${ASHA_ID}/overview`, role: 'coach', waitFor: 'Week 9 of 26', data: overviewDesign, settleMs: 1800 },
   { name: '38-client-feedback', path: `/clients/${ASHA_ID}/feedback`, role: 'coach', waitFor: 'weekly check-ins', data: overviewDesign },
   { name: '39-client-overview-nothing', path: `/clients/${ASHA_ID}/overview`, role: 'coach', waitFor: 'No weights yet', data: nothingYet },

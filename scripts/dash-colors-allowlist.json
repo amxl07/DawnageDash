@@ -9,7 +9,6 @@
   "client/src/components/ui/avatar.tsx",
   "client/src/components/workout-mobile/ExerciseSlide.tsx",
   "client/src/components/workout-mobile/MobileWorkoutCarousel.tsx",
-  "client/src/pages/AdminPayoutsPage.tsx",
   "client/src/pages/Dashboard.tsx",
   "client/src/pages/Login.tsx",
   "client/src/pages/ResetPassword.tsx",
