@@ -43,7 +43,8 @@ export default function CoachClaimPage() {
 
     setIsClaiming(true);
     try {
-      const { error } = await supabase
+      // Only while nobody coaches them. Row security lets a second claim change 0 rows without an error, so the count is asked for.
+      const { error, count } = await supabase
         .from("users")
         .update({
           coach_id: effectiveCoachId,
@@ -55,10 +56,26 @@ export default function CoachClaimPage() {
             subCategory: "5_DAY_PLAN",
             daysPerWeek: 5,
           }),
-        })
-        .eq("id", selectedClientId);
+        }, { count: "exact" })
+        .eq("id", selectedClientId)
+        .is("coach_id", null);
 
       if (error) throw error;
+
+      // The dialog closes and the lists are read again, claimed or not.
+      const done = () => {
+        setIsClaimDialogOpen(false);
+        queryClient.invalidateQueries({ queryKey: ["unassigned-clients"] });
+        queryClient.invalidateQueries({ queryKey: ["coach-clients"] });
+        queryClient.invalidateQueries({ queryKey: ["coachClients"] });   // the assign and copy lists
+        queryClient.invalidateQueries({ queryKey: ["shell-clients"] });
+        queryClient.invalidateQueries({ queryKey: ["admin-all-clients"] });
+      };
+      if (count === 0) {
+        toast({ title: `${selectedClientName} isn’t waiting any more`, description: "Another coach may have claimed them already." });
+        done();
+        return;
+      }
 
       // Log assignment in history for retention tracking
       await supabase.from("coach_client_history").insert({
@@ -76,13 +93,7 @@ export default function CoachClaimPage() {
 
       // ponytail: welcome email removed; the "send-welcome-email" function was never deployed
       // and, as designed, let any signed-in user mail any address. Rebuild it server-side (Phase 6).
-      setIsClaimDialogOpen(false);
-      // Invalidate both queries
-      queryClient.invalidateQueries({ queryKey: ["unassigned-clients"] });
-      queryClient.invalidateQueries({ queryKey: ["coach-clients"] });
-      queryClient.invalidateQueries({ queryKey: ["coachClients"] });   // the assign and copy lists
-      queryClient.invalidateQueries({ queryKey: ["shell-clients"] });
-      queryClient.invalidateQueries({ queryKey: ["admin-all-clients"] });
+      done();
     } catch (error: any) {
       toast({
         title: "Error",

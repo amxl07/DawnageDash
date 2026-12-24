@@ -1,6 +1,6 @@
 /** Claim clients: who is listed, what claiming writes, and what the page says while it reads, when it can't and when nobody waits. */
 import { expect, test, type Page } from '@playwright/test';
-import { COACH_ID, ADMIN_ID, type Row } from './fixtures';
+import { COACH_ID, ADMIN_ID, OTHER_COACH_IDS, type Row } from './fixtures';
 import { coachPage } from './meal-page';
 
 const WAITING: Row[] = [
@@ -93,6 +93,7 @@ test.describe('as the coach', () => {
   test('claiming with the chosen package and length writes the client and the history', async ({ page }) => {
     coach.allow('users', 'coach_client_history');
     await open(page);
+    const patch = page.waitForRequest((r) => r.method() === 'PATCH' && r.url().includes('/rest/v1/users'));
     await claimOf(page, 'Farhan Qadri').click();
     await expect(dialog(page)).toContainText('Claim Client: Farhan Qadri');
     await expect(dialog(page)).toContainText('Select a coaching package and duration for this client.');
@@ -112,6 +113,26 @@ test.describe('as the coach', () => {
     ]);
     expect(user('waiting-2').coach_id).toBe(COACH_ID);
     expect(user('waiting-1').coach_id).toBe(null);
+    // Only while nobody coaches them, and the count of what changed is asked for.
+    const sent = await patch;
+    expect(new URL(sent.url()).search).toBe('?id=eq.waiting-2&coach_id=is.null');
+    expect(sent.headers().prefer).toContain('count=exact');
+  });
+
+  test('a client another coach claimed meanwhile: it says so, and no history row is written', async ({ page }) => {
+    coach.allow('users');
+    await open(page);
+    await claimOf(page, 'Nisha Pillai').click();
+    coach.tables.users = coach.tables.users.map((u) => (u.id === 'waiting-1' ? { ...u, coach_id: OTHER_COACH_IDS[0] } : u));
+    await dialog(page).getByRole('button', { name: 'Confirm & Claim' }).click();
+    await expect(toasts(page)).toContainText('Nisha Pillai isn’t waiting any more');
+    await expect(toasts(page)).toContainText('Another coach may have claimed them already.');
+    await expect(toasts(page)).not.toContainText(/Client claimed|Error/);
+    await expect(dialog(page)).toHaveCount(0);
+    await expect(page.getByRole('main')).not.toContainText('Nisha Pillai');
+    await expect(page.getByRole('main')).toContainText('Farhan Qadri');
+    expect(coach.writes.map((w) => `${w.method} ${w.table}`)).toEqual(['PATCH users']);
+    expect(user('waiting-1').coach_id).toBe(OTHER_COACH_IDS[0]);
   });
 
   test('a claimed client is in the lists for assigning next', async ({ page }) => {
@@ -140,7 +161,7 @@ test.describe('as the coach', () => {
     await claimOf(page, 'Nisha Pillai').click();
     await dialog(page).getByRole('button', { name: 'Cancel' }).click();
     await expect(dialog(page)).toHaveCount(0);
-    await page.route('**/rest/v1/users?id=eq.waiting-1', (route) => (route.request().method() !== 'PATCH' ? route.fallback()
+    await page.route('**/rest/v1/users?id=eq.waiting-1&coach_id=is.null', (route) => (route.request().method() !== 'PATCH' ? route.fallback()
       : route.fulfill({ status: 403, contentType: 'application/json', headers: { 'access-control-allow-origin': '*' }, body: JSON.stringify({ code: '42501', message: 'no' }) })));
     await claimOf(page, 'Nisha Pillai').click();
     await dialog(page).getByRole('button', { name: 'Confirm & Claim' }).click();

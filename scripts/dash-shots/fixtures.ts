@@ -17,7 +17,7 @@ const uuid = (group: number, n: number) => `00000000-0000-4000-${String(group).p
 export const COACH_ID = uuid(1, 1);
 export const ADMIN_ID = uuid(1, 2);
 export const clientId = (i: number) => uuid(2, i);
-const OTHER_COACH_IDS = [uuid(1, 3), uuid(1, 4)];
+export const OTHER_COACH_IDS = [uuid(1, 3), uuid(1, 4)];
 
 export const daysAgo = (n: number): string => {
   const [y, m, d] = TODAY.split('-').map(Number);
