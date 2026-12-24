@@ -7,7 +7,6 @@
   "client/src/components/PhotoUploadCard.tsx",
   "client/src/components/PrivatePhotoThumbnail.tsx",
   "client/src/components/VideoDialog.tsx",
-  "client/src/components/WeeklyCheckInTable.tsx",
   "client/src/components/WorkoutLogDialog.tsx",
   "client/src/components/ui/avatar.tsx",
   "client/src/components/workout-mobile/ExerciseSlide.tsx",

@@ -45,6 +45,7 @@ const wordFor = (words: string[]) => (value: unknown): string => {
 };
 export const energyWord = wordFor(['Low', 'Steady', 'Good', 'High']);
 export const stressWord = wordFor(['Low', 'Manageable', 'Elevated', 'High']);
+export const hungerWord = wordFor(['Low', 'Normal', 'Hungry', 'Very hungry']);
 
 const WORKOUT_WORDS: Record<string, string> = {
   done: 'Done', completed: 'Done', cardio: 'Cardio', cardio_day: 'Cardio', rest: 'Rest day', rest_day: 'Rest day', no: 'Not today',

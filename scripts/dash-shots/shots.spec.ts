@@ -204,7 +204,11 @@ export const ROUTES: Route[] = [
       await expect(page.getByRole('button', { name: 'Keep my changes' })).toBeEnabled();
     },
   },
-  { name: '19-client-check-ins', path: `/clients/${ASHA_ID}/check-ins`, role: 'coach', waitFor: 'Week 9 of 26' },
+  { name: '19-client-check-ins', path: `/clients/${ASHA_ID}/check-ins`, role: 'coach', waitFor: 'Check-in trends' },
+  {
+    name: '43-client-check-ins-empty', path: `/clients/${ASHA_ID}/check-ins`, role: 'coach', waitFor: 'No check-ins yet',
+    data: (tables) => { tables.daily_check_ins = tables.daily_check_ins.filter((r) => r.user_id !== ASHA_ID); },
+  },
   { name: '16-admin-viewing-coach', path: '/coach/clients', role: 'admin', viewedCoachId: COACH_ID, waitFor: 'Viewing as Riya Menon' },
 ];
 
