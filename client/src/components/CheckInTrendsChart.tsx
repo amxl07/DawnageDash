@@ -21,7 +21,7 @@ const VIEWS = [
     series: [
       { key: "nutrition", name: "Nutrition, out of 10", value: score, colour: INK },
       { key: "performance", name: "Performance, out of 10", value: score, colour: CORAL },
-      { key: "energy", name: "Energy, out of 10", value: score, colour: GREY, fade: 0.55 },
+      { key: "energy", name: "Energy, out of 10", value: score, colour: GREY, fade: 0.7 },
     ],
   },
   { id: "activity", label: "Activity", words: "Daily steps", series: [{ key: "steps", name: "Steps", value: (v: number) => `${v.toLocaleString("en-US")} steps`, colour: INK }] },
@@ -30,7 +30,7 @@ const VIEWS = [
     series: [
       { key: "sleep", name: "Sleep, h", value: (v: number) => `${v} h`, colour: INK },
       { key: "stress", name: "Stress, out of 10", value: score, colour: CORAL },
-      { key: "energy", name: "Energy, out of 10", value: score, colour: GREY, fade: 0.55 },
+      { key: "energy", name: "Energy, out of 10", value: score, colour: GREY, fade: 0.7 },
       { key: "water", name: "Water, l", value: (v: number) => `${v} l`, colour: GREY, dash: "5 4" },
     ],
   },

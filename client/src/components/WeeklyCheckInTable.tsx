@@ -28,17 +28,17 @@ function Workout({ status }: { status: string | null | undefined }) {
 
 /** Every fact but the day and the workout, in the table's order. */
 const COLUMNS: Column[] = [
-  { label: "Weight", day: (c) => number(c.morning_weight, " kg", 1), average: (a) => number(a.weight, " kg") },
+  { label: "Weight", day: (c) => number(c.morning_weight, " kg", 1), average: (a) => number(a.weight, " kg", 1) },
   { label: "Calories", day: (c) => number(c.calorie_intake), average: (a) => number(a.calories) },
   { label: "Nutrition", day: (c) => outOfTen(c.nutrition_score), average: (a) => number(a.nutritionScore) },
-  { label: "Workout", day: (c) => <Workout status={c.workout_status} />, average: (a) => (a.totalWorkouts ? `${a.workoutsDone} of ${a.totalWorkouts} strength` : NONE) },
+  { label: "Workout", day: (c) => <Workout status={c.workout_status} />, average: (a) => (a.totalWorkouts ? <><span className="whitespace-nowrap">{a.workoutsDone} of {a.totalWorkouts}</span> strength</> : NONE) },
   { label: "Steps", day: (c) => number(c.daily_steps), average: (a) => number(a.steps) },
-  { label: "Sleep", day: (c) => number(c.sleep_hours, " h", 1), average: (a) => number(a.sleep, " h") },
+  { label: "Sleep", day: (c) => number(c.sleep_hours, " h", 1), average: (a) => number(a.sleep, " h", 1) },
   { label: "Stress", day: (c) => worded(stressWord, c.stress_level), average: (a) => number(a.stress) },
   { label: "Energy", day: (c) => worded(energyWord, c.energy_level), average: (a) => number(a.energy) },
   { label: "Hunger", day: (c) => worded(hungerWord, c.hunger_level), average: (a) => number(a.hunger) },
   { label: "Digestion", day: (c) => digestionWord(c.digestion), average: () => NONE },
-  { label: "Water", day: (c) => number(c.water_liters, " l", 1), average: (a) => number(a.water, " l") },
+  { label: "Water", day: (c) => number(c.water_liters, " l", 1), average: (a) => number(a.water, " l", 1) },
   { label: "Perf.", full: "Workout performance", day: (c) => outOfTen(c.workout_performance), average: (a) => number(a.performance) },
 ];
 
@@ -71,7 +71,7 @@ export function WeeklyCheckInTable({ weeks, heading: Heading, onEdit }: WeeklyCh
           <section key={week.number} aria-labelledby={id} className="overflow-hidden rounded-lg bg-card shadow-raised">
             <div className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1 px-5 py-4">
               <Heading id={id} className="font-display text-lg font-medium leading-6 text-foreground">{week.name}</Heading>
-              <p className="text-xs tabular-nums text-muted-foreground">Average weight {number(week.averages.weight, " kg")}</p>
+              <p className="text-xs tabular-nums text-muted-foreground">Average weight {number(week.averages.weight, " kg", 1)}</p>
             </div>
 
             {/* Phone: one card per day, a missed one a single line */}

@@ -27,9 +27,12 @@ export function PrivatePhotoThumbnail({ reference, ownerId, label, date, caption
       <a
         href={photo.url} download target="_blank" rel="noreferrer"
         aria-label={date ? `Download ${label.toLowerCase()} photo, ${date}` : `Download ${label} photo`}
-        className="absolute right-1 top-1 flex h-11 w-11 items-center justify-center rounded-full bg-scrim/60 text-primary-foreground opacity-0 transition-opacity focus-visible:opacity-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring group-hover:opacity-100 sm:h-9 sm:w-9 [@media(hover:none)]:h-11 [@media(hover:none)]:w-11 [@media(hover:none)]:opacity-100"
+        className="absolute right-0 top-0 flex h-11 w-11 items-center justify-center rounded-full text-primary-foreground opacity-0 transition-opacity focus-visible:opacity-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring group-hover:opacity-100 [@media(hover:none)]:opacity-100"
       >
-        <Download aria-hidden="true" className="h-4 w-4" />
+        {/* Where there is no hover it is always over the picture, so what is seen is smaller than what is pressed. */}
+        <span className="flex h-9 w-9 items-center justify-center rounded-full bg-scrim/60 [@media(hover:none)]:h-7 [@media(hover:none)]:w-7">
+          <Download aria-hidden="true" className="h-4 w-4" />
+        </span>
       </a>
       {caption && <div className="absolute inset-x-0 bottom-0 bg-scrim/60 px-2 py-1"><span className="text-xs font-medium text-primary-foreground">{label}</span></div>}
     </div>

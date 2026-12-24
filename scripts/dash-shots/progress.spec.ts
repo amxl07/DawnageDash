@@ -97,6 +97,8 @@ for (const [what, table, failed, other] of [
     fail = false;
     await alert.getByRole('button', { name: 'Retry' }).click();
     await expect(alert).toHaveCount(0);
+    const back = page.getByRole('region', { name: what === 'photos' ? 'Progress photos' : 'Measurements' });
+    await expect(back).toContainText(what === 'photos' ? 'Week 9 · 17 Dec 2026' : '80 cm');
   });
 }
 
@@ -143,4 +145,18 @@ test('a client’s own photos page keeps its buttons', async ({ page }) => {
   await page.keyboard.press('Escape');
   await page.getByRole('button', { name: 'Edit the photos of 17 Dec 2026' }).click();
   await expect(page.getByRole('dialog')).toBeVisible();
+});
+
+test.describe('on a touch screen', () => {
+  test.use({ hasTouch: true, isMobile: true });
+  test('the download button is always there, small over the picture and 44px to press', async ({ page }) => {
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page.goto(tab);
+    const link = photos(page).getByRole('link', { name: 'Download front photo, 17 Dec' });
+    await expect(link).toHaveCSS('opacity', '1');
+    const area = (await link.boundingBox())!;
+    expect([area.width, area.height]).toEqual([44, 44]);
+    await expect(link).toHaveCSS('background-color', 'rgba(0, 0, 0, 0)');
+    expect((await link.locator('span').boundingBox())!.width).toBeLessThanOrEqual(30);
+  });
 });

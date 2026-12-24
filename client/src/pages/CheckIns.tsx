@@ -40,7 +40,7 @@ function CheckInsPage({ name }: { name?: string | null }) {
   const [selectedDate, setSelectedDate] = useState<Date | undefined>(undefined);
 
   // Fetch check-ins from Supabase
-  const { data: checkIns, isLoading, isError, refetch } = useQuery({
+  const { data: checkIns, isError, refetch } = useQuery({
     queryKey: ['dailyCheckIns', targetUserId],
     queryFn: async () => {
       if (!targetUserId) return [];
@@ -93,7 +93,8 @@ function CheckInsPage({ name }: { name?: string | null }) {
   let body;
   if (isError && !checkIns) {
     body = <CardError what={coach && name ? `${name}'s check-ins` : "the check-ins"} onRetry={() => void refetch()} />;
-  } else if (isLoading) {
+  } else if (!checkIns) {
+    // Nothing read yet, on its way or waiting for a connection, is not "none sent".
     body = <Loading />;
   } else if (isEmpty) {
     body = (
@@ -107,11 +108,12 @@ function CheckInsPage({ name }: { name?: string | null }) {
     );
   } else {
     const tiles = checkInTiles(checkIns, history.length);
+    const last = tiles.recent === 1 ? "last check-in" : `last ${tiles.recent} check-ins`;
     body = (
       <>
         <div className="grid grid-cols-2 gap-3 sm:gap-4 lg:grid-cols-4">
-          <StatTile label="Nutrition score" value={tiles.nutrition} caption={`Out of 10, last ${tiles.recent} check-ins`} />
-          <StatTile label="Workout performance" value={tiles.performance} caption={`Out of 10, when rated, last ${tiles.recent} check-ins`} />
+          <StatTile label="Nutrition score" value={tiles.nutrition} caption={`Out of 10, ${last}`} />
+          <StatTile label="Workout performance" value={tiles.performance} caption={`Out of 10, when rated, ${last}`} />
           <StatTile label="Consistency" value={tiles.consistency} caption={tiles.days} />
           <StatTile label="Weight change" value={tiles.weight.value} caption={tiles.weight.caption} />
         </div>
