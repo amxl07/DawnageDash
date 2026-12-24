@@ -1,0 +1,64 @@
+/** Words and order for the workout template library. Pure; relative imports only, so tsx can test it. */
+import { formatTypeLabel } from './workout-constants';
+
+export interface TemplateLike {
+  level: string;
+  workoutType: string;
+  subCategory: string | null;
+  daysPerWeek: number;
+  templateName: string;
+}
+
+const LEVELS = ['Beginner', 'Intermediate', 'Advanced'];
+
+/** "Gym Workout, 0 Experience" */
+export function typeLine(t: Pick<TemplateLike, 'workoutType' | 'subCategory'>): string {
+  return [t.workoutType, t.subCategory].filter((part): part is string => Boolean(part)).map(formatTypeLabel).join(', ');
+}
+
+export const daysAWeek = (n: number) => `${n} ${n === 1 ? 'day' : 'days'} a week`;
+
+export function templateTitle(t: Omit<TemplateLike, 'level'>): string {
+  return t.templateName || `${typeLine(t)} (${t.daysPerWeek}-day)`;
+}
+
+export interface LevelGroup<T> { level: string; groups: { key: string; label: string; templates: T[] }[] }
+
+/** The templates that match the search, by level, then by type and category. */
+export function groupTemplates<T extends TemplateLike>(templates: T[], search: string): LevelGroup<T>[] {
+  const query = search.trim().toLowerCase();
+  const found = templates.filter((t) => !query || [templateTitle(t), formatTypeLabel(t.workoutType), t.subCategory ? formatTypeLabel(t.subCategory) : '']
+    .some((text) => text.toLowerCase().includes(query)));
+  return LEVELS.map((level) => {
+    const groups = new Map<string, { key: string; label: string; templates: T[] }>();
+    for (const t of found.filter((x) => x.level === level)) {
+      const key = `${t.workoutType}|${t.subCategory ?? ''}`;
+      if (!groups.has(key)) groups.set(key, { key, label: typeLine(t), templates: [] });
+      groups.get(key)!.templates.push(t);
+    }
+    const sorted = Array.from(groups.values()).sort((a, b) => a.label.localeCompare(b.label));
+    for (const group of sorted) group.templates.sort((a, b) => a.templateName.localeCompare(b.templateName) || a.daysPerWeek - b.daysPerWeek);
+    return { level, groups: sorted };
+  }).filter((l) => l.groups.length > 0);
+}
+
+/** What a client's `active_workout_plan` says, or "No active plan". */
+export function activePlanLine(json: string | null | undefined): string {
+  try {
+    const plan = JSON.parse(json ?? '');
+    const parts = [plan.level, plan.workoutType && formatTypeLabel(plan.workoutType), plan.daysPerWeek && daysAWeek(Number(plan.daysPerWeek))].filter(Boolean);
+    return parts.length ? parts.join(' · ') : 'No active plan';
+  } catch {
+    return 'No active plan';
+  }
+}
+
+/**
+ * What deleting a template does. Assigning copies the days into the client's own plan, so those stay. A client with no rows of their own is
+ * shown a shared template for their level, type and days (the app and the Training tab read it straight from the templates).
+ */
+export function deleteNote(t: Omit<TemplateLike, 'templateName'>, shared: boolean): string {
+  if (!shared) return 'Clients you assigned it to keep their plan. This can’t be undone.';
+  const plan = [t.level, ...[t.workoutType, t.subCategory].filter((p): p is string => Boolean(p)).map(formatTypeLabel), daysAWeek(t.daysPerWeek)].join(' · ');
+  return `Clients it was assigned to keep their plan. Clients on ${plan} who have no plan of their own may see it in the app, and will stop seeing it. This can’t be undone.`;
+}

@@ -117,6 +117,10 @@ export const ROUTES: Route[] = [
     data: (tables) => { designRoster(tables); tables.users = tables.users.filter((u) => u.role !== 'client' || u.id === designClient('Priya').id); },
   },
   { name: '02-coach-templates', path: '/coach/templates', role: 'coach', waitFor: /templates/i },
+  {
+    name: '50-workout-template-open', path: '/coach/templates', role: 'coach', waitFor: /templates/i,
+    before: async (page) => { await page.getByRole('button', { name: /^Riya full body/ }).first().click(); await expect(page.getByTestId('template-day-1')).toContainText('Full body A'); },
+  },
   { name: '03-dashboard', path: '/', role: 'coach', viewedUserId: ASHA_ID, waitFor: 'Latest weekly check-in', settleMs: 1800 },   // redirects to the client Overview
   { name: '04-check-ins', path: '/check-ins', role: 'coach', viewedUserId: ASHA_ID, waitFor: /check-in/i },
   { name: '05-measurements', path: '/measurements', role: 'coach', viewedUserId: ASHA_ID, waitFor: /measurement/i, settleMs: 1800 },
