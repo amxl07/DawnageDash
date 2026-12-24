@@ -105,6 +105,8 @@ const foodRules = (role: 'coach' | 'admin' | 'client', userId: string) => ({
 const FOOD_REFUSED = { code: '42501', details: null, hint: null, message: 'new row violates row-level security policy for table "food_items"' };
 
 export interface FakeWrite { table: string; method: string; body: unknown }
+/** A call to Supabase auth: `path` is what follows /auth/v1/, `query` its address parameters. */
+export interface FakeAuthCall { path: string; method: string; query: Record<string, string>; body: unknown }
 /** What a test can tell the fake to get wrong: mark_weekly_reviewed refused (42501), or its connection dropped. */
 export interface FakeFaults { markReviewed?: 'refuse' | 'drop' }
 
@@ -113,11 +115,12 @@ export interface FakeFaults { markReviewed?: 'refuse' | 'drop' }
  * Published meal plans and inserted, changed or deleted rows are kept for this page only, so a later read returns them; the fixtures never change.
  * `tables` is this page's copy: a test may replace a table before it opens the page.
  */
-export async function fakeSupabase(page: Page, role: 'coach' | 'admin' | 'client'): Promise<{ writes: FakeWrite[]; external: string[]; tables: Record<string, Row[]>; faults: FakeFaults }> {
+export async function fakeSupabase(page: Page, role: 'coach' | 'admin' | 'client'): Promise<{ writes: FakeWrite[]; external: string[]; tables: Record<string, Row[]>; faults: FakeFaults; auth: FakeAuthCall[] }> {
   const faults: FakeFaults = {};
   const writes: FakeWrite[] = [];
   const tables: Record<string, Row[]> = { ...TABLES };
   const external: string[] = [];
+  const auth: FakeAuthCall[] = [];
   const session = authSession(role);
   const food = foodRules(role, session.user.id);
 
@@ -140,6 +143,10 @@ export async function fakeSupabase(page: Page, role: 'coach' | 'admin' | 'client
     if (request.method() === 'OPTIONS') return reply(route, 200, undefined);
 
     if (url.pathname.startsWith('/auth/v1/')) {
+      auth.push({ path: url.pathname.slice('/auth/v1/'.length), method: request.method(), query: Object.fromEntries(url.searchParams), body: request.postData() ? JSON.parse(request.postData()!) : null });
+      // As a project that confirms addresses: signing up makes a user and no session, and a reset email answers with nothing.
+      if (url.pathname.endsWith('/signup')) return reply(route, 200, { ...session.user, email_confirmed_at: undefined });
+      if (url.pathname.endsWith('/recover')) return reply(route, 200, {});
       if (url.pathname.endsWith('/logout')) return reply(route, 204, undefined);
       return reply(route, 200, url.pathname.endsWith('/user') ? authUser(role) : session);
     }
@@ -233,5 +240,5 @@ export async function fakeSupabase(page: Page, role: 'coach' | 'admin' | 'client
     return reply(route, 404, { message: 'Unknown fake Supabase path' });
   });
 
-  return { writes, external, tables, faults };
+  return { writes, external, tables, faults, auth };
 }

@@ -2,7 +2,7 @@ import { mkdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { expect, test, type Page } from '@playwright/test';
 import { fakeSupabase } from './fake-supabase';
-import { ADMIN_ID, ASHA_ID, COACH_ID, ITEM_PLAN, NOW, PRIYA_ID, SANA_ID, authSession, clientId, type Row } from './fixtures';
+import { ADMIN_ID, ASHA_ID, COACH_ID, ITEM_PLAN, NOW, PRIYA_ID, SANA_ID, authSession, clientId, recoveryPath, type Row } from './fixtures';
 import { draftKey } from './meal-page';
 import { pageErrors } from './page-errors';
 import { designClient, designRoster } from './today-data';
@@ -60,6 +60,26 @@ const openItemTemplate = async (page: Page) => {
 const clientsRoster = (tables: Record<string, Row[]>) => {
   designRoster(tables);
   tables.users = [...tables.users, ...[1, 2, 3].map((n): Row => ({ id: `waiting-${n}`, role: 'client', coach_id: null, full_name: `Waiting Client ${n}` }))];
+};
+
+/** The first step of creating an account, filled in, then the second. */
+const signUpSecondStep = async (page: Page) => {
+  await page.getByRole('button', { name: /Create an account/ }).click();
+  await page.getByLabel('Full name').fill('Nisha Pillai');
+  await page.getByRole('combobox').click();
+  await page.getByRole('option', { name: /India/ }).first().click();
+  await page.getByLabel('WhatsApp number').fill('9800000000');
+  await page.getByRole('button', { name: /Continue/ }).click();
+  await expect(page.getByLabel('Confirm password')).toBeVisible();
+};
+
+/** Three people nobody coaches: one with everything the list shows, one with only a name and email, one with a long name. */
+const waitingClients = (tables: Record<string, Row[]>) => {
+  tables.users = [...tables.users,
+    { id: 'waiting-1', role: 'client', coach_id: null, full_name: 'Nisha Pillai', email: 'nisha.pillai@example.invalid', created_at: '2026-12-12T09:00:00Z', country: 'India', package_type: 'elite', profile_data: { goal: 'Lose 8 kg before April and run 5 km without stopping' } },
+    { id: 'waiting-2', role: 'client', coach_id: null, full_name: 'Farhan Qadri', email: 'farhan.qadri@example.invalid', created_at: '2026-12-15T09:00:00Z' },
+    { id: 'waiting-3', role: 'client', coach_id: null, full_name: 'Lakshminarayanan Venkatasubramanian', email: 'lakshminarayanan.venkatasubramanian@example.invalid', created_at: '2026-12-18T09:00:00Z', country: 'United Arab Emirates', profile_data: { goal: 'Build strength' } },
+  ];
 };
 
 /** Later tasks add routes here. */
@@ -281,6 +301,18 @@ export const ROUTES: Route[] = [
     before: async (page) => { await page.getByRole('button', { name: 'Edit Soaked poha' }).click(); await expect(page.getByRole('dialog').getByRole('group', { name: 'Unit 1' })).toBeVisible(); },
   },
   { name: '16-admin-viewing-coach', path: '/coach/clients', role: 'admin', viewedCoachId: COACH_ID, waitFor: 'Viewing as Riya Menon' },
+  // Getting in: both steps of creating an account, a forgotten password, the link from that email, and the small pages.
+  { name: '59-login-signup', path: '/login', role: null, waitFor: /sign in/i, before: async (page) => { await page.getByRole('button', { name: /Create an account/ }).click(); await expect(page.getByLabel('Full name')).toBeVisible(); } },
+  { name: '60-login-signup-password', path: '/login', role: null, waitFor: /sign in/i, before: signUpSecondStep },
+  { name: '61-login-forgot', path: '/login', role: null, waitFor: /sign in/i, before: async (page) => { await page.getByRole('button', { name: /Forgot/ }).click(); await expect(page.getByRole('button', { name: /Send reset link/i })).toBeVisible(); } },
+  { name: '62-reset-password', path: recoveryPath('coach'), role: null, waitFor: 'Set new password' },
+  { name: '63-privacy', path: '/privacy', role: null, waitFor: 'Privacy policy' },
+  { name: '64-not-found', path: '/does-not-exist', role: null, waitFor: 'Page not found' },
+  { name: '65-coach-claim', path: '/coach/claim', role: 'coach', waitFor: 'Farhan Qadri', data: waitingClients },
+  {
+    name: '66-package-dialog', path: '/coach/claim', role: 'coach', waitFor: 'Farhan Qadri', data: waitingClients,
+    before: async (page) => { await page.getByRole('button', { name: /^Claim / }).first().click(); await expect(page.getByRole('dialog')).toBeVisible(); },
+  },
 ];
 
 const OUT = 'test-results/dash-shots';

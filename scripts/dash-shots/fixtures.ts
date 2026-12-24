@@ -427,3 +427,9 @@ export function authSession(role: 'coach' | 'admin' | 'client') {
     token_type: 'bearer', expires_in: 3600, expires_at: 2208988800, refresh_token: 'fictional-refresh-token', user,
   };
 }
+
+/** Where a password reset email's link leads: the session in the address, as Supabase sends it. */
+export function recoveryPath(role: 'coach' | 'admin' | 'client') {
+  const { access_token, refresh_token, expires_at } = authSession(role);
+  return `/reset-password#access_token=${access_token}&refresh_token=${refresh_token}&expires_in=3600&expires_at=${expires_at}&token_type=bearer&type=recovery`;
+}

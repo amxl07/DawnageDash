@@ -54,18 +54,20 @@ const sections: { title: string; body: string[] }[] = [
 
 export default function Privacy() {
   return (
-    <main className="w-full max-w-2xl mx-auto px-4 py-10 md:py-16">
-      <h1 className="text-3xl font-bold tracking-tight">Privacy policy</h1>
-      <p className="mt-2 text-sm text-muted-foreground">Last updated {UPDATED}</p>
-      {sections.map((section) => (
-        <section key={section.title} className="mt-8">
-          <h2 className="text-lg font-semibold">{section.title}</h2>
-          {section.body.map((paragraph) => (
-            <p key={paragraph} className="mt-2 leading-relaxed text-muted-foreground">{paragraph}</p>
-          ))}
-        </section>
-      ))}
-      <p className="mt-10 text-sm text-muted-foreground">Questions: {CONTACT_EMAIL}</p>
+    <main className="mx-auto w-full max-w-[720px] px-4 py-8 md:py-12">
+      <article className="rounded-lg bg-card p-6 shadow-raised [overflow-wrap:anywhere] md:p-10">
+        <h1 className="font-display text-[28px] font-semibold leading-[34px] text-foreground">Privacy policy</h1>
+        <p className="mt-2 text-sm text-muted-foreground">Last updated {UPDATED}</p>
+        {sections.map((section) => (
+          <section key={section.title} className="mt-8">
+            <h2 className="font-display text-lg font-semibold text-foreground">{section.title}</h2>
+            {section.body.map((paragraph) => (
+              <p key={paragraph} className="mt-2 leading-relaxed text-muted-foreground">{paragraph}</p>
+            ))}
+          </section>
+        ))}
+        <p className="mt-10 text-sm text-muted-foreground">Questions: {CONTACT_EMAIL}</p>
+      </article>
     </main>
   );
 }

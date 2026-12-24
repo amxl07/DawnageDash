@@ -1,12 +1,11 @@
 import { useState, useEffect } from "react";
 import { useLocation } from "wouter";
-import { Card } from "@/components/ui/card";
+import { AuthCard, PasswordInput } from "@/components/shell/AuthCard";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { useToast } from "@/hooks/use-toast";
-import logoUrl from "@assets/logo.png";
-import { Lock, Loader2, Eye, EyeOff, CheckCircle } from "lucide-react";
+import { Loader2 } from "lucide-react";
 import { supabase } from "@/lib/supabase";
 import { useAuth } from "@/contexts/AuthContext";
 
@@ -76,109 +75,58 @@ export default function ResetPassword() {
 
   if (isComplete) {
     return (
-      <div className="min-h-screen flex items-center justify-center p-4 bg-muted/30">
-        <div className="fixed inset-0 z-0 opacity-10 pointer-events-none pattern-grid-lg" />
-        <div className="fixed top-[-10%] right-[-10%] w-[40%] h-[40%] bg-primary/5 rounded-full blur-[120px]" />
-        <div className="fixed bottom-[-10%] left-[-10%] w-[40%] h-[40%] bg-primary/5 rounded-full blur-[120px]" />
-
-        <Card className="w-full max-w-md p-6 sm:p-8 space-y-6 sm:space-y-8 relative z-10 shadow-2xl border-primary/10 rounded-3xl bg-background/80 backdrop-blur-xl overflow-hidden">
-          <div className="text-center space-y-4">
-            <div className="mx-auto w-16 h-16 bg-green-500/10 rounded-full flex items-center justify-center mb-4">
-              <CheckCircle className="w-8 h-8 text-green-500" />
-            </div>
-            <h1 className="text-2xl font-bold tracking-tight">Password reset successful</h1>
-            <p className="text-muted-foreground">
-              Your password has been updated. Please log in with your new password.
-            </p>
-          </div>
-
-          <Button
-            onClick={() => setLocation("/login")}
-            className="w-full h-12 text-base font-semibold rounded-2xl shadow-xl shadow-primary/20 hover:shadow-primary/30 transition-all"
-          >
-            Back to Login
-          </Button>
-        </Card>
-      </div>
+      <AuthCard eyebrow="Your account" title="Password reset successful" subtitle="Your password has been updated. Please log in with your new password.">
+        <Button type="button" size="lg" onClick={() => setLocation("/login")} className="w-full">
+          Back to sign in
+        </Button>
+      </AuthCard>
     );
   }
 
   return (
-    <div className="min-h-screen flex items-center justify-center p-4 bg-muted/30">
-      <div className="fixed inset-0 z-0 opacity-10 pointer-events-none pattern-grid-lg" />
-      <div className="fixed top-[-10%] right-[-10%] w-[40%] h-[40%] bg-primary/5 rounded-full blur-[120px]" />
-      <div className="fixed bottom-[-10%] left-[-10%] w-[40%] h-[40%] bg-primary/5 rounded-full blur-[120px]" />
-
-      <Card className="w-full max-w-md p-6 sm:p-8 space-y-6 sm:space-y-8 relative z-10 shadow-2xl border-primary/10 rounded-3xl bg-background/80 backdrop-blur-xl overflow-hidden">
-        <div className="text-center space-y-4">
-          <img src={logoUrl} alt="Dawnage AI" className="w-32 mx-auto drop-shadow-md invert dark:invert-0" />
-          <div className="space-y-1">
-            <h1 className="text-3xl font-bold tracking-tight">Set new password</h1>
-            <p className="text-sm text-muted-foreground">
-              Enter your new password below
-            </p>
-          </div>
+    <AuthCard eyebrow="Your account" title="Set new password" subtitle="Enter your new password below">
+      <form onSubmit={handleResetPassword} className="space-y-4">
+        <div className="space-y-2">
+          <Label htmlFor="new-password">New password</Label>
+          <PasswordInput
+            id="new-password"
+            autoComplete="new-password"
+            visible={showPassword}
+            onToggle={() => setShowPassword(!showPassword)}
+            placeholder="Enter new password"
+            value={newPassword}
+            onChange={(e) => setNewPassword(e.target.value)}
+            required
+            minLength={6}
+            autoFocus
+          />
         </div>
 
-        <form onSubmit={handleResetPassword} className="space-y-5">
-          <div className="space-y-2">
-            <Label htmlFor="new-password" className="text-sm font-medium">New Password</Label>
-            <div className="relative">
-              <Lock className="absolute left-3.5 top-3.5 h-4 w-4 text-muted-foreground" />
-              <Input
-                id="new-password"
-                type={showPassword ? "text" : "password"}
-                placeholder="Enter new password"
-                value={newPassword}
-                onChange={(e) => setNewPassword(e.target.value)}
-                className="pl-10 pr-10 h-12 rounded-2xl bg-muted/30 border-0 focus-visible:ring-primary/20"
-                required
-                minLength={6}
-                autoFocus
-              />
-              <button
-                type="button"
-                onClick={() => setShowPassword(!showPassword)}
-                className="absolute right-3.5 top-3.5 text-muted-foreground hover:text-foreground transition-colors"
-              >
-                {showPassword ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
-              </button>
-            </div>
-          </div>
+        <div className="space-y-2">
+          <Label htmlFor="confirm-password">Confirm password</Label>
+          <Input
+            id="confirm-password"
+            type={showPassword ? "text" : "password"}
+            autoComplete="new-password"
+            placeholder="Confirm new password"
+            value={confirmPassword}
+            onChange={(e) => setConfirmPassword(e.target.value)}
+            required
+            minLength={6}
+          />
+        </div>
 
-          <div className="space-y-2">
-            <Label htmlFor="confirm-password" className="text-sm font-medium">Confirm Password</Label>
-            <div className="relative">
-              <Lock className="absolute left-3.5 top-3.5 h-4 w-4 text-muted-foreground" />
-              <Input
-                id="confirm-password"
-                type={showPassword ? "text" : "password"}
-                placeholder="Confirm new password"
-                value={confirmPassword}
-                onChange={(e) => setConfirmPassword(e.target.value)}
-                className="pl-10 h-12 rounded-2xl bg-muted/30 border-0 focus-visible:ring-primary/20"
-                required
-                minLength={6}
-              />
-            </div>
-          </div>
-
-          <Button
-            type="submit"
-            disabled={isLoading}
-            className="w-full h-12 text-base font-semibold rounded-2xl shadow-xl shadow-primary/20 hover:shadow-primary/30 transition-all"
-          >
-            {isLoading ? (
-              <>
-                <Loader2 className="mr-2 h-5 w-5 animate-spin" />
-                Resetting...
-              </>
-            ) : (
-              "Reset Password"
-            )}
-          </Button>
-        </form>
-      </Card>
-    </div>
+        <Button type="submit" size="lg" disabled={isLoading} className="w-full">
+          {isLoading ? (
+            <>
+              <Loader2 className="h-5 w-5 animate-spin" aria-hidden />
+              Resetting...
+            </>
+          ) : (
+            "Reset password"
+          )}
+        </Button>
+      </form>
+    </AuthCard>
   );
 }
