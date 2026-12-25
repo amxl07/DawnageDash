@@ -201,6 +201,64 @@ test.describe('Start again', () => {
     expect(coach.writes).toEqual(claimOf(IMRAN, 'elite', 1, TODAY));
   });
 
+  test('a date that can’t be read is not saved as another day', async ({ page }) => {
+    coach.allow('users', 'coach_client_history');
+    await start(page, IMRAN);
+    for (const text of ['04/01/2027', '04-01', '31-02-2027', '04-01-27', 'tomorrow']) {
+      await date(page).fill(text);
+      await confirm(page);
+      await expect(date(page), text).toHaveAccessibleDescription(/Type the start date as DD-MM-YYYY, for example 19-12-2026\./);
+      await expect(date(page), text).toHaveAttribute('aria-invalid', 'true');
+      await expect(date(page), text).toBeFocused();
+      await expect(date(page), text).toHaveValue(text);
+    }
+    expect(coach.writes).toEqual([]);
+    await date(page).fill('4-1-2027');
+    await expect(dialog(page)).not.toContainText('for example 19-12-2026');
+    await confirm(page);
+    await expect(toasts(page)).toContainText('Their new package starts 4 Jan 2027.');
+    expect(coach.writes).toEqual(claimOf(IMRAN, 'elite', 3, '2027-01-04'));
+  });
+
+  test('a package that would be over already is not started', async ({ page }) => {
+    coach.allow('users', 'coach_client_history');
+    await start(page, IMRAN);
+    await date(page).fill('04-01-2026');   // last year's January, typed for the next one
+    await confirm(page);
+    await expect(date(page)).toHaveAccessibleDescription(/A package of 3 months from this day is over already\./);
+    expect(coach.writes).toEqual([]);
+    // Its last day is today: it still counts.
+    await date(page).fill('19-09-2026');
+    await confirm(page);
+    await expect(toasts(page)).toContainText('Their new package starts 19 Sep 2026.');
+  });
+
+  test('someone who stopped early starts a new package from today', async ({ page }) => {
+    coach.allow('users', 'coach_client_history');
+    await start(page, KAVYA);
+    await expect(date(page)).toHaveValue('19-12-2026');
+    await confirm(page);
+    await expect(toasts(page)).toContainText('Kavya Nambiar is on your list again. Their new package starts 19 Dec 2026.');
+    expect(user(KAVYA)).toMatchObject({ coach_id: COACH_ID, package_start_date: TODAY });
+  });
+
+  test('closing the dialog puts the focus back on the card’s button, or on the heading once the card has left', async ({ page }) => {
+    coach.allow('users', 'coach_client_history');
+    const button = card(page, MEENA).getByRole('button', { name: /^Start again/ });
+    await open(page);
+    for (const close of [() => page.keyboard.press('Escape'), () => dialog(page).getByRole('button', { name: 'Cancel' }).click()]) {
+      await button.click();
+      await expect(dialog(page)).toBeVisible();
+      await close();
+      await expect(dialog(page)).toHaveCount(0);
+      await expect(button).toBeFocused();
+    }
+    await button.click();
+    await confirm(page);
+    await expect(card(page, MEENA)).toHaveCount(0);
+    await expect(page.getByRole('heading', { level: 1, name: 'Completed clients' })).toBeFocused();
+  });
+
   test('another coach was faster', async ({ page }) => {
     coach.allow('users');
     await start(page, IMRAN);

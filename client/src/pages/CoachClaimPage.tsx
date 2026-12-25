@@ -9,6 +9,7 @@ import { CARD, CardError } from "@/components/overview/OverviewCard";
 import { PackageSelectDialog, type PackageType } from "@/components/PackageSelectDialog";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
+import { useCardFocus } from "@/hooks/useCardFocus";
 import { useClaimClient } from "@/hooks/useClaimClient";
 import { useUnassignedClients } from "@/hooks/useUnassignedClients";
 import { claimFacts, claimStart, pastLine, waitingLine } from "@/lib/claim-list";
@@ -22,11 +23,14 @@ export default function CoachClaimPage() {
   const [claiming, setClaiming] = useState<{ id: string; full_name?: string | null; package_start_date?: string | null } | null>(null);
   const [isOpen, setIsOpen] = useState(false);
   const name = claiming?.full_name || "Client";
+  const focus = useCardFocus();
 
   const confirm = async (packageType: PackageType, duration: number) => {
     if (!claiming) return;
     const result = await claim({ id: claiming.id, name }, { packageType, duration, startDate: claimStart(claiming, format(new Date(), "yyyy-MM-dd")) });
-    if (result !== "failed") setIsOpen(false);
+    if (result === "failed") return;
+    focus.left();
+    setIsOpen(false);
   };
 
   return (
@@ -39,6 +43,7 @@ export default function CoachClaimPage() {
         {/* No count until the list is here: an unread list is not 0. */}
         <PageHeader
           title="Claim clients"
+          titleRef={focus.heading}
           subtitle={waiting ? waitingLine(waiting.length) : undefined}
           actions={<Button asChild variant="outline"><Link href="/coach/completed">Completed clients</Link></Button>}
         />
@@ -81,7 +86,7 @@ export default function CoachClaimPage() {
                   className="mt-auto w-full sm:w-auto sm:self-end"
                   aria-label={`Claim ${facts.name}`}
                   aria-describedby={facts.email ? emailId : undefined}
-                  onClick={() => { setClaiming(client); setIsOpen(true); }}
+                  onClick={(event) => { focus.opened(event); setClaiming(client); setIsOpen(true); }}
                 >
                   Claim
                 </Button>
@@ -98,6 +103,7 @@ export default function CoachClaimPage() {
         isLoading={isSaving}
         clientName={name}
         mode="claim"
+        onCloseAutoFocus={focus.onCloseAutoFocus}
       />
     </div>
   );

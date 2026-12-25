@@ -11,6 +11,7 @@ import { CARD, CardError } from "@/components/overview/OverviewCard";
 import { PackageSelectDialog, type PackageType } from "@/components/PackageSelectDialog";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
+import { useCardFocus } from "@/hooks/useCardFocus";
 import { useClaimClient } from "@/hooks/useClaimClient";
 import { useToday } from "@/hooks/useToday";
 import { useUnassignedClients } from "@/hooks/useUnassignedClients";
@@ -29,6 +30,7 @@ export default function CoachCompletedPage() {
   // Who starts again stays after the dialog closes, so that it keeps its words while it fades.
   const [starting, setStarting] = useState<{ id: string; name: string; packageType: PackageType | null; months: number | null } | null>(null);
   const [isOpen, setIsOpen] = useState(false);
+  const focus = useCardFocus();
   const openFor = (id: string) => {
     const row = finished?.find((person) => person.id === id);
     if (!row) return;
@@ -37,7 +39,9 @@ export default function CoachCompletedPage() {
     setIsOpen(true);
   };
   const confirm = async (packageType: PackageType, duration: number, startDate?: string) => {
-    if (starting && await claim(starting, { packageType, duration, startDate, again: true }) !== "failed") setIsOpen(false);
+    if (!starting || await claim(starting, { packageType, duration, startDate, again: true }) === "failed") return;
+    focus.left();
+    setIsOpen(false);
   };
 
   return (
@@ -50,6 +54,7 @@ export default function CoachCompletedPage() {
         {/* No count until the list is here: an unread list is not 0. */}
         <PageHeader
           title="Completed clients"
+          titleRef={focus.heading}
           subtitle={cards?.length ? finishedLine(cards.length) : undefined}
           actions={<Button asChild variant="outline"><Link href="/coach/claim">Claim clients</Link></Button>}
         />
@@ -92,7 +97,7 @@ export default function CoachCompletedPage() {
                         </a>
                       </Button>
                     )}
-                    <Button aria-label={`Start again: ${person.name}`} onClick={() => openFor(person.id)}>Start again</Button>
+                    <Button aria-label={`Start again: ${person.name}`} onClick={(event) => { focus.opened(event); openFor(person.id); }}>Start again</Button>
                   </div>
                 </li>
               ))}
@@ -111,6 +116,7 @@ export default function CoachCompletedPage() {
         initialPackage={starting?.packageType}
         initialDuration={starting?.months}
         initialStartDate={today}
+        onCloseAutoFocus={focus.onCloseAutoFocus}
       />
     </div>
   );

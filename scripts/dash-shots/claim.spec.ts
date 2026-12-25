@@ -37,6 +37,20 @@ test.describe('as the coach', () => {
     await expect(page).toHaveURL(/\/coach\/clients$/);
   });
 
+  test('closing the dialog puts the focus back on the card’s button, or on the heading once the card has left', async ({ page }) => {
+    coach.allow('users', 'coach_client_history');
+    await open(page);
+    const button = claimOf(page, 'Farhan Qadri');
+    await button.click();
+    await expect(dialog(page)).toBeVisible();
+    await page.keyboard.press('Escape');
+    await expect(button).toBeFocused();
+    await button.click();
+    await dialog(page).getByRole('button', { name: 'Confirm & Claim' }).click();
+    await expect(button).toHaveCount(0);
+    await expect(page.getByRole('heading', { level: 1, name: 'Claim clients' })).toBeFocused();
+  });
+
   test('someone who completed the program is not here', async ({ page }) => {
     coach.tables.users = [...coach.tables.users, ...FINISHED];
     await open(page);
