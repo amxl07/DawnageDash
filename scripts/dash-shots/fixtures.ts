@@ -17,7 +17,7 @@ const uuid = (group: number, n: number) => `00000000-0000-4000-${String(group).p
 export const COACH_ID = uuid(1, 1);
 export const ADMIN_ID = uuid(1, 2);
 export const clientId = (i: number) => uuid(2, i);
-const OTHER_COACH_IDS = [uuid(1, 3), uuid(1, 4)];
+export const OTHER_COACH_IDS = [uuid(1, 3), uuid(1, 4)];
 
 export const daysAgo = (n: number): string => {
   const [y, m, d] = TODAY.split('-').map(Number);
@@ -181,7 +181,9 @@ ALL_CLIENTS.forEach((spec, index) => {
     for (let p = 0; p < 3; p++) {
       const gap = spec.photoGap + p * 14;
       if (gap >= spec.startedDaysAgo) break;
-      progressPhotos.push({ id: uuid(6, i * 100 + p), user_id: id, date: isoDate(gap), front_url: null, back_url: null, side_left_url: null, side_right_url: null, created_at: stamp(gap) });
+      // Only Asha's sets have pictures (the fake signs them and draws a plain figure); her oldest lacks two angles.
+      const shot = (angle: string, missing = false) => (i === ASHA && !missing ? `${id}/${isoDate(gap)}/${angle}_1.jpg` : null);
+      progressPhotos.push({ id: uuid(6, i * 100 + p), user_id: id, date: isoDate(gap), front_url: shot('front'), back_url: shot('back', p === 2), side_left_url: shot('side_left', p === 2), side_right_url: shot('side_right'), created_at: stamp(gap) });
     }
   }
 
@@ -424,4 +426,10 @@ export function authSession(role: 'coach' | 'admin' | 'client') {
     access_token: `${part({ alg: 'HS256', typ: 'JWT' })}.${part({ sub: user.id, exp: 2208988800, role: 'authenticated' })}.fictional`,
     token_type: 'bearer', expires_in: 3600, expires_at: 2208988800, refresh_token: 'fictional-refresh-token', user,
   };
+}
+
+/** Where a password reset email's link leads: the session in the address, as Supabase sends it. */
+export function recoveryPath(role: 'coach' | 'admin' | 'client') {
+  const { access_token, refresh_token, expires_at } = authSession(role);
+  return `/reset-password#access_token=${access_token}&refresh_token=${refresh_token}&expires_in=3600&expires_at=${expires_at}&token_type=bearer&type=recovery`;
 }

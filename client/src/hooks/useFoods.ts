@@ -5,7 +5,7 @@ import { useAuth } from '@/contexts/AuthContext';
 import { foodFromRow } from '@/lib/nutrition/food-row';
 import type { DietTag, Food, FoodPortion } from '@/lib/nutrition/types';
 
-const tenth = (v: number) => Math.round(v * 10) / 10;
+const hundredth = (v: number) => Math.round(v * 100) / 100;
 
 export interface CustomFoodInput {
   name: string;
@@ -24,12 +24,16 @@ export interface CustomFoodInput {
  * Loaded once (24 h stale time). addCustomFood inserts a coach-owned, unverified food, returns it,
  * and throws the Supabase message on error (the UI shows it).
  */
-export function useFoods() {
+export function useFoods({ fresh = false }: {
+  /** Read the list again on arriving, however new the copy at hand is: for the page that changes it. */
+  fresh?: boolean;
+} = {}) {
   const queryClient = useQueryClient();
   const { user } = useAuth();
   const query = useQuery({
     queryKey: ['foods'],
     staleTime: 24 * 60 * 60 * 1000,
+    refetchOnMount: fresh ? 'always' : true,
     queryFn: async (): Promise<Food[]> => {
       // Page through the list (the API returns at most 1000 rows a call) until a short page, so it never truncates.
       const PAGE = 1000;
@@ -52,7 +56,7 @@ export function useFoods() {
       serving_size: input.serving_size,
       serving_unit: input.serving_unit,
       calories: Math.round(input.calories),   // the column is an integer
-      protein: tenth(input.protein), carbs: tenth(input.carbs), fats: tenth(input.fats),
+      protein: hundredth(input.protein), carbs: hundredth(input.carbs), fats: hundredth(input.fats),
       diet_tag: input.diet_tag ?? null,
       aliases: input.aliases ?? [],
       portions: input.portions ?? [],
@@ -65,5 +69,9 @@ export function useFoods() {
   };
 
   const foods = useMemo(() => query.data ?? [], [query.data]);
-  return { foods, isLoading: query.isLoading, error: query.error, refetch: query.refetch, addCustomFood };
+  return {
+    foods, isLoading: query.isLoading, error: query.error, refetch: query.refetch, addCustomFood,
+    /** Whether the list has been read at all, and whether a read of it is failed, going on, or waiting for a connection. */
+    read: { loaded: query.data !== undefined, failed: query.isError, fetching: query.fetchStatus === 'fetching', waiting: query.fetchStatus === 'paused' },
+  };
 }

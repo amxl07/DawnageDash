@@ -2,13 +2,19 @@ import { useQueryClient } from "@tanstack/react-query";
 import { Link } from "wouter";
 import { useAuth } from "@/contexts/AuthContext";
 import { supabase } from "@/lib/supabase";
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { Card } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
-import { ArrowLeft, UserPlus } from "lucide-react";
+import { Skeleton } from "@/components/ui/skeleton";
+import { PageHeader } from "@/components/dash/PageHeader";
+import { ClientAvatar } from "@/components/coach/ClientAvatar";
+import { CARD, CardError } from "@/components/overview/OverviewCard";
+import { claimFacts, waitingLine } from "@/lib/claim-list";
+import { cn } from "@/lib/utils";
+import { ArrowLeft } from "lucide-react";
 import { useUnassignedClients } from "@/hooks/useUnassignedClients";
 import { useToast } from "@/hooks/use-toast";
 import { useState } from "react";
-import { PackageSelectDialog, PackageType } from "@/components/PackageSelectDialog";
+import { PackageSelectDialog, PACKAGE_LABEL, PackageType } from "@/components/PackageSelectDialog";
 
 export default function CoachClaimPage() {
   const { user, viewedCoachId } = useAuth();
@@ -21,7 +27,7 @@ export default function CoachClaimPage() {
   const [selectedClientName, setSelectedClientName] = useState("");
   const [isClaiming, setIsClaiming] = useState(false);
 
-  const { data: unassignedClients, isLoading } = useUnassignedClients();
+  const { data: unassignedClients, isError, refetch } = useUnassignedClients();
 
   const openClaimDialog = (clientId: string, clientName: string) => {
     setSelectedClientId(clientId);
@@ -36,8 +42,16 @@ export default function CoachClaimPage() {
     if (!selectedClientId || !effectiveCoachId) return;
 
     setIsClaiming(true);
+    const reread = () => {
+      queryClient.invalidateQueries({ queryKey: ["unassigned-clients"] });
+      queryClient.invalidateQueries({ queryKey: ["coach-clients"] });
+      queryClient.invalidateQueries({ queryKey: ["coachClients"] });   // the assign and copy lists
+      queryClient.invalidateQueries({ queryKey: ["shell-clients"] });
+      queryClient.invalidateQueries({ queryKey: ["admin-all-clients"] });
+    };
     try {
-      const { error } = await supabase
+      // Only while nobody coaches them. Row security lets a second claim change 0 rows without an error, so the count is asked for.
+      const { error, count } = await supabase
         .from("users")
         .update({
           coach_id: effectiveCoachId,
@@ -49,34 +63,55 @@ export default function CoachClaimPage() {
             subCategory: "5_DAY_PLAN",
             daysPerWeek: 5,
           }),
-        })
-        .eq("id", selectedClientId);
+        }, { count: "exact" })
+        .eq("id", selectedClientId)
+        .is("coach_id", null);
 
       if (error) throw error;
+
+      // The dialog closes and the lists are read again, claimed or not.
+      const done = () => {
+        setIsClaimDialogOpen(false);
+        reread();
+      };
+
+      // What is written to the history and said: what was chosen, or what an earlier press saved.
+      let saved: { package_type: PackageType | null; package_duration: number | null } = { package_type: packageType, package_duration: duration };
+      if (!(count && count > 0)) {
+        // Nothing changed: another coach was faster, or an earlier press went through and its answer was lost.
+        const { data: now, error: readError } = await supabase
+          .from("users")
+          .select("coach_id, package_type, package_duration")
+          .eq("id", selectedClientId)
+          .maybeSingle();
+        if (readError) throw readError;
+        if (now?.coach_id !== effectiveCoachId) {
+          toast({ title: `${selectedClientName} isn’t waiting any more`, description: "Another coach may have claimed them already." });
+          done();
+          return;
+        }
+        saved = { package_type: now.package_type, package_duration: now.package_duration };
+      }
 
       // Log assignment in history for retention tracking
       await supabase.from("coach_client_history").insert({
         coach_id: effectiveCoachId,
         client_id: selectedClientId,
         event_type: "assigned",
-        package_type: packageType,
-        package_duration: duration,
+        ...saved,
       });
 
+      const label = saved.package_type ? PACKAGE_LABEL[saved.package_type] : undefined;
       toast({
-        title: "Success",
-        description: `Client assigned with ${packageType} package for ${duration} months!`,
+        title: "Client claimed",
+        description: `${selectedClientName} is on your list now${label ? `, with the ${label.replace("Package", "package")} for ${saved.package_duration} months` : ""}.`,
       });
 
       // ponytail: welcome email removed; the "send-welcome-email" function was never deployed
       // and, as designed, let any signed-in user mail any address. Rebuild it server-side (Phase 6).
-      setIsClaimDialogOpen(false);
-      // Invalidate both queries
-      queryClient.invalidateQueries({ queryKey: ["unassigned-clients"] });
-      queryClient.invalidateQueries({ queryKey: ["coach-clients"] });
-      queryClient.invalidateQueries({ queryKey: ["shell-clients"] });
-      queryClient.invalidateQueries({ queryKey: ["admin-all-clients"] });
+      done();
     } catch (error: any) {
+      reread();   // the claim may be in though its answer isn't: they mustn't stay among the waiting
       toast({
         title: "Error",
         description: "Failed to claim client",
@@ -87,92 +122,75 @@ export default function CoachClaimPage() {
     }
   };
 
-  if (isLoading) {
-    return (
-      <div className="flex items-center justify-center h-64">
-        <div className="text-center">
-          <div className="w-12 h-12 border-4 border-primary border-t-transparent rounded-full animate-spin mx-auto mb-4"></div>
-          <p className="text-muted-foreground">Loading...</p>
-        </div>
-      </div>
-    );
-  }
-
   return (
-    <div className="space-y-6 max-w-6xl mx-auto">
+    <div className="mx-auto max-w-6xl space-y-5">
       <div>
         <Link href="/coach/clients" className="mb-2 inline-flex min-h-11 items-center gap-1 text-sm font-semibold text-brand-ink underline-offset-2 hover:underline">
           <ArrowLeft className="h-4 w-4" aria-hidden />
           Back to Clients
         </Link>
-        <h1 className="text-2xl md:text-3xl font-bold">Claim Clients</h1>
-        <p className="text-muted-foreground mt-1">
-          Assign unassigned clients to your coaching roster
-        </p>
+        {/* No count until the list is here: an unread list is not 0. */}
+        <PageHeader title="Claim clients" subtitle={unassignedClients ? waitingLine(unassignedClients.length) : undefined} />
       </div>
 
-      {/* Stats */}
-      <Card className="rounded-2xl w-fit">
-        <CardHeader className="flex flex-row items-center justify-between pb-2 space-y-0">
-          <CardTitle className="text-sm font-medium">
-            Available Clients
-          </CardTitle>
-          <UserPlus className="w-4 h-4 text-muted-foreground" />
-        </CardHeader>
-        <CardContent>
-          <div className="text-2xl font-bold">
-            {unassignedClients?.length || 0}
-          </div>
-          <p className="text-xs text-muted-foreground">
-            Looking for a coach
-          </p>
-        </CardContent>
-      </Card>
-
-      {/* Client Grid */}
-      {!unassignedClients || unassignedClients.length === 0 ? (
-        <div className="text-center py-12 text-muted-foreground">
-          <UserPlus className="w-12 h-12 mx-auto mb-4 opacity-30" />
-          <p className="text-lg">No unassigned clients at the moment.</p>
-          <p className="text-sm mt-1">
-            Check back later for new clients looking for a coach.
-          </p>
-        </div>
-      ) : (
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
-          {unassignedClients.map((client) => (
-            <Card key={client.id} className="rounded-2xl">
-              <CardContent className="p-6">
-                <div className="flex items-center gap-4 mb-4">
-                  <div className="w-10 h-10 rounded-full bg-muted/50 flex items-center justify-center text-muted-foreground font-bold shrink-0">
-                    {client.full_name?.charAt(0) || "U"}
-                  </div>
-                  <div className="min-w-0">
-                    <h3 className="font-bold truncate">
-                      {client.full_name || "Unknown User"}
-                    </h3>
-                    <p className="text-sm text-muted-foreground truncate">
-                      {client.email}
-                    </p>
-                    {client.country && (
-                      <p className="text-xs text-muted-foreground">
-                        {client.country}
-                      </p>
-                    )}
+      {!unassignedClients ? (
+        isError ? (
+          <CardError what="the clients waiting for a coach" onRetry={() => void refetch()} />
+        ) : (
+          <div role="status" aria-label="Loading waiting clients" className="grid grid-cols-1 gap-4 md:grid-cols-2">
+            {[0, 1, 2, 3].map((i) => (
+              <div key={i} className={cn(CARD, "space-y-4")}>
+                <div className="flex items-center gap-3">
+                  <Skeleton className="h-10 w-10 shrink-0 rounded-full bg-secondary" />
+                  <div className="flex-1 space-y-2">
+                    <Skeleton className="h-5 w-1/2 bg-secondary" />
+                    <Skeleton className="h-4 w-3/4 bg-secondary" />
                   </div>
                 </div>
+                <Skeleton className="h-11 w-full rounded-full bg-secondary" />
+              </div>
+            ))}
+          </div>
+        )
+      ) : unassignedClients.length === 0 ? (
+        <Card className="p-6 text-sm">
+          <p className="font-display text-lg font-medium text-foreground">No unassigned clients at the moment.</p>
+          <p className="mt-1 text-muted-foreground">Check back later for new clients looking for a coach.</p>
+        </Card>
+      ) : (
+        <ul className="grid grid-cols-1 gap-4 md:grid-cols-2">
+          {unassignedClients.map((client) => {
+            const facts = claimFacts(client);
+            const emailId = `claim-email-${client.id}`;
+            return (
+              <li key={client.id} className={cn(CARD, "flex min-w-0 flex-col gap-3.5 [overflow-wrap:anywhere]")}>
+                <div className="flex items-start gap-3">
+                  <ClientAvatar entry={facts} />
+                  <div className="min-w-0">
+                    <h2 className="font-display text-lg font-medium leading-6 text-foreground">{facts.name}</h2>
+                    {facts.email && <p id={emailId} className="text-sm text-muted-foreground">{facts.email}</p>}
+                    {facts.country && <p className="text-xs text-muted-foreground">{facts.country}</p>}
+                  </div>
+                </div>
+                <div className="space-y-1 text-sm">
+                  {facts.joined && <p className="text-muted-foreground">Joined {facts.joined}</p>}
+                  {facts.goal && <p className="text-foreground">Goal: {facts.goal}</p>}
+                  {facts.packageType && <p className="text-foreground">Last package: {PACKAGE_LABEL[facts.packageType].replace(" Package", "")}</p>}
+                </div>
                 <Button
-                  className="w-full rounded-xl"
+                  className="mt-auto w-full sm:w-auto sm:self-end"
+                  aria-label={`Claim ${facts.name}`}
+                  aria-describedby={facts.email ? emailId : undefined}
                   onClick={() =>
                     openClaimDialog(client.id, client.full_name || "")
                   }
                 >
-                  Claim Client
+                  Claim
                 </Button>
-              </CardContent>
-            </Card>
-          ))}
-        </div>
+              </li>
+            );
+          })}
+        </ul>
       )}
 
       <PackageSelectDialog

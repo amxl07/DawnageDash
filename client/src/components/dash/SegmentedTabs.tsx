@@ -8,6 +8,7 @@ export interface SegmentedTabItem {
   count?: number
   /** A brand dot beside the label, saying this to screen readers. */
   dot?: string
+  testId?: string
 }
 
 export interface SegmentedTabsProps {
@@ -74,6 +75,7 @@ export function SegmentedTabs({ items, value, onChange, ariaLabel, hrefFor, clas
         const common = {
           role: "tab",
           "aria-selected": active,
+          "data-testid": item.testId,
           "aria-label": item.dot ? `${item.label}, ${item.dot}` : undefined,
           tabIndex: active ? 0 : -1,
           onKeyDown: (e: KeyboardEvent<HTMLElement>) => onKeyDown(e, i),

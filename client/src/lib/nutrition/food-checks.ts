@@ -17,6 +17,10 @@ const isNum = (v: unknown): v is number => typeof v === 'number' && Number.isFin
 const BASE_UNITS = new Set(['g', 'gm', 'gms', 'gram', 'grams', 'ml', 'mls']);
 export const foodNameKey = (name: string) => name.trim().toLowerCase();
 
+/** What a calorie mismatch says, here and in the food forms. */
+export const calorieWords = (kcal: number, protein: number, carbs: number, fats: number): string =>
+  `The protein, carbs and fat add up to about ${Math.round(4 * protein + 4 * carbs + 9 * fats)} kcal, not ${Math.round(kcal)}.`;
+
 /** Flags in a fixed order: calorie_mismatch, impossible_macros, missing_values, duplicate_name. */
 export function checkFood(row: FoodRow, all?: FoodRow[]): FoodFlag[] {
   const flags: FoodFlag[] = [];

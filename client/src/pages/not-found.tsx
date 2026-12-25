@@ -1,21 +1,16 @@
 import { Link } from "wouter";
-import { Card, CardContent } from "@/components/ui/card";
-import { AlertCircle } from "lucide-react";
+import { Button } from "@/components/ui/button";
+import { Card } from "@/components/ui/card";
 
 export default function NotFound() {
   return (
-    <div className="flex min-h-[60vh] w-full items-center justify-center">
-      <Card className="mx-4 w-full max-w-md">
-        <CardContent className="pt-6">
-          <div className="mb-4 flex items-center gap-2">
-            <AlertCircle className="h-8 w-8 text-destructive" aria-hidden />
-            <h1 className="font-display text-2xl font-semibold text-foreground">Page not found</h1>
-          </div>
-          <p className="mt-4 text-sm text-muted-foreground">
-            This page doesn't exist or has moved.{" "}
-            <Link href="/" className="font-medium text-primary underline underline-offset-2">Go to the home page</Link>
-          </p>
-        </CardContent>
+    <div className="flex min-h-[60vh] w-full items-center justify-center p-4">
+      <Card className="w-full max-w-md p-6 text-center sm:p-8">
+        <h1 className="font-display text-[28px] font-semibold leading-[34px] text-foreground">Page not found</h1>
+        <p className="mt-2 text-sm text-muted-foreground">This page doesn't exist or has moved.</p>
+        <Button asChild size="lg" className="mt-6">
+          <Link href="/">Go to the home page</Link>
+        </Button>
       </Card>
     </div>
   );

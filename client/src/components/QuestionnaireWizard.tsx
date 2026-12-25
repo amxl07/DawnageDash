@@ -20,7 +20,12 @@ import { Loader2, CheckCircle2, ChevronRight, ChevronLeft, Save } from "lucide-r
 
 import { saveAssessment } from '../../../shared/assessment-save';
 
-export function QuestionnaireWizard({ onComplete }: { onComplete?: () => void }) {
+export function QuestionnaireWizard({ onComplete, owner, open }: {
+    onComplete?: () => void;
+    /** For the summary: the client's first name when someone else reads it, and the sections to open with it. */
+    owner?: string;
+    open?: string[];
+}) {
     const { user, viewedUserId } = useAuth();
     const { toast } = useToast();
     const [currentSectionIndex, setCurrentSectionIndex] = useState(0);
@@ -246,7 +251,8 @@ export function QuestionnaireWizard({ onComplete }: { onComplete?: () => void })
     const isCoachViewing = userRole(user) === 'coach' && !!viewedUserId;
 
     if (showSummary || isCoachViewing) {
-        return <QuestionnaireSummary answers={baseline.current} completed={completedSections} onEdit={handleEdit} />;
+        // A coach stays on the summary, so there is no button to offer them.
+        return <QuestionnaireSummary answers={baseline.current} completed={completedSections} owner={owner} open={open} onEdit={isCoachViewing ? undefined : handleEdit} />;
     }
 
     return (

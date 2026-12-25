@@ -52,11 +52,11 @@ for (const zone of ['Asia/Kolkata', 'America/New_York']) {
     process.env.TZ = zone;
     try {
       const cases: [string, number, string, string][] = [
-        ['2026-08-31', 6, '31-08-2026', '28-02-2027'], ['2026-01-31', 1, '31-01-2026', '28-02-2026'],
-        ['2027-11-30', 3, '30-11-2027', '29-02-2028'], ['2026-12-01', 3, '01-12-2026', '01-03-2027'],
+        ['2026-08-31', 6, '31 Aug 2026', '28 Feb 2027'], ['2026-01-31', 1, '31 Jan 2026', '28 Feb 2026'],
+        ['2027-11-30', 3, '30 Nov 2027', '29 Feb 2028'], ['2026-12-01', 3, '1 Dec 2026', '1 Mar 2027'],
       ];
       for (const [start, months, from, to] of cases) assert.deepEqual(packageDates(start, months), { start: from, end: to }, `${start} + ${months}`);
-      assert.deepEqual(packageDates('2026-08-31', null), { start: '31-08-2026', end: '' });
+      assert.deepEqual(packageDates('2026-08-31', null), { start: '31 Aug 2026', end: '' });
       assert.deepEqual(packageDates(null, 6), { start: '', end: '' });
     } finally {
       if (before === undefined) delete process.env.TZ; else process.env.TZ = before;

@@ -1,4 +1,5 @@
 import { supabase } from "@/lib/supabase";
+import { readAll } from "@/lib/read-all";
 import { calculateCompliance, calculateAttentionScore, getLatestDate } from "@/lib/coach-utils";
 import { isRestDay, isWorkoutDay } from "@/lib/checkin-utils";
 
@@ -30,25 +31,26 @@ export async function fetchCheckInsForClients(clientIds: string[]) {
   const sixtyDaysAgo = new Date();
   sixtyDaysAgo.setDate(sixtyDaysAgo.getDate() - 60);
   const isoDate = sixtyDaysAgo.toISOString().split("T")[0];
-  const { data, error } = await supabase
+  // Every page of it: one read stops at 1000 rows.
+  return await readAll((from, to) => supabase
     .from("daily_check_ins")
     .select("id, user_id, date, nutrition_score, morning_weight, workout_status")
     .in("user_id", clientIds)
-    .gte("date", isoDate);
-  if (error) throw error;
-  return data || [];
+    .gte("date", isoDate)
+    .order("id")
+    .range(from, to)) as any[];
 }
 
 // Fetch weekly check-ins for a set of client IDs
 export async function fetchWeeklyCheckInsForClients(clientIds: string[]) {
   if (clientIds.length === 0) return [];
-  const { data, error } = await supabase
+  return await readAll((from, to) => supabase
     .from("weekly_check_ins")
     .select("id, user_id, created_at, joint_pain, missed_sessions, recovery_issues, training_progress, nutrition_adherence, enjoying_training, enjoying_meals")
     .in("user_id", clientIds)
-    .order("created_at", { ascending: false });
-  if (error) throw error;
-  return data || [];
+    .order("created_at", { ascending: false })
+    .order("id")
+    .range(from, to)) as any[];
 }
 
 // Fetch body measurements for a set of client IDs

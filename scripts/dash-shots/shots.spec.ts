@@ -2,10 +2,11 @@ import { mkdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { expect, test, type Page } from '@playwright/test';
 import { fakeSupabase } from './fake-supabase';
-import { ADMIN_ID, ASHA_ID, COACH_ID, ITEM_PLAN, NOW, PRIYA_ID, SANA_ID, authSession, clientId, type Row } from './fixtures';
+import { ADMIN_ID, ASHA_ID, COACH_ID, ITEM_PLAN, NOW, PRIYA_ID, SANA_ID, authSession, clientId, recoveryPath, type Row } from './fixtures';
 import { draftKey } from './meal-page';
 import { pageErrors } from './page-errors';
 import { designClient, designRoster } from './today-data';
+import { addFoods } from './food-data';
 import { allReviewed, nothingYet, overviewDesign } from './overview-data';
 import { toTemplateContent } from '../../client/src/lib/nutrition/plan-io';
 
@@ -59,6 +60,26 @@ const openItemTemplate = async (page: Page) => {
 const clientsRoster = (tables: Record<string, Row[]>) => {
   designRoster(tables);
   tables.users = [...tables.users, ...[1, 2, 3].map((n): Row => ({ id: `waiting-${n}`, role: 'client', coach_id: null, full_name: `Waiting Client ${n}` }))];
+};
+
+/** The first step of creating an account, filled in, then the second. */
+const signUpSecondStep = async (page: Page) => {
+  await page.getByRole('button', { name: /Create an account/ }).click();
+  await page.getByLabel('Full name').fill('Nisha Pillai');
+  await page.getByRole('combobox').click();
+  await page.getByRole('option', { name: /India/ }).first().click();
+  await page.getByLabel('WhatsApp number').fill('9800000000');
+  await page.getByRole('button', { name: /Continue/ }).click();
+  await expect(page.getByLabel('Confirm password')).toBeVisible();
+};
+
+/** Three people nobody coaches: one with everything the list shows, one with only a name and email, one with a long name. */
+const waitingClients = (tables: Record<string, Row[]>) => {
+  tables.users = [...tables.users,
+    { id: 'waiting-1', role: 'client', coach_id: null, full_name: 'Nisha Pillai', email: 'nisha.pillai@example.invalid', created_at: '2026-12-12T09:00:00Z', country: 'India', package_type: 'elite', profile_data: { goal: 'Lose 8 kg before April and run 5 km without stopping' } },
+    { id: 'waiting-2', role: 'client', coach_id: null, full_name: 'Farhan Qadri', email: 'farhan.qadri@example.invalid', created_at: '2026-12-15T09:00:00Z' },
+    { id: 'waiting-3', role: 'client', coach_id: null, full_name: 'Lakshminarayanan Venkatasubramanian', email: 'lakshminarayanan.venkatasubramanian@example.invalid', created_at: '2026-12-18T09:00:00Z', country: 'United Arab Emirates', profile_data: { goal: 'Build strength' } },
+  ];
 };
 
 /** Later tasks add routes here. */
@@ -117,6 +138,10 @@ export const ROUTES: Route[] = [
     data: (tables) => { designRoster(tables); tables.users = tables.users.filter((u) => u.role !== 'client' || u.id === designClient('Priya').id); },
   },
   { name: '02-coach-templates', path: '/coach/templates', role: 'coach', waitFor: /templates/i },
+  {
+    name: '50-workout-template-open', path: '/coach/templates', role: 'coach', waitFor: /templates/i,
+    before: async (page) => { await page.getByRole('button', { name: /^Riya full body/ }).first().click(); await expect(page.getByTestId('template-day-1')).toContainText('Full body A'); },
+  },
   { name: '03-dashboard', path: '/', role: 'coach', viewedUserId: ASHA_ID, waitFor: 'Latest weekly check-in', settleMs: 1800 },   // redirects to the client Overview
   { name: '04-check-ins', path: '/check-ins', role: 'coach', viewedUserId: ASHA_ID, waitFor: /check-in/i },
   { name: '05-measurements', path: '/measurements', role: 'coach', viewedUserId: ASHA_ID, waitFor: /measurement/i, settleMs: 1800 },
@@ -133,9 +158,38 @@ export const ROUTES: Route[] = [
   { name: '10-profile', path: '/profile', role: 'coach', viewedUserId: ASHA_ID, waitFor: /Asha Rao/ },
   { name: '11-admin-dashboard', path: '/admin/dashboard', role: 'admin', waitFor: 'Riya Menon', settleMs: 1800 },
   { name: '12-admin-coaches', path: '/admin/coaches', role: 'admin', waitFor: 'Riya Menon' },
+  {
+    name: '51-admin-coach-requests', path: '/admin/coaches', role: 'admin', waitFor: 'Waiting for approval',
+    data: (tables) => {
+      tables.users = [...tables.users, ...['Nisha Pillai', 'Farhan Qadri'].map((full_name, n): Row => ({
+        id: `asks-${n}`, role: 'client', coach_id: null, full_name, email: `request.${n + 1}@example.invalid`, profile_data: { requested_role: 'coach' },
+      }))];
+    },
+  },
   { name: '13-admin-clients', path: '/admin/clients', role: 'admin', waitFor: 'Vikram Shah' },
-  { name: '14-admin-business', path: '/admin/business', role: 'admin', waitFor: /Business|Revenue/i },
-  { name: '15-admin-payouts', path: '/admin/payouts', role: 'admin', waitFor: /Payout/i },
+  {
+    name: '52-admin-clients-unassigned', path: '/admin/clients', role: 'admin', waitFor: 'Unassigned (2)',
+    data: (tables) => {
+      tables.users = [...tables.users, ...['Nisha Pillai', 'Farhan Qadri'].map((full_name, n): Row => ({
+        id: `waiting-${n}`, role: 'client', coach_id: null, full_name, email: `waiting.${n + 1}@example.invalid`, package_type: null,
+      }))];
+      tables.daily_check_ins = tables.daily_check_ins.filter((c) => c.user_id !== ASHA_ID);
+    },
+  },
+  { name: '14-admin-business', path: '/admin/business', role: 'admin', waitFor: 'Zoya Ansari' },
+  {
+    name: '53-admin-payments', path: '/admin/business', role: 'admin', waitFor: 'Zoya Ansari',
+    before: async (page) => { await page.getByRole('tab', { name: 'Payments' }).click(); await expect(page.getByRole('main')).toContainText('asha.rao@'); },
+  },
+  {
+    name: '54-admin-commissions', path: '/admin/business', role: 'admin', waitFor: 'Zoya Ansari',
+    before: async (page) => { await page.getByRole('tab', { name: 'Commissions' }).click(); await expect(page.getByRole('main')).toContainText('All deals'); },
+  },
+  { name: '15-admin-payouts', path: '/admin/payouts', role: 'admin', waitFor: 'Riya Menon' },
+  {
+    name: '55-admin-payout-dialog', path: '/admin/payouts', role: 'admin', waitFor: 'Riya Menon',
+    before: async (page) => { await page.getByRole('button', { name: 'Mark as paid: Riya Menon' }).click(); await expect(page.getByRole('dialog')).toBeVisible(); },
+  },
   { name: '17-client-overview', path: `/clients/${ASHA_ID}/overview`, role: 'coach', waitFor: 'Week 9 of 26', data: overviewDesign, settleMs: 1800 },
   { name: '38-client-feedback', path: `/clients/${ASHA_ID}/feedback`, role: 'coach', waitFor: 'weekly check-ins', data: overviewDesign },
   { name: '39-client-overview-nothing', path: `/clients/${ASHA_ID}/overview`, role: 'coach', waitFor: 'No weights yet', data: nothingYet },
@@ -204,8 +258,70 @@ export const ROUTES: Route[] = [
       await expect(page.getByRole('button', { name: 'Keep my changes' })).toBeEnabled();
     },
   },
-  { name: '19-client-check-ins', path: `/clients/${ASHA_ID}/check-ins`, role: 'coach', waitFor: 'Week 9 of 26' },
+  { name: '19-client-check-ins', path: `/clients/${ASHA_ID}/check-ins`, role: 'coach', waitFor: 'Check-in trends' },
+  {
+    name: '43-client-check-ins-empty', path: `/clients/${ASHA_ID}/check-ins`, role: 'coach', waitFor: 'No check-ins yet',
+    data: (tables) => { tables.daily_check_ins = tables.daily_check_ins.filter((r) => r.user_id !== ASHA_ID); },
+  },
+  { name: '44-client-progress', path: `/clients/${ASHA_ID}/progress`, role: 'coach', waitFor: 'Progress photos', settleMs: 1800 },
+  {
+    name: '45-client-progress-compare', path: `/clients/${ASHA_ID}/progress`, role: 'coach', waitFor: 'Progress photos', settleMs: 1800,
+    before: async (page) => {
+      await page.getByRole('button', { name: 'Compare' }).click();
+      await expect(page.getByRole('dialog').getByRole('img', { name: /^Front photo/ })).toHaveCount(2);
+    },
+  },
+  {
+    name: '46-client-training', path: `/clients/${ASHA_ID}/training`, role: 'coach', waitFor: 'Workouts logged',
+    before: async (page) => {
+      await page.getByRole('button', { name: /^Day 1/ }).click();
+      await page.getByRole('button', { name: /^View details of Full body A/ }).first().click();
+      await expect(page.getByRole('table').first()).toBeVisible();
+    },
+  },
+  {
+    name: '47-client-training-edit', path: `/clients/${ASHA_ID}/training`, role: 'coach', waitFor: 'Workouts logged',
+    before: async (page) => {
+      await page.getByTestId('button-edit-plan').click();
+      await page.getByRole('button', { name: /^Day 1/ }).click();
+    },
+  },
+  {
+    name: '67-client-training-template', path: `/clients/${ASHA_ID}/training`, role: 'coach', waitFor: 'From your template',
+    // She follows a choice she has no days of her own for, and the coach has two templates for it.
+    data: (tables) => {
+      tables.users = tables.users.map((u) => (u.id === ASHA_ID ? { ...u, active_workout_plan: JSON.stringify({ level: 'Intermediate', workoutType: 'GYM_WORKOUT', subCategory: '', daysPerWeek: 4 }) } : u));
+      tables.workout_templates = [...tables.workout_templates, ...tables.workout_templates.filter((r) => r.template_name === 'Riya upper lower')
+        .map((r) => ({ ...r, id: `older-${r.day_number}`, template_name: 'Riya older split', created_at: '2026-09-01T09:00:00+00:00' }))];
+    },
+  },
+  {
+    name: '48-client-assessment', path: `/clients/${ASHA_ID}/profile`, role: 'coach', waitFor: /Asha Rao/,
+    before: async (page) => { await page.getByRole('tab', { name: 'Assessment', exact: true }).click(); await expect(page.getByRole('button', { name: /^About you/ })).toBeVisible(); },
+  },
+  {
+    name: '49-client-profile-edit', path: `/clients/${ASHA_ID}/profile`, role: 'coach', waitFor: /Asha Rao/,
+    before: async (page) => { await page.getByTestId('button-edit-profile').click(); await expect(page.getByRole('button', { name: 'Cancel' })).toBeVisible(); },
+  },
+  { name: '56-foods-coach', path: '/foods', role: 'coach', waitFor: 'Besan chilla', data: addFoods },
+  { name: '57-foods-admin', path: '/foods', role: 'admin', waitFor: 'Paneer tikka', data: addFoods },
+  {
+    name: '58-food-edit', path: '/foods', role: 'admin', waitFor: 'Soaked poha', data: addFoods,
+    before: async (page) => { await page.getByRole('button', { name: 'Edit Soaked poha' }).click(); await expect(page.getByRole('dialog').getByRole('group', { name: 'Unit 1' })).toBeVisible(); },
+  },
   { name: '16-admin-viewing-coach', path: '/coach/clients', role: 'admin', viewedCoachId: COACH_ID, waitFor: 'Viewing as Riya Menon' },
+  // Getting in: both steps of creating an account, a forgotten password, the link from that email, and the small pages.
+  { name: '59-login-signup', path: '/login', role: null, waitFor: /sign in/i, before: async (page) => { await page.getByRole('button', { name: /Create an account/ }).click(); await expect(page.getByLabel('Full name')).toBeVisible(); } },
+  { name: '60-login-signup-password', path: '/login', role: null, waitFor: /sign in/i, before: signUpSecondStep },
+  { name: '61-login-forgot', path: '/login', role: null, waitFor: /sign in/i, before: async (page) => { await page.getByRole('button', { name: /Forgot/ }).click(); await expect(page.getByRole('button', { name: /Send reset link/i })).toBeVisible(); } },
+  { name: '62-reset-password', path: recoveryPath('coach'), role: null, waitFor: 'Set new password' },
+  { name: '63-privacy', path: '/privacy', role: null, waitFor: 'Privacy policy' },
+  { name: '64-not-found', path: '/does-not-exist', role: null, waitFor: 'Page not found' },
+  { name: '65-coach-claim', path: '/coach/claim', role: 'coach', waitFor: 'Farhan Qadri', data: waitingClients },
+  {
+    name: '66-package-dialog', path: '/coach/claim', role: 'coach', waitFor: 'Farhan Qadri', data: waitingClients,
+    before: async (page) => { await page.getByRole('button', { name: /^Claim / }).first().click(); await expect(page.getByRole('dialog')).toBeVisible(); },
+  },
 ];
 
 const OUT = 'test-results/dash-shots';
@@ -253,6 +369,10 @@ for (const theme of THEMES) {
         if (route.before) await route.before(page);
         await page.addStyleTag({ content: '*,*::before,*::after{animation:none!important;transition:none!important;caret-color:transparent!important}' });
         await page.waitForTimeout(route.settleMs ?? 500);
+        // In the shell only <main> scrolls: nothing in it may stretch the document past the window.
+        if (route.role === 'coach' || route.role === 'admin') {
+          expect(await page.evaluate(() => document.documentElement.scrollHeight - window.innerHeight), 'the page scrolls past its end').toBeLessThanOrEqual(1);
+        }
         await fitToContent(page, viewport.width, viewport.height);
 
         await page.screenshot({ path: join(OUT, `${route.name}-${viewport.name}-${theme}.png`), fullPage: true });

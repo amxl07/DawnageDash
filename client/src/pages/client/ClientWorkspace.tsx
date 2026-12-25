@@ -9,8 +9,7 @@ import { clientPath, isClientTab, type ClientTab } from "@/lib/client-routes";
 
 const OverviewTab = lazyPage(() => import("@/pages/client/OverviewTab"));
 const CheckIns = lazyPage(() => import("@/pages/CheckIns"));
-const Measurements = lazyPage(() => import("@/pages/Measurements"));
-const Media = lazyPage(() => import("@/pages/Media"));
+const ProgressTab = lazyPage(() => import("@/pages/client/ProgressTab"));
 const Plans = lazyPage(() => import("@/pages/Plans"));
 const WorkoutLogs = lazyPage(() => import("@/pages/WorkoutLogs"));
 const FeedbackTab = lazyPage(() => import("@/pages/client/FeedbackTab"));
@@ -21,6 +20,7 @@ const Stack = ({ parts }: { parts: ComponentType[] }) => (
   <div className="space-y-8">{parts.map((Part, i) => <Part key={i} />)}</div>
 );
 const TrainingPlan = () => <Plans section="training" />;
+const Workouts = () => <WorkoutLogs section="training" />;
 
 /**
  * The tab → body mapping. The pages shared with a client's own routes read the client from context and ignore the prop.
@@ -28,8 +28,8 @@ const TrainingPlan = () => <Plans section="training" />;
 const TAB_BODIES: Record<ClientTab, ComponentType<{ clientId: string }>> = {
   overview: OverviewTab,
   "check-ins": CheckIns,
-  progress: () => <Stack parts={[Measurements, Media]} />,
-  training: () => <Stack parts={[TrainingPlan, WorkoutLogs]} />,
+  progress: ProgressTab,
+  training: () => <Stack parts={[TrainingPlan, Workouts]} />,
   nutrition: NutritionTab,
   feedback: FeedbackTab,
   profile: Profile,

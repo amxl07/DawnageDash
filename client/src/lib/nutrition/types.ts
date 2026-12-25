@@ -14,6 +14,7 @@ export const MEAL_KEYS: MealKey[] = ['breakfast', 'mid_morning_snack', 'lunch', 
 
 export interface Nutrients { calories: number; protein: number; carbs: number; fats: number }
 export interface FoodPortion { label: string; plural?: string; base_amount: number; grams?: number; step?: number }
+export type FoodNumber = 'serving_size' | 'calories' | 'protein' | 'carbs' | 'fats';
 export interface Food {
   id: string; name: string; serving_size: number; serving_unit: string;
   calories: number; protein: number; carbs: number; fats: number;
@@ -21,6 +22,8 @@ export interface Food {
   coach_id: string | null; hidden?: boolean;
   /** Where the values come from: "usda-fdc:<id>", "indb:<code>", "dawnage-recipe:<name>". Empty for the older foods and a coach's own. */
   source?: string | null;
+  /** The numbers the row doesn't have, which are 0 (serving size: 100) above. Absent when it has them all. */
+  missing?: FoodNumber[];
 }
 export interface MealItem {
   food_id: string; food_name: string; quantity: number; unit: string; unit_plural?: string; unit_base_amount: number;

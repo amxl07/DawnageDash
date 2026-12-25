@@ -82,14 +82,13 @@ test('the library: yours first, totals on every card, filters and search', async
   expect(coach.writes).toEqual([]);
 });
 
-test('the Workouts tab is untouched, and its list of scopes is back after a look at the meals', async ({ page }) => {
+test('the scope chosen for meals is the one the Workout tab shows', async ({ page }) => {
   await templatesPage(page, 'Shared');
   await page.getByRole('tab', { name: 'Workout' }).click();
-  await expect(page.getByText('Global Workout Templates')).toBeVisible();          // the choice of whose templates is one for both, as before
-  await expect(page.getByRole('button', { name: 'New Template' })).toBeVisible();
-  await page.getByRole('combobox').first().click();
-  await page.getByRole('option', { name: 'My Templates' }).click();
-  await expect(page.getByText('Riya full body')).toBeVisible();
+  await expect(page.getByRole('tab', { name: 'Shared' })).toHaveAttribute('aria-selected', 'true');   // the choice of whose templates is one for both
+  await expect(page.getByRole('button', { name: 'New template' })).toBeVisible();
+  await page.getByRole('tab', { name: 'Yours' }).click();
+  await expect(page.getByRole('button', { name: /^Riya full body/ })).toBeVisible();
 });
 
 test('with no templates of their own, a coach is shown the way to the shared ones; two shared for one pair are pointed out', async ({ page }) => {

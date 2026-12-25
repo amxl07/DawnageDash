@@ -1,364 +1,143 @@
-import { Card } from "@/components/ui/card";
-import { Badge } from "@/components/ui/badge";
-import { Check, X, Minus } from "lucide-react";
-import { ProcessedCheckIn } from "@/lib/checkin-utils";
-
-interface WeekData {
-    weekNumber: number;
-    days: ProcessedCheckIn[];
-    averages: {
-        weight: number | null;
-        calories: number | null;
-        nutritionScore: number | null;
-        workoutsDone: number;
-        totalWorkouts: number;
-        steps: number | null;
-        sleep: number | null;
-        stress: number | null;
-        energy: number | null;
-        hunger: number | null;
-        water: number | null;
-        performance: number | null;
-    };
-}
+import { format } from "date-fns";
+import { StatusChip } from "@/components/dash/StatusChip";
+import { digestionWord, NONE, workoutChip, type Week, type WeekAverages } from "@/lib/check-ins";
+import type { ProcessedCheckIn, RawDailyCheckIn } from "@/lib/checkin-utils";
+import { energyWord, hungerWord, stressWord } from "@/lib/client-overview";
 
 interface WeeklyCheckInTableProps {
-    checkIns: ProcessedCheckIn[];
-    onEdit?: (date: Date) => void;
+  /** Newest first; the days inside one oldest first. */
+  weeks: Week[];
+  heading: "h2" | "h3";
+  onEdit?: (date: Date) => void;
 }
 
-function groupCheckInsByWeek(checkIns: ProcessedCheckIn[]): WeekData[] {
-    if (!checkIns || checkIns.length === 0) return [];
+type Column = { label: string; full?: string; day: (c: RawDailyCheckIn) => React.ReactNode; average: (a: WeekAverages) => React.ReactNode };
 
-    // Sort by day number ascending
-    const sorted = [...checkIns].sort((a, b) => a.dayNumber - b.dayNumber);
+const has = (v: unknown) => v !== null && v !== undefined && v !== "" && Number(v) !== 0;
+const number = (v: unknown, unit = "", places?: number) =>
+  (has(v) ? `${places === undefined ? Number(v).toLocaleString("en-US") : Number(v).toFixed(places)}${unit}` : NONE);
+const outOfTen = (v: number | null | undefined) => (has(v) ? `${v}/10` : NONE);
+/** The phone's word, then the stored number, quieter. No colour: a high stress isn't a good one. */
+const worded = (word: (v: unknown) => string, v: number | null | undefined) =>
+  (has(v) ? <>{word(v)} <span className="text-muted-foreground">{v}</span></> : NONE);
 
-    const weeks: WeekData[] = [];
-
-    for (let i = 0; i < sorted.length; i += 7) {
-        const weekDays = sorted.slice(i, i + 7);
-        const weekNumber = Math.floor(i / 7) + 1;
-
-        // Calculate averages
-        let weightSum = 0, weightCount = 0;
-        let caloriesSum = 0, caloriesCount = 0;
-        let nutritionSum = 0, nutritionCount = 0;
-        let stepsSum = 0, stepsCount = 0;
-        let sleepSum = 0, sleepCount = 0;
-        let stressSum = 0, stressCount = 0;
-        let energySum = 0, energyCount = 0;
-        let hungerSum = 0, hungerCount = 0;
-        let waterSum = 0, waterCount = 0;
-        let performanceSum = 0, performanceCount = 0;
-        let workoutsDone = 0, totalWorkouts = 0;
-
-        weekDays.forEach(day => {
-            if (day.status === 'done' && day.originalCheckIn) {
-                const c = day.originalCheckIn;
-
-                if (c.morning_weight) {
-                    const w = parseFloat(c.morning_weight.toString());
-                    if (!isNaN(w) && w > 0) { weightSum += w; weightCount++; }
-                }
-                if (c.calorie_intake) { caloriesSum += c.calorie_intake; caloriesCount++; }
-                if (c.nutrition_score) { nutritionSum += c.nutrition_score; nutritionCount++; }
-                if (c.daily_steps) { stepsSum += c.daily_steps; stepsCount++; }
-                if (c.sleep_hours) {
-                    const s = parseFloat(c.sleep_hours.toString());
-                    if (!isNaN(s)) { sleepSum += s; sleepCount++; }
-                }
-                if (c.stress_level) { stressSum += c.stress_level; stressCount++; }
-                if (c.energy_level) { energySum += c.energy_level; energyCount++; }
-                if (c.hunger_level) { hungerSum += c.hunger_level; hungerCount++; }
-                if (c.water_liters) {
-                    const wl = parseFloat(c.water_liters.toString());
-                    if (!isNaN(wl)) { waterSum += wl; waterCount++; }
-                }
-                if (c.workout_performance) { performanceSum += c.workout_performance; performanceCount++; }
-
-                const status = (c.workout_status || '').toLowerCase().trim();
-                if (status === 'done' || status === 'completed' || status === 'yes') {
-                    workoutsDone++;
-                    totalWorkouts++;
-                } else if (status !== 'rest_day' && status !== 'rest') {
-                    totalWorkouts++;
-                }
-            }
-        });
-
-        weeks.push({
-            weekNumber,
-            days: weekDays,
-            averages: {
-                weight: weightCount > 0 ? parseFloat((weightSum / weightCount).toFixed(1)) : null,
-                calories: caloriesCount > 0 ? Math.round(caloriesSum / caloriesCount) : null,
-                nutritionScore: nutritionCount > 0 ? parseFloat((nutritionSum / nutritionCount).toFixed(1)) : null,
-                workoutsDone,
-                totalWorkouts,
-                steps: stepsCount > 0 ? Math.round(stepsSum / stepsCount) : null,
-                sleep: sleepCount > 0 ? parseFloat((sleepSum / sleepCount).toFixed(1)) : null,
-                stress: stressCount > 0 ? parseFloat((stressSum / stressCount).toFixed(1)) : null,
-                energy: energyCount > 0 ? parseFloat((energySum / energyCount).toFixed(1)) : null,
-                hunger: hungerCount > 0 ? parseFloat((hungerSum / hungerCount).toFixed(1)) : null,
-                water: waterCount > 0 ? parseFloat((waterSum / waterCount).toFixed(1)) : null,
-                performance: performanceCount > 0 ? parseFloat((performanceSum / performanceCount).toFixed(1)) : null,
-            }
-        });
-    }
-
-    // Return oldest weeks first (Week 1 at top)
-    return weeks;
+function Workout({ status }: { status: string | null | undefined }) {
+  const chip = workoutChip(status);
+  return chip ? <StatusChip tone={chip.tone} label={chip.label} dot={false} className="px-2" /> : <>{NONE}</>;
 }
 
-function WorkoutCell({ status }: { status: string | null | undefined }) {
-    const normalizedStatus = (status || '').toLowerCase().trim();
+/** Every fact but the day and the workout, in the table's order. */
+const COLUMNS: Column[] = [
+  { label: "Weight", day: (c) => number(c.morning_weight, " kg", 1), average: (a) => number(a.weight, " kg", 1) },
+  { label: "Calories", day: (c) => number(c.calorie_intake), average: (a) => number(a.calories) },
+  { label: "Nutrition", day: (c) => outOfTen(c.nutrition_score), average: (a) => number(a.nutritionScore) },
+  { label: "Workout", day: (c) => <Workout status={c.workout_status} />, average: (a) => (a.totalWorkouts ? <><span className="whitespace-nowrap">{a.workoutsDone} of {a.totalWorkouts}</span> strength</> : NONE) },
+  { label: "Steps", day: (c) => number(c.daily_steps), average: (a) => number(a.steps) },
+  { label: "Sleep", day: (c) => number(c.sleep_hours, " h", 1), average: (a) => number(a.sleep, " h", 1) },
+  { label: "Stress", day: (c) => worded(stressWord, c.stress_level), average: (a) => number(a.stress) },
+  { label: "Energy", day: (c) => worded(energyWord, c.energy_level), average: (a) => number(a.energy) },
+  { label: "Hunger", day: (c) => worded(hungerWord, c.hunger_level), average: (a) => number(a.hunger) },
+  { label: "Digestion", day: (c) => digestionWord(c.digestion), average: () => NONE },
+  { label: "Water", day: (c) => number(c.water_liters, " l", 1), average: (a) => number(a.water, " l", 1) },
+  { label: "Perf.", full: "Workout performance", day: (c) => outOfTen(c.workout_performance), average: (a) => number(a.performance) },
+];
 
-    if (normalizedStatus === 'done' || normalizedStatus === 'completed' || normalizedStatus === 'yes') {
-        return (
-            <Badge variant="default" className="bg-success text-white px-2 py-0.5 text-xs">
-                <Check className="w-3 h-3 mr-1" /> Yes
-            </Badge>
-        );
-    }
-    if (normalizedStatus === 'rest_day' || normalizedStatus === 'rest') {
-        return (
-            <Badge variant="outline" className="text-muted-foreground px-2 py-0.5 text-xs">
-                Rest
-            </Badge>
-        );
-    }
-    if (normalizedStatus === 'cardio_day' || normalizedStatus === 'cardio') {
-        return (
-            <Badge variant="secondary" className="bg-gold/20 text-gold px-2 py-0.5 text-xs">
-                Cardio
-            </Badge>
-        );
-    }
-    if (normalizedStatus === 'no' || normalizedStatus === 'missed') {
-        return (
-            <Badge variant="destructive" className="px-2 py-0.5 text-xs">
-                <X className="w-3 h-3 mr-1" /> No
-            </Badge>
-        );
-    }
-    return <Minus className="w-4 h-4 text-muted-foreground" />;
+const dayName = (date: Date) => format(date, "EEE d MMM");
+
+/** For the client the day is a button (a click anywhere in the row or card does the same); for a coach it is text. */
+function DayName({ day, edit }: { day: ProcessedCheckIn; edit: boolean }) {
+  const words = dayName(day.date);
+  if (!edit) return <span className="whitespace-nowrap">{words}</span>;
+  return (
+    <button type="button" aria-label={`${day.status === "missed" ? "Add" : "Edit"} the check-in for ${words}`}
+      className="min-h-11 whitespace-nowrap rounded-sm text-left underline-offset-2 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring md:min-h-0">
+      {words}
+    </button>
+  );
 }
 
-function ScoreCell({ value, showOutOf10 = true }: { value: number | null | undefined; showOutOf10?: boolean }) {
-    if (value === null || value === undefined) {
-        return <span className="text-muted-foreground">—</span>;
-    }
+/** Percent of the width for the day and then each column, the same in every week so the columns line up down the page. */
+const WIDTHS = [10, 7, 6, 7, 9.5, 6.5, 5, 11, 7.5, 11, 9, 5, 5.5];
 
-    let colorClass = 'text-muted-foreground';
-    if (value >= 8) colorClass = 'text-success';
-    else if (value >= 6) colorClass = 'text-gold';
-    else if (value >= 4) colorClass = 'text-orange-400';
-    else colorClass = 'text-primary';
+const CELL = "px-1 py-2 align-middle first:pl-3 last:pr-3 min-[1440px]:px-1.5";
+const STICKY = "sticky left-0 z-10 bg-card";
 
-    return (
-        <span className={`font-semibold ${colorClass}`}>
-            {value}{showOutOf10 ? '/10' : ''}
-        </span>
-    );
+export function WeeklyCheckInTable({ weeks, heading: Heading, onEdit }: WeeklyCheckInTableProps) {
+  return (
+    <div className="space-y-4">
+      {weeks.map((week) => {
+        const id = `check-in-week-${week.number}`;
+        return (
+          <section key={week.number} aria-labelledby={id} className="overflow-hidden rounded-lg bg-card shadow-raised">
+            <div className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1 px-5 py-4">
+              <Heading id={id} className="font-display text-lg font-medium leading-6 text-foreground">{week.name}</Heading>
+              <p className="text-xs tabular-nums text-muted-foreground">Average weight {number(week.averages.weight, " kg", 1)}</p>
+            </div>
+
+            {/* Phone: one card per day, a missed one a single line */}
+            <ul className="space-y-2 px-3 pb-3 md:hidden">
+              {week.days.map((day) => (
+                <li key={day.dateString} onClick={() => onEdit?.(day.date)}
+                  className={day.originalCheckIn ? "rounded-md bg-sunken p-3 shadow-sunken" : "rounded-md px-3 py-1.5"}>
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="text-sm font-semibold text-foreground"><DayName day={day} edit={!!onEdit} /></span>
+                    {day.originalCheckIn ? <Workout status={day.originalCheckIn.workout_status} /> : <span className="text-xs text-muted-foreground">No check-in</span>}
+                  </div>
+                  {day.originalCheckIn ? <Facts values={COLUMNS.map((col) => [col, col.day(day.originalCheckIn!)])} /> : null}
+                </li>
+              ))}
+              <li className="rounded-md border border-border p-3">
+                <p className="text-sm font-semibold text-foreground">Week average</p>
+                <Facts values={COLUMNS.filter((col) => col.label !== "Digestion").map((col) => [col, col.average(week.averages)])} workout />
+              </li>
+            </ul>
+
+            <div className="hidden overflow-x-auto md:block">
+              <table aria-labelledby={id} className="w-full min-w-[940px] table-fixed border-collapse text-left text-[13px] tabular-nums text-foreground">
+                <colgroup>{WIDTHS.map((width, i) => <col key={i} style={{ width: `${width}%` }} />)}</colgroup>
+                <thead>
+                  <tr className="border-y border-border">
+                    <th scope="col" className={`${CELL} ${STICKY} text-xs font-medium text-muted-foreground`}>Day</th>
+                    {COLUMNS.map((col) => (
+                      <th key={col.label} scope="col" className={`${CELL} text-xs font-medium text-muted-foreground`}>
+                        {col.full ? <abbr title={col.full} aria-label={col.full} className="no-underline">{col.label}</abbr> : col.label}
+                      </th>
+                    ))}
+                  </tr>
+                </thead>
+                <tbody>
+                  {week.days.map((day) => (
+                    <tr key={day.dateString} onClick={() => onEdit?.(day.date)} className={`h-11 border-b border-border ${onEdit ? "cursor-pointer hover:bg-secondary/50" : ""}`}>
+                      <th scope="row" className={`${CELL} ${STICKY} font-semibold`}><DayName day={day} edit={!!onEdit} /></th>
+                      {day.originalCheckIn
+                        ? COLUMNS.map((col) => <td key={col.label} className={CELL}>{col.day(day.originalCheckIn!)}</td>)
+                        : <td colSpan={COLUMNS.length} className={`${CELL} text-muted-foreground`}>No check-in</td>}
+                    </tr>
+                  ))}
+                  <tr className="h-11 bg-secondary font-semibold">
+                    <th scope="row" className={`${CELL} sticky left-0 z-10 bg-secondary`}>Average</th>
+                    {COLUMNS.map((col) => <td key={col.label} className={CELL}>{col.average(week.averages)}</td>)}
+                  </tr>
+                </tbody>
+              </table>
+            </div>
+          </section>
+        );
+      })}
+    </div>
+  );
 }
 
-export function WeeklyCheckInTable({ checkIns, onEdit }: WeeklyCheckInTableProps) {
-    const weeks = groupCheckInsByWeek(checkIns);
-
-    if (weeks.length === 0) {
-        return null;
-    }
-
-    return (
-        <div className="space-y-6">
-            {weeks.map((week) => (
-                <div key={week.weekNumber}>
-                    <div className="bg-primary/10 px-4 py-2 rounded-t-2xl border-b border-primary/10 flex justify-between items-center mb-0">
-                        <h3 className="text-sm font-bold uppercase tracking-wider text-primary">Week {week.weekNumber}</h3>
-                        <span className="text-xs text-muted-foreground font-normal">Average Weight: {week.averages.weight ? `${week.averages.weight} kg` : '—'}</span>
-                    </div>
-
-                    {/* Mobile View: Cards */}
-                    <div className="block md:hidden space-y-3 bg-card rounded-b-2xl p-3 border border-t-0 shadow-sm">
-                        {week.days.map((day) => {
-                            const c = day.originalCheckIn;
-                            const isMissed = day.status === 'missed';
-
-                            if (isMissed) return null; // Optional: Skip missed days on mobile history to save space, or show minimal
-
-                            return (
-                                <div
-                                    key={day.dayNumber}
-                                    onClick={() => onEdit?.(new Date(day.date))}
-                                    className="bg-muted/30 rounded-xl p-3 space-y-3 active:scale-[0.98] transition-all"
-                                >
-                                    <div className="flex justify-between items-start">
-                                        <div>
-                                            <div className="font-bold text-sm">Day {day.dayNumber}</div>
-                                            <div className="text-[10px] text-muted-foreground">{new Date(day.date).toLocaleDateString('en-US', { month: 'short', day: 'numeric', weekday: 'short' })}</div>
-                                        </div>
-                                        <WorkoutCell status={c?.workout_status} />
-                                    </div>
-
-                                    <div className="grid grid-cols-4 gap-2 text-center">
-                                        <div className="bg-background rounded-lg p-1.5 flex flex-col items-center justify-center">
-                                            <span className="text-[9px] text-muted-foreground uppercase">Weight</span>
-                                            <span className="text-xs font-bold">{c?.morning_weight ? c.morning_weight : '—'}</span>
-                                        </div>
-                                        <div className="bg-background rounded-lg p-1.5 flex flex-col items-center justify-center">
-                                            <span className="text-[9px] text-muted-foreground uppercase">Cals</span>
-                                            <span className="text-xs font-bold">{c?.calorie_intake ? c.calorie_intake : '—'}</span>
-                                        </div>
-                                        <div className="bg-background rounded-lg p-1.5 flex flex-col items-center justify-center">
-                                            <span className="text-[9px] text-muted-foreground uppercase">Nutri</span>
-                                            <span className={`text-xs font-bold ${c?.nutrition_score && c.nutrition_score >= 8 ? 'text-success' : 'text-primary'}`}>{c?.nutrition_score || '—'}</span>
-                                        </div>
-                                        <div className="bg-background rounded-lg p-1.5 flex flex-col items-center justify-center">
-                                            <span className="text-[9px] text-muted-foreground uppercase">Steps</span>
-                                            <span className="text-xs font-bold">{c?.daily_steps ? (c.daily_steps / 1000).toFixed(1) + 'k' : '—'}</span>
-                                        </div>
-                                        <div className="bg-background rounded-lg p-1.5 flex flex-col items-center justify-center">
-                                            <span className="text-[9px] text-muted-foreground uppercase">Sleep</span>
-                                            <span className="text-xs font-bold">{c?.sleep_hours || '—'}</span>
-                                        </div>
-                                        <div className="bg-background rounded-lg p-1.5 flex flex-col items-center justify-center">
-                                            <span className="text-[9px] text-muted-foreground uppercase">Digestion</span>
-                                            <span className="text-xs font-bold capitalize truncate max-w-full">{c?.digestion || '—'}</span>
-                                        </div>
-                                    </div>
-                                </div>
-                            );
-                        })}
-                    </div>
-
-                    {/* Desktop View: Table */}
-                    <Card className="hidden md:block overflow-hidden rounded-b-2xl rounded-t-none border-t-0">
-                        <div className="overflow-x-auto">
-                            <table className="w-full text-sm">
-                                <thead>
-                                    <tr className="bg-muted/30 border-b">
-                                        <th className="px-3 py-3 text-left font-semibold text-muted-foreground">Day</th>
-                                        <th className="px-3 py-3 text-center font-semibold text-muted-foreground">Weight</th>
-                                        <th className="px-3 py-3 text-center font-semibold text-muted-foreground">Calories</th>
-                                        <th className="px-3 py-3 text-center font-semibold text-muted-foreground">Nutrition</th>
-                                        <th className="px-3 py-3 text-center font-semibold text-muted-foreground">Workout</th>
-                                        <th className="px-3 py-3 text-center font-semibold text-muted-foreground">Steps</th>
-                                        <th className="px-3 py-3 text-center font-semibold text-muted-foreground">Sleep</th>
-                                        <th className="px-3 py-3 text-center font-semibold text-muted-foreground">Stress</th>
-                                        <th className="px-3 py-3 text-center font-semibold text-muted-foreground">Energy</th>
-                                        <th className="px-3 py-3 text-center font-semibold text-muted-foreground">Hunger</th>
-                                        <th className="px-3 py-3 text-center font-semibold text-muted-foreground">Digestion</th>
-                                        <th className="px-3 py-3 text-center font-semibold text-muted-foreground">Water</th>
-                                        <th className="px-3 py-3 text-center font-semibold text-muted-foreground">Perf.</th>
-                                    </tr>
-                                </thead>
-                                <tbody>
-                                    {week.days.map((day, idx) => {
-                                        const c = day.originalCheckIn;
-                                        const isMissed = day.status === 'missed';
-
-                                        return (
-                                            <tr
-                                                key={day.dayNumber}
-                                                className={`border-b transition-colors hover:bg-muted/20 ${idx % 2 === 0 ? 'bg-background' : 'bg-muted/10'} ${isMissed ? 'opacity-50' : ''} cursor-pointer hover:bg-muted/40`}
-                                                onClick={() => onEdit?.(new Date(day.date))}
-                                            >
-                                                <td className="px-3 py-3 font-medium">
-                                                    <div className="flex flex-col">
-                                                        <span>Day {day.dayNumber}</span>
-                                                        <span className="text-xs text-muted-foreground">
-                                                            {new Date(day.date).toLocaleDateString('en-US', { month: 'short', day: 'numeric' })}
-                                                        </span>
-                                                    </div>
-                                                </td>
-                                                <td className="px-3 py-3 text-center font-semibold">
-                                                    {c?.morning_weight ? `${parseFloat(c.morning_weight.toString()).toFixed(1)} kg` : '—'}
-                                                </td>
-                                                <td className="px-3 py-3 text-center font-semibold">
-                                                    {c?.calorie_intake ? c.calorie_intake : '—'}
-                                                </td>
-                                                <td className="px-3 py-3 text-center">
-                                                    <ScoreCell value={c?.nutrition_score} />
-                                                </td>
-                                                <td className="px-3 py-3 text-center">
-                                                    <WorkoutCell status={c?.workout_status} />
-                                                </td>
-                                                <td className="px-3 py-3 text-center font-medium">
-                                                    {c?.daily_steps ? c.daily_steps.toLocaleString() : '—'}
-                                                </td>
-                                                <td className="px-3 py-3 text-center font-medium">
-                                                    {c?.sleep_hours ? `${parseFloat(c.sleep_hours.toString()).toFixed(1)}h` : '—'}
-                                                </td>
-                                                <td className="px-3 py-3 text-center">
-                                                    <ScoreCell value={c?.stress_level} />
-                                                </td>
-                                                <td className="px-3 py-3 text-center">
-                                                    <ScoreCell value={c?.energy_level} />
-                                                </td>
-                                                <td className="px-3 py-3 text-center">
-                                                    <ScoreCell value={c?.hunger_level} />
-                                                </td>
-                                                <td className="px-3 py-3 text-center capitalize">
-                                                    {c?.digestion || '—'}
-                                                </td>
-                                                <td className="px-3 py-3 text-center font-medium">
-                                                    {c?.water_liters ? `${parseFloat(c.water_liters.toString()).toFixed(1)}L` : '—'}
-                                                </td>
-                                                <td className="px-3 py-3 text-center">
-                                                    <ScoreCell value={c?.workout_performance} />
-                                                </td>
-                                            </tr>
-                                        );
-                                    })}
-
-                                    {/* Weekly Average Row */}
-                                    <tr className="bg-primary/5 font-semibold border-t-2 border-primary/20">
-                                        <td className="px-3 py-3 font-bold text-primary">AVG</td>
-                                        <td className="px-3 py-3 text-center">
-                                            {week.averages.weight ? `${week.averages.weight} kg` : '—'}
-                                        </td>
-                                        <td className="px-3 py-3 text-center">
-                                            {week.averages.calories ? week.averages.calories : '—'}
-                                        </td>
-                                        <td className="px-3 py-3 text-center">
-                                            <ScoreCell value={week.averages.nutritionScore} />
-                                        </td>
-                                        <td className="px-3 py-3 text-center">
-                                            <span className="text-muted-foreground text-xs">
-                                                {week.averages.workoutsDone}/{week.averages.totalWorkouts}
-                                            </span>
-                                        </td>
-                                        <td className="px-3 py-3 text-center">
-                                            {week.averages.steps ? week.averages.steps.toLocaleString() : '—'}
-                                        </td>
-                                        <td className="px-3 py-3 text-center">
-                                            {week.averages.sleep ? `${week.averages.sleep}h` : '—'}
-                                        </td>
-                                        <td className="px-3 py-3 text-center">
-                                            <ScoreCell value={week.averages.stress} />
-                                        </td>
-                                        <td className="px-3 py-3 text-center">
-                                            <ScoreCell value={week.averages.energy} />
-                                        </td>
-                                        <td className="px-3 py-3 text-center">
-                                            <ScoreCell value={week.averages.hunger} />
-                                        </td>
-                                        <td className="px-3 py-3 text-center">
-                                            —
-                                        </td>
-                                        <td className="px-3 py-3 text-center">
-                                            {week.averages.water ? `${week.averages.water}L` : '—'}
-                                        </td>
-                                        <td className="px-3 py-3 text-center">
-                                            <ScoreCell value={week.averages.performance} />
-                                        </td>
-                                    </tr>
-                                </tbody>
-                            </table>
-                        </div>
-                    </Card>
-                </div>
-            ))}
+/** The phone's labelled facts. The workout is the chip above a day's facts, so it is listed only for the average. */
+function Facts({ values, workout }: { values: [Column, React.ReactNode][]; workout?: boolean }) {
+  return (
+    <dl className="mt-2 grid grid-cols-3 gap-x-2 gap-y-2">
+      {values.filter(([col]) => workout || col.label !== "Workout").map(([col, value]) => (
+        <div key={col.label} className="min-w-0">
+          <dt className="text-xs text-muted-foreground">{col.full ? "Performance" : col.label}</dt>
+          <dd className="text-sm font-medium tabular-nums text-foreground [overflow-wrap:anywhere]">{value}</dd>
         </div>
-    );
+      ))}
+    </dl>
+  );
 }

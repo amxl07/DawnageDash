@@ -1,7 +1,9 @@
-import { useState, useEffect } from "react";
+import { useState, useEffect, useId } from "react";
 import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
 import { Label } from "@/components/ui/label";
+import { Skeleton } from "@/components/ui/skeleton";
+import { CARD, PartError } from "@/components/overview/OverviewCard";
 import { useToast } from "@/hooks/use-toast";
 import { supabase } from "@/lib/supabase";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
@@ -17,8 +19,9 @@ export function CardioStepsInput({ userId, isCoach }: CardioStepsInputProps) {
     const queryClient = useQueryClient();
     const [cardio, setCardio] = useState("");
     const [steps, setSteps] = useState("");
+    const id = useId();
 
-    const { data, isLoading } = useQuery({
+    const { data, isError, refetch } = useQuery({
         queryKey: ['cardioSteps', userId],
         queryFn: async () => {
             const { data, error } = await supabase
@@ -74,62 +77,48 @@ export function CardioStepsInput({ userId, isCoach }: CardioStepsInputProps) {
 
     const hasChanges = cardio !== (data?.cardio_note || "") || steps !== (data?.steps_note || "");
 
-    if (isLoading) {
-        return (
-            <div className="flex items-center justify-center py-3">
-                <Loader2 className="w-4 h-4 animate-spin text-muted-foreground" />
-            </div>
-        );
-    }
+    // Without the saved targets there are no boxes: empty ones could be saved over them.
+    const unread = isError && !data;
+    const loading = !unread && !data;
+    const field = (key: string, label: string, Icon: typeof Activity, value: string, set: (v: string) => void, example: string) => (
+        <div className="min-w-0 space-y-1.5">
+            <Label htmlFor={`${id}-${key}`} className="flex items-center gap-1.5 text-xs text-muted-foreground">
+                <Icon className="h-3.5 w-3.5" aria-hidden />
+                {label}
+            </Label>
+            <Input
+                id={`${id}-${key}`}
+                value={value}
+                onChange={(e) => set(e.target.value)}
+                placeholder={isCoach ? example : "Not set"}
+                disabled={!isCoach}
+            />
+        </div>
+    );
 
     return (
-        <div className="space-y-2.5">
-            <div className="flex items-end gap-3 max-w-2xl">
-                <div className="space-y-1.5 flex-1 max-w-[200px]">
-                    <Label className="text-xs font-medium flex items-center gap-1.5 text-muted-foreground">
-                        <Activity className="w-3.5 h-3.5" />
-                        Cardio
-                    </Label>
-                    <Input
-                        value={cardio}
-                        onChange={(e) => setCardio(e.target.value)}
-                        placeholder={isCoach ? "e.g., 30 mins" : "Not set"}
-                        disabled={!isCoach}
-                        className="h-9 text-sm"
-                    />
+        <div className={`${CARD} space-y-3`}>
+            <h3 className="font-display text-lg font-medium leading-6 text-foreground">Cardio and steps</h3>
+            {unread ? (
+                <PartError what="cardio and steps" onRetry={() => void refetch()} />
+            ) : loading ? (
+                <div role="status" aria-label="Loading cardio and steps">
+                    <Skeleton className="h-11 w-full bg-secondary" />
                 </div>
-
-                <div className="space-y-1.5 flex-1 max-w-[200px]">
-                    <Label className="text-xs font-medium flex items-center gap-1.5 text-muted-foreground">
-                        <TrendingUp className="w-3.5 h-3.5" />
-                        Steps Target
-                    </Label>
-                    <Input
-                        value={steps}
-                        onChange={(e) => setSteps(e.target.value)}
-                        placeholder={isCoach ? "e.g., 10000" : "Not set"}
-                        disabled={!isCoach}
-                        className="h-9 text-sm"
-                    />
+            ) : (
+                <div className="grid gap-3 sm:grid-cols-2">
+                    {field("cardio", "Cardio", Activity, cardio, setCardio, "For example: 30 mins")}
+                    {field("steps", "Steps target", TrendingUp, steps, setSteps, "For example: 10000")}
                 </div>
-
-                {isCoach && (
-                    <Button
-                        onClick={handleSave}
-                        disabled={updateMutation.isPending || !hasChanges}
-                        size="sm"
-                        variant="outline"
-                        className="h-9"
-                    >
-                        {updateMutation.isPending ? (
-                            <Loader2 className="w-3.5 h-3.5 mr-1.5 animate-spin" />
-                        ) : (
-                            <Save className="w-3.5 h-3.5 mr-1.5" />
-                        )}
+            )}
+            {isCoach && (
+                <div className="flex justify-end">
+                    <Button onClick={handleSave} disabled={unread || loading || updateMutation.isPending || !hasChanges}>
+                        {updateMutation.isPending ? <Loader2 className="animate-spin" aria-hidden /> : <Save aria-hidden />}
                         Save
                     </Button>
-                )}
-            </div>
+                </div>
+            )}
         </div>
     );
 }

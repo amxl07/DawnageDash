@@ -1,22 +1,21 @@
 import { userRole } from "@/lib/utils";
-import { useState, useMemo } from "react";
+import { useState, useMemo, useRef } from "react";
+import { SegmentedTabs } from "@/components/dash/SegmentedTabs";
+import { PageHeader } from "@/components/dash/PageHeader";
+import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from "@/components/ui/alert-dialog";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Button } from "@/components/ui/button";
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
-import { Badge } from "@/components/ui/badge";
-import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from "@/components/ui/dialog";
+import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle, DialogFooter } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { ScrollArea } from "@/components/ui/scroll-area";
+import { Skeleton } from "@/components/ui/skeleton";
 import { useAuth } from "@/contexts/AuthContext";
 import { useToast } from "@/hooks/use-toast";
-import {
-  Plus, Dumbbell, UtensilsCrossed, Globe, User, Trash2, ChevronRight, Search,
-} from "lucide-react";
+import { Plus, Dumbbell, UtensilsCrossed, Trash2 } from "lucide-react";
 import {
   type Level,
-  WORKOUT_HIERARCHY, BEGINNER_GYM_DAYS,
+  WORKOUT_HIERARCHY,
   WORKOUT_TYPE_LABELS, SUB_CATEGORY_LABELS,
   formatTypeLabel,
 } from "@/lib/workout-constants";
@@ -28,25 +27,23 @@ import {
 } from "@/hooks/useTemplates";
 import { WorkoutTemplateTable } from "@/components/WorkoutTemplateTable";
 import { MealTemplatesTab } from "@/components/meal-templates/MealTemplatesTab";
+import { PermissionNotice } from "@/components/meal-templates/PermissionNotice";
 import { leavePage } from "@/hooks/useLeaveGuard";
+import { daysAWeek, deleteNote, groupTemplates, templateTitle } from "@/lib/workout-templates";
 
 type Scope = 'global' | 'mine';
+const SCOPES = [{ id: 'mine', label: 'Yours' }, { id: 'global', label: 'Shared' }];
 
-// ============================================================================
-// Tree grouping types
-// ============================================================================
-
-interface TemplateTreeNode {
-  typeKey: string;
-  typeLabel: string;
-  subCategory: string | null;
-  subCategoryLabel: string | null;
-  templates: WorkoutTemplateGroup[];
-}
-
-// ============================================================================
-// Main Page
-// ============================================================================
+const makeKey = (t: WorkoutTemplateGroup): WorkoutHierarchyKey => ({
+  level: t.level as Level,
+  workoutType: t.workoutType,
+  subCategory: t.subCategory || null,
+  daysPerWeek: t.daysPerWeek,
+  coachId: t.coachId,
+  templateName: t.templateName || '',
+});
+const idOf = (k: WorkoutHierarchyKey) => JSON.stringify([k.level, k.workoutType, k.subCategory, k.daysPerWeek, k.coachId, k.templateName]);
+const phone = () => !window.matchMedia('(min-width: 1024px)').matches;   // the list is above the template
 
 export default function TemplateBuilderPage() {
   const { user, viewedCoachId } = useAuth();
@@ -56,276 +53,189 @@ export default function TemplateBuilderPage() {
 
   const effectiveCoachId = viewedCoachId || user?.id || null;
 
-  // State
   const [activeTab, setActiveTab] = useState<'workout' | 'meal'>('workout');
   const [scope, setScope] = useState<Scope>(role === 'admin' ? 'global' : 'mine');
-  const [selectedWorkout, setSelectedWorkout] = useState<WorkoutHierarchyKey | null>(null);
-  const [showNewWorkoutDialog, setShowNewWorkoutDialog] = useState(false);
+  const [selected, setSelected] = useState<{ key: WorkoutHierarchyKey; isNew: boolean } | null>(null);
+  const [focusRequest, setFocusRequest] = useState(0);
+  const [showNew, setShowNew] = useState(false);
   const [searchQuery, setSearchQuery] = useState('');
+  const [deleting, setDeleting] = useState<WorkoutHierarchyKey | null>(null);
 
-  // Queries
-  const { data: workoutTemplates = [], isLoading: loadingWorkouts } = useWorkoutTemplateList(scope, scope === 'mine' ? effectiveCoachId! : undefined);
-
+  const { data: templates, isError, isFetching, fetchStatus, refetch } = useWorkoutTemplateList(scope, scope === 'mine' ? effectiveCoachId! : undefined);
   const deleteWorkout = useDeleteWorkoutTemplate();
 
   const canEdit = scope === 'global' ? permissions.canEditGlobal : true;
+  const levels = useMemo(() => groupTemplates(templates ?? [], searchQuery), [templates, searchQuery]);
 
-  // Build grouped tree for workout templates
-  const workoutTree = useMemo(() => {
-    const tree: Record<string, TemplateTreeNode[]> = {};
-    const query = searchQuery.toLowerCase();
+  const list = useRef<HTMLElement>(null);
+  const search = useRef<HTMLInputElement>(null);
+  const newButton = useRef<HTMLButtonElement>(null);
+  const deleteButton = useRef<HTMLButtonElement | null>(null);
+  const confirmed = useRef(false);
 
-    for (const t of workoutTemplates) {
-      const typeLabel = formatTypeLabel(t.workoutType);
-      const subLabel = t.subCategory ? formatTypeLabel(t.subCategory) : null;
-      const name = t.templateName || `${typeLabel}${subLabel ? ' - ' + subLabel : ''} (${t.daysPerWeek}-day)`;
+  const clear = () => { setSelected(null); setFocusRequest(0); setSearchQuery(''); };
+  const changeScope = (next: Scope) => { if (next !== scope) { setScope(next); clear(); } };
+  const open = (key: WorkoutHierarchyKey, isNew: boolean, focus: boolean) => {
+    setSelected({ key, isNew });
+    setFocusRequest((n) => (focus ? n + 1 : 0));
+  };
+  const backToList = () => (list.current?.querySelector<HTMLElement>('[aria-current="true"]') ?? search.current)?.focus();
 
-      // Search filter
-      if (query && !name.toLowerCase().includes(query) && !typeLabel.toLowerCase().includes(query) && !(subLabel?.toLowerCase().includes(query))) {
-        continue;
-      }
-
-      if (!tree[t.level]) tree[t.level] = [];
-      const nodeKey = `${t.workoutType}|${t.subCategory || ''}`;
-      let node = tree[t.level].find(n => `${n.typeKey}|${n.subCategory || ''}` === nodeKey);
-      if (!node) {
-        node = {
-          typeKey: t.workoutType,
-          typeLabel,
-          subCategory: t.subCategory,
-          subCategoryLabel: subLabel,
-          templates: [],
-        };
-        tree[t.level].push(node);
-      }
-      node.templates.push(t);
-    }
-
-    // Sort nodes and templates within each level
-    for (const level of Object.keys(tree)) {
-      tree[level].sort((a, b) => a.typeLabel.localeCompare(b.typeLabel) || (a.subCategoryLabel || '').localeCompare(b.subCategoryLabel || ''));
-      for (const node of tree[level]) {
-        node.templates.sort((a, b) => (a.templateName || '').localeCompare(b.templateName || '') || a.daysPerWeek - b.daysPerWeek);
-      }
-    }
-
-    return tree;
-  }, [workoutTemplates, searchQuery]);
-
-  const isWorkoutSelected = (t: WorkoutTemplateGroup) =>
-    selectedWorkout &&
-    selectedWorkout.level === t.level &&
-    selectedWorkout.workoutType === t.workoutType &&
-    selectedWorkout.subCategory === (t.subCategory || null) &&
-    selectedWorkout.daysPerWeek === t.daysPerWeek &&
-    selectedWorkout.templateName === (t.templateName || '');
-
-  const handleDeleteWorkout = async (key: WorkoutHierarchyKey) => {
-    if (!confirm('Delete this entire workout template? This cannot be undone.')) return;
+  const handleDelete = async (key: WorkoutHierarchyKey) => {
     try {
       await deleteWorkout.mutateAsync(key);
-      if (selectedWorkout && isWorkoutSelected({
-        ...key, templateName: key.templateName, dayCount: 0,
-      } as WorkoutTemplateGroup)) {
-        setSelectedWorkout(null);
-      }
-      toast({ title: "Deleted", description: "Workout template deleted." });
-    } catch (err: any) {
-      toast({ title: "Error", description: err.message, variant: "destructive" });
+      setSelected((now) => (now && idOf(now.key) === idOf(key) ? null : now));
+      toast({ title: "Template deleted" });
+    } catch (err) {
+      toast({ title: "Couldn't delete the template", description: (err as { message?: string }).message, variant: "destructive" });
     }
   };
 
-  const makeWorkoutKey = (t: WorkoutTemplateGroup): WorkoutHierarchyKey => ({
-    level: t.level as Level,
-    workoutType: t.workoutType,
-    subCategory: t.subCategory || null,
-    daysPerWeek: t.daysPerWeek,
-    coachId: t.coachId,
-    templateName: t.templateName || '',
-  });
-
   return (
     <div className="space-y-6">
-      {/* Header */}
-      <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
-        <div>
-          <h1 className="text-2xl font-bold tracking-tight">Template Builder</h1>
-          <p className="text-muted-foreground text-sm">
-            {activeTab === 'meal' ? 'Meal plans to start from and assign to clients'
-              : scope === 'global' ? 'Manage global templates used by all coaches' : 'Build and manage your personal templates'}
-          </p>
-        </div>
-        {/* The meal templates have these two in their own list. */}
-        {activeTab === 'workout' && <div className="flex items-center gap-3">
-          <Select value={scope} onValueChange={(v) => { setScope(v as Scope); setSelectedWorkout(null); setSearchQuery(''); }}>
-            <SelectTrigger className="w-[180px]">
-              <SelectValue />
-            </SelectTrigger>
-            <SelectContent>
-              <SelectItem value="global">
-                <span className="flex items-center gap-2"><Globe className="w-4 h-4" /> Global Templates</span>
-              </SelectItem>
-              <SelectItem value="mine">
-                <span className="flex items-center gap-2"><User className="w-4 h-4" /> My Templates</span>
-              </SelectItem>
-            </SelectContent>
-          </Select>
+      <PageHeader title="Templates" subtitle={activeTab === 'meal' ? 'Meal plans to start from and assign to clients' : 'Workout plans to start from and assign to clients'} />
 
-          {canEdit && (
-            <Button
-              onClick={() => setShowNewWorkoutDialog(true)}
-            >
-              <Plus className="w-4 h-4 mr-2" />
-              New Template
-            </Button>
-          )}
-        </div>}
-      </div>
-
-      {/* Primary Tabs */}
-      <Tabs value={activeTab} onValueChange={(v) => leavePage(() => { setActiveTab(v as 'workout' | 'meal'); setSelectedWorkout(null); setSearchQuery(''); })}>
+      <Tabs value={activeTab} onValueChange={(v) => leavePage(() => { setActiveTab(v as 'workout' | 'meal'); clear(); })}>
         <TabsList>
           <TabsTrigger value="workout" className="gap-2">
-            <Dumbbell className="w-4 h-4" /> Workout
+            <Dumbbell className="w-4 h-4" aria-hidden /> Workout
           </TabsTrigger>
           <TabsTrigger value="meal" className="gap-2">
-            <UtensilsCrossed className="w-4 h-4" /> Meal Plan
+            <UtensilsCrossed className="w-4 h-4" aria-hidden /> Meal plan
           </TabsTrigger>
         </TabsList>
 
-        {/* Workout Tab */}
-        <TabsContent value="workout" className="mt-4">
-          <div className="grid grid-cols-1 lg:grid-cols-[320px_1fr] gap-6">
-            {/* Template List */}
-            <Card>
-              <CardHeader className="pb-3">
-                <CardTitle className="text-sm font-semibold uppercase tracking-wide text-muted-foreground">
-                  {scope === 'global' ? 'Global' : 'My'} Workout Templates
-                </CardTitle>
-                <div className="relative mt-2">
-                  <Search className="absolute left-2.5 top-1/2 -translate-y-1/2 w-3.5 h-3.5 text-muted-foreground" />
-                  <Input
-                    placeholder="Search templates..."
-                    value={searchQuery}
-                    onChange={(e) => setSearchQuery(e.target.value)}
-                    className="h-8 pl-8 text-xs"
-                  />
+        <TabsContent value="workout" className="mt-4 space-y-4">
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <SegmentedTabs ariaLabel="Whose templates" items={SCOPES} value={scope} onChange={(id) => changeScope(id as Scope)} />
+            {canEdit ? <Button ref={newButton} onClick={() => setShowNew(true)}><Plus aria-hidden />New template</Button> : null}
+          </div>
+          {scope === 'global' && permissions.isUnknown ? <PermissionNotice answer="unknown" kept={false} onRetry={() => void permissions.refetch()} /> : null}
+
+          <div className="grid grid-cols-1 items-start gap-6 lg:grid-cols-[320px_minmax(0,1fr)]">
+            <section ref={list} aria-label={scope === 'global' ? 'Shared templates' : 'Your templates'} className="flex min-w-0 flex-col gap-3 rounded-lg bg-card p-4 text-sm shadow-raised">
+              <Input ref={search} aria-label="Search templates" placeholder="Search by name or type" value={searchQuery} onChange={(e) => setSearchQuery(e.target.value)} autoComplete="off" />
+              {isError && templates ? (
+                <div role="alert" className="flex flex-wrap items-center gap-3 text-danger">
+                  Couldn't read the list again.
+                  <Button size="sm" variant="outline" className="max-sm:min-h-11" disabled={isFetching} onClick={() => void refetch()}>Retry</Button>
                 </div>
-              </CardHeader>
-              <CardContent className="p-0">
-                <ScrollArea className="h-[calc(100vh-380px)]">
-                  {loadingWorkouts ? (
-                    <div className="flex items-center justify-center py-8">
-                      <div className="w-6 h-6 border-2 border-primary border-t-transparent rounded-full animate-spin" />
-                    </div>
-                  ) : Object.keys(workoutTree).length === 0 ? (
-                    <div className="px-4 py-8 text-center text-sm text-muted-foreground">
-                      {searchQuery ? 'No templates match your search.' : 'No templates found. Create one to get started.'}
-                    </div>
-                  ) : (
-                    <div>
-                      {(['Beginner', 'Intermediate', 'Advanced'] as Level[]).map(level => {
-                        const nodes = workoutTree[level];
-                        if (!nodes || nodes.length === 0) return null;
-
-                        return (
-                          <div key={level}>
-                            {/* Level header */}
-                            <div className="px-4 py-2 bg-muted/50 sticky top-0 z-10">
-                              <span className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">{level}</span>
-                            </div>
-
-                            {nodes.map((node) => (
-                              <div key={`${node.typeKey}-${node.subCategory || ''}`}>
-                                {/* Type + SubCategory group label */}
-                                <div className="px-4 py-1.5 text-xs font-medium text-muted-foreground border-b border-dashed">
-                                  {node.typeLabel}{node.subCategoryLabel ? ` - ${node.subCategoryLabel}` : ''}
-                                </div>
-
-                                {/* Named template entries */}
-                                {node.templates.map((t) => {
-                                  const key = makeWorkoutKey(t);
-                                  const selected = isWorkoutSelected(t);
-                                  const displayName = t.templateName || `${node.typeLabel} (${t.daysPerWeek}-day)`;
-
-                                  return (
-                                    <div
-                                      key={`${t.workoutType}-${t.subCategory}-${t.daysPerWeek}-${t.templateName}`}
-                                      className={`flex items-center justify-between px-4 py-2.5 cursor-pointer hover:bg-accent/50 transition-colors ${selected ? 'bg-accent' : ''}`}
-                                      onClick={() => setSelectedWorkout(key)}
-                                    >
-                                      <div className="flex-1 min-w-0 pl-2">
-                                        <p className="text-sm font-medium truncate">{displayName}</p>
-                                        <div className="flex items-center gap-1.5 mt-0.5">
-                                          <Badge variant="outline" className="text-[10px] px-1.5 py-0">{t.daysPerWeek}-day</Badge>
-                                          {scope === 'global' && <Badge variant="outline" className="text-[10px] px-1.5 py-0 text-blue-600">G</Badge>}
-                                          {scope === 'mine' && <Badge variant="secondary" className="text-[10px] px-1.5 py-0">P</Badge>}
-                                        </div>
-                                      </div>
-                                      <div className="flex items-center gap-1 shrink-0">
-                                        {canEdit && (
-                                          <Button
-                                            variant="ghost"
-                                            size="icon"
-                                            className="h-7 w-7 text-muted-foreground hover:text-destructive"
-                                            onClick={(e) => { e.stopPropagation(); handleDeleteWorkout(key); }}
-                                          >
-                                            <Trash2 className="w-3.5 h-3.5" />
-                                          </Button>
-                                        )}
-                                        <ChevronRight className="w-4 h-4 text-muted-foreground" />
-                                      </div>
-                                    </div>
-                                  );
-                                })}
-                              </div>
-                            ))}
-                          </div>
-                        );
-                      })}
-                    </div>
-                  )}
-                </ScrollArea>
-              </CardContent>
-            </Card>
-
-            {/* Workout Editor */}
-            <div>
-              {selectedWorkout ? (
-                <WorkoutTemplateTable
-                  templateKey={selectedWorkout}
-                  canEdit={canEdit}
-                  scope={scope}
-                  coachId={effectiveCoachId}
-                  canEditGlobal={permissions.canEditGlobal}
-                  onCloned={(newKey) => { setScope('mine'); setSelectedWorkout(newKey); }}
-                />
-              ) : (
-                <Card className="flex items-center justify-center h-[calc(100vh-320px)]">
-                  <div className="text-center text-muted-foreground">
-                    <Dumbbell className="w-12 h-12 mx-auto mb-3 opacity-30" />
-                    <p className="text-sm">Select a template from the list to edit</p>
+              ) : null}
+              {!templates ? (
+                isError && !isFetching ? (
+                  <div role="alert" className="flex flex-wrap items-center gap-3 py-2 text-danger">
+                    Couldn't load the templates.
+                    <Button size="sm" variant="outline" className="max-sm:min-h-11" onClick={() => void refetch()}>Retry</Button>
                   </div>
-                </Card>
+                ) : (
+                  <div role="status" aria-label="Loading templates" className="space-y-2">
+                    {fetchStatus === 'paused' ? <p className="text-muted-foreground">Waiting for a connection.</p> : null}
+                    {[0, 1, 2].map((i) => <Skeleton key={i} className="h-14 rounded-lg" />)}
+                  </div>
+                )
+              ) : levels.length === 0 ? (
+                <div className="flex flex-col items-start gap-3 py-2">
+                  <p className="text-muted-foreground">
+                    {templates.length > 0 ? 'No templates match this search.' : scope === 'mine' ? 'No templates of your own yet. Make a new one, or open a shared one and copy it.' : 'There are no shared templates.'}
+                  </p>
+                  {templates.length > 0 ? <Button size="sm" variant="secondary" onClick={() => setSearchQuery('')}>Clear the search</Button>
+                    : scope === 'mine' ? <Button size="sm" variant="secondary" onClick={() => changeScope('global')}>See shared templates</Button> : null}
+                </div>
+              ) : (
+                <div className="-mx-1 max-h-[420px] space-y-4 overflow-y-auto px-1 py-1 lg:max-h-[680px]">
+                  {levels.map(({ level, groups }) => (
+                    <div key={level} className="space-y-2">
+                      <h3 className="font-display text-lg font-medium leading-6 text-foreground">{level}</h3>
+                      {groups.map((group) => (
+                        <div key={group.key}>
+                          <h4 className="mb-1 text-xs font-semibold text-muted-foreground">{group.label}</h4>
+                          <ul className="space-y-1">
+                            {group.templates.map((t) => {
+                              const key = makeKey(t);
+                              const current = selected !== null && idOf(selected.key) === idOf(key);
+                              const name = templateTitle(t);
+                              return (
+                                <li key={idOf(key)} className="flex items-center gap-1">
+                                  <button
+                                    type="button"
+                                    aria-current={current ? 'true' : undefined}
+                                    onClick={() => open(key, false, phone())}
+                                    className={`min-h-11 min-w-0 flex-1 rounded-md px-3 py-2 text-left outline-none focus-visible:ring-2 focus-visible:ring-ring ${current ? 'bg-brand-soft' : 'bg-sunken shadow-sunken'}`}
+                                  >
+                                    <span className="block font-semibold text-foreground [overflow-wrap:anywhere]">{name}</span>
+                                    <span className="block text-xs text-muted-foreground">{daysAWeek(t.daysPerWeek)}</span>
+                                  </button>
+                                  {canEdit ? (
+                                    <Button
+                                      variant="ghost"
+                                      size="icon"
+                                      className="shrink-0 text-muted-foreground hover:text-danger"
+                                      aria-label={`Delete ${name}`}
+                                      disabled={deleteWorkout.isPending}
+                                      onClick={(e) => { deleteButton.current = e.currentTarget; confirmed.current = false; setDeleting(key); }}
+                                    >
+                                      <Trash2 aria-hidden />
+                                    </Button>
+                                  ) : null}
+                                </li>
+                              );
+                            })}
+                          </ul>
+                        </div>
+                      ))}
+                    </div>
+                  ))}
+                </div>
               )}
-            </div>
+            </section>
+
+            {selected ? (
+              <WorkoutTemplateTable
+                key={idOf(selected.key)}
+                templateKey={selected.key}
+                isNew={selected.isNew}
+                canEdit={canEdit}
+                scope={scope}
+                coachId={effectiveCoachId}
+                canEditGlobal={permissions.canEditGlobal}
+                onCloned={(key) => { setScope('mine'); setSearchQuery(''); open(key, false, true); }}
+                onBack={backToList}
+                focusRequest={focusRequest}
+              />
+            ) : (
+              <p className="rounded-lg bg-card p-6 text-sm text-muted-foreground shadow-raised max-lg:hidden">Choose a template from the list to see its days.</p>
+            )}
           </div>
         </TabsContent>
 
-        {/* Meal Tab */}
         <TabsContent value="meal" className="mt-4">
-          <MealTemplatesTab scope={scope} onScope={(next) => { setScope(next); setSelectedWorkout(null); setSearchQuery(''); }} coachId={effectiveCoachId} />
+          <MealTemplatesTab scope={scope} onScope={(next) => { setScope(next); clear(); }} coachId={effectiveCoachId} />
         </TabsContent>
       </Tabs>
 
-      {/* New Workout Template Dialog */}
       <NewWorkoutTemplateDialog
-        open={showNewWorkoutDialog}
-        onOpenChange={setShowNewWorkoutDialog}
+        open={showNew}
+        onOpenChange={setShowNew}
         scope={scope}
         coachId={effectiveCoachId}
-        onCreated={(key) => { setSelectedWorkout(key); setShowNewWorkoutDialog(false); }}
+        onCreated={(key) => { setShowNew(false); open(key, true, true); }}
+        returnFocus={() => newButton.current?.focus()}
       />
+
+      <AlertDialog open={deleting !== null} onOpenChange={(o) => { if (!o) setDeleting(null); }}>
+        <AlertDialogContent onCloseAutoFocus={(e) => { e.preventDefault(); (confirmed.current ? search.current : deleteButton.current)?.focus(); }}>
+          {deleting ? (
+            <AlertDialogHeader>
+              <AlertDialogTitle className="[overflow-wrap:anywhere]">Delete {templateTitle(deleting)}?</AlertDialogTitle>
+              <AlertDialogDescription>{deleteNote(deleting, deleting.coachId === null)}</AlertDialogDescription>
+            </AlertDialogHeader>
+          ) : null}
+          <AlertDialogFooter>
+            <AlertDialogCancel>Keep it</AlertDialogCancel>
+            <AlertDialogAction className="bg-danger shadow-none" onClick={() => { confirmed.current = true; if (deleting) void handleDelete(deleting); }}>Delete template</AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
     </div>
   );
 }
@@ -335,15 +245,17 @@ export default function TemplateBuilderPage() {
 // ============================================================================
 
 function NewWorkoutTemplateDialog({
-  open, onOpenChange, scope, coachId, onCreated,
+  open, onOpenChange, scope, coachId, onCreated, returnFocus,
 }: {
   open: boolean;
   onOpenChange: (open: boolean) => void;
   scope: Scope;
   coachId: string | null;
   onCreated: (key: WorkoutHierarchyKey) => void;
+  /** Where the focus goes when nothing was made. */
+  returnFocus: () => void;
 }) {
-  const { toast } = useToast();
+  const made = useRef(false);
   const [templateName, setTemplateName] = useState('');
   const [level, setLevel] = useState<Level>('Beginner');
   const [workoutType, setWorkoutType] = useState('');
@@ -392,6 +304,7 @@ function NewWorkoutTemplateDialog({
       coachId: scope === 'global' ? null : coachId,
       templateName: templateName.trim(),
     };
+    made.current = true;
     onCreated(key);
     // Reset
     setTemplateName('');
@@ -417,26 +330,30 @@ function NewWorkoutTemplateDialog({
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent>
+      <DialogContent
+        className="max-h-[90vh] overflow-y-auto"
+        onCloseAutoFocus={(e) => { e.preventDefault(); if (!made.current) returnFocus(); made.current = false; }}
+      >
         <DialogHeader>
-          <DialogTitle>New Workout Template</DialogTitle>
+          <DialogTitle>New workout template</DialogTitle>
+          <DialogDescription>{scope === 'global' ? 'It will be shared with all coaches.' : 'It will be one of your templates.'} Nothing is stored until you save it.</DialogDescription>
         </DialogHeader>
-        <div className="space-y-4 py-2">
-          {/* Template Name (required) */}
+        <div className="min-w-0 space-y-4">
           <div className="space-y-2">
-            <Label>Template Name <span className="text-destructive">*</span></Label>
+            <Label htmlFor="new-template-name">Template name <span aria-hidden className="text-danger">*</span></Label>
             <Input
-              placeholder="e.g., My Push/Pull/Legs Split"
+              id="new-template-name"
+              aria-required
+              placeholder="For example: push, pull, legs"
               value={templateName}
               onChange={(e) => setTemplateName(e.target.value)}
             />
           </div>
 
-          {/* Level (fixed) */}
           <div className="space-y-2">
-            <Label>Level</Label>
+            <Label htmlFor="new-template-level">Level</Label>
             <Select value={level} onValueChange={(v) => resetOnLevelChange(v as Level)}>
-              <SelectTrigger><SelectValue /></SelectTrigger>
+              <SelectTrigger id="new-template-level"><SelectValue /></SelectTrigger>
               <SelectContent>
                 {(['Beginner', 'Intermediate', 'Advanced'] as Level[]).map(l => (
                   <SelectItem key={l} value={l}>{l}</SelectItem>
@@ -445,13 +362,14 @@ function NewWorkoutTemplateDialog({
             </Select>
           </div>
 
-          {/* Workout Type (dynamic with + Add New) */}
           <div className="space-y-2">
-            <Label>Workout Type <span className="text-destructive">*</span></Label>
+            <Label htmlFor="new-template-type">Workout type <span aria-hidden className="text-danger">*</span></Label>
             {addingNewType ? (
               <div className="flex items-center gap-2">
                 <Input
-                  placeholder="e.g., Yoga, CrossFit..."
+                  id="new-template-type"
+                  aria-required
+                  placeholder="For example: yoga"
                   value={newTypeValue}
                   onChange={(e) => setNewTypeValue(e.target.value)}
                   autoFocus
@@ -472,34 +390,37 @@ function NewWorkoutTemplateDialog({
                   setDaysPerWeek('');
                 }
               }}>
-                <SelectTrigger><SelectValue placeholder="Select type" /></SelectTrigger>
+                <SelectTrigger id="new-template-type" aria-required><SelectValue placeholder="Choose a type" /></SelectTrigger>
                 <SelectContent>
                   {allTypes.map(wt => (
                     <SelectItem key={wt} value={wt}>{WORKOUT_TYPE_LABELS[wt] || formatTypeLabel(wt)}</SelectItem>
                   ))}
-                  <SelectItem value="__add_new__" className="text-primary font-medium border-t mt-1 pt-1">
-                    + Add New Type...
+                  <SelectItem value="__add_new__" className="font-medium">
+                    Add a new type…
                   </SelectItem>
                 </SelectContent>
               </Select>
             )}
           </div>
 
-          {/* Sub-Category (dynamic, optional) - only show when type is selected */}
+          {/* The sub-category is optional, and offered once a type is chosen. */}
           {(workoutType && !addingNewType) && (
             <div className="space-y-2">
-              <div className="flex items-center justify-between">
-                <Label>Sub-Category <span className="text-xs text-muted-foreground font-normal">(optional)</span></Label>
+              <div className="flex items-center justify-between gap-3">
+                {addingNewSub || allSubCategories.length > 0
+                  ? <Label htmlFor="new-template-sub">Sub-category (optional)</Label>
+                  : <span className="text-sm font-medium">Sub-category (optional)</span>}
                 {!addingNewSub && allSubCategories.length === 0 && (
-                  <button className="text-xs text-primary hover:underline" onClick={() => setAddingNewSub(true)}>
-                    + Add sub-category
-                  </button>
+                  <Button type="button" variant="ghost" size="sm" className="max-sm:min-h-11" onClick={() => setAddingNewSub(true)}>
+                    Add a sub-category
+                  </Button>
                 )}
               </div>
               {addingNewSub ? (
                 <div className="flex items-center gap-2">
                   <Input
-                    placeholder="e.g., Phase 3, Resistance Bands..."
+                    id="new-template-sub"
+                    placeholder="For example: phase 3"
                     value={newSubValue}
                     onChange={(e) => setNewSubValue(e.target.value)}
                     autoFocus
@@ -517,13 +438,13 @@ function NewWorkoutTemplateDialog({
                     setSubCategory(v);
                   }
                 }}>
-                  <SelectTrigger><SelectValue placeholder="Select sub-category" /></SelectTrigger>
+                  <SelectTrigger id="new-template-sub"><SelectValue placeholder="Choose a sub-category" /></SelectTrigger>
                   <SelectContent>
                     {allSubCategories.map(sc => (
                       <SelectItem key={sc} value={sc}>{SUB_CATEGORY_LABELS[sc] || formatTypeLabel(sc)}</SelectItem>
                     ))}
-                    <SelectItem value="__add_new__" className="text-primary font-medium border-t mt-1 pt-1">
-                      + Add New...
+                    <SelectItem value="__add_new__" className="font-medium">
+                      Add a new one…
                     </SelectItem>
                   </SelectContent>
                 </Select>
@@ -531,26 +452,23 @@ function NewWorkoutTemplateDialog({
             </div>
           )}
 
-          {/* Days Per Week (free number input) */}
           <div className="space-y-2">
-            <Label>Days Per Week <span className="text-destructive">*</span></Label>
+            <Label htmlFor="new-template-days">Days a week <span aria-hidden className="text-danger">*</span></Label>
             <Input
+              id="new-template-days"
+              aria-required
               type="number"
               min={1}
               max={14}
-              placeholder="e.g., 5"
+              placeholder="For example: 5"
               value={daysPerWeek}
               onChange={(e) => setDaysPerWeek(e.target.value ? Number(e.target.value) : '')}
-              className="w-32"
+              className="w-40"
             />
           </div>
-
-          <Badge variant="outline" className="text-xs">
-            {scope === 'global' ? 'Global Template' : 'Personal Template'}
-          </Badge>
         </div>
-        <DialogFooter>
-          <Button variant="outline" onClick={() => onOpenChange(false)}>Cancel</Button>
+        <DialogFooter className="gap-2 sm:space-x-0">
+          <Button variant="secondary" onClick={() => onOpenChange(false)}>Cancel</Button>
           <Button onClick={handleCreate} disabled={!isValid}>Create</Button>
         </DialogFooter>
       </DialogContent>

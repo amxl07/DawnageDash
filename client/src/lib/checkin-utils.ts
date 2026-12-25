@@ -1,5 +1,5 @@
 
-import { addDays, differenceInDays, format, startOfDay } from "date-fns";
+import { addDays, differenceInCalendarDays, differenceInDays, format, parseISO, startOfDay } from "date-fns";
 
 /** Check-ins before July 2026 used capitalised values (Done, No, Rest, Cardio); compare case-insensitively. */
 const workoutStatus = (status?: string | null) => (status ?? "").toLowerCase();
@@ -46,7 +46,7 @@ export interface ProcessedCheckIn {
     originalCheckIn?: RawDailyCheckIn;
 }
 
-export function processCheckInHistory(checkIns: RawDailyCheckIn[]): ProcessedCheckIn[] {
+export function processCheckInHistory(checkIns: RawDailyCheckIn[], now: Date = new Date()): ProcessedCheckIn[] {
     if (!checkIns || checkIns.length === 0) {
         return [];
     }
@@ -57,20 +57,21 @@ export function processCheckInHistory(checkIns: RawDailyCheckIn[]): ProcessedChe
     );
 
     const firstCheckIn = sortedCheckIns[0];
-    const firstDate = startOfDay(new Date(firstCheckIn.date));
+    // A date-only text is a calendar day here, not midnight in London.
+    const firstDate = startOfDay(parseISO(firstCheckIn.date));
 
-    // Use local time for "today"
-    const now = new Date();
+    // Up to today, or to the last check-in when that is dated ahead of this browser (a client east of the coach).
     const today = startOfDay(now);
+    const last = startOfDay(parseISO(sortedCheckIns[sortedCheckIns.length - 1].date));
 
-    const totalDays = differenceInDays(today, firstDate) + 1;
+    const totalDays = differenceInCalendarDays(last > today ? last : today, firstDate) + 1;
     const processedHistory: ProcessedCheckIn[] = [];
 
     // Create a map for quick lookup of existing check-ins by date string (YYYY-MM-DD)
     const checkInMap = new Map<string, RawDailyCheckIn>();
     sortedCheckIns.forEach(checkIn => {
         // Ensure we work with the date part only string from the DB or ISO
-        const dateStr = new Date(checkIn.date).toISOString().split('T')[0];
+        const dateStr = checkIn.date.slice(0, 10);
         checkInMap.set(dateStr, checkIn);
     });
 

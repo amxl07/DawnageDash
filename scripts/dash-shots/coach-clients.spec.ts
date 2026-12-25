@@ -281,6 +281,7 @@ test.describe('as the coach', () => {
     await dialog.getByRole('button', { name: 'Cancel' }).click();
     await expect(actions(page, 'Neha Kapoor')).toBeFocused();
     await choose(page, 'Neha Kapoor', 'Edit package');
+    await expect(dialog.getByRole('button', { name: 'Choose the start date' })).toBeVisible();
     await dialog.getByText('6 Months').click();
     await dialog.getByRole('button', { name: 'Update Package' }).click();
     await expect(dialog).toHaveCount(0);
@@ -343,6 +344,28 @@ test.describe('as the coach', () => {
     await expect(dialog).toHaveCount(0);
     await expect(actions(page, 'Vikram Shah')).toBeFocused();
     await expect(row(page, 'Vikram Shah')).toHaveCount(1);
+  });
+
+  test('an unassigned client is gone from the lists for assigning', async ({ page }) => {
+    coach.allow('users', 'coach_client_history');
+    const go = (path: string) => page.evaluate((to) => window.history.pushState({}, '', to), path);
+    const list = page.getByRole('dialog', { name: 'Assign to clients' });
+    const assignList = async () => {
+      await page.getByRole('region', { name: 'Your templates' }).getByRole('button', { name: /^Riya full body/ }).click();
+      await page.getByRole('button', { name: 'Assign to clients' }).click();
+      await expect(list.getByRole('listitem').first()).toBeVisible();
+    };
+    await open(page, '/coach/templates').catch(() => {});
+    await assignList();
+    await expect(list).toContainText('Karan Malhotra');
+    await page.keyboard.press('Escape');
+    await go('/coach/clients');
+    await choose(page, 'Karan Malhotra', 'Unassign');
+    await page.getByRole('alertdialog').getByRole('button', { name: 'Unassign' }).click();
+    await expect(row(page, 'Karan Malhotra')).toHaveCount(0);
+    await go('/coach/templates');
+    await assignList();
+    await expect(list).not.toContainText('Karan Malhotra');
   });
 
   test('unassign: the client leaves, with a history row, and focus moves to the next row', async ({ page }) => {
@@ -990,6 +1013,7 @@ test.describe('as an admin viewing a coach', () => {
     await expect(row(page, 'Priya Nair')).toHaveCount(0);
     await goTo('/admin/clients');
     await expect(priya).toContainText('Unassigned');
+    await expect(priya).not.toContainText('Riya Menon');
   });
 
   test('the coach’s list, and unassigning writes the coach’s history', async ({ page }) => {

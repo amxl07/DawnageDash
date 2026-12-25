@@ -1,5 +1,7 @@
+import { format } from "date-fns";
 import { supabase } from "@/lib/supabase";
 import { whileGoing } from "@/lib/work-going";
+import { noAnswer, paymentStatusFor } from "@/lib/admin-money";
 
 // ============================================================================
 // COACH COMMISSIONS
@@ -55,7 +57,11 @@ export async function fetchClientPayments() {
   return data || [];
 }
 
-export async function upsertClientPayment(clientId: string, totalAmount: number, notes?: string) {
+/**
+ * A client's deal. A new one starts as "pending". A change to one is followed by its status, worked out again (also when the amount
+ * is the same, so that saving a deal again puts a wrong status right): one piece of work, like a payment.
+ */
+export const upsertClientPayment = (clientId: string, totalAmount: number, notes?: string) => whileGoing(async () => {
   const { data: existing } = await supabase
     .from("client_payments")
     .select("id")
@@ -63,7 +69,7 @@ export async function upsertClientPayment(clientId: string, totalAmount: number,
     .single();
 
   if (existing) {
-    const { data, error } = await supabase
+    const { error } = await supabase
       .from("client_payments")
       .update({
         total_amount: totalAmount,
@@ -73,10 +79,10 @@ export async function upsertClientPayment(clientId: string, totalAmount: number,
       .eq("client_id", clientId)
       .select()
       .single();
-    if (error) throw error;
-    return data;
+    if (error) await failAfterStatus(error, existing.id);
+    return { statusUpdated: await recalculatePaymentStatus(existing.id) };
   } else {
-    const { data, error } = await supabase
+    const { error } = await supabase
       .from("client_payments")
       .insert({
         client_id: clientId,
@@ -87,9 +93,9 @@ export async function upsertClientPayment(clientId: string, totalAmount: number,
       .select()
       .single();
     if (error) throw error;
-    return data;
+    return { statusUpdated: true };
   }
-}
+});
 
 export async function updatePaymentStatus(clientPaymentId: string, status: string) {
   const { data, error } = await supabase
@@ -125,7 +131,10 @@ export async function fetchTransactionsForPayment(clientPaymentId: string) {
   return data || [];
 }
 
-/** The payment, then the status that follows from it: one piece of work, so the app doesn't reload in between. */
+/**
+ * The payment, then the status that follows from it: one piece of work, so the app doesn't reload in between. It fails only when the
+ * payment itself does; `statusUpdated` says whether the status followed.
+ */
 export const addPaymentTransaction = (
   clientPaymentId: string,
   amount: number,
@@ -133,7 +142,7 @@ export const addPaymentTransaction = (
   paymentMethod?: string,
   notes?: string,
 ) => whileGoing(async () => {
-  const { data, error } = await supabase
+  const { error } = await supabase
     .from("payment_transactions")
     .insert({
       client_payment_id: clientPaymentId,
@@ -144,12 +153,10 @@ export const addPaymentTransaction = (
     })
     .select()
     .single();
-  if (error) throw error;
+  if (error) await failAfterStatus(error, clientPaymentId);
 
   // After adding a transaction, auto-update the payment status
-  await recalculatePaymentStatus(clientPaymentId);
-
-  return data;
+  return { statusUpdated: await recalculatePaymentStatus(clientPaymentId) };
 });
 
 export const deletePaymentTransaction = (transactionId: string, clientPaymentId: string) => whileGoing(async () => {
@@ -157,14 +164,24 @@ export const deletePaymentTransaction = (transactionId: string, clientPaymentId:
     .from("payment_transactions")
     .delete()
     .eq("id", transactionId);
-  if (error) throw error;
+  if (error) await failAfterStatus(error, clientPaymentId);
 
   // Recalculate status after deletion
-  await recalculatePaymentStatus(clientPaymentId);
+  return { statusUpdated: await recalculatePaymentStatus(clientPaymentId) };
 });
 
-// Auto-recalculate payment status based on transactions
-async function recalculatePaymentStatus(clientPaymentId: string) {
+/**
+ * A write that failed, thrown on. Without an answer it may have arrived, and then nobody will send it again: the status is worked
+ * out once from what is there, so that it doesn't stay behind.
+ */
+async function failAfterStatus(error: { code?: string }, clientPaymentId: string): Promise<never> {
+  if (noAnswer(error)) await recalculatePaymentStatus(clientPaymentId);
+  throw error;
+}
+
+// Auto-recalculate payment status based on transactions. A status is written only from two reads that worked; false means it
+// couldn't be worked out or written, and the one there is stays.
+async function recalculatePaymentStatus(clientPaymentId: string): Promise<boolean> {
   // Get the payment record
   const { data: payment } = await supabase
     .from("client_payments")
@@ -172,28 +189,24 @@ async function recalculatePaymentStatus(clientPaymentId: string) {
     .eq("id", clientPaymentId)
     .single();
 
-  if (!payment) return;
+  if (!payment) return false;
 
-  // Get sum of all transactions
+  // Get all transactions
   const { data: transactions } = await supabase
     .from("payment_transactions")
     .select("amount")
     .eq("client_payment_id", clientPaymentId);
 
-  const totalPaid = (transactions || []).reduce((sum: number, t: any) => sum + parseFloat(t.amount), 0);
-  const totalAmount = parseFloat(payment.total_amount);
+  if (!transactions) return false;
 
-  let status = "pending";
-  if (totalPaid >= totalAmount) {
-    status = "paid";
-  } else if (totalPaid > 0) {
-    status = "partial";
-  }
-
-  await supabase
+  const { error } = await supabase
     .from("client_payments")
-    .update({ payment_status: status, updated_at: new Date().toISOString() })
+    .update({
+      payment_status: paymentStatusFor(transactions.map((t: any) => t.amount), payment.total_amount),
+      updated_at: new Date().toISOString(),
+    })
     .eq("id", clientPaymentId);
+  return !error;
 }
 
 // ============================================================================
@@ -303,6 +316,10 @@ export function calculateMonthlyCoachPayouts(
     clientsWithoutPackageDuration: [],
   };
 
+  // An event without a time counts as happening now.
+  const now = new Date().toISOString();
+  const timeOf = (event: any): string => event.created_at || now;
+
   // Pre-group history events by client_id for performance
   const historyByClient = new Map<string, any[]>();
   for (const h of history) {
@@ -328,7 +345,7 @@ export function calculateMonthlyCoachPayouts(
 
     // Get this client's assignment history
     const clientEvents = (historyByClient.get(client.id) || [])
-      .sort((a: any, b: any) => (a.created_at || "").localeCompare(b.created_at || ""));
+      .sort((a: any, b: any) => timeOf(a).localeCompare(timeOf(b)));
 
     // Find the first assignment date — this is when the coaching deal starts
     const firstAssignment = clientEvents.find((e: any) => e.event_type === "assigned");
@@ -338,7 +355,7 @@ export function calculateMonthlyCoachPayouts(
     let usedFallback = false;
 
     if (firstAssignment) {
-      const claimDate = new Date(firstAssignment.created_at);
+      const claimDate = new Date(timeOf(firstAssignment));
       commissionStartMonth = claimDate.getMonth() + 1; // 1-12
       commissionStartYear = claimDate.getFullYear();
     } else if (client.coach_id) {
@@ -376,7 +393,8 @@ export function calculateMonthlyCoachPayouts(
     if (clientEvents.length > 0) {
       const targetYM = `${year}-${String(month).padStart(2, "0")}`;
       for (const event of clientEvents) {
-        const eventYM = (event.created_at || "").substring(0, 7);
+        // The month where the admin is, as for the start month above: not the one in the UTC text.
+        const eventYM = format(new Date(timeOf(event)), "yyyy-MM");
         if (eventYM > targetYM) break;
         if (event.event_type === "assigned") {
           assignedCoachId = event.coach_id;

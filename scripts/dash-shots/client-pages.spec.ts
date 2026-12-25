@@ -81,7 +81,8 @@ test('a client with two assessments: the Profile tab opens with the latest, and 
 });
 
 /** One labelled fact of the Profile tab. */
-const fact = (page: Page, label: string) => page.getByRole('main').locator('div.space-y-2').filter({ has: page.getByText(label, { exact: true }) });
+const fact = (page: Page, label: string) => page.getByRole('main').locator('dl > div').filter({ has: page.locator('dt').getByText(label, { exact: true }) });
+const group = (page: Page, name: string) => page.getByRole('region', { name, exact: true });
 const userRow = (id: string) => coach.tables.users.find((r) => r.id === id)!;
 const setUser = (id: string, over: Record<string, unknown>) => { coach.tables.users = coach.tables.users.map((r) => (r.id === id ? { ...r, ...over } : r)); };
 const save = async (page: Page) => {
@@ -89,17 +90,16 @@ const save = async (page: Page) => {
   await expect(notices(page)).toContainText('Profile saved to your account.');
 };
 
-test('the Profile tab shows the medical conditions, and the day the client joined beside the start date', async ({ page }) => {
+test('the Profile tab shows the medical conditions, and the day the client joined with the start date', async ({ page }) => {
   setUser(ASHA_ID, { created_at: '2026-10-20T09:00:00Z' });
   setUser(PRIYA_ID, { created_at: null });
   await page.goto(`/clients/${ASHA_ID}/profile`);
   await expect(fact(page, 'Medical conditions')).toContainText('Mild asthma, carries an inhaler');
-  await expect(fact(page, 'Joined')).toContainText('20 October 2026');
-  const [joined, start] = await Promise.all([fact(page, 'Joined').boundingBox(), fact(page, 'Start Date').boundingBox()]);
-  expect(joined!.y).toBe(start!.y);
+  await expect(fact(page, 'Joined')).toContainText('20 Oct 2026');
+  await expect(group(page, 'Program').locator('dt')).toHaveText(['Joined', 'Start date', 'End date']);
   await page.goto(`/clients/${PRIYA_ID}/profile`);
   await expect(fact(page, 'Medical conditions')).toContainText('Not filled in');
-  await expect(fact(page, 'Joined')).toContainText('—');
+  await expect(fact(page, 'Joined')).toContainText('Not filled in');
   // Joined is only read.
   await page.getByTestId('button-edit-profile').click();
   await expect(fact(page, 'Joined').getByRole('textbox')).toHaveCount(0);
@@ -135,9 +135,10 @@ test('medical conditions not filled in, but the assessment has a health issue: t
   await page.goto(`/clients/${PRIYA_ID}/profile`);
   await expect(fact(page, 'Medical conditions')).toContainText('Not filled in');
   await expect(pointer(page)).toHaveText('The assessment also answers: Current health issues.');
-  await page.getByRole('button', { name: 'Open Detailed Assessment' }).click();
-  await expect(page.getByRole('tab', { name: 'Detailed Assessment' })).toHaveAttribute('aria-selected', 'true');
-  await expect(page.getByRole('tab', { name: 'Detailed Assessment' })).toBeFocused();
+  await page.getByRole('button', { name: 'Open assessment' }).click();
+  await expect(page.getByRole('tab', { name: 'Assessment', exact: true })).toHaveAttribute('aria-selected', 'true');
+  await expect(page.getByRole('tab', { name: 'Assessment', exact: true })).toBeFocused();
+  await expect(page.getByRole('button', { name: /^Health/ })).toHaveAttribute('aria-expanded', 'true');
   await expect(page.getByRole('main')).toContainText('Underactive thyroid');
 });
 
@@ -152,7 +153,7 @@ test('neither medical conditions nor health answers: nothing to point to', async
   answer(PRIYA_ID, { q62: '  ' });
   await page.goto(`/clients/${PRIYA_ID}/profile`);
   await expect(fact(page, 'Medical conditions')).toContainText('Not filled in');
-  await expect(page.getByRole('button', { name: 'Open Detailed Assessment' })).toHaveCount(0);
+  await expect(page.getByRole('button', { name: 'Open assessment' })).toHaveCount(0);
 });
 
 test('a save that doesn’t touch the medical conditions leaves them as they were', async ({ page }) => {
@@ -165,6 +166,175 @@ test('a save that doesn’t touch the medical conditions leaves them as they wer
     expect(userRow(id).profile_data).toEqual(before);
     expect((userRow(id).profile_data as { medicalCondition: unknown }).medicalCondition).toBe(stored);
   }
+});
+
+test('Cancel puts the form back and sends nothing; a later save writes only what was changed then', async ({ page }) => {
+  coach.allow('users', 'onboarding_questionnaire');
+  await page.goto(`/clients/${ASHA_ID}/profile`);
+  await expect(page.getByRole('button', { name: 'Cancel' })).toHaveCount(0);
+  await page.getByTestId('button-edit-profile').click();
+  await page.getByTestId('input-allergies').fill('Sesame');
+  await page.getByLabel('Country').fill('Nepal');
+  const reads: string[] = [];
+  page.on('request', (r) => { if (r.url().includes('/rest/v1/onboarding_questionnaire')) reads.push(r.method()); });
+  await page.getByRole('button', { name: 'Cancel' }).click();
+  await expect(page.getByTestId('button-edit-profile')).toHaveText('Edit profile');
+  await expect(page.getByTestId('button-edit-profile')).toBeFocused();
+  await expect(fact(page, 'Food allergies')).toContainText('Allergic to peanuts and prawns');
+  await expect(fact(page, 'Country')).toContainText('Not filled in');
+  expect(coach.writes).toEqual([]);
+  expect(reads).toEqual([]);
+  await page.getByTestId('button-edit-profile').click();
+  await expect(page.getByTestId('input-allergies')).toHaveValue('Allergic to peanuts and prawns');
+  await expect(page.getByTestId('input-country')).toHaveValue('');
+  await page.getByLabel('Country').fill('India');
+  await save(page);
+  expect(coach.writes[0].body).toMatchObject({ country: 'India' });
+  expect(JSON.stringify(coach.writes)).not.toMatch(/Sesame|Nepal/);
+});
+
+test('Cancel after a save that failed reads the profile again, and focus is back on Edit', async ({ page }) => {
+  coach.allow('users', 'onboarding_questionnaire');
+  await page.route('**/rest/v1/users?*', (route) => (route.request().method() === 'PATCH' ? route.abort('failed') : route.fallback()));
+  await page.goto(`/clients/${ASHA_ID}/profile`);
+  await page.getByTestId('button-edit-profile').click();
+  await page.getByLabel('Country').fill('Nepal');
+  await page.getByTestId('button-edit-profile').click();
+  await expect(notices(page)).toContainText('Could not finish saving');
+  await page.getByRole('button', { name: 'Cancel' }).click();
+  await expect(page.getByTestId('button-edit-profile')).toHaveText('Edit profile');
+  await expect(page.getByTestId('button-edit-profile')).toBeFocused();
+});
+
+test('what isn’t filled in says so: no allergies is not “none reported”', async ({ page }) => {
+  setUser(PRIYA_ID, { profile_data: {}, country: null, phone_number: null, package_start_date: null, package_duration: null });
+  coach.tables.onboarding_questionnaire = coach.tables.onboarding_questionnaire.map((r) => (r.user_id === PRIYA_ID ? { ...r, answers: '{}' } : r));
+  await page.goto(`/clients/${PRIYA_ID}/profile`);
+  for (const label of ['Phone number', 'Country', 'Primary goal', 'Injuries', 'Medical conditions', 'Food allergies', 'Workout days per week', 'Start date', 'End date']) {
+    await expect(fact(page, label).locator('dd')).toHaveText('Not filled in');
+  }
+  await expect(page.getByRole('main')).not.toContainText('None reported');
+});
+
+test('a profile that can’t be read says so, and Retry brings it back', async ({ page }) => {
+  const assessment = '**/rest/v1/onboarding_questionnaire?*';
+  await page.route(assessment, (route) => route.abort('failed'));
+  await page.goto(`/clients/${ASHA_ID}/profile`);
+  await expect(page.getByRole('alert').filter({ hasText: "Couldn't load this profile" })).toBeVisible();
+  await expect(page.getByTestId('button-edit-profile')).toHaveCount(0);
+  await page.unroute(assessment);
+  await page.getByRole('alert').filter({ hasText: "Couldn't load this profile" }).getByRole('button', { name: 'Retry' }).click();
+  await expect(fact(page, 'Food allergies')).toContainText('Allergic to peanuts and prawns');
+});
+
+test('the assessment a coach reads: sections open from the keyboard, several at once, and what wasn’t answered says so', async ({ page }) => {
+  await page.goto(`/clients/${ASHA_ID}/profile`);
+  await page.getByRole('tab', { name: 'Assessment', exact: true }).click();
+  const main = page.getByRole('main');
+  await expect(main.getByRole('heading', { name: "Asha's answers" })).toBeVisible();
+  await expect(main).toContainText('In progress');
+  await expect(main).toContainText('0 of 10 sections done');
+  await expect(main).not.toContainText('Your answers');
+  await expect(page.getByRole('button', { name: 'Edit answers' })).toHaveCount(0);      // it did nothing for a coach
+  const about = page.getByRole('button', { name: /^About you/ });
+  const health = page.getByRole('button', { name: /^Health/ });
+  await expect(about).toHaveAttribute('aria-expanded', 'true');
+  await expect(about).toContainText('2 of 7 answered');
+  await expect(health).toHaveAttribute('aria-expanded', 'false');
+  await expect(main.locator('dl > div').filter({ hasText: 'Your Name?' }).locator('dd')).toHaveText('Not answered');
+  await expect(main.locator('dl > div').filter({ hasText: 'Your Age?' }).locator('dd')).toHaveText('29');
+  await health.focus();
+  await page.keyboard.press('Enter');
+  await expect(health).toHaveAttribute('aria-expanded', 'true');
+  await expect(about).toHaveAttribute('aria-expanded', 'true');
+  await expect(main.locator('dl > div').filter({ hasText: 'known food allergies' }).locator('dd')).toHaveText('Allergic to peanuts and prawns');
+  await page.keyboard.press('Space');
+  await expect(health).toHaveAttribute('aria-expanded', 'false');
+});
+
+test('an admin reads a finished assessment by name, and Edit answers opens the form', async ({ page }) => {
+  answer(PRIYA_ID, { q1: 'Priya Nair', q2: '31', q3: '160', q4: '60', q7: '+910000000000', q14: 'Run 5 km' });
+  const all = ['basic_details', 'body_measurements', 'goals', 'lifestyle', 'training_history', 'nutrition_history', 'health_medical', 'daily_activity', 'sleep_recovery', 'stress_gut'];
+  coach.tables.onboarding_questionnaire = coach.tables.onboarding_questionnaire.map((r) => (r.user_id === PRIYA_ID ? { ...r, completed_sections: JSON.stringify(all) } : r));
+  await page.addInitScript((session) => localStorage.setItem('sb-preview-auth-token', JSON.stringify(session)), authSession('admin'));
+  await page.route('**/auth/v1/user', (route) => route.fulfill({ status: 200, headers: { 'access-control-allow-origin': '*' }, contentType: 'application/json', body: JSON.stringify(authSession('admin').user) }));
+  await page.goto(`/clients/${PRIYA_ID}/profile`);
+  await page.getByRole('tab', { name: 'Assessment', exact: true }).click();
+  await expect(page.getByRole('heading', { name: "Priya's answers" })).toBeVisible();
+  await expect(page.getByRole('main')).toContainText('10 of 10 sections done');
+  await page.getByRole('button', { name: 'Edit answers' }).click();
+  await expect(page.getByRole('main').getByRole('textbox').first()).toHaveValue('Priya Nair');
+});
+
+test('a client sees their own words, and Edit answers opens the form', async ({ page }) => {
+  answer(ASHA_ID, { q1: 'Asha Rao', q4: '68', q7: '+910000000000', q14: 'Run 5 km' });
+  const all = ['basic_details', 'body_measurements', 'goals', 'lifestyle', 'training_history', 'nutrition_history', 'health_medical', 'daily_activity', 'sleep_recovery', 'stress_gut'];
+  coach.tables.onboarding_questionnaire = coach.tables.onboarding_questionnaire.map((r) => (r.user_id === ASHA_ID ? { ...r, completed_sections: JSON.stringify(all) } : r));
+  // The shots build sends a client's sign-in to the new app; a role that is neither coach's nor admin's gets their own pages.
+  const session = authSession('client');
+  const user = { ...session.user, app_metadata: { ...session.user.app_metadata, role: 'trial' }, user_metadata: { ...session.user.user_metadata, role: 'trial' } };
+  await page.addInitScript((value) => localStorage.setItem('sb-preview-auth-token', JSON.stringify(value)), { ...session, user });
+  await page.route('**/auth/v1/user', (route) => route.fulfill({ status: 200, headers: { 'access-control-allow-origin': '*' }, contentType: 'application/json', body: JSON.stringify(user) }));
+  await page.goto('/profile');
+  const main = page.getByRole('main');
+  await expect(main.getByRole('heading', { level: 1, name: 'Profile' })).toBeVisible();
+  await expect(main).toContainText('Manage your personal information and complete your onboarding assessment');
+  await page.getByRole('tab', { name: 'Assessment', exact: true }).click();
+  await expect(main.getByRole('heading', { level: 2, name: 'Your answers' })).toBeVisible();
+  await expect(main).toContainText('Your answers help build your plan. You can update them any time.');
+  await expect(main).not.toContainText("Asha's");
+  await page.getByRole('button', { name: 'Edit answers' }).click();
+  await expect(main.getByRole('textbox').first()).toHaveValue('Asha Rao');
+});
+
+test('Cancel after a save that failed half way reads the profile again and writes nothing', async ({ page }) => {
+  await failAssessment(page);
+  coach.allow('users', 'onboarding_questionnaire');
+  await page.goto(`/clients/${PRIYA_ID}/profile`);
+  await page.getByTestId('button-edit-profile').click();
+  await page.getByTestId('input-phone').fill('+910000000001');
+  await page.getByTestId('input-allergies').fill('Paneer');
+  await page.getByTestId('button-edit-profile').click();
+  await expect(notices(page)).toContainText('Your edits are still here.');
+  const written = coach.writes.length;                                     // the phone number is saved, the assessment isn't
+  await page.getByRole('button', { name: 'Cancel' }).click();
+  await expect(fact(page, 'Phone number')).toContainText('+910000000001');
+  await expect(page.getByTestId('button-edit-profile')).toHaveText('Edit profile');
+  expect(coach.writes).toHaveLength(written);
+});
+
+for (const elsewhere of [false, true]) {
+  test(`Cancel that reads the profile again: ${elsewhere ? 'focus moved meanwhile stays where it is' : 'the focus comes back to Edit'}`, async ({ page }) => {
+    await failAssessment(page);
+    coach.allow('users', 'onboarding_questionnaire');
+    await page.goto(`/clients/${PRIYA_ID}/profile`);
+    await page.getByTestId('button-edit-profile').click();
+    await page.getByTestId('input-allergies').fill('Paneer');
+    await page.getByTestId('button-edit-profile').click();
+    await expect(notices(page)).toContainText('Your edits are still here.');
+    let release = () => {};
+    const held = new Promise<void>((resolve) => { release = resolve; });
+    await page.route(/\/rest\/v1\/onboarding_questionnaire\?select=answers/, async (route) => { await held; await route.fallback(); });
+    await page.getByRole('button', { name: 'Cancel' }).click();
+    await expect(page.getByRole('status', { name: 'Loading profile' })).toBeVisible();
+    if (elsewhere) await clientsLink(page).focus();
+    release();
+    await expect(page.getByTestId('button-edit-profile')).toBeVisible();
+    await expect(elsewhere ? clientsLink(page) : page.getByTestId('button-edit-profile')).toBeFocused();
+  });
+}
+
+test('what the medical-conditions link opened is not carried to the next client', async ({ page }) => {
+  answer(PRIYA_ID, { q62: 'Underactive thyroid' });
+  await page.goto(`/clients/${PRIYA_ID}/profile`);
+  await page.getByRole('button', { name: 'Open assessment' }).click();
+  await expect(page.getByRole('button', { name: /^Health/ })).toHaveAttribute('aria-expanded', 'true');
+  await clientsLink(page).click();
+  await openFromList(page, 'Asha Rao');
+  await page.getByRole('tab', { name: 'Profile', exact: true }).click();
+  await page.getByRole('tab', { name: 'Assessment', exact: true }).click();
+  await expect(page.getByRole('button', { name: /^About you/ })).toHaveAttribute('aria-expanded', 'true');
+  await expect(page.getByRole('button', { name: /^Health/ })).toHaveAttribute('aria-expanded', 'false');
 });
 
 test('a publish that fails because the connection is gone: the client’s page stays, with the changes and Retry', async ({ page }) => {
@@ -278,11 +448,11 @@ test('switching to another client during the save changes nothing of theirs', as
   await clientsLink(page).click();
   await openFromList(page, 'Asha Rao');
   await page.getByRole('tab', { name: 'Profile', exact: true }).click();
-  await expect(page.getByTestId('button-edit-profile')).toHaveText('Edit Profile');
+  await expect(page.getByTestId('button-edit-profile')).toHaveText('Edit profile');
   release();
   await expect.poll(() => allergiesOf(PRIYA_ID)).toEqual(['Paneer', 'Paneer']);
   expect(allergiesOf(ASHA_ID)).toEqual(theirs);
-  await expect(page.getByTestId('button-edit-profile')).toHaveText('Edit Profile');
+  await expect(page.getByTestId('button-edit-profile')).toHaveText('Edit profile');
   await expect(notices(page)).not.toContainText('Saved');                  // it would read as Asha's
 });
 
@@ -367,7 +537,7 @@ test('coming back to Profile during the save: it waits, and shows what was saved
   await page.getByRole('tab', { name: 'Check-ins', exact: true }).click();
   await expect(page.getByTestId('button-edit-profile')).toHaveCount(0);    // really gone, not only out of sight
   await page.getByRole('tab', { name: 'Profile', exact: true }).click();
-  await expect(page.getByText('Loading profile…')).toBeVisible();
+  await expect(page.getByRole('status', { name: 'Loading profile' })).toBeVisible();
   release();
   await page.getByTestId('button-edit-profile').click();
   await expect(page.getByTestId('input-allergies')).toHaveValue('Paneer');
@@ -385,7 +555,7 @@ test('it fails while the coach is still there: the edits stay in the form, and S
   await expect.poll(() => allergiesOf(PRIYA_ID)).toEqual(['Paneer', 'Paneer']);
 });
 
-test('Detailed Assessment for a client with two assessments: it opens with the latest, and saving changes that one', async ({ page }) => {
+test('the assessment of a client with two assessments: it opens with the latest, and saving changes that one', async ({ page }) => {
   coach.allow('onboarding_questionnaire');
   const mine = coach.tables.onboarding_questionnaire.find((r) => r.user_id === PRIYA_ID)!;
   const second = { ...mine, id: '00000000-0000-4000-8000-0000000000bb', answers: JSON.stringify({ q1: 'Priya from the newer one' }), completed_sections: JSON.stringify([]), created_at: '2026-12-15T00:00:00Z' };
@@ -394,7 +564,7 @@ test('Detailed Assessment for a client with two assessments: it opens with the l
   await page.addInitScript((session) => localStorage.setItem('sb-preview-auth-token', JSON.stringify(session)), authSession('admin'));
   await page.route('**/auth/v1/user', (route) => route.fulfill({ status: 200, headers: { 'access-control-allow-origin': '*' }, contentType: 'application/json', body: JSON.stringify(authSession('admin').user) }));
   await page.goto(`/clients/${PRIYA_ID}/profile`);
-  await page.getByRole('tab', { name: 'Detailed Assessment' }).click();
+  await page.getByRole('tab', { name: 'Assessment', exact: true }).click();
   await expect(page.getByRole('main')).not.toContainText('Could not load your assessment.');
   const name = page.getByRole('main').getByRole('textbox').first();
   await expect(name).toHaveValue('Priya from the newer one');

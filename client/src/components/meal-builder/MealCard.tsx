@@ -10,6 +10,7 @@ import type { Meal } from "@/lib/nutrition/types";
 import { itemFromFood } from "@/lib/nutrition/units";
 import { AddFoodField } from "./AddFoodField";
 import { CustomFoodDialog } from "./CustomFoodDialog";
+import { useBuilderFoods } from "./food-context";
 import type { MealTarget } from "./ItemMenu";
 import { ItemRow } from "./ItemRow";
 import { LegacyMealCard } from "./LegacyMealCard";
@@ -35,6 +36,7 @@ type Focus = { row: number; part: "quantity" | "remove" };
 /** One meal of the day: title, totals, food rows and the field to add more. */
 export function MealCard({ meal, meals, dayKcal, edits, legacyAction }: MealCardProps) {
   const label = MEAL_LABELS[meal.key];
+  const { addCustomFood } = useBuilderFoods();
   const nutrients = mealNutrients(meal);
   const written = meal.legacy ? legacyNumbers(meal.legacy) : null;
   const share = written && written.kcal === null ? null : shareOfDay(nutrients.calories, dayKcal);   // no share of an unknown amount
@@ -162,6 +164,7 @@ export function MealCard({ meal, meals, dayKcal, edits, legacyAction }: MealCard
 
       {custom ? (
         <CustomFoodDialog
+          addCustomFood={addCustomFood}
           initialName={custom.name}
           onSaved={(food) => { add({ food, ...custom.amountOf(food) }); setFieldKey((k) => k + 1); }}
           onClose={(saved) => {

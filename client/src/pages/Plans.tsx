@@ -9,11 +9,20 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Card } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
+import { Label } from "@/components/ui/label";
+import { PageHeader } from "@/components/dash/PageHeader";
+import { StatusChip } from "@/components/dash/StatusChip";
+import { CARD, CardError, CardSkeleton } from "@/components/overview/OverviewCard";
+import { useClientRow } from "@/components/client/ClientHeader";
+import { CardioStepsInput } from "@/components/CardioStepsInput";
+import { Section } from "@/components/training/Section";
+import { firstName } from "@/lib/client-facts";
+import { planName } from "@/lib/workout-facts";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { supabase } from "@/lib/supabase";
 import { whileGoing } from "@/lib/work-going";
 import { useAuth } from "@/contexts/AuthContext";
-import { Loader2, Dumbbell, UtensilsCrossed, CheckCircle2, Copy } from "lucide-react";
+import { Loader2, Dumbbell, UtensilsCrossed, Copy } from "lucide-react";
 import { useToast } from "@/hooks/use-toast";
 import { TrainingNote } from "@/components/TrainingNote";
 import {
@@ -21,10 +30,11 @@ import {
   WORKOUT_HIERARCHY, BEGINNER_GYM_DAYS,
   WORKOUT_TYPE_LABELS, SUB_CATEGORY_LABELS,
 } from "@/lib/workout-constants";
+import { pickTemplate, templateLine } from "@/lib/workout-templates";
 
 
 
-// Deduplicate rows by day_number, keeping the most recent entry (last by id/created_at)
+// The client's own rows: one per day_number, the one with the higher id
 function deduplicateByDayNumber(rows: any[]): any[] {
   const seen = new Map<number, any>();
   for (const row of rows) {
@@ -66,8 +76,12 @@ export default function Plans({ section }: { section?: 'training' } = {}) {
   const [isCopyTrainingNotesDialogOpen, setIsCopyTrainingNotesDialogOpen] = useState(false);
 
 
+  // The client's first name, for the coach's words; the client page's header already reads this row.
+  const { data: client } = useClientRow(section && targetUserId ? targetUserId : '');
+  const name = firstName(client?.full_name);
+
   // Fetch user profile to get active plan
-  const { data: userProfile } = useQuery({
+  const { data: userProfile, isError: isProfileError, refetch: refetchProfile } = useQuery({
     queryKey: ['userProfile', targetUserId],
     queryFn: async () => {
       if (!targetUserId) return null;
@@ -176,7 +190,7 @@ export default function Plans({ section }: { section?: 'training' } = {}) {
 
   // Query workout plans based on selections
   // First tries user's custom plans, then falls back to global templates
-  const { data: workoutPlans, isLoading: isLoadingWorkouts } = useQuery({
+  const { data: workoutPlans, isError: isWorkoutError, isFetching: isReadingWorkouts, refetch: refetchWorkouts } = useQuery({
     queryKey: ['workoutPlans', targetUserId, effectiveCoachId, level, workoutType, subCategory, daysPerWeek],
     queryFn: async () => {
       // First: Try to get user's custom workout plans
@@ -197,6 +211,27 @@ export default function Plans({ section }: { section?: 'training' } = {}) {
       const { data: userPlans, error: userError } = await userQuery.order('day_number', { ascending: true });
       if (userError) throw userError;
 
+      // A template's days, with the words that say which template it is.
+      const templateDays = (rows: any[], shared: boolean, idPrefix: string) => {
+        const pick = pickTemplate(rows);
+        const from = templateLine(pick, shared);
+        return pick.days.map(plan => {
+          const exercises = plan.exercises ? JSON.parse(plan.exercises) : [];
+          const exercisesWithIds = exercises.map((ex: any, idx: number) => ({
+            ...ex,
+            id: ex.id || `${idPrefix}-${plan.id}-${idx}`
+          }));
+          return {
+            id: plan.id,
+            dayNumber: plan.day_number,
+            focus: plan.focus || '',
+            exercises: exercisesWithIds,
+            isTemplate: true,
+            from,
+          };
+        });
+      };
+
       // If user has custom plans, return those (deduplicated by day_number)
       if (userPlans && userPlans.length > 0) {
         const deduped = deduplicateByDayNumber(userPlans);
@@ -212,6 +247,7 @@ export default function Plans({ section }: { section?: 'training' } = {}) {
             focus: plan.focus || '',
             exercises: exercisesWithIds,
             isTemplate: false,
+            from: undefined,
           };
         });
       }
@@ -232,25 +268,10 @@ export default function Plans({ section }: { section?: 'training' } = {}) {
           coachQuery = coachQuery.is('sub_category', null);
         }
 
-        const { data: coachTemplates } = await coachQuery.order('day_number', { ascending: true });
+        const { data: coachTemplates, error: coachError } = await coachQuery.order('day_number', { ascending: true });
+        if (coachError) throw coachError;
 
-        if (coachTemplates && coachTemplates.length > 0) {
-          const dedupedCoach = deduplicateByDayNumber(coachTemplates);
-          return dedupedCoach.map(plan => {
-            const exercises = plan.exercises ? JSON.parse(plan.exercises) : [];
-            const exercisesWithIds = exercises.map((ex: any, idx: number) => ({
-              ...ex,
-              id: ex.id || `coach-tpl-ex-${plan.id}-${idx}`
-            }));
-            return {
-              id: plan.id,
-              dayNumber: plan.day_number,
-              focus: plan.focus || '',
-              exercises: exercisesWithIds,
-              isTemplate: true,
-            };
-          });
-        }
+        if (coachTemplates && coachTemplates.length > 0) return templateDays(coachTemplates, false, 'coach-tpl-ex');
       }
 
       // Third: Fall back to global templates
@@ -271,22 +292,7 @@ export default function Plans({ section }: { section?: 'training' } = {}) {
       const { data: templates, error: templateError } = await templateQuery.order('day_number', { ascending: true });
       if (templateError) throw templateError;
 
-      // Deduplicate templates by day_number as well
-      const dedupedTemplates = deduplicateByDayNumber(templates || []);
-      return dedupedTemplates.map(plan => {
-        const exercises = plan.exercises ? JSON.parse(plan.exercises) : [];
-        const exercisesWithIds = exercises.map((ex: any, idx: number) => ({
-          ...ex,
-          id: ex.id || `tpl-ex-${plan.id}-${idx}`
-        }));
-        return {
-          id: plan.id,
-          dayNumber: plan.day_number,
-          focus: plan.focus || '',
-          exercises: exercisesWithIds,
-          isTemplate: true,
-        };
-      });
+      return templateDays(templates || [], true, 'tpl-ex');
     },
     enabled: !!targetUserId && isSelectionComplete,
   });
@@ -410,21 +416,24 @@ export default function Plans({ section }: { section?: 'training' } = {}) {
         } else {
           deleteQuery = deleteQuery.is('sub_category', null);
         }
-        await deleteQuery;
-
-        const { error: insertError } = await supabase
+        // Nothing is inserted beside days that are still there: they would be there twice.
+        const { error: deleteError } = await deleteQuery;
+        const { error: insertError } = deleteError ? { error: deleteError } : await supabase
           .from('workout_plans')
           .insert(rows);
 
-        if (insertError) throw insertError;
-
-        queryClient.invalidateQueries({ queryKey: ['workoutPlans'] });
-        queryClient.invalidateQueries({ queryKey: ['userProfile'] }); // Refresh profile to confirm active logic
+        // The profile isn't read again, so "Confirm plan" stays.
+        if (insertError) throw new Error("The days weren't saved. Press Confirm plan again.");
       }
 
+      // The days are read again only when a template was copied. The client's own rows are as they were, and reading them again
+      // would replace what is typed and not yet saved.
+      if (isTemplate) queryClient.invalidateQueries({ queryKey: ['workoutPlans'] });
+      queryClient.invalidateQueries({ queryKey: ['userProfile'] }); // what the client follows now
+
       toast({
-        title: "Plan Confirmed",
-        description: "This workout plan has been assigned to your profile."
+        title: "Plan confirmed",
+        description: `${name ?? 'The client'} now follows this plan.`
       });
 
     } catch (error: any) {
@@ -505,11 +514,10 @@ export default function Plans({ section }: { section?: 'training' } = {}) {
       }
 
       toast({
-        title: "Workout Plan Copied",
+        title: "Workout plan copied",
         description: `Plan copied to ${targetClientIds.length} client${targetClientIds.length > 1 ? 's' : ''} successfully.`,
       });
 
-      queryClient.invalidateQueries({ queryKey: ['workoutPlans'] });
     } catch (error: any) {
       toast({
         title: "Error",
@@ -517,6 +525,10 @@ export default function Plans({ section }: { section?: 'training' } = {}) {
         variant: "destructive",
       });
       throw error; // Re-throw so dialog knows it failed
+    } finally {
+      // Some may be written even when one failed.
+      queryClient.invalidateQueries({ queryKey: ['workoutPlans'] });
+      queryClient.invalidateQueries({ queryKey: ['userProfile'] }); // what the others follow now
     }
   });
 
@@ -544,7 +556,7 @@ export default function Plans({ section }: { section?: 'training' } = {}) {
       }
 
       toast({
-        title: "Training Notes Copied",
+        title: "Training notes copied",
         description: `Notes copied to ${targetClientIds.length} client${targetClientIds.length > 1 ? 's' : ''} successfully.`,
       });
     } catch (error: any) {
@@ -554,223 +566,184 @@ export default function Plans({ section }: { section?: 'training' } = {}) {
         variant: "destructive",
       });
       throw error;
+    } finally {
+      // An old note of theirs, kept from before, could be saved over the copy. Some may be written even when one failed.
+      void queryClient.invalidateQueries({ queryKey: ['trainingNote'] });
     }
   });
 
   // Check if the current plan has actual content (not empty defaults)
   const hasWorkoutPlanContent = workoutPlans && workoutPlans.length > 0 && !workoutPlans[0]?.isTemplate;
 
-  return (
-    <div className="space-y-8 max-w-7xl mx-auto">
-      {!section && (
-        <div>
-          <h1 className="text-3xl font-bold mb-2" data-testid="text-plans-title">
-            Training & Nutrition Plans
-          </h1>
-          <p className="text-muted-foreground">Personalized workout and meal plans for your fitness journey</p>
-        </div>
-      )}
+  // What the client follows, as saved. Said when the plan shown is another one.
+  const followed = (() => {
+    try {
+      const active = JSON.parse(userProfile?.active_workout_plan ?? 'null');
+      return active?.level && active?.workoutType && active?.daysPerWeek ? planName(active) : null;
+    } catch {
+      return null;
+    }
+  })();
 
-      {/* With `section` the client page's tab picks the section, so the outer tabs are not shown. */}
-      <Tabs
-        {...(section ? { value: 'workout' } : { defaultValue: 'workout' })}
-        className="w-full"
-      >
-        {!section && (
-        <TabsList className="grid w-full max-w-md grid-cols-2 h-12">
-          <TabsTrigger value="workout" data-testid="tab-workout" className="text-base">
-            <Dumbbell className="w-4 h-4 mr-2" />
-            Training Plan
-          </TabsTrigger>
-          <TabsTrigger value="meal" data-testid="tab-meal" className="text-base">
-            <UtensilsCrossed className="w-4 h-4 mr-2" />
-            Nutrition Plan
-          </TabsTrigger>
-        </TabsList>
+  const what = name ? `${name}'s training plan` : 'the training plan';
+  const picker = (label: string, id: string, value: string, onChange: (v: string) => void, options: { value: string; label: string }[], disabled = false) => (
+    <div className="min-w-0 space-y-1.5">
+      <Label htmlFor={id} className="text-xs text-muted-foreground">{label}</Label>
+      <Select value={value} onValueChange={onChange} disabled={disabled}>
+        <SelectTrigger id={id}>
+          <SelectValue placeholder="Choose" />
+        </SelectTrigger>
+        <SelectContent>
+          {options.map((option) => <SelectItem key={option.value} value={option.value}>{option.label}</SelectItem>)}
+        </SelectContent>
+      </Select>
+    </div>
+  );
+
+  let planBody;
+  if (isProfileError && !userProfile) {
+    planBody = <CardError what={what} onRetry={() => void refetchProfile()} />;
+  } else if (!userProfile) {
+    planBody = <CardSkeleton label="Loading the training plan" lines={5} />;
+  } else {
+    // A failed read is never shown as an empty plan: a coach could save that over the real one.
+    const failed = isSelectionComplete && isWorkoutError && !workoutPlans;
+    // Nothing read yet, whether on its way or waiting for a connection, is not an empty plan either.
+    const ready = isSelectionComplete && !!workoutPlans;
+    planBody = (
+      <>
+        {isCoach && (
+          <div className={CARD}>
+            <div className={`grid gap-4 sm:grid-cols-2 ${needsSubCategory ? 'lg:grid-cols-4' : 'lg:grid-cols-3'}`}>
+              {picker('Level', 'plan-level', level, (v) => handleLevelChange(v as Level),
+                ['Beginner', 'Intermediate', 'Advanced'].map((v) => ({ value: v, label: v })))}
+              {picker('Workout type', 'plan-type', workoutType, (v) => handleWorkoutTypeChange(v as WorkoutType),
+                availableWorkoutTypes.map((v) => ({ value: v, label: WORKOUT_TYPE_LABELS[v] })), availableWorkoutTypes.length === 0)}
+              {needsSubCategory && picker('Category', 'plan-category', subCategory || '', (v) => handleSubCategoryChange(v as SubCategory),
+                availableSubCategories.map((v) => ({ value: v!, label: SUB_CATEGORY_LABELS[v!] })), !workoutType)}
+              {picker('Days per week', 'plan-days', daysPerWeek ? String(daysPerWeek) : '', (v) => setDaysPerWeek(Number(v)),
+                availableDaysOptions.map((v) => ({ value: String(v), label: `${v} days` })), availableDaysOptions.length === 0)}
+            </div>
+            {ready && (
+              <div className="mt-4 flex flex-wrap items-center justify-end gap-3">
+                {!isCurrentActive && followed ? (
+                  <p className="mr-auto min-w-0 text-sm text-muted-foreground">{name ? `${name} follows` : 'They follow'} {followed} now.</p>
+                ) : null}
+                {hasWorkoutPlanContent && viewedUserId && (
+                  <Button variant="secondary" onClick={() => setIsCopyWorkoutDialogOpen(true)}>
+                    <Copy aria-hidden /> Copy to another client
+                  </Button>
+                )}
+                {isCurrentActive
+                  ? <StatusChip tone="success" label="Current plan" />
+                  : <Button onClick={handleConfirmPlan}>Confirm plan</Button>}
+              </div>
+            )}
+          </div>
         )}
 
-        <TabsContent value="workout" className="space-y-6 mt-6">
-          <Tabs defaultValue="training-workout" className="w-full">
-            <TabsList className="grid w-full max-w-md grid-cols-2 h-10 mb-6">
-              <TabsTrigger value="training-workout">Workout</TabsTrigger>
-              <TabsTrigger value="training-notes">Notes</TabsTrigger>
-            </TabsList>
+        {!isSelectionComplete ? (
+          <div className={`${CARD} text-center`}>
+            <p className="text-sm text-muted-foreground">
+              {isCoach
+                ? "Choose every option above to see the plan."
+                : "No workout plan has been assigned yet. Please contact your coach."}
+            </p>
+          </div>
+        ) : failed ? (
+          <CardError what={what} onRetry={() => void refetchWorkouts()} />
+        ) : !workoutPlans ? (
+          <CardSkeleton label="Loading the training plan" lines={5} />
+        ) : (
+          <>
+          {/* Which template these days are: for the coach and the admin, not on a client's own page. */}
+          {(isCoach || isAdmin) && workoutPlans[0]?.from ? <p className="text-sm text-muted-foreground">{workoutPlans[0].from}</p> : null}
+          {/* EditableWorkoutPlan now uses AuthContext internally for user ID */}
+          <EditableWorkoutPlan
+            // Another client or choice starts a new editor, so that typed days can't be saved under it.
+            key={[targetUserId, level, workoutType, subCategory, daysPerWeek].join('|')}
+            initialPlan={workoutPlans.length > 0 ? workoutPlans : defaultWorkoutPlan}
+            level={level}
+            workoutType={workoutType as WorkoutType}
+            subCategory={subCategory || null}
+            daysPerWeek={daysPerWeek as number}
+            isReadOnly={!isCoach}
+            isReading={isReadingWorkouts}
+            onSave={() => {
+              queryClient.invalidateQueries({ queryKey: ['workoutPlans'] });
+            }}
+          />
+          </>
+        )}
+      </>
+    );
+  }
 
-            <TabsContent value="training-workout">
-              {/* Hierarchical Selection */}
-              {isCoach && (
-                <Card className="p-6 mb-6">
-                  <h3 className="text-lg font-semibold mb-4">Select Your Workout Plan</h3>
-                  <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4">
-                    {/* Level */}
-                    <div>
-                      <label className="text-sm font-medium text-muted-foreground mb-2 block">Level</label>
-                      <Select value={level} onValueChange={(v) => handleLevelChange(v as Level)}>
-                        <SelectTrigger>
-                          <SelectValue />
-                        </SelectTrigger>
-                        <SelectContent>
-                          <SelectItem value="Beginner">Beginner</SelectItem>
-                          <SelectItem value="Intermediate">Intermediate</SelectItem>
-                          <SelectItem value="Advanced">Advanced</SelectItem>
-                        </SelectContent>
-                      </Select>
-                    </div>
+  const training = (
+    <div className="space-y-8">
+      <Section title="Training plan">{planBody}</Section>
+      <Section title="Notes">
+        <div className="grid items-start gap-4 lg:grid-cols-3">
+          <div className="min-w-0 space-y-3">
+            <TrainingNote userId={targetUserId!} noteType="training" title="Training notes" isCoach={isCoach} />
+            {isCoach && viewedUserId && (
+              <Button variant="secondary" onClick={() => setIsCopyTrainingNotesDialogOpen(true)}>
+                <Copy aria-hidden /> Copy to another client
+              </Button>
+            )}
+          </div>
+          {targetUserId ? (
+            <div className="min-w-0 lg:col-span-2">
+              <CardioStepsInput userId={targetUserId} isCoach={isCoach} />
+            </div>
+          ) : null}
+        </div>
+      </Section>
+    </div>
+  );
 
-                    {/* Workout Type */}
-                    <div>
-                      <label className="text-sm font-medium text-muted-foreground mb-2 block">Workout Type</label>
-                      <Select
-                        value={workoutType}
-                        onValueChange={(v) => handleWorkoutTypeChange(v as WorkoutType)}
-                        disabled={availableWorkoutTypes.length === 0}
-                      >
-                        <SelectTrigger>
-                          <SelectValue placeholder="Select type..." />
-                        </SelectTrigger>
-                        <SelectContent>
-                          {availableWorkoutTypes.map(type => (
-                            <SelectItem key={type} value={type}>
-                              {WORKOUT_TYPE_LABELS[type]}
-                            </SelectItem>
-                          ))}
-                        </SelectContent>
-                      </Select>
-                    </div>
+  const dialogs = (
+    <>
+      {/* Copy Plan Dialogs */}
+      <CopyPlanToClientDialog
+        open={isCopyWorkoutDialogOpen}
+        onOpenChange={setIsCopyWorkoutDialogOpen}
+        onConfirm={handleCopyWorkoutPlan}
+        planType="workout"
+        excludeClientId={targetUserId || undefined}
+      />
 
-                    {/* Sub-Category (conditional) */}
-                    {needsSubCategory && (
-                      <div>
-                        <label className="text-sm font-medium text-muted-foreground mb-2 block">Category</label>
-                        <Select
-                          value={subCategory || ''}
-                          onValueChange={(v) => handleSubCategoryChange(v as SubCategory)}
-                          disabled={!workoutType}
-                        >
-                          <SelectTrigger>
-                            <SelectValue placeholder="Select category..." />
-                          </SelectTrigger>
-                          <SelectContent>
-                            {availableSubCategories.map(cat => (
-                              <SelectItem key={cat!} value={cat!}>
-                                {SUB_CATEGORY_LABELS[cat!]}
-                              </SelectItem>
-                            ))}
-                          </SelectContent>
-                        </Select>
-                      </div>
-                    )}
+      <CopyPlanToClientDialog
+        open={isCopyTrainingNotesDialogOpen}
+        onOpenChange={setIsCopyTrainingNotesDialogOpen}
+        onConfirm={handleCopyTrainingNotes}
+        planType="training_notes"
+        excludeClientId={targetUserId || undefined}
+      />
+    </>
+  );
 
-                    {/* Days Per Week */}
-                    <div>
-                      <label className="text-sm font-medium text-muted-foreground mb-2 block">Days Per Week</label>
-                      <Select
-                        value={daysPerWeek ? String(daysPerWeek) : ''}
-                        onValueChange={(v) => setDaysPerWeek(Number(v))}
-                        disabled={availableDaysOptions.length === 0}
-                      >
-                        <SelectTrigger>
-                          <SelectValue placeholder="Select days..." />
-                        </SelectTrigger>
-                        <SelectContent>
-                          {availableDaysOptions.map(days => (
-                            <SelectItem key={days} value={String(days)}>
-                              {days}-day
-                            </SelectItem>
-                          ))}
-                        </SelectContent>
-                      </Select>
-                    </div>
-                  </div>
-                </Card>
-              )}
+  // With `section` the client page's tab picks the section, so there are no tabs and no page title.
+  if (section) return <>{training}{dialogs}</>;
 
-              {/* Confirm Button Area */}
-              {isCoach && isSelectionComplete && !isLoadingWorkouts && (
-                <div className="flex justify-end gap-3 mb-6">
-                  {hasWorkoutPlanContent && viewedUserId && (
-                    <Button
-                      size="lg"
-                      variant="outline"
-                      onClick={() => setIsCopyWorkoutDialogOpen(true)}
-                    >
-                      <Copy className="w-5 h-5 mr-2" />
-                      Copy to Another Client
-                    </Button>
-                  )}
-                  <Button
-                    size="lg"
-                    onClick={handleConfirmPlan}
-                    disabled={isCurrentActive}
-                    variant={isCurrentActive ? "outline" : "default"}
-                    className={isCurrentActive ? "border-green-500 text-green-600 hover:text-green-700 bg-green-50" : ""}
-                  >
-                    {isCurrentActive ? (
-                      <>
-                        <CheckCircle2 className="w-5 h-5 mr-2" />
-                        Current Active Plan
-                      </>
-                    ) : (
-                      <>
-                        <CheckCircle2 className="w-5 h-5 mr-2" />
-                        Confirm & Start This Plan
-                      </>
-                    )}
-                  </Button>
-                </div>
-              )}
+  return (
+    <div className="space-y-6 max-w-7xl mx-auto">
+      <PageHeader title="Training and nutrition plans" titleTestId="text-plans-title" />
 
-              {/* Workout Plan Display */}
-              {isSelectionComplete ? (
-                isLoadingWorkouts ? (
-                  <div className="flex items-center justify-center min-h-[200px]">
-                    <Loader2 className="w-8 h-8 animate-spin text-primary" />
-                  </div>
-                ) : (
-                  // EditableWorkoutPlan now uses AuthContext internally for user ID
-                  <EditableWorkoutPlan
-                    initialPlan={workoutPlans && workoutPlans.length > 0 ? workoutPlans : defaultWorkoutPlan}
-                    level={level}
-                    workoutType={workoutType as WorkoutType}
-                    subCategory={subCategory || null}
-                    daysPerWeek={daysPerWeek as number}
-                    isReadOnly={!isCoach}
-                    onSave={() => {
-                      queryClient.invalidateQueries({ queryKey: ['workoutPlans'] });
-                    }}
-                  />
-                )
-              ) : (
-                <Card className="p-12 text-center">
-                  <p className="text-muted-foreground">
-                    {isCoach
-                      ? "Please complete all selections above to view the workout plan"
-                      : "No workout plan has been assigned yet. Please contact your coach."}
-                  </p>
-                </Card>
-              )}
-            </TabsContent>
+      <Tabs defaultValue="workout" className="w-full">
+        <TabsList className="grid w-full max-w-md grid-cols-2">
+          <TabsTrigger value="workout" data-testid="tab-workout">
+            <Dumbbell className="mr-2 h-4 w-4" aria-hidden />
+            Training plan
+          </TabsTrigger>
+          <TabsTrigger value="meal" data-testid="tab-meal">
+            <UtensilsCrossed className="mr-2 h-4 w-4" aria-hidden />
+            Nutrition plan
+          </TabsTrigger>
+        </TabsList>
 
-            <TabsContent value="training-notes">
-              {isCoach && viewedUserId && (
-                <div className="flex justify-end mb-4">
-                  <Button
-                    variant="outline"
-                    onClick={() => setIsCopyTrainingNotesDialogOpen(true)}
-                  >
-                    <Copy className="w-4 h-4 mr-2" />
-                    Copy to Another Client
-                  </Button>
-                </div>
-              )}
-              <TrainingNote
-                userId={targetUserId!}
-                noteType="training"
-                title="Training Notes"
-                isCoach={isCoach}
-              />
-            </TabsContent>
-          </Tabs>
+        <TabsContent value="workout" className="mt-6">
+          {training}
         </TabsContent>
 
         <TabsContent value="meal" className="space-y-6 mt-6">
@@ -818,22 +791,7 @@ export default function Plans({ section }: { section?: 'training' } = {}) {
         </TabsContent>
       </Tabs>
 
-      {/* Copy Plan Dialogs */}
-      <CopyPlanToClientDialog
-        open={isCopyWorkoutDialogOpen}
-        onOpenChange={setIsCopyWorkoutDialogOpen}
-        onConfirm={handleCopyWorkoutPlan}
-        planType="workout"
-        excludeClientId={targetUserId || undefined}
-      />
-
-      <CopyPlanToClientDialog
-        open={isCopyTrainingNotesDialogOpen}
-        onOpenChange={setIsCopyTrainingNotesDialogOpen}
-        onConfirm={handleCopyTrainingNotes}
-        planType="training_notes"
-        excludeClientId={targetUserId || undefined}
-      />
+      {dialogs}
     </div>
   );
 }

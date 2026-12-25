@@ -1,8 +1,10 @@
 // The "Add a custom food" form, checked and turned into a food to save. Pure; relative imports only.
 import type { CustomFoodInput } from '../../hooks/useFoods';
-import { checkFood } from './food-checks';
+import { calorieWords, checkFood } from './food-checks';
+import { baseAmount } from './food-page';
 import { readNumber } from './numbers';
 import type { DietTag } from './types';
+import { isMassUnit } from './units';
 
 export interface CustomFoodForm {
   name: string;
@@ -22,6 +24,19 @@ export const emptyCustomFood = (name = ''): CustomFoodForm => ({
   name, basis: '100g', calories: '', protein: '', carbs: '', fats: '', diet: '', unitLabel: '', unitGrams: '',
 });
 
+/** Why "g", "ml" or the base unit itself can't be the name of a unit, in words that are true for the food. */
+export function labelError(label: string, servingUnit: string): string | null {
+  const l = label.toLowerCase();
+  const base = servingUnit.toLowerCase();
+  const household = 'Name a household unit.';
+  if (l === base) return `${l === 'g' ? 'Grams are' : l === 'ml' ? 'ml is' : `“${label}” is`} already there. ${household}`;
+  if (l !== 'g' && l !== 'ml') return null;
+  const is = isMassUnit(servingUnit)
+    ? `measured in ${base === 'g' ? 'grams' : base}`
+    : `counted in ${baseAmount(2, servingUnit).replace(/^2 /, '')}`;
+  return `This food is ${is}, not ${l === 'g' ? 'grams' : 'ml'}. ${household}`;
+}
+
 export function buildCustomFood(form: CustomFoodForm): CustomFoodResult {
   const errors: CustomFoodErrors = {};
   const name = form.name.trim();
@@ -39,7 +54,8 @@ export function buildCustomFood(form: CustomFoodForm): CustomFoodResult {
   if (form.unitGrams.trim() && !(grams && grams > 0)) errors.unitGrams = 'Enter the weight in grams.';
   else if (!piece && label && grams === null) errors.unitGrams = 'Enter the weight in grams.';
   if (!label && form.unitGrams.trim()) errors.unitLabel = 'Name the unit, for example cup.';
-  if (!piece && ['g', 'ml'].includes(label.toLowerCase())) errors.unitLabel = 'Grams are already there. Name a household unit.';
+  const wrong = !piece && label ? labelError(label, servingUnit) : null;
+  if (wrong) errors.unitLabel = wrong;
 
   const row = { name, serving_size: piece ? 1 : 100, serving_unit: servingUnit, ...numbers };
   const flags = Object.keys(errors).length === 0 ? checkFood(row) : [];
@@ -52,7 +68,7 @@ export function buildCustomFood(form: CustomFoodForm): CustomFoodResult {
   return {
     ok: true,
     warning: flags.includes('calorie_mismatch')
-      ? `The protein, carbs and fat add up to about ${Math.round(4 * n.protein + 4 * n.carbs + 9 * n.fats)} kcal, not ${Math.round(n.calories)}. Check the numbers.` : null,
+      ? `${calorieWords(n.calories, n.protein, n.carbs, n.fats)} Check the numbers.` : null,
     input: {
       name, serving_size: row.serving_size, serving_unit: servingUnit, ...n, diet_tag: form.diet as DietTag,
       portions: hasUnit ? [{ label, base_amount: piece ? 1 : grams!, ...(grams ? { grams } : {}) }] : [],

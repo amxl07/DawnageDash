@@ -1,16 +1,14 @@
 import { useState, useEffect, useMemo } from "react";
 import { useLocation } from "wouter";
-import { Card } from "@/components/ui/card";
+import { AuthCard, PasswordInput } from "@/components/shell/AuthCard";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { useToast } from "@/hooks/use-toast";
-import logoUrl from "@assets/logo.png";
-import { Mail, Loader2, User, Phone, Lock, Key, Eye, EyeOff, ArrowRight, ArrowLeft, Search, Check, ChevronDown } from "lucide-react";
+import { Loader2, ArrowRight, ArrowLeft, Check, ChevronDown } from "lucide-react";
 import { supabase } from "@/lib/supabase";
 import { useAuth } from "@/contexts/AuthContext";
-import { motion, AnimatePresence } from "framer-motion";
 import { allCountryCodes, getCodeByCountry } from "@/lib/countryCodes";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { Command, CommandEmpty, CommandGroup, CommandInput, CommandItem, CommandList } from "@/components/ui/command";
@@ -69,7 +67,11 @@ export default function Login() {
     setResetEmailSent(false);
   }, [isSignUp]);
 
-  const handleNextStep = () => {
+  // The second click of a double click lands on the button that has just taken this one's place. Enter is a click of 0.
+  const secondClick = (e: React.MouseEvent) => e.detail > 1;
+
+  const handleNextStep = (e: React.MouseEvent) => {
+    if (secondClick(e)) return;
     // Validate Step 1
     if (!fullName.trim()) {
       toast({ title: "Name required", description: "Please enter your full name", variant: "destructive" });
@@ -86,8 +88,8 @@ export default function Login() {
     setStep(2);
   };
 
-  const handleBack = () => {
-    setStep(1);
+  const handleBack = (e: React.MouseEvent) => {
+    if (!secondClick(e)) setStep(1);
   };
 
   const handleForgotPassword = async (e: React.FormEvent) => {
@@ -175,460 +177,321 @@ export default function Login() {
     }
   };
 
+  // The two states that only say where to look.
+  const backToSignIn = (onClick: () => void) => (
+    <Button type="button" size="lg" onClick={onClick} className="w-full">Back to sign in</Button>
+  );
+
   if (showVerificationMessage) {
     return (
-      <div className="min-h-screen flex items-center justify-center p-4 bg-muted/30">
-        <div className="fixed inset-0 z-0 opacity-10 pointer-events-none pattern-grid-lg" />
-        <div className="fixed top-[-10%] right-[-10%] w-[40%] h-[40%] bg-primary/5 rounded-full blur-[120px]" />
-        <div className="fixed bottom-[-10%] left-[-10%] w-[40%] h-[40%] bg-primary/5 rounded-full blur-[120px]" />
-
-        <Card className="w-full max-w-md p-6 sm:p-8 space-y-6 sm:space-y-8 relative z-10 shadow-2xl border-primary/10 rounded-3xl bg-background/80 backdrop-blur-xl overflow-hidden">
-          <div className="text-center space-y-4">
-            <div className="mx-auto w-16 h-16 bg-primary/10 rounded-full flex items-center justify-center mb-4">
-              <Mail className="w-8 h-8 text-primary" />
-            </div>
-            <h1 className="text-2xl font-bold tracking-tight">Check your email</h1>
-            <p className="text-muted-foreground">
-              We've sent a verification link to <span className="font-semibold text-foreground">{email}</span>. Please check your inbox and confirm your email to access the dashboard.
-            </p>
-          </div>
-
-          <div className="space-y-4">
-            <Button
-              onClick={() => setIsSignUp(false)}
-              className="w-full h-12 text-base font-semibold rounded-2xl shadow-xl shadow-primary/20 hover:shadow-primary/30 transition-all"
-            >
-              Back to Login
-            </Button>
-            <p className="text-xs text-center text-muted-foreground">
-              Didn't receive the email? Check your spam folder or try signing up again.
-            </p>
-          </div>
-        </Card>
-      </div>
+      <AuthCard
+        eyebrow="One more step"
+        title="Check your email"
+        subtitle={<>We've sent a verification link to <span className="font-semibold text-foreground">{email}</span>. Please check your inbox and confirm your email to access the dashboard.</>}
+      >
+        <div className="space-y-4">
+          {backToSignIn(() => setIsSignUp(false))}
+          <p className="text-center text-xs text-muted-foreground">
+            Didn't receive the email? Check your spam folder or try signing up again.
+          </p>
+        </div>
+      </AuthCard>
     );
   }
 
   if (resetEmailSent) {
     return (
-      <div className="min-h-screen flex items-center justify-center p-4 bg-muted/30">
-        <div className="fixed inset-0 z-0 opacity-10 pointer-events-none pattern-grid-lg" />
-        <div className="fixed top-[-10%] right-[-10%] w-[40%] h-[40%] bg-primary/5 rounded-full blur-[120px]" />
-        <div className="fixed bottom-[-10%] left-[-10%] w-[40%] h-[40%] bg-primary/5 rounded-full blur-[120px]" />
-
-        <Card className="w-full max-w-md p-6 sm:p-8 space-y-6 sm:space-y-8 relative z-10 shadow-2xl border-primary/10 rounded-3xl bg-background/80 backdrop-blur-xl overflow-hidden">
-          <div className="text-center space-y-4">
-            <div className="mx-auto w-16 h-16 bg-primary/10 rounded-full flex items-center justify-center mb-4">
-              <Mail className="w-8 h-8 text-primary" />
-            </div>
-            <h1 className="text-2xl font-bold tracking-tight">Check your email</h1>
-            <p className="text-muted-foreground">
-              We've sent a password reset link to <span className="font-semibold text-foreground">{email}</span>. Click the link in the email to set a new password.
-            </p>
-          </div>
-
-          <div className="space-y-4">
-            <Button
-              onClick={() => { setIsForgotPassword(false); setResetEmailSent(false); }}
-              className="w-full h-12 text-base font-semibold rounded-2xl shadow-xl shadow-primary/20 hover:shadow-primary/30 transition-all"
-            >
-              Back to Login
-            </Button>
-            <p className="text-xs text-center text-muted-foreground">
-              Didn't receive the email? Check your spam folder or try again.
-            </p>
-          </div>
-        </Card>
-      </div>
+      <AuthCard
+        eyebrow="Forgotten password"
+        title="Check your email"
+        subtitle={<>We've sent a password reset link to <span className="font-semibold text-foreground">{email}</span>. Click the link in the email to set a new password.</>}
+      >
+        <div className="space-y-4">
+          {backToSignIn(() => { setIsForgotPassword(false); setResetEmailSent(false); })}
+          <p className="text-center text-xs text-muted-foreground">
+            Didn't receive the email? Check your spam folder or try again.
+          </p>
+        </div>
+      </AuthCard>
     );
   }
 
+  const mismatch = !!confirmPassword && password !== confirmPassword;
+
   return (
-    <div className="min-h-screen flex items-center justify-center p-4 bg-muted/30">
-      <div className="fixed inset-0 z-0 opacity-10 pointer-events-none pattern-grid-lg" />
-      <div className="fixed top-[-10%] right-[-10%] w-[40%] h-[40%] bg-primary/5 rounded-full blur-[120px]" />
-      <div className="fixed bottom-[-10%] left-[-10%] w-[40%] h-[40%] bg-primary/5 rounded-full blur-[120px]" />
+    <AuthCard
+      eyebrow={isForgotPassword ? "Forgotten password" : isSignUp ? `Step ${step} of 2` : "Your account"}
+      title={isForgotPassword ? "Reset password" : isSignUp ? (step === 1 ? "Let's get started" : "Secure your account") : "Welcome back"}
+      subtitle={isForgotPassword
+        ? "Enter your email and we'll send you a reset link"
+        : isSignUp
+          ? (step === 1 ? "Tell us a bit about yourself" : "Create your credentials")
+          : "Enter your credentials to access your account"}
+      footer={!isForgotPassword && (
+        <Button type="button" variant="ghost" onClick={() => setIsSignUp(!isSignUp)} className="h-auto w-full whitespace-normal font-sans font-medium">
+          <span>
+            {isSignUp ? "Already have an account?" : "New to Dawnage?"}{" "}
+            <span className="font-semibold text-brand-ink">{isSignUp ? "Sign in" : "Create an account"}</span>
+          </span>
+        </Button>
+      )}
+    >
+      {isSignUp && !isForgotPassword && (
+        <Tabs
+          defaultValue="client"
+          value={isCoachSignup ? "coach" : "client"}
+          onValueChange={(v) => setIsCoachSignup(v === "coach")}
+          className="w-full"
+        >
+          <TabsList aria-label="Account type" className="grid h-auto w-full grid-cols-2">
+            <TabsTrigger value="client" className="min-h-11">Client</TabsTrigger>
+            <TabsTrigger value="coach" className="min-h-11">Coach</TabsTrigger>
+          </TabsList>
+        </Tabs>
+      )}
 
-      <Card className="w-full max-w-md p-6 sm:p-8 space-y-6 sm:space-y-8 relative z-10 shadow-2xl border-primary/10 rounded-3xl bg-background/80 backdrop-blur-xl overflow-hidden">
-        <div className="text-center space-y-4">
-          <img src={logoUrl} alt="Dawnage AI" className="w-32 mx-auto drop-shadow-md invert dark:invert-0" />
-
-          <motion.div
-            key={isForgotPassword ? "forgot-headers" : isSignUp ? "signup-headers" : "login-headers"}
-            initial={{ opacity: 0, y: 10 }}
-            animate={{ opacity: 1, y: 0 }}
-            className="space-y-1"
-          >
-            <h1 className="text-3xl font-bold tracking-tight">
-              {isForgotPassword ? "Reset password" : isSignUp ? (step === 1 ? "Let's get started" : "Secure your account") : "Welcome back"}
-            </h1>
-            <p className="text-sm text-muted-foreground">
-              {isForgotPassword
-                ? "Enter your email and we'll send you a reset link"
-                : isSignUp
-                  ? (step === 1 ? "Tell us a bit about yourself" : "Create your credentials")
-                  : "Enter your credentials to access your account"}
-            </p>
-          </motion.div>
-        </div>
-
-        {isSignUp && !isForgotPassword && (
-          <Tabs
-            defaultValue="client"
-            value={isCoachSignup ? "coach" : "client"}
-            onValueChange={(v) => setIsCoachSignup(v === "coach")}
-            className="w-full"
-          >
-            <TabsList className="grid w-full grid-cols-2 rounded-2xl h-12 bg-muted/50 p-1">
-              <TabsTrigger value="client" className="rounded-xl text-sm font-medium transition-all">Client</TabsTrigger>
-              <TabsTrigger value="coach" className="rounded-xl text-sm font-medium transition-all">Coach</TabsTrigger>
-            </TabsList>
-          </Tabs>
-        )}
-
-        <form onSubmit={isForgotPassword ? handleForgotPassword : handleSubmit} className="space-y-5">
-          <AnimatePresence mode="wait">
-            {isForgotPassword && !isSignUp ? (
-              <motion.div
-                key="forgot"
-                initial={{ opacity: 0, x: 20 }}
-                animate={{ opacity: 1, x: 0 }}
-                exit={{ opacity: 0, x: -20 }}
-                transition={{ duration: 0.2 }}
-                className="space-y-4"
-              >
-                <div className="space-y-2">
-                  <Label htmlFor="email" className="text-sm font-medium">Email</Label>
-                  <div className="relative">
-                    <Mail className="absolute left-3.5 top-3.5 h-4 w-4 text-muted-foreground" />
-                    <Input
-                      id="email"
-                      type="email"
-                      placeholder="name@example.com"
-                      value={email}
-                      onChange={(e) => setEmail(e.target.value)}
-                      className="pl-10 h-12 rounded-2xl bg-muted/30 border-0 focus-visible:ring-primary/20"
-                      required
-                      autoFocus
-                    />
-                  </div>
-                </div>
-
-                <Button
-                  type="submit"
-                  disabled={isLoading}
-                  className="w-full h-12 text-base font-semibold rounded-2xl shadow-xl shadow-primary/20 hover:shadow-primary/30 transition-all"
-                >
-                  {isLoading ? (
-                    <>
-                      <Loader2 className="mr-2 h-5 w-5 animate-spin" />
-                      Sending...
-                    </>
-                  ) : (
-                    "Send Reset Link"
-                  )}
-                </Button>
-
-                <button
-                  type="button"
-                  onClick={() => setIsForgotPassword(false)}
-                  className="w-full text-sm text-muted-foreground hover:text-foreground transition-colors"
-                >
-                  <ArrowLeft className="w-3 h-3 inline mr-1" />
-                  Back to Login
-                </button>
-              </motion.div>
-            ) : isSignUp && step === 1 ? (
-              <motion.div
-                key="step1"
-                initial={{ opacity: 0, x: -20 }}
-                animate={{ opacity: 1, x: 0 }}
-                exit={{ opacity: 0, x: 20 }}
-                transition={{ duration: 0.2 }}
-                className="space-y-4"
-              >
-                {/* Full Name */}
-                <div className="space-y-2">
-                  <Label htmlFor="fullName" className="text-sm font-medium">Full Name</Label>
-                  <div className="relative">
-                    <User className="absolute left-3.5 top-3.5 h-4 w-4 text-muted-foreground" />
-                    <Input
-                      id="fullName"
-                      placeholder="John Doe"
-                      value={fullName}
-                      onChange={(e) => setFullName(e.target.value)}
-                      className="pl-10 h-12 rounded-2xl bg-muted/30 border-0 focus-visible:ring-primary/20"
-                      autoFocus
-                    />
-                  </div>
-                </div>
-
-                {/* Country Selection - Searchable Combobox */}
-                <div className="space-y-2">
-                  <Label className="text-sm font-medium">Country</Label>
-                  <Popover open={countryOpen} onOpenChange={setCountryOpen}>
-                    <PopoverTrigger asChild>
-                      <Button
-                        variant="outline"
-                        role="combobox"
-                        aria-expanded={countryOpen}
-                        className="w-full h-12 justify-between rounded-2xl bg-muted/30 border-0 hover:bg-muted/50 px-4"
-                      >
-                        {selectedCountry ? (
-                          <span className="flex items-center gap-3">
-                            <span className="text-xl">{selectedCountry.flag}</span>
-                            <span className="font-medium">{selectedCountry.country}</span>
-                            <span className="text-muted-foreground text-sm">({selectedCountry.code})</span>
-                          </span>
-                        ) : (
-                          <span className="text-muted-foreground">Select your country...</span>
-                        )}
-                        <ChevronDown className="ml-2 h-4 w-4 shrink-0 opacity-50" />
-                      </Button>
-                    </PopoverTrigger>
-                    <PopoverContent className="w-[--radix-popover-trigger-width] p-0 rounded-2xl" align="start">
-                      <Command>
-                        <CommandInput
-                          placeholder="Search country or code..."
-                          value={countrySearch}
-                          onValueChange={setCountrySearch}
-                          className="h-11"
-                        />
-                        <CommandList className="max-h-[280px]">
-                          <CommandEmpty>No country found.</CommandEmpty>
-                          <CommandGroup>
-                            {filteredCountries.slice(0, 50).map((item) => (
-                              <CommandItem
-                                key={`${item.country}-${item.code}`}
-                                value={`${item.country} ${item.code}`}
-                                onSelect={() => {
-                                  setSelectedCountry(item);
-                                  setCountryCode(item.code);
-                                  setCountryOpen(false);
-                                  setCountrySearch("");
-                                }}
-                                className="flex items-center gap-3 px-3 py-2.5 cursor-pointer"
-                              >
-                                <span className="text-xl">{item.flag}</span>
-                                <span className="flex-1 font-medium">{item.country}</span>
-                                <span className="text-muted-foreground text-sm font-mono">{item.code}</span>
-                                <Check
-                                  className={cn(
-                                    "ml-auto h-4 w-4",
-                                    selectedCountry?.country === item.country
-                                      ? "opacity-100 text-primary"
-                                      : "opacity-0"
-                                  )}
-                                />
-                              </CommandItem>
-                            ))}
-                          </CommandGroup>
-                        </CommandList>
-                      </Command>
-                    </PopoverContent>
-                  </Popover>
-                </div>
-
-                {/* WhatsApp Number - Full Width */}
-                <div className="space-y-2">
-                  <Label htmlFor="phone" className="text-sm font-medium">WhatsApp Number</Label>
-                  <div className="flex gap-2">
-                    {/* Country Code Edit - Auto populated but editable */}
-                    <div className="relative flex items-center h-12 rounded-2xl bg-muted/30 border-0 shrink-0 min-w-[70px] w-[80px] focus-within:ring-1 focus-within:ring-primary/20 transition-all">
-                      <Input
-                        value={countryCode}
-                        onChange={(e) => setCountryCode(e.target.value)}
-                        className="h-full w-full bg-transparent border-0 focus-visible:ring-0 px-2 font-mono font-medium text-sm text-center"
-                        placeholder="+00"
-                      />
-                    </div>
-                    <div className="relative flex-1">
-                      <Phone className="absolute left-3.5 top-3.5 h-4 w-4 text-muted-foreground" />
-                      <Input
-                        id="phone"
-                        type="tel"
-                        placeholder="Enter your number"
-                        value={phoneNumber}
-                        onChange={(e) => setPhoneNumber(e.target.value.replace(/\D/g, ''))}
-                        className="pl-10 h-12 rounded-2xl bg-muted/30 border-0 focus-visible:ring-primary/20"
-                      />
-                    </div>
-                  </div>
-                  <p className="text-xs text-muted-foreground">
-                    We'll use this to connect you with your AI coach on WhatsApp
-                  </p>
-                </div>
-
-                <Button
-                  type="button"
-                  onClick={handleNextStep}
-                  className="w-full h-12 text-base font-semibold rounded-2xl shadow-xl shadow-primary/20 hover:shadow-primary/30 transition-all mt-4"
-                >
-                  Continue <ArrowRight className="w-4 h-4 ml-2" />
-                </Button>
-              </motion.div>
-            ) : (
-              // Step 2 or Login View
-              <motion.div
-                key="step2"
-                initial={{ opacity: 0, x: isSignUp ? 20 : 0 }}
-                animate={{ opacity: 1, x: 0 }}
-                exit={{ opacity: 0, x: -20 }}
-                transition={{ duration: 0.2 }}
-                className="space-y-4"
-              >
-                <div className="space-y-2">
-                  <Label htmlFor="email" className="text-sm font-medium">Email</Label>
-                  <div className="relative">
-                    <Mail className="absolute left-3.5 top-3.5 h-4 w-4 text-muted-foreground" />
-                    <Input
-                      id="email"
-                      type="email"
-                      placeholder="name@example.com"
-                      value={email}
-                      onChange={(e) => setEmail(e.target.value)}
-                      className="pl-10 h-12 rounded-2xl bg-muted/30 border-0 focus-visible:ring-primary/20"
-                      required
-                      autoFocus={!isSignUp}
-                    />
-                  </div>
-                </div>
-
-                <div className="space-y-2">
-                  <div className="flex items-center justify-between">
-                    <Label htmlFor="password" className="text-sm font-medium">Password</Label>
-                    {!isSignUp && (
-                      <button type="button" onClick={() => setIsForgotPassword(true)} className="text-xs text-primary hover:underline font-medium">Forgot?</button>
-                    )}
-                  </div>
-                  <div className="relative">
-                    <Lock className="absolute left-3.5 top-3.5 h-4 w-4 text-muted-foreground" />
-                    <Input
-                      id="password"
-                      type={showPassword ? "text" : "password"}
-                      placeholder={isSignUp ? "Create a password" : "Enter your password"}
-                      value={password}
-                      onChange={(e) => setPassword(e.target.value)}
-                      className="pl-10 pr-10 h-12 rounded-2xl bg-muted/30 border-0 focus-visible:ring-primary/20"
-                      required
-                      minLength={6}
-                    />
-                    <button
-                      type="button"
-                      onClick={() => setShowPassword(!showPassword)}
-                      className="absolute right-3.5 top-3.5 text-muted-foreground hover:text-foreground transition-colors"
-                    >
-                      {showPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
-                    </button>
-                  </div>
-                </div>
-
-                {isSignUp && (
-                  <div className="space-y-2">
-                    <Label htmlFor="confirmPassword" className="text-sm font-medium">Confirm Password</Label>
-                    <div className="relative">
-                      <Lock className="absolute left-3.5 top-3.5 h-4 w-4 text-muted-foreground" />
-                      <Input
-                        id="confirmPassword"
-                        type="password"
-                        placeholder="Re-enter password"
-                        value={confirmPassword}
-                        onChange={(e) => setConfirmPassword(e.target.value)}
-                        className="pl-10 h-12 rounded-2xl bg-muted/30 border-0 focus-visible:ring-primary/20"
-                        required
-                        minLength={6}
-                      />
-                    </div>
-                    {confirmPassword && password !== confirmPassword && (
-                      <p className="text-xs text-red-500 font-medium">Passwords do not match</p>
-                    )}
-                  </div>
-                )}
-
-                {isSignUp && isCoachSignup && (
-                  <div className="p-4 bg-primary/5 rounded-2xl space-y-3 border border-primary/10">
-                    <div className="space-y-2">
-                      <Label htmlFor="accessKey" className="text-primary font-semibold text-xs uppercase tracking-wider">Coach Access Key</Label>
-                      <div className="relative">
-                        <Key className="absolute left-3.5 top-3.5 h-4 w-4 text-muted-foreground" />
-                        <Input
-                          id="accessKey"
-                          type="password"
-                          placeholder="Verification Key"
-                          value={accessKey}
-                          onChange={(e) => setAccessKey(e.target.value)}
-                          className="pl-10 h-11 rounded-xl bg-background border-primary/20 focus-visible:ring-primary/30"
-                          required
-                        />
-                      </div>
-                    </div>
-                  </div>
-                )}
-
-                <div className="flex gap-3">
-                  {isSignUp && (
-                    <Button
-                      type="button"
-                      variant="outline"
-                      onClick={handleBack}
-                      className="h-12 w-14 rounded-2xl border-2"
-                      title="Back"
-                    >
-                      <ArrowLeft className="w-5 h-5" />
-                    </Button>
-                  )}
-                  <Button
-                    type="submit"
-                    size="lg"
-                    className="flex-1 h-12 text-base font-semibold rounded-2xl shadow-xl shadow-primary/20 hover:shadow-primary/30 transition-all"
-                    disabled={isLoading || (isSignUp && password !== confirmPassword)}
-                  >
-                    {isLoading ? (
-                      <>
-                        <Loader2 className="mr-2 h-5 w-5 animate-spin" />
-                        Processing...
-                      </>
-                    ) : (
-                      isSignUp ? "Create My Account" : "Sign In to Dawnage"
-                    )}
-                  </Button>
-                </div>
-              </motion.div>
-            )}
-          </AnimatePresence>
-        </form>
-
-        {!isForgotPassword && (
-          <div className="text-center space-y-4 pt-2">
-            <div className="relative">
-              <div className="absolute inset-0 flex items-center">
-                <span className="w-full border-t border-border/50" />
-              </div>
-              <div className="relative flex justify-center text-xs uppercase">
-                <span className="bg-background/80 backdrop-blur-xl px-4 text-muted-foreground font-medium">
-                  Or
-                </span>
-              </div>
+      <form onSubmit={isForgotPassword ? handleForgotPassword : handleSubmit}>
+        {isForgotPassword && !isSignUp ? (
+          <div key="forgot" className="space-y-4">
+            <div className="space-y-2">
+              <Label htmlFor="email">Email</Label>
+              <Input
+                id="email"
+                type="email"
+                autoComplete="email"
+                placeholder="name@example.com"
+                value={email}
+                onChange={(e) => setEmail(e.target.value)}
+                required
+                autoFocus
+              />
             </div>
 
-            <Button
-              variant="ghost"
-              onClick={() => setIsSignUp(!isSignUp)}
-              className="w-full h-12 rounded-2xl hover:bg-muted/50 transition-colors"
-            >
-              {isSignUp ? (
-                <p className="text-sm">
-                  Already have an account? <span className="text-primary font-bold ml-1">Sign in</span>
-                </p>
+            <Button type="submit" size="lg" disabled={isLoading} className="w-full">
+              {isLoading ? (
+                <>
+                  <Loader2 className="h-5 w-5 animate-spin" aria-hidden />
+                  Sending...
+                </>
               ) : (
-                <p className="text-sm">
-                  New to Dawnage? <span className="text-primary font-bold ml-1">Create an account</span>
-                </p>
+                "Send reset link"
               )}
             </Button>
+
+            <Button type="button" variant="ghost" onClick={() => setIsForgotPassword(false)} className="w-full text-muted-foreground">
+              <ArrowLeft aria-hidden />
+              Back to sign in
+            </Button>
+          </div>
+        ) : isSignUp && step === 1 ? (
+          <div key="step1" className="space-y-4">
+            <div className="space-y-2">
+              <Label htmlFor="fullName">Full name</Label>
+              <Input
+                id="fullName"
+                autoComplete="name"
+                placeholder="John Doe"
+                value={fullName}
+                onChange={(e) => setFullName(e.target.value)}
+                autoFocus
+              />
+            </div>
+
+            {/* Country Selection - Searchable Combobox */}
+            <div className="space-y-2">
+              <Label htmlFor="country">Country</Label>
+              <Popover open={countryOpen} onOpenChange={setCountryOpen}>
+                <PopoverTrigger asChild>
+                  <Button
+                    id="country"
+                    variant="outline"
+                    role="combobox"
+                    aria-expanded={countryOpen}
+                    className="w-full justify-between rounded-md border-input bg-sunken px-4 font-sans text-base font-normal shadow-sunken md:text-sm"
+                  >
+                    {selectedCountry ? (
+                      <span className="flex min-w-0 items-center gap-2">
+                        <span className="text-xl">{selectedCountry.flag}</span>
+                        <span className="truncate font-medium">{selectedCountry.country}</span>
+                        <span className="text-muted-foreground text-sm">({selectedCountry.code})</span>
+                      </span>
+                    ) : (
+                      <span className="text-muted-foreground">Select your country...</span>
+                    )}
+                    <ChevronDown className="ml-2 h-4 w-4 shrink-0 opacity-50" />
+                  </Button>
+                </PopoverTrigger>
+                <PopoverContent className="w-[--radix-popover-trigger-width] p-0 rounded-md" align="start">
+                  <Command>
+                    <CommandInput
+                      placeholder="Search country or code..."
+                      value={countrySearch}
+                      onValueChange={setCountrySearch}
+                      className="h-11"
+                    />
+                    <CommandList className="max-h-[280px]">
+                      <CommandEmpty>No country found.</CommandEmpty>
+                      <CommandGroup>
+                        {filteredCountries.slice(0, 50).map((item) => (
+                          <CommandItem
+                            key={`${item.country}-${item.code}`}
+                            value={`${item.country} ${item.code}`}
+                            onSelect={() => {
+                              setSelectedCountry(item);
+                              setCountryCode(item.code);
+                              setCountryOpen(false);
+                              setCountrySearch("");
+                            }}
+                            className="flex min-h-11 items-center gap-3 px-3 py-2.5 cursor-pointer"
+                          >
+                            <span className="text-xl">{item.flag}</span>
+                            <span className="flex-1 font-medium">{item.country}</span>
+                            <span className="text-muted-foreground text-sm font-mono">{item.code}</span>
+                            <Check
+                              className={cn(
+                                "ml-auto h-4 w-4",
+                                selectedCountry?.country === item.country
+                                  ? "opacity-100 text-primary"
+                                  : "opacity-0"
+                              )}
+                            />
+                          </CommandItem>
+                        ))}
+                      </CommandGroup>
+                    </CommandList>
+                  </Command>
+                </PopoverContent>
+              </Popover>
+            </div>
+
+            <div className="space-y-2">
+              <Label htmlFor="phone">WhatsApp number</Label>
+              <div className="flex gap-2">
+                {/* Country Code Edit - Auto populated but editable */}
+                <Input
+                  aria-label="Country code"
+                  value={countryCode}
+                  onChange={(e) => setCountryCode(e.target.value)}
+                  className="w-[72px] shrink-0 px-2 text-center font-mono"
+                  placeholder="+00"
+                />
+                <Input
+                  id="phone"
+                  type="tel"
+                  autoComplete="tel-national"
+                  placeholder="Enter your number"
+                  value={phoneNumber}
+                  onChange={(e) => setPhoneNumber(e.target.value.replace(/\D/g, ''))}
+                  className="min-w-0 flex-1 px-3"
+                />
+              </div>
+              <p className="text-xs text-muted-foreground">
+                We'll use this to connect you with your AI coach on WhatsApp
+              </p>
+            </div>
+
+            <Button type="button" size="lg" onClick={handleNextStep} className="w-full">
+              Continue <ArrowRight aria-hidden />
+            </Button>
+          </div>
+        ) : (
+          // Step 2 or Login View
+          <div key="step2" className="space-y-4">
+            <div className="space-y-2">
+              <Label htmlFor="email">Email</Label>
+              <Input
+                id="email"
+                type="email"
+                autoComplete="email"
+                placeholder="name@example.com"
+                value={email}
+                onChange={(e) => setEmail(e.target.value)}
+                required
+                autoFocus={!isSignUp}
+              />
+            </div>
+
+            <div className="space-y-2">
+              <div className="flex min-h-5 items-center justify-between">
+                <Label htmlFor="password">Password</Label>
+                {!isSignUp && (
+                  <button type="button" onClick={() => setIsForgotPassword(true)} className="-my-3 inline-flex min-h-11 min-w-11 items-center justify-end rounded-full text-sm font-semibold text-brand-ink underline-offset-2 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">Forgot?</button>
+                )}
+              </div>
+              <PasswordInput
+                id="password"
+                autoComplete={isSignUp ? "new-password" : "current-password"}
+                visible={showPassword}
+                onToggle={() => setShowPassword(!showPassword)}
+                placeholder={isSignUp ? "Create a password" : "Enter your password"}
+                value={password}
+                onChange={(e) => setPassword(e.target.value)}
+                required
+                minLength={6}
+              />
+            </div>
+
+            {isSignUp && (
+              <div className="space-y-2">
+                <Label htmlFor="confirmPassword">Confirm password</Label>
+                <Input
+                  id="confirmPassword"
+                  type="password"
+                  autoComplete="new-password"
+                  placeholder="Re-enter password"
+                  value={confirmPassword}
+                  onChange={(e) => setConfirmPassword(e.target.value)}
+                  aria-invalid={mismatch || undefined}
+                  aria-describedby={mismatch ? "confirm-error" : undefined}
+                  required
+                  minLength={6}
+                />
+                {mismatch && (
+                  <p id="confirm-error" className="text-xs font-medium text-danger">Passwords do not match</p>
+                )}
+              </div>
+            )}
+
+            {isSignUp && isCoachSignup && (
+              <div className="space-y-2 rounded-md bg-secondary p-4">
+                <Label htmlFor="accessKey">Coach access key</Label>
+                <Input
+                  id="accessKey"
+                  type="password"
+                  placeholder="Verification Key"
+                  value={accessKey}
+                  onChange={(e) => setAccessKey(e.target.value)}
+                  required
+                />
+              </div>
+            )}
+
+            <div className="flex gap-3">
+              {isSignUp && (
+                <Button type="button" variant="secondary" size="lg" onClick={handleBack} className="w-12 shrink-0 px-0" title="Back" aria-label="Back">
+                  <ArrowLeft aria-hidden />
+                </Button>
+              )}
+              <Button
+                type="submit"
+                size="lg"
+                className="min-w-0 flex-1"
+                onClick={(e) => { if (isSignUp && secondClick(e)) e.preventDefault(); }}
+                disabled={isLoading || (isSignUp && password !== confirmPassword)}
+              >
+                {isLoading ? (
+                  <>
+                    <Loader2 className="h-5 w-5 animate-spin" aria-hidden />
+                    Processing...
+                  </>
+                ) : (
+                  isSignUp ? "Create my account" : "Sign in to Dawnage"
+                )}
+              </Button>
+            </div>
           </div>
         )}
-      </Card>
-    </div>
+      </form>
+    </AuthCard>
   );
 }

@@ -1,7 +1,8 @@
-import { useState, useEffect } from "react";
+import { useState, useEffect, useId } from "react";
 import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { Skeleton } from "@/components/ui/skeleton";
+import { CARD, PartError } from "@/components/overview/OverviewCard";
 import { useToast } from "@/hooks/use-toast";
 import { supabase } from "@/lib/supabase";
 import { Loader2, Save } from "lucide-react";
@@ -18,6 +19,7 @@ export function TrainingNote({ userId, noteType, title, isCoach }: TrainingNoteP
     const { toast } = useToast();
     const queryClient = useQueryClient();
     const [noteJson, setNoteJson] = useState("");
+    const titleId = useId();
 
     let dbColumn = 'cardio_note';
     if (noteType === 'steps') dbColumn = 'steps_note';
@@ -25,7 +27,7 @@ export function TrainingNote({ userId, noteType, title, isCoach }: TrainingNoteP
     if (noteType === 'training') dbColumn = 'training_note';
     if (noteType === 'nutrition') dbColumn = 'nutrition_note';
 
-    const { data: noteData, isLoading } = useQuery({
+    const { data: noteData, isError, refetch } = useQuery({
         queryKey: ['trainingNote', userId, noteType],
         queryFn: async () => {
             const { data, error } = await supabase
@@ -76,46 +78,41 @@ export function TrainingNote({ userId, noteType, title, isCoach }: TrainingNoteP
         updateNoteMutation.mutate(noteJson);
     };
 
-    return (
-        <Card className="h-full">
-            <CardHeader>
-                <CardTitle className="text-lg flex items-center gap-2">
-                    {title}
-                </CardTitle>
-            </CardHeader>
-            <CardContent className="space-y-4">
-                {isLoading ? (
-                    <div className="flex justify-center p-4">
-                        <Loader2 className="w-6 h-6 animate-spin" />
-                    </div>
-                ) : (
-                    <div className="space-y-4">
-                        <Textarea
-                            value={noteJson}
-                            onChange={(e) => setNoteJson(e.target.value)}
-                            placeholder={isCoach ? `Add ${title.toLowerCase().replace(/ notes$/, "")} notes here...` : `No ${title.toLowerCase().replace(/ notes$/, "")} notes added yet.`}
-                            className="min-h-[200px] resize-none"
-                            disabled={!isCoach}
-                        />
+    // Without the saved note there is no box: an empty one could be saved over it.
+    const unread = isError && noteData === undefined;
+    const loading = !unread && noteData === undefined;
+    const subject = title.toLowerCase().replace(/ notes$/, "");
 
-                        {isCoach && (
-                            <div className="flex justify-end">
-                                <Button
-                                    onClick={handleSave}
-                                    disabled={updateNoteMutation.isPending || noteJson === noteData}
-                                >
-                                    {updateNoteMutation.isPending ? (
-                                        <Loader2 className="w-4 h-4 mr-2 animate-spin" />
-                                    ) : (
-                                        <Save className="w-4 h-4 mr-2" />
-                                    )}
-                                    Save Notes
-                                </Button>
-                            </div>
-                        )}
-                    </div>
-                )}
-            </CardContent>
-        </Card>
+    return (
+        <div className={`${CARD} space-y-3`}>
+            <h3 id={titleId} className="font-display text-lg font-medium leading-6 text-foreground">{title}</h3>
+            {unread ? (
+                <PartError what={`the ${title.toLowerCase()}`} onRetry={() => void refetch()} />
+            ) : loading ? (
+                <div role="status" aria-label={`Loading ${title.toLowerCase()}`}>
+                    <Skeleton className="h-[140px] w-full bg-secondary" />
+                </div>
+            ) : (
+                <Textarea
+                    aria-labelledby={titleId}
+                    value={noteJson}
+                    onChange={(e) => setNoteJson(e.target.value)}
+                    placeholder={isCoach ? `Add ${subject} notes here` : `No ${subject} notes added yet.`}
+                    className="min-h-[140px] resize-y"
+                    disabled={!isCoach}
+                />
+            )}
+            {isCoach && (
+                <div className="flex justify-end">
+                    <Button
+                        onClick={handleSave}
+                        disabled={unread || loading || updateNoteMutation.isPending || noteJson === noteData}
+                    >
+                        {updateNoteMutation.isPending ? <Loader2 className="animate-spin" aria-hidden /> : <Save aria-hidden />}
+                        Save notes
+                    </Button>
+                </div>
+            )}
+        </div>
     );
 }

@@ -1,19 +1,29 @@
-import { isRestDay, isWorkoutDay } from "@/lib/checkin-utils";
 import { useQuery } from "@tanstack/react-query";
 import { useMemo, useCallback } from "react";
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
-import { Progress } from "@/components/ui/progress";
-import { Badge } from "@/components/ui/badge";
+import { format, parseISO } from "date-fns";
+import {
+  Bar,
+  CartesianGrid,
+  ComposedChart,
+  Line,
+  LineChart,
+  ResponsiveContainer,
+  Tooltip,
+  XAxis,
+  YAxis,
+} from "recharts";
+import { Link, useLocation } from "wouter";
+import { PageHeader } from "@/components/dash/PageHeader";
+import { CoachBars, CORAL, GREY, GRID, INK, Legend, StackedBar, TICK, Tip } from "@/components/admin/charts";
+import { Empty, Panel, Pending, Rate, readState, Tile, type Read } from "@/components/admin/reads";
+import { PartError } from "@/components/overview/OverviewCard";
 import { Button } from "@/components/ui/button";
-import { UserCheck, Users, UserX, TrendingUp, Activity, Calendar, Eye, Dumbbell, Star, CalendarClock } from "lucide-react";
-import { useLocation } from "wouter";
 import { useAuth } from "@/contexts/AuthContext";
-import { cn } from "@/lib/utils";
+import { useToday } from "@/hooks/useToday";
 import {
   fetchAllCoaches,
   fetchAllClients,
   fetchCheckInsForClients,
-  fetchWeeklyCheckInsForClients,
   fetchMeasurementsForClients,
   fetchPhotosForClients,
   fetchCoachClientHistory,
@@ -23,68 +33,196 @@ import {
   countExpiringPackages,
   calculateWorkoutCompletionRate,
 } from "@/lib/admin-utils";
-import { getComplianceColor, calculateCompliance, getPackageBadgeColor } from "@/lib/coach-utils";
 import {
-  AreaChart,
-  Area,
-  BarChart,
-  Bar,
-  PieChart,
-  Pie,
-  Cell,
-  XAxis,
-  YAxis,
-  CartesianGrid,
-  Tooltip,
-  ResponsiveContainer,
-  Legend,
-} from "recharts";
+  checkInsOn,
+  checkInsPerDay,
+  clientsPerMonth,
+  coachName,
+  hasWorkoutDays,
+  packageShares,
+  type PackageShare,
+} from "@/lib/admin-overview";
+import { calculateCompliance } from "@/lib/coach-utils";
+import { cn } from "@/lib/utils";
 
-const tooltipStyle = {
-  backgroundColor: "hsl(var(--card))",
-  border: "1px solid hsl(var(--border))",
-  borderRadius: "8px",
-  color: "hsl(var(--foreground))",
-  fontSize: "12px",
+const dayMonth = (iso: string) => format(parseISO(iso), "d MMM");
+const monthYear = (iso: string) => format(parseISO(iso), "MMM yyyy");
+const checkInWords = (count: number) => `${count} ${count === 1 ? "check-in" : "check-ins"}`;
+
+function CheckInsChart({ days }: { days: { date: string; count: number }[] }) {
+  const total = days.reduce((sum, d) => sum + d.count, 0);
+  if (!total) return <Empty>No check-ins in the last {days.length} days</Empty>;
+  const last = days[days.length - 1];
+  const words = `Check-ins per day, last ${days.length} days: ${total} in all, at most ${Math.max(...days.map((d) => d.count))} a day, ${last.count} on ${dayMonth(last.date)}`;
+  return (
+    <div role="img" aria-label={words} className="h-[260px] w-full min-w-0">
+      <ResponsiveContainer width="100%" height="100%">
+        <LineChart data={days} margin={{ top: 8, right: 14, bottom: 0, left: 0 }}>
+          <CartesianGrid vertical={false} {...GRID} />
+          <XAxis dataKey="date" tick={TICK} tickLine={false} axisLine={false} tickFormatter={dayMonth} interval="preserveStartEnd" minTickGap={24} />
+          <YAxis tick={TICK} tickLine={false} axisLine={false} width={34} allowDecimals={false} />
+          <Tooltip
+            cursor={{ stroke: GREY, strokeOpacity: 0.4 }}
+            content={({ active, payload }) => {
+              const row = payload?.[0]?.payload as (typeof days)[number] | undefined;
+              return active && row ? <Tip title={format(parseISO(row.date), "EEE d MMM")} lines={[checkInWords(row.count)]} /> : null;
+            }}
+          />
+          <Line type="linear" dataKey="count" stroke={INK} strokeWidth={2} dot={false} activeDot={{ r: 4, fill: INK }} isAnimationActive={false} />
+        </LineChart>
+      </ResponsiveContainer>
+    </div>
+  );
+}
+
+const PACKAGE_FILL: Record<PackageShare["name"], string> = {
+  Elite: "bg-brand",
+  Standard: "bg-foreground",
+  Beginner: "bg-foreground/50",
+  "No package": "bg-foreground/20",
 };
 
-const PACKAGE_COLORS = {
-  elite: "hsl(45, 93%, 47%)",
-  standard: "hsl(210, 80%, 55%)",
-  beginner: "hsl(150, 60%, 45%)",
-  none: "hsl(var(--muted-foreground))",
-};
+function Packages({ shares }: { shares: PackageShare[] }) {
+  if (!shares.length) return <Empty>No clients yet</Empty>;
+  return <StackedBar parts={shares.map((s) => ({ ...s, fill: PACKAGE_FILL[s.name] }))} />;
+}
+
+interface CoachRates { coachId: string; name: string; compliance: number; workoutRate: number | null }
+
+function CoachRatesChart({ rows, onView }: { rows: CoachRates[]; onView: (coachId: string) => void }) {
+  if (!rows.length) return <Empty>No coaches with clients yet</Empty>;
+  return (
+    <CoachBars
+      rows={rows}
+      label="Compliance and workout rate by coach"
+      onView={onView}
+      series={[
+        { key: "compliance", name: "Compliance", colour: INK, value: (r) => r.compliance },
+        { key: "workoutRate", name: "Workout rate", colour: CORAL, value: (r) => r.workoutRate },
+      ]}
+    />
+  );
+}
+
+function GrowthChart({ months }: { months: ReturnType<typeof clientsPerMonth> }) {
+  if (!months.length) return <Empty>No client sign-ups yet</Empty>;
+  if (months.length === 1) return <Empty>Only one month of sign-ups so far. The chart appears with more history.</Empty>;
+  const [first, last] = [months[0], months[months.length - 1]];
+  const words = `Clients over time: ${first.total} by the end of ${monthYear(first.month)}, ${last.total} by ${monthYear(last.month)}`;
+  return (
+    <>
+      <Legend items={[{ name: "Clients in total", colour: INK, line: true }, { name: "New sign-ups", colour: CORAL }]} />
+      <div role="img" aria-label={words} className="h-[240px] w-full min-w-0">
+        <ResponsiveContainer width="100%" height="100%">
+          <ComposedChart data={months} margin={{ top: 8, right: 14, bottom: 0, left: 0 }}>
+            <CartesianGrid vertical={false} {...GRID} />
+            <XAxis dataKey="month" tick={TICK} tickLine={false} axisLine={false} tickFormatter={monthYear} interval="preserveStartEnd" minTickGap={16} />
+            <YAxis tick={TICK} tickLine={false} axisLine={false} width={34} allowDecimals={false} />
+            <Tooltip
+              cursor={{ fill: GREY, fillOpacity: 0.1 }}
+              content={({ active, payload }) => {
+                const row = payload?.[0]?.payload as (typeof months)[number] | undefined;
+                return active && row ? <Tip title={monthYear(row.month)} lines={[`Clients in total: ${row.total}`, `New sign-ups: ${row.added}`]} /> : null;
+              }}
+            />
+            <Bar dataKey="added" fill={CORAL} barSize={20} radius={[3, 3, 0, 0]} isAnimationActive={false} />
+            <Line type="linear" dataKey="total" stroke={INK} strokeWidth={2.5} dot={{ r: 2, fill: INK, strokeWidth: 0 }} isAnimationActive={false} />
+          </ComposedChart>
+        </ResponsiveContainer>
+      </div>
+    </>
+  );
+}
+
+interface Workload { coachId: string; name: string; clients: number; share: number | null; retention: number | null }
+
+function ViewButton({ row, onView }: { row: Workload; onView: (coachId: string) => void }) {
+  return (
+    <Button type="button" size="sm" variant="secondary" className="min-h-11 md:min-h-9" aria-label={`View as coach ${row.name}`} onClick={() => onView(row.coachId)}>
+      View as coach
+    </Button>
+  );
+}
+
+const HEAD = "h-11 px-3 text-xs font-medium text-muted-foreground first:pl-0 last:pr-0";
+const CELL = "px-3 py-2 text-sm tabular-nums first:pl-0 last:pr-0";
+
+function WorkloadList({ rows, history, onView }: { rows: Workload[]; history: Read; onView: (coachId: string) => void }) {
+  const { status, retry } = readState([history]);
+  if (!rows.length) return <Empty>No coaches yet</Empty>;
+  const percent = (value: number | null) => (value === null ? "–" : `${value}%`);
+  const retention = (row: Workload) => (status === "loading"
+    ? <Pending />
+    : percent(status === "failed" ? null : row.retention));
+  return (
+    <>
+      {status === "failed" ? <PartError what="retention" onRetry={retry} /> : null}
+      <div className="hidden overflow-x-auto md:block">
+        <table aria-label="Coach workload" className="w-full border-collapse text-left">
+          <thead>
+            <tr className="border-b border-border">
+              {["Coach", "Clients", "Share of all clients", "Retention"].map((head) => <th key={head} scope="col" className={HEAD}>{head}</th>)}
+              <th scope="col" className={HEAD}><span className="sr-only">View</span></th>
+            </tr>
+          </thead>
+          <tbody>
+            {rows.map((row) => (
+              <tr key={row.coachId} className="h-14 border-b border-border last:border-0">
+                <th scope="row" className={cn(CELL, "font-semibold [overflow-wrap:anywhere]")}>{row.name}</th>
+                <td className={CELL}>{row.clients}</td>
+                <td className={CELL}>{percent(row.share)}</td>
+                <td className={CELL}>{retention(row)}</td>
+                <td className={cn(CELL, "text-right")}><ViewButton row={row} onView={onView} /></td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+      <ul className="divide-y divide-border md:hidden">
+        {rows.map((row) => (
+          <li key={row.coachId} className="space-y-2 py-3 first:pt-0 last:pb-0">
+            <p className="text-sm font-semibold [overflow-wrap:anywhere]">{row.name}</p>
+            <dl className="grid grid-cols-3 gap-2 text-sm tabular-nums">
+              <div><dt className="text-xs text-muted-foreground">Clients</dt><dd>{row.clients}</dd></div>
+              <div><dt className="text-xs text-muted-foreground">Share of all</dt><dd>{percent(row.share)}</dd></div>
+              <div><dt className="text-xs text-muted-foreground">Retention</dt><dd>{retention(row)}</dd></div>
+            </dl>
+            <ViewButton row={row} onView={onView} />
+          </li>
+        ))}
+      </ul>
+    </>
+  );
+}
 
 export default function AdminDashboard() {
   const [, setLocation] = useLocation();
   const { setViewedCoachId } = useAuth();
+  const today = useToday();
 
-  const { data: coaches, isLoading: coachesLoading } = useQuery({
+  const coachesRead = useQuery({
     queryKey: ["admin-coaches"],
     queryFn: fetchAllCoaches,
   });
 
-  const { data: clients, isLoading: clientsLoading } = useQuery({
+  const clientsRead = useQuery({
     queryKey: ["admin-all-clients"],
     queryFn: fetchAllClients,
   });
 
-  const { data: historyData } = useQuery({
+  const historyRead = useQuery({
     queryKey: ["admin-coach-client-history"],
     queryFn: fetchCoachClientHistory,
   });
 
-  const clientIds = useMemo(() => (clients || []).map((c: any) => c.id), [clients]);
+  const coaches: any[] = coachesRead.data ?? [];
+  const clients: any[] = clientsRead.data ?? [];
+  const clientIds = useMemo(() => (clientsRead.data || []).map((c: any) => c.id), [clientsRead.data]);
 
-  const { data: checkInsData } = useQuery({
-    queryKey: ["admin-all-checkins", clientIds],
+  const checkInsQuery = useQuery({
+    // The day is in the key: a tab left open past midnight reads again.
+    queryKey: ["admin-all-checkins", clientIds, today.toDateString()],
     queryFn: () => fetchCheckInsForClients(clientIds),
-    enabled: clientIds.length > 0,
-  });
-
-  const { data: weeklyData } = useQuery({
-    queryKey: ["admin-all-weekly", clientIds],
-    queryFn: () => fetchWeeklyCheckInsForClients(clientIds),
     enabled: clientIds.length > 0,
   });
 
@@ -100,611 +238,116 @@ export default function AdminDashboard() {
     enabled: clientIds.length > 0,
   });
 
-  const checkInsByClient = useMemo(() => groupByField(checkInsData || [], "user_id"), [checkInsData]);
-  const weeklyByClient = useMemo(() => groupByField(weeklyData || [], "user_id"), [weeklyData]);
+  // With no clients there are no check-ins to ask for.
+  const checkInsRead: Read = clientsRead.data?.length === 0 ? { data: [], isError: false, refetch: checkInsQuery.refetch } : checkInsQuery;
+  const checkIns: any[] = checkInsQuery.data ?? [];
+
+  const checkInsByClient = useMemo(() => groupByField(checkInsQuery.data || [], "user_id"), [checkInsQuery.data]);
   const measurementsByClient = useMemo(() => groupByField(measurementsData || [], "user_id"), [measurementsData]);
   const photosByClient = useMemo(() => groupByField(photosData || [], "user_id"), [photosData]);
 
-  // KPI Stats
-  const totalCoaches = coaches?.length || 0;
-  const totalClients = clients?.length || 0;
-  const assignedClients = (clients || []).filter((c: any) => c.coach_id).length;
-  const unassignedClients = totalClients - assignedClients;
+  const assigned = clients.filter((c) => c.coach_id);
+  const unassigned = clients.length - assigned.length;
+  const avgCompliance = () => (assigned.length
+    ? Math.round(assigned.reduce((sum, c) => sum + calculateCompliance(checkInsByClient[c.id] || []), 0) / assigned.length)
+    : null);
 
-  const avgCompliance = useMemo(() => {
-    if (!clients || clients.length === 0) return 0;
-    const assigned = clients.filter((c: any) => c.coach_id);
-    if (assigned.length === 0) return 0;
-    const total = assigned.reduce((sum: number, c: any) => {
-      return sum + calculateCompliance(checkInsByClient[c.id] || []);
-    }, 0);
-    return Math.round(total / assigned.length);
-  }, [clients, checkInsByClient]);
-
-  const checkInsToday = useMemo(() => {
-    if (!checkInsData) return 0;
-    const today = new Date().toISOString().split("T")[0];
-    return checkInsData.filter((c: any) => c.date === today).length;
-  }, [checkInsData]);
-
-  const recentSignups = useMemo(() => {
-    if (!clients) return 0;
+  const recentSignups = () => {
     const thirtyDaysAgo = new Date();
     thirtyDaysAgo.setDate(thirtyDaysAgo.getDate() - 30);
-    return clients.filter((c: any) => {
-      if (!c.created_at) return false;
-      return new Date(c.created_at) >= thirtyDaysAgo;
-    }).length;
-  }, [clients]);
+    return clients.filter((c) => c.created_at && new Date(c.created_at) >= thirtyDaysAgo).length;
+  };
 
-  // Platform-wide workout completion rate
-  const avgWorkoutRate = useMemo(() => {
-    if (!checkInsData || checkInsData.length === 0) return 0;
-    const withStatus = checkInsData.filter((c: any) => c.workout_status);
-    if (withStatus.length === 0) return 0;
-    const nonRest = withStatus.filter((c: any) => !isRestDay(c.workout_status));
-    if (nonRest.length === 0) return 0;
-    const completed = nonRest.filter(
-      (c: any) => isWorkoutDay(c.workout_status)
-    );
-    return Math.round((completed.length / nonRest.length) * 100);
-  }, [checkInsData]);
+  const expiring = () => countExpiringPackages(clients);
 
-  // Total expiring packages
-  const totalExpiring = useMemo(() => {
-    return countExpiringPackages(clients || []);
-  }, [clients]);
-
-  // ── Chart Data ──
-
-  // 1. Check-in Activity Trend (last 60 days, grouped by date)
-  const checkInTrendData = useMemo(() => {
-    if (!checkInsData || checkInsData.length === 0) return [];
-    const countByDate: Record<string, number> = {};
-    // Generate all dates for the last 60 days
-    const today = new Date();
-    for (let i = 59; i >= 0; i--) {
-      const d = new Date(today);
-      d.setDate(d.getDate() - i);
-      const key = d.toISOString().split("T")[0];
-      countByDate[key] = 0;
-    }
-    checkInsData.forEach((c: any) => {
-      if (c.date && countByDate[c.date] !== undefined) {
-        countByDate[c.date]++;
-      }
-    });
-    return Object.entries(countByDate).map(([date, count]) => ({
-      date: `${date.slice(5, 7)}/${date.slice(8, 10)}`,
-      fullDate: date,
-      checkIns: count,
-    }));
-  }, [checkInsData]);
-
-  // 2. Coach Compliance + Workout Rate Comparison
-  const coachComplianceData = useMemo(() => {
-    if (!coaches || !clients) return [];
-    return coaches
-      .map((coach: any) => {
-        const metrics = calculateCoachMetrics(
-          coach.id, clients, checkInsByClient, weeklyByClient, measurementsByClient, photosByClient
-        );
-        return {
-          name: (coach.full_name || coach.email || "Unknown").split(" ")[0],
-          fullName: coach.full_name || coach.email || "Unknown",
-          compliance: metrics.avgCompliance,
-          workoutRate: metrics.avgWorkoutRate,
-          satisfaction: metrics.avgSatisfaction,
-          clients: metrics.totalClients,
-          attention: metrics.clientsNeedingAttention,
-          expiring: metrics.expiringPackages,
-          coachId: coach.id,
-        };
-      })
-      .filter((d) => d.clients > 0)
-      .sort((a, b) => b.compliance - a.compliance);
-  }, [coaches, clients, checkInsByClient, weeklyByClient, measurementsByClient, photosByClient]);
-
-  // 3. Package Distribution (Donut)
-  const packageDistData = useMemo(() => {
-    const dist = { elite: 0, standard: 0, beginner: 0, none: 0 };
-    (clients || []).forEach((c: any) => {
-      const pkg = c.package_type;
-      if (pkg === "premium" || pkg === "elite") dist.elite++;
-      else if (pkg === "intermediate" || pkg === "standard") dist.standard++;
-      else if (pkg === "basic" || pkg === "beginner") dist.beginner++;
-      else dist.none++;
-    });
-    const result = [];
-    if (dist.elite > 0) result.push({ name: "Elite", value: dist.elite, color: PACKAGE_COLORS.elite });
-    if (dist.standard > 0) result.push({ name: "Standard", value: dist.standard, color: PACKAGE_COLORS.standard });
-    if (dist.beginner > 0) result.push({ name: "Beginner", value: dist.beginner, color: PACKAGE_COLORS.beginner });
-    if (dist.none > 0) result.push({ name: "None", value: dist.none, color: PACKAGE_COLORS.none });
-    return result;
-  }, [clients]);
-
-  // 4. Client Growth (cumulative signups over time, by month)
-  const clientGrowthData = useMemo(() => {
-    if (!clients || clients.length === 0) return [];
-    const sorted = [...clients]
-      .filter((c: any) => c.created_at)
-      .sort((a: any, b: any) => new Date(a.created_at).getTime() - new Date(b.created_at).getTime());
-    if (sorted.length === 0) return [];
-
-    // Group by month
-    const monthMap: Record<string, number> = {};
-    sorted.forEach((c: any) => {
-      const d = new Date(c.created_at);
-      const key = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}`;
-      monthMap[key] = (monthMap[key] || 0) + 1;
-    });
-
-    let cumulative = 0;
-    return Object.entries(monthMap).map(([month, count]) => {
-      cumulative += count;
-      const [y, m] = month.split("-");
-      const monthNames = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+  const coachRates = (): CoachRates[] => coaches
+    .map((coach) => {
+      const metrics = calculateCoachMetrics(coach.id, clients, checkInsByClient, {}, measurementsByClient, photosByClient);
+      const theirs = clients.filter((c) => c.coach_id === coach.id).flatMap((c) => checkInsByClient[c.id] || []);
       return {
-        month: `${monthNames[parseInt(m) - 1]} ${y.slice(2)}`,
-        newClients: count,
-        total: cumulative,
+        coachId: coach.id,
+        name: coachName(coach),
+        clients: metrics.totalClients,
+        compliance: metrics.avgCompliance,
+        workoutRate: hasWorkoutDays(theirs) ? metrics.avgWorkoutRate : null,
       };
-    });
-  }, [clients]);
+    })
+    .filter((d) => d.clients > 0)
+    .sort((a, b) => b.compliance - a.compliance);
 
-  // 5. Coach Workload (clients per coach, with retention)
-  const coachWorkloadData = useMemo(() => {
-    if (!coaches || !clients) return [];
-    return coaches
-      .map((coach: any) => {
-        const coachClients = (clients || []).filter((c: any) => c.coach_id === coach.id);
-        const retention = calculateRetentionFromHistory(coach.id, historyData || [], clients || []);
-        return {
-          name: (coach.full_name || coach.email || "Unknown").split(" ")[0],
-          fullName: coach.full_name || coach.email || "Unknown",
-          clients: coachClients.length,
-          retention: retention.hasData ? retention.rate : null,
-          coachId: coach.id,
-        };
-      })
-      .sort((a, b) => b.clients - a.clients);
-  }, [coaches, clients, historyData]);
+  const workload = (): Workload[] => coaches
+    .map((coach) => {
+      const count = clients.filter((c) => c.coach_id === coach.id).length;
+      const retention = calculateRetentionFromHistory(coach.id, historyRead.data || [], clients);
+      return {
+        coachId: coach.id,
+        name: coachName(coach),
+        clients: count,
+        share: clients.length ? Math.round((count / clients.length) * 100) : null,
+        retention: retention.hasData ? retention.rate : null,
+      };
+    })
+    .sort((a, b) => b.clients - a.clients);
 
   const handleViewCoach = useCallback((coachId: string) => {
     setViewedCoachId(coachId);
     setLocation("/coach/today");
   }, [setViewedCoachId, setLocation]);
 
-  const isLoading = coachesLoading || clientsLoading;
-
-  if (isLoading) {
-    return (
-      <div className="flex items-center justify-center h-64">
-        <div className="text-center">
-          <div className="w-12 h-12 border-4 border-primary border-t-transparent rounded-full animate-spin mx-auto mb-4"></div>
-          <p className="text-muted-foreground">Loading dashboard...</p>
-        </div>
-      </div>
-    );
-  }
+  const people = [clientsRead];
+  const activity = [clientsRead, checkInsRead];
 
   return (
-    <div className="space-y-8 max-w-7xl mx-auto">
-      <div>
-        <h1 className="text-2xl md:text-3xl font-bold tracking-tight">Admin Dashboard</h1>
-        <p className="text-muted-foreground mt-1">Platform overview and key metrics</p>
+    <div className="space-y-6">
+      <PageHeader
+        title="Overview"
+        subtitle="All coaches and clients"
+        actions={(
+          <>
+            <Button asChild variant="outline"><Link href="/admin/coaches">Coaches</Link></Button>
+            <Button asChild variant="outline"><Link href="/admin/clients">Clients</Link></Button>
+          </>
+        )}
+      />
+
+      <div className="grid grid-cols-2 gap-3 sm:gap-4 lg:grid-cols-4">
+        <Tile label="Coaches" reads={[coachesRead]} value={() => coaches.length} />
+        <Tile label="Clients" reads={people} value={() => clients.length} />
+        <Tile label="Unassigned" reads={people} value={() => unassigned} caption="Waiting for a coach" tone={() => (unassigned > 0 ? "warning" : undefined)} />
+        <Tile label="Check-ins today" reads={activity} value={() => checkInsOn(checkIns, today)} />
+        <Tile label="New clients" reads={people} value={recentSignups} caption="Last 30 days" />
+        <Tile label="Compliance" reads={activity} value={() => <Rate percent={avgCompliance()} />} caption="Clients with a coach, last 30 days" />
+        <Tile
+          label="Workout rate" reads={activity} caption="Workouts done, rest days left out, last 60 days"
+          value={() => <Rate percent={hasWorkoutDays(checkIns) ? calculateWorkoutCompletionRate(checkIns) : null} />}
+        />
+        <Tile label="Packages ending" reads={people} value={expiring} caption="In the next 30 days" tone={() => (expiring() > 0 ? "warning" : undefined)} />
       </div>
 
-      {/* KPI Cards */}
-      <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-4 xl:grid-cols-8 gap-4">
-        <Card className="rounded-2xl">
-          <CardHeader className="flex flex-row items-center justify-between pb-2 space-y-0">
-            <CardTitle className="text-xs font-medium text-muted-foreground">Coaches</CardTitle>
-            <UserCheck className="w-4 h-4 text-muted-foreground" />
-          </CardHeader>
-          <CardContent>
-            <div className="text-3xl font-bold">{totalCoaches}</div>
-          </CardContent>
-        </Card>
-
-        <Card className="rounded-2xl">
-          <CardHeader className="flex flex-row items-center justify-between pb-2 space-y-0">
-            <CardTitle className="text-xs font-medium text-muted-foreground">Total Clients</CardTitle>
-            <Users className="w-4 h-4 text-muted-foreground" />
-          </CardHeader>
-          <CardContent>
-            <div className="text-3xl font-bold">{totalClients}</div>
-          </CardContent>
-        </Card>
-
-        <Card className="rounded-2xl">
-          <CardHeader className="flex flex-row items-center justify-between pb-2 space-y-0">
-            <CardTitle className="text-xs font-medium text-muted-foreground">Unassigned</CardTitle>
-            <UserX className="w-4 h-4 text-muted-foreground" />
-          </CardHeader>
-          <CardContent>
-            <div className={cn("text-3xl font-bold", unassignedClients > 0 && "text-amber-600")}>
-              {unassignedClients}
-            </div>
-          </CardContent>
-        </Card>
-
-        <Card className="rounded-2xl">
-          <CardHeader className="flex flex-row items-center justify-between pb-2 space-y-0">
-            <CardTitle className="text-xs font-medium text-muted-foreground">Avg Compliance</CardTitle>
-            <TrendingUp className="w-4 h-4 text-muted-foreground" />
-          </CardHeader>
-          <CardContent>
-            <div className={cn("text-3xl font-bold", getComplianceColor(avgCompliance))}>
-              {avgCompliance}%
-            </div>
-            <p className="text-[10px] text-muted-foreground mt-0.5">30-day check-in rate</p>
-          </CardContent>
-        </Card>
-
-        <Card className="rounded-2xl">
-          <CardHeader className="flex flex-row items-center justify-between pb-2 space-y-0">
-            <CardTitle className="text-xs font-medium text-muted-foreground">Check-ins Today</CardTitle>
-            <Activity className="w-4 h-4 text-muted-foreground" />
-          </CardHeader>
-          <CardContent>
-            <div className="text-3xl font-bold">{checkInsToday}</div>
-          </CardContent>
-        </Card>
-
-        <Card className="rounded-2xl">
-          <CardHeader className="flex flex-row items-center justify-between pb-2 space-y-0">
-            <CardTitle className="text-xs font-medium text-muted-foreground">New Clients (30d)</CardTitle>
-            <Calendar className="w-4 h-4 text-muted-foreground" />
-          </CardHeader>
-          <CardContent>
-            <div className="text-3xl font-bold">{recentSignups}</div>
-          </CardContent>
-        </Card>
-
-        <Card className="rounded-2xl">
-          <CardHeader className="flex flex-row items-center justify-between pb-2 space-y-0">
-            <CardTitle className="text-xs font-medium text-muted-foreground">Workout Rate</CardTitle>
-            <Dumbbell className="w-4 h-4 text-muted-foreground" />
-          </CardHeader>
-          <CardContent>
-            <div className={cn("text-3xl font-bold", getComplianceColor(avgWorkoutRate))}>
-              {avgWorkoutRate}%
-            </div>
-            <p className="text-[10px] text-muted-foreground mt-0.5">training completion</p>
-          </CardContent>
-        </Card>
-
-        <Card className="rounded-2xl">
-          <CardHeader className="flex flex-row items-center justify-between pb-2 space-y-0">
-            <CardTitle className="text-xs font-medium text-muted-foreground">Expiring</CardTitle>
-            <CalendarClock className="w-4 h-4 text-muted-foreground" />
-          </CardHeader>
-          <CardContent>
-            <div className={cn("text-3xl font-bold", totalExpiring > 0 ? "text-amber-600" : "text-green-600")}>
-              {totalExpiring}
-            </div>
-            <p className="text-[10px] text-muted-foreground mt-0.5">packages in 30 days</p>
-          </CardContent>
-        </Card>
+      <div className="grid gap-5 xl:grid-cols-3">
+        <Panel title="Check-ins per day" note="All clients, last 60 days" what="check-ins per day" reads={activity} className="xl:col-span-2">
+          {() => <CheckInsChart days={checkInsPerDay(checkIns, today)} />}
+        </Panel>
+        <Panel title="Packages" note="All clients" what="the packages" reads={people}>
+          {() => <Packages shares={packageShares(clients)} />}
+        </Panel>
       </div>
 
-      {/* Row 1: Check-in Activity Trend + Package Distribution */}
-      <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
-        {/* Check-in Activity Trend — 2/3 width */}
-        <Card className="rounded-2xl lg:col-span-2">
-          <CardHeader>
-            <CardTitle className="text-base font-semibold">Check-in Activity</CardTitle>
-            <p className="text-xs text-muted-foreground">Daily check-ins across all clients (last 60 days)</p>
-          </CardHeader>
-          <CardContent>
-            {checkInTrendData.length > 0 ? (
-              <ResponsiveContainer width="100%" height={260}>
-                <AreaChart data={checkInTrendData}>
-                  <defs>
-                    <linearGradient id="checkInGradient" x1="0" y1="0" x2="0" y2="1">
-                      <stop offset="5%" stopColor="hsl(var(--chart-1))" stopOpacity={0.3} />
-                      <stop offset="95%" stopColor="hsl(var(--chart-1))" stopOpacity={0.02} />
-                    </linearGradient>
-                  </defs>
-                  <CartesianGrid strokeDasharray="3 3" stroke="hsl(var(--border))" vertical={false} />
-                  <XAxis
-                    dataKey="date"
-                    stroke="hsl(var(--muted-foreground))"
-                    style={{ fontSize: "10px" }}
-                    tickLine={false}
-                    axisLine={false}
-                    interval={Math.floor(checkInTrendData.length / 8)}
-                  />
-                  <YAxis
-                    stroke="hsl(var(--muted-foreground))"
-                    style={{ fontSize: "10px" }}
-                    tickLine={false}
-                    axisLine={false}
-                    allowDecimals={false}
-                  />
-                  <Tooltip contentStyle={tooltipStyle} />
-                  <Area
-                    type="monotone"
-                    dataKey="checkIns"
-                    stroke="hsl(var(--chart-1))"
-                    strokeWidth={2}
-                    fill="url(#checkInGradient)"
-                    name="Check-ins"
-                  />
-                </AreaChart>
-              </ResponsiveContainer>
-            ) : (
-              <div className="flex items-center justify-center h-[260px] text-muted-foreground text-sm">
-                No check-in data yet
-              </div>
-            )}
-          </CardContent>
-        </Card>
-
-        {/* Package Distribution Donut — 1/3 width */}
-        <Card className="rounded-2xl">
-          <CardHeader>
-            <CardTitle className="text-base font-semibold">Package Distribution</CardTitle>
-            <p className="text-xs text-muted-foreground">{totalClients} total clients</p>
-          </CardHeader>
-          <CardContent>
-            {packageDistData.length > 0 ? (
-              <div className="flex flex-col items-center">
-                <ResponsiveContainer width="100%" height={200}>
-                  <PieChart>
-                    <Pie
-                      data={packageDistData}
-                      cx="50%"
-                      cy="50%"
-                      innerRadius={55}
-                      outerRadius={85}
-                      paddingAngle={3}
-                      dataKey="value"
-                      strokeWidth={0}
-                    >
-                      {packageDistData.map((entry, index) => (
-                        <Cell key={`cell-${index}`} fill={entry.color} />
-                      ))}
-                    </Pie>
-                    <Tooltip contentStyle={tooltipStyle} />
-                  </PieChart>
-                </ResponsiveContainer>
-                <div className="flex flex-wrap justify-center gap-x-4 gap-y-1 mt-2">
-                  {packageDistData.map((entry) => (
-                    <div key={entry.name} className="flex items-center gap-1.5">
-                      <div
-                        className="w-2.5 h-2.5 rounded-full"
-                        style={{ backgroundColor: entry.color }}
-                      />
-                      <span className="text-xs text-muted-foreground">
-                        {entry.name} ({entry.value})
-                      </span>
-                    </div>
-                  ))}
-                </div>
-              </div>
-            ) : (
-              <div className="flex items-center justify-center h-[200px] text-muted-foreground text-sm">
-                No package data
-              </div>
-            )}
-          </CardContent>
-        </Card>
+      <div className="grid gap-5 xl:grid-cols-2">
+        <Panel
+          title="Compliance and workout rate by coach" what="the coaches’ rates" reads={[coachesRead, clientsRead, checkInsRead]}
+          note="Compliance is over 30 days, workout rate over 60. Select a bar to view as that coach."
+        >
+          {() => <CoachRatesChart rows={coachRates()} onView={handleViewCoach} />}
+        </Panel>
+        <Panel title="Clients over time" note="Sign-ups by month" what="clients over time" reads={people}>
+          {() => <GrowthChart months={clientsPerMonth(clients, today)} />}
+        </Panel>
       </div>
 
-      {/* Row 2: Coach Compliance + Coach Workload */}
-      <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-        {/* Coach Compliance + Workout Rate */}
-        <Card className="rounded-2xl">
-          <CardHeader>
-            <CardTitle className="text-base font-semibold">Compliance & Workout Rate</CardTitle>
-            <p className="text-xs text-muted-foreground">Check-in compliance vs training completion per coach</p>
-          </CardHeader>
-          <CardContent>
-            {coachComplianceData.length > 0 ? (
-              <ResponsiveContainer width="100%" height={Math.max(200, coachComplianceData.length * 52)}>
-                <BarChart data={coachComplianceData} layout="vertical" barGap={2} barSize={14}>
-                  <CartesianGrid strokeDasharray="3 3" stroke="hsl(var(--border))" horizontal={false} />
-                  <XAxis
-                    type="number"
-                    domain={[0, 100]}
-                    stroke="hsl(var(--muted-foreground))"
-                    style={{ fontSize: "10px" }}
-                    tickLine={false}
-                    axisLine={false}
-                    tickFormatter={(v) => `${v}%`}
-                  />
-                  <YAxis
-                    dataKey="name"
-                    type="category"
-                    width={70}
-                    stroke="hsl(var(--muted-foreground))"
-                    style={{ fontSize: "11px" }}
-                    tickLine={false}
-                    axisLine={false}
-                  />
-                  <Tooltip
-                    contentStyle={tooltipStyle}
-                    labelFormatter={(label: string) =>
-                      coachComplianceData.find((d) => d.name === label)?.fullName || label
-                    }
-                    formatter={(value: number, name: string) => [`${value}%`, name]}
-                  />
-                  <Legend iconType="circle" iconSize={8} wrapperStyle={{ fontSize: "11px" }} />
-                  <Bar
-                    dataKey="compliance"
-                    fill="hsl(var(--chart-2))"
-                    radius={[0, 4, 4, 0]}
-                    name="Compliance"
-                    cursor="pointer"
-                    onClick={(data) => {
-                      if (data?.coachId) handleViewCoach(data.coachId);
-                    }}
-                  />
-                  <Bar
-                    dataKey="workoutRate"
-                    fill="hsl(var(--chart-4))"
-                    radius={[0, 4, 4, 0]}
-                    name="Workout Rate"
-                    cursor="pointer"
-                    onClick={(data) => {
-                      if (data?.coachId) handleViewCoach(data.coachId);
-                    }}
-                  />
-                </BarChart>
-              </ResponsiveContainer>
-            ) : (
-              <div className="flex items-center justify-center h-[200px] text-muted-foreground text-sm">
-                No coaches with clients yet
-              </div>
-            )}
-          </CardContent>
-        </Card>
-
-        {/* Coach Workload + Retention */}
-        <Card className="rounded-2xl">
-          <CardHeader>
-            <CardTitle className="text-base font-semibold">Coach Workload</CardTitle>
-            <p className="text-xs text-muted-foreground">Clients per coach with retention rate</p>
-          </CardHeader>
-          <CardContent>
-            {coachWorkloadData.length > 0 ? (
-              <div className="space-y-3">
-                {coachWorkloadData.map((coach) => (
-                  <div
-                    key={coach.coachId}
-                    className="flex items-center gap-3 p-2.5 rounded-xl hover:bg-muted/50 cursor-pointer transition-colors"
-                    onClick={() => handleViewCoach(coach.coachId)}
-                  >
-                    <div className="w-8 h-8 rounded-full bg-primary/10 flex items-center justify-center text-primary text-xs font-bold shrink-0">
-                      {coach.name.charAt(0)}
-                    </div>
-                    <div className="flex-1 min-w-0">
-                      <div className="flex items-center justify-between mb-1">
-                        <p className="text-sm font-medium truncate">{coach.fullName}</p>
-                        <div className="flex items-center gap-2 shrink-0">
-                          <span className="text-sm font-semibold">{coach.clients}</span>
-                          <span className="text-[10px] text-muted-foreground">clients</span>
-                        </div>
-                      </div>
-                      <div className="flex items-center gap-2">
-                        <Progress
-                          value={totalClients > 0 ? (coach.clients / totalClients) * 100 : 0}
-                          className="h-1.5 flex-1"
-                        />
-                        {coach.retention !== null && (
-                          <Badge
-                            variant="outline"
-                            className={cn(
-                              "text-[10px] shrink-0",
-                              coach.retention >= 70
-                                ? "bg-green-500/15 text-green-700 border-green-300"
-                                : coach.retention >= 40
-                                  ? "bg-amber-500/15 text-amber-700 border-amber-300"
-                                  : "bg-red-500/15 text-red-700 border-red-300"
-                            )}
-                          >
-                            {coach.retention}% ret.
-                          </Badge>
-                        )}
-                      </div>
-                    </div>
-                    <Eye className="w-4 h-4 text-muted-foreground shrink-0" />
-                  </div>
-                ))}
-              </div>
-            ) : (
-              <div className="flex items-center justify-center h-[200px] text-muted-foreground text-sm">
-                No coaches yet
-              </div>
-            )}
-          </CardContent>
-        </Card>
-      </div>
-
-      {/* Row 3: Client Growth */}
-      <Card className="rounded-2xl">
-        <CardHeader>
-          <CardTitle className="text-base font-semibold">Client Growth</CardTitle>
-          <p className="text-xs text-muted-foreground">Cumulative client signups over time</p>
-        </CardHeader>
-        <CardContent>
-          {clientGrowthData.length > 1 ? (
-            <ResponsiveContainer width="100%" height={280}>
-              <AreaChart data={clientGrowthData}>
-                <defs>
-                  <linearGradient id="growthGradient" x1="0" y1="0" x2="0" y2="1">
-                    <stop offset="5%" stopColor="hsl(var(--chart-4))" stopOpacity={0.3} />
-                    <stop offset="95%" stopColor="hsl(var(--chart-4))" stopOpacity={0.02} />
-                  </linearGradient>
-                  <linearGradient id="newGradient" x1="0" y1="0" x2="0" y2="1">
-                    <stop offset="5%" stopColor="hsl(var(--chart-3))" stopOpacity={0.3} />
-                    <stop offset="95%" stopColor="hsl(var(--chart-3))" stopOpacity={0.02} />
-                  </linearGradient>
-                </defs>
-                <CartesianGrid strokeDasharray="3 3" stroke="hsl(var(--border))" vertical={false} />
-                <XAxis
-                  dataKey="month"
-                  stroke="hsl(var(--muted-foreground))"
-                  style={{ fontSize: "10px" }}
-                  tickLine={false}
-                  axisLine={false}
-                />
-                <YAxis
-                  stroke="hsl(var(--muted-foreground))"
-                  style={{ fontSize: "10px" }}
-                  tickLine={false}
-                  axisLine={false}
-                  allowDecimals={false}
-                />
-                <Tooltip contentStyle={tooltipStyle} />
-                <Legend
-                  iconType="circle"
-                  iconSize={8}
-                  wrapperStyle={{ fontSize: "11px" }}
-                />
-                <Area
-                  type="monotone"
-                  dataKey="total"
-                  stroke="hsl(var(--chart-4))"
-                  strokeWidth={2}
-                  fill="url(#growthGradient)"
-                  name="Total Clients"
-                />
-                <Area
-                  type="monotone"
-                  dataKey="newClients"
-                  stroke="hsl(var(--chart-3))"
-                  strokeWidth={2}
-                  fill="url(#newGradient)"
-                  name="New Signups"
-                />
-              </AreaChart>
-            </ResponsiveContainer>
-          ) : clientGrowthData.length === 1 ? (
-            <div className="flex items-center justify-center h-[280px] text-muted-foreground text-sm">
-              Only 1 month of data — chart will appear with more history
-            </div>
-          ) : (
-            <div className="flex items-center justify-center h-[280px] text-muted-foreground text-sm">
-              No client signup data
-            </div>
-          )}
-        </CardContent>
-      </Card>
-
-      {/* Quick Links */}
-      <div className="flex gap-3">
-        <Button onClick={() => setLocation("/admin/coaches")} variant="outline" className="rounded-xl">
-          <UserCheck className="w-4 h-4 mr-2" />
-          Coach Performance
-        </Button>
-        <Button onClick={() => setLocation("/admin/clients")} variant="outline" className="rounded-xl">
-          <Users className="w-4 h-4 mr-2" />
-          All Clients
-        </Button>
-      </div>
+      <Panel title="Coach workload" what="coach workload" reads={[coachesRead, clientsRead]}>
+        {() => <WorkloadList rows={workload()} history={historyRead} onView={handleViewCoach} />}
+      </Panel>
     </div>
   );
 }

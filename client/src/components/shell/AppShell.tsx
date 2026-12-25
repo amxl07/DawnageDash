@@ -62,7 +62,8 @@ export function AppShell({ role, children }: { role: ShellRole; children: ReactN
         <AppSidebar2 role={role} />
         <div className="flex min-w-0 flex-1 flex-col">
           <TopBar canSignOut={!isAdminViewing} />
-          <main className="flex-1 overflow-auto p-4 md:p-6 xl:p-8">
+          {/* relative: what is positioned inside it, screen-reader text too, is placed against it and can't stretch the page. */}
+          <main className="relative flex-1 overflow-auto p-4 md:p-6 xl:p-8">
             {isAdminViewing && <ViewingStrip />}
             {children}
           </main>
