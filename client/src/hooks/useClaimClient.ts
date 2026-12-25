@@ -1,6 +1,7 @@
 /** Taking a client nobody coaches: the write, its history row, and what is said. The Claim and Completed pages share it. */
 import { useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
+import { format, parseISO } from "date-fns";
 import { PACKAGE_LABEL, type PackageType } from "@/components/PackageSelectDialog";
 import { useAuth } from "@/contexts/AuthContext";
 import { useToast } from "@/hooks/use-toast";
@@ -8,7 +9,14 @@ import { supabase } from "@/lib/supabase";
 
 /** `taken`: they have another coach now. After `failed` the lists are read again too: the claim may be in though its answer isn't. */
 export type ClaimResult = "saved" | "taken" | "failed";
-export interface ClaimChoice { packageType: PackageType; duration: number; /** Saved only when given: a first check-in sets it otherwise. */ startDate?: string }
+export interface ClaimChoice {
+  packageType: PackageType;
+  duration: number;
+  /** Saved only when given: a first check-in sets it otherwise. */
+  startDate?: string;
+  /** They were in the program before: what is said names the day their new package starts. */
+  again?: boolean;
+}
 
 export function useClaimClient() {
   const { user, viewedCoachId } = useAuth();
@@ -25,7 +33,7 @@ export function useClaimClient() {
     queryClient.invalidateQueries({ queryKey: ["admin-all-clients"] });
   };
 
-  const claim = async (client: { id: string; name: string }, { packageType, duration, startDate }: ClaimChoice): Promise<ClaimResult> => {
+  const claim = async (client: { id: string; name: string }, { packageType, duration, startDate, again }: ClaimChoice): Promise<ClaimResult> => {
     if (!coachId) return "failed";
     setIsSaving(true);
     try {
@@ -50,11 +58,12 @@ export function useClaimClient() {
 
       // What is written to the history and said: what was chosen, or what an earlier press saved.
       let saved: { package_type: PackageType | null; package_duration: number | null } = { package_type: packageType, package_duration: duration };
+      let starts: string | null = startDate ?? null;
       if (!(count && count > 0)) {
         // Nothing changed: another coach was faster, or an earlier press went through and its answer was lost.
         const { data: now, error: readError } = await supabase
           .from("users")
-          .select("coach_id, package_type, package_duration")
+          .select("coach_id, package_type, package_duration, package_start_date")
           .eq("id", client.id)
           .maybeSingle();
         if (readError) throw readError;
@@ -64,6 +73,7 @@ export function useClaimClient() {
           return "taken";
         }
         saved = { package_type: now.package_type, package_duration: now.package_duration };
+        starts = now.package_start_date;
       }
 
       // Log assignment in history for retention tracking
@@ -75,7 +85,10 @@ export function useClaimClient() {
       });
 
       const label = saved.package_type ? PACKAGE_LABEL[saved.package_type] : undefined;
-      toast({
+      toast(again ? {
+        title: "Started again",
+        description: `${client.name} is on your list again.${starts ? ` Their new package starts ${format(parseISO(starts), "d MMM yyyy")}.` : ""}`,
+      } : {
         title: "Client claimed",
         description: `${client.name} is on your list now${label ? `, with the ${label.replace("Package", "package")} for ${saved.package_duration} months` : ""}.`,
       });
@@ -85,7 +98,9 @@ export function useClaimClient() {
       return "saved";
     } catch {
       reread();
-      toast({ title: "Error", description: "Failed to claim client", variant: "destructive" });
+      toast(again
+        ? { title: `Couldn’t start ${client.name} again`, description: "Check your connection and try again.", variant: "destructive" }
+        : { title: "Error", description: "Failed to claim client", variant: "destructive" });
       return "failed";
     } finally {
       setIsSaving(false);

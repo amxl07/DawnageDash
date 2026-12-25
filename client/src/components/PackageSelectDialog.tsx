@@ -20,14 +20,26 @@ import { PACKAGE_LABEL, type PackageType } from "@/lib/packages";
 
 export { PACKAGE_LABEL, type PackageType };
 
+type Mode = 'claim' | 'edit' | 'renew' | 'restart';
+
+const WORDS: Record<Mode, { title: string; confirm: string; saving: string }> = {
+    claim: { title: 'Claim Client', confirm: 'Confirm & Claim', saving: 'Claiming...' },
+    edit: { title: 'Edit Package', confirm: 'Update Package', saving: 'Updating...' },
+    renew: { title: 'Renew package', confirm: 'Renew package', saving: 'Renewing…' },
+    restart: { title: 'Start again', confirm: 'Start again', saving: 'Starting…' },
+};
+
 interface PackageSelectDialogProps {
     open: boolean;
     onOpenChange: (open: boolean) => void;
     onConfirm: (packageType: PackageType, duration: number, startDate?: string) => void;
     isLoading?: boolean;
     clientName: string;
-    /** 'renew': the next term of a package, starting on `initialStartDate`, the day the current one ends. */
-    mode?: 'claim' | 'edit' | 'renew';
+    /**
+     * 'renew': the next term of a package, starting on `initialStartDate`, the day the current one ends.
+     * 'restart': a new package for someone whose last one is over, starting on `initialStartDate`, today.
+     */
+    mode?: Mode;
     /** Where the focus goes when the dialog closes, for a page that opens it without a trigger. */
     onCloseAutoFocus?: (event: Event) => void;
     initialPackage?: PackageType | null;
@@ -104,15 +116,18 @@ export function PackageSelectDialog({
         }
     };
 
+    // Both begin a new term from the last one: they need a start date, and keep the length there is.
+    const newTerm = mode === 'renew' || mode === 'restart';
+
     const handleConfirm = () => {
-        // A renewal with the date field emptied would renew nothing.
-        const startDate = selectedStartDate || (mode === 'renew' ? initialStartDate : '');
+        // A new term with the date field emptied would begin nothing.
+        const startDate = selectedStartDate || (newTerm ? initialStartDate : '');
         onConfirm(selectedPackage, selectedDuration, startDate || undefined);
     };
 
     const renewal = mode === 'renew' && initialStartDate ? parseISO(initialStartDate) : null;
-    // A renewal keeps the length there is, even one there is no button for.
-    const otherDuration = mode === 'renew' && initialDuration && initialDuration !== 3 && initialDuration !== 6 ? initialDuration : null;
+    // Even a length there is no button for.
+    const otherDuration = newTerm && initialDuration && initialDuration !== 3 && initialDuration !== 6 ? initialDuration : null;
 
     return (
         // Not closed while it saves: another client's dialog could take over the save that is running.
@@ -120,11 +135,13 @@ export function PackageSelectDialog({
             <DialogContent className="max-h-[90vh] overflow-y-auto sm:max-w-md" onCloseAutoFocus={onCloseAutoFocus}>
                 <DialogHeader>
                     <DialogTitle>
-                        {mode === 'claim' ? `Claim Client: ${clientName}` : mode === 'renew' ? `Renew package: ${clientName}` : `Edit Package: ${clientName}`}
+                        {WORDS[mode].title}: {clientName}
                     </DialogTitle>
                     <DialogDescription>
                         {mode === 'claim'
                             ? "Select a coaching package and duration for this client."
+                            : mode === 'restart'
+                                ? "Choose the package and the day the new one starts."
                             : renewal
                                 ? `The current package ${differenceInCalendarDays(renewal, new Date()) < 0 ? 'ended' : 'ends'} on ${format(renewal, 'd MMMM')}.`
                                 : "Update the coaching package and duration."}
@@ -274,7 +291,7 @@ export function PackageSelectDialog({
                     {/* Start Date - not asked when claiming */}
                     {mode !== 'claim' && (
                         <div className="space-y-3">
-                            <Label className="text-xs font-semibold uppercase tracking-[0.4px] text-muted-foreground">{mode === 'renew' ? 'Start Date' : 'Start Date (Optional)'}</Label>
+                            <Label className="text-xs font-semibold uppercase tracking-[0.4px] text-muted-foreground">{newTerm ? 'Start Date' : 'Start Date (Optional)'}</Label>
                             <div className="flex gap-2">
                                 <input
                                     type="text"
@@ -313,9 +330,7 @@ export function PackageSelectDialog({
                 <DialogFooter>
                     <Button variant="outline" onClick={() => onOpenChange(false)} disabled={isLoading}>Cancel</Button>
                     <Button onClick={handleConfirm} disabled={isLoading}>
-                        {isLoading
-                            ? (mode === 'claim' ? "Claiming..." : mode === 'renew' ? "Renewing…" : "Updating...")
-                            : (mode === 'claim' ? "Confirm & Claim" : mode === 'renew' ? "Renew package" : "Update Package")}
+                        {isLoading ? WORDS[mode].saving : WORDS[mode].confirm}
                     </Button>
                 </DialogFooter>
             </DialogContent>

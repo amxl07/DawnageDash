@@ -1,6 +1,6 @@
 /** Completed clients: who finished the program or stopped early, finding one, and starting them again. */
 import { expect, test, type Page } from '@playwright/test';
-import { FINISHED, type Row } from './fixtures';
+import { COACH_ID, FINISHED, OTHER_COACH_IDS, TODAY, type Row } from './fixtures';
 import { coachPage } from './meal-page';
 
 const [IMRAN, TARA, MEENA] = FINISHED;
@@ -141,4 +141,124 @@ test('on a small phone everything is 44px and nothing scrolls sideways, here and
     })).toBeGreaterThanOrEqual(8);
   }
   expect(await sideways()).toBeLessThanOrEqual(0);
+});
+
+test.describe('Start again', () => {
+  const CORS = { 'access-control-allow-origin': '*' };
+  const WORKOUT = JSON.stringify({ level: 'Beginner', workoutType: 'ASSESSMENT', subCategory: '5_DAY_PLAN', daysPerWeek: 5 });
+  const dialog = (page: Page) => page.getByRole('dialog');
+  const date = (page: Page) => dialog(page).getByPlaceholder('DD-MM-YYYY');
+  const toasts = (page: Page) => page.getByRole('region', { name: /^Notifications/ });
+  const user = (person: Row) => coach.tables.users.find((u) => u.id === person.id)!;
+  const start = async (page: Page, person: Row) => {
+    await open(page);
+    await card(page, person).getByRole('button', { name: `Start again: ${person.full_name}` }).click();
+    await expect(dialog(page)).toContainText(`Start again: ${person.full_name}`);
+  };
+  const confirm = (page: Page) => dialog(page).getByRole('button', { name: 'Start again', exact: true }).click();
+  const claimOf = (person: Row, packageType: string, months: number, day: string) => [
+    { table: 'users', method: 'PATCH', body: { coach_id: COACH_ID, package_type: packageType, package_duration: months, package_start_date: day, active_workout_plan: WORKOUT } },
+    { table: 'coach_client_history', method: 'POST', body: { coach_id: COACH_ID, client_id: person.id, event_type: 'assigned', package_type: packageType, package_duration: months } },
+  ];
+
+  test('starts again today', async ({ page }) => {
+    coach.allow('users', 'coach_client_history');
+    await start(page, IMRAN);
+    await expect(dialog(page)).toContainText('Choose the package and the day the new one starts.');
+    // As their last one was, from today.
+    await expect(dialog(page).getByRole('radio', { name: /Elite Package/ })).toBeChecked();
+    await expect(dialog(page).getByRole('radio', { name: '3 Months' })).toBeChecked();
+    await expect(date(page)).toHaveValue('19-12-2026');
+    await confirm(page);
+    await expect(toasts(page)).toContainText('Imran Sheikh is on your list again. Their new package starts 19 Dec 2026.');
+    await expect(dialog(page)).toHaveCount(0);
+    await expect(card(page, IMRAN)).toHaveCount(0);
+    await expect(main(page)).toContainText('2 people have finished their program');
+    expect(coach.writes).toEqual(claimOf(IMRAN, 'elite', 3, TODAY));
+    expect(user(IMRAN)).toMatchObject({ coach_id: COACH_ID, package_start_date: TODAY });
+  });
+
+  test('starts on a chosen day', async ({ page }) => {
+    coach.allow('users', 'coach_client_history');
+    await start(page, MEENA);
+    await expect(dialog(page).getByRole('radio', { name: /Student Package/ })).toBeChecked();
+    await expect(dialog(page).getByRole('radio', { name: '6 Months' })).toBeChecked();
+    await dialog(page).getByRole('radio', { name: /Standard Package/ }).click();
+    await date(page).fill('04-01-2027');
+    await confirm(page);
+    await expect(toasts(page)).toContainText('Their new package starts 4 Jan 2027.');
+    expect(coach.writes).toEqual(claimOf(MEENA, 'standard', 6, '2027-01-04'));
+  });
+
+  test('an emptied date counts as today, and a length without a button is kept', async ({ page }) => {
+    coach.allow('users', 'coach_client_history');
+    coach.tables.users = coach.tables.users.map((u) => (u.id === IMRAN.id ? { ...u, package_duration: 1 } : u));
+    await start(page, IMRAN);
+    await expect(dialog(page).getByRole('radio', { name: '1 Month' })).toBeChecked();
+    await date(page).fill('');
+    await confirm(page);
+    await expect(toasts(page)).toContainText('Their new package starts 19 Dec 2026.');
+    expect(coach.writes).toEqual(claimOf(IMRAN, 'elite', 1, TODAY));
+  });
+
+  test('another coach was faster', async ({ page }) => {
+    coach.allow('users');
+    await start(page, IMRAN);
+    coach.tables.users = coach.tables.users.map((u) => (u.id === IMRAN.id ? { ...u, coach_id: OTHER_COACH_IDS[0], package_start_date: '2026-12-18' } : u));
+    await confirm(page);
+    await expect(toasts(page)).toContainText('Imran Sheikh isn’t waiting any more');
+    await expect(toasts(page)).toContainText('Another coach may have claimed them already.');
+    await expect(toasts(page)).not.toContainText('on your list');
+    await expect(dialog(page)).toHaveCount(0);
+    await expect(card(page, IMRAN)).toHaveCount(0);
+    expect(coach.writes.map((w) => w.table)).toEqual(['users']);
+    expect(user(IMRAN)).toMatchObject({ coach_id: OTHER_COACH_IDS[0], package_start_date: '2026-12-18' });
+  });
+
+  test('an answer that was lost', async ({ page }) => {
+    coach.allow('users', 'coach_client_history');
+    let first = true;
+    await page.route(`**/rest/v1/users?id=eq.${IMRAN.id}&coach_id=is.null`, async (route) => {
+      if (route.request().method() !== 'PATCH' || !first) return route.fallback();
+      first = false;
+      coach.tables.users = coach.tables.users.map((u) => (u.id === IMRAN.id ? { ...u, ...route.request().postDataJSON() } : u));
+      return route.abort('failed');
+    });
+    await start(page, IMRAN);
+    await date(page).fill('04-01-2027');
+    await confirm(page);
+    await expect(page.getByText('Couldn’t start Imran Sheikh again', { exact: true })).toBeVisible();
+    await expect(date(page)).toHaveValue('04-01-2027');
+    // What was saved counts, not what is chosen now.
+    await date(page).fill('19-12-2026');
+    await dialog(page).getByRole('radio', { name: /Standard Package/ }).click();
+    await confirm(page);
+    await expect(toasts(page)).toContainText('Imran Sheikh is on your list again. Their new package starts 4 Jan 2027.');
+    await expect(dialog(page)).toHaveCount(0);
+    expect(coach.writes.filter((w) => w.table === 'coach_client_history')).toEqual([claimOf(IMRAN, 'elite', 3, '')[1]]);
+    expect(user(IMRAN)).toMatchObject({ coach_id: COACH_ID, package_type: 'elite', package_start_date: '2027-01-04' });
+  });
+
+  test('a refused save keeps the dialog', async ({ page }) => {
+    await page.route(`**/rest/v1/users?id=eq.${IMRAN.id}&coach_id=is.null`, (route) => (route.request().method() !== 'PATCH' ? route.fallback()
+      : route.fulfill({ status: 403, contentType: 'application/json', headers: CORS, body: JSON.stringify({ code: '42501', message: 'no' }) })));
+    await start(page, IMRAN);
+    await dialog(page).getByText('6 Months').click();
+    await date(page).fill('04-01-2027');
+    await confirm(page);
+    await expect(page.getByText('Couldn’t start Imran Sheikh again', { exact: true })).toBeVisible();
+    await expect(dialog(page).getByRole('radio', { name: '6 Months' })).toBeChecked();
+    await expect(date(page)).toHaveValue('04-01-2027');
+    await dialog(page).getByRole('button', { name: 'Cancel' }).click();
+    await expect(card(page, IMRAN)).toBeVisible();
+  });
+
+  test('the client then reads Week 1', async ({ page }) => {
+    coach.allow('users', 'coach_client_history');
+    await start(page, IMRAN);
+    await confirm(page);
+    await expect(toasts(page)).toContainText('is on your list again');
+    await page.goto(`/clients/${IMRAN.id}/overview`);
+    await expect(page.getByText('Week 1 of 13')).toBeVisible();
+  });
 });
