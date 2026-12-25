@@ -3,7 +3,7 @@ import { expect, test, type Page } from '@playwright/test';
 import { COACH_ID, FINISHED, OTHER_COACH_IDS, TODAY, type Row } from './fixtures';
 import { coachPage } from './meal-page';
 
-const [IMRAN, TARA, MEENA] = FINISHED;
+const [IMRAN, KAVYA, MEENA] = FINISHED;
 const WAITING: Row = { id: 'waiting-1', role: 'client', coach_id: null, full_name: 'Farhan Qadri', email: 'farhan.qadri@example.invalid', created_at: '2026-12-15T09:00:00Z' };
 
 const main = (page: Page) => page.getByRole('main');
@@ -22,8 +22,8 @@ test.beforeEach(() => { coach.tables.users = [...coach.tables.users, WAITING, ..
 test('who was in the program, those who stopped early first, then the latest to finish', async ({ page }) => {
   await open(page);
   await expect(main(page)).toContainText('3 people have finished their program');
-  await expect(cards(page).getByRole('heading', { level: 2 })).toHaveText([TARA, MEENA, IMRAN].map((p) => p.full_name as string));
-  await expect(card(page, TARA)).toContainText('Stopped early, was due to end 1 Mar 2027');
+  await expect(cards(page).getByRole('heading', { level: 2 })).toHaveText([KAVYA, MEENA, IMRAN].map((p) => p.full_name as string));
+  await expect(card(page, KAVYA)).toContainText('Stopped early, was due to end 1 Mar 2027');
   await expect(card(page, MEENA)).toContainText('Finished 12 Dec 2026');
   for (const words of ['imran.sheikh@example.invalid', 'Finished 2 Sep 2026', 'Elite, 3 months', 'Goal: Lose 8 kg before the wedding']) await expect(card(page, IMRAN)).toContainText(words);
   await expect(card(page, MEENA)).toContainText('Student, 6 months');
@@ -33,7 +33,7 @@ test('who was in the program, those who stopped early first, then the latest to 
 });
 
 test('one person is one person', async ({ page }) => {
-  coach.tables.users = coach.tables.users.filter((u) => u.id !== TARA.id && u.id !== MEENA.id);
+  coach.tables.users = coach.tables.users.filter((u) => u.id !== KAVYA.id && u.id !== MEENA.id);
   await open(page);
   await expect(main(page)).toContainText('1 person has finished their program');
 });
@@ -48,9 +48,9 @@ test('a message on WhatsApp, only with a number', async ({ page }) => {
 
 test('finds someone by name or email, and says when nobody matches', async ({ page }) => {
   await open(page);
-  await search(page).fill('TARA B');
+  await search(page).fill('KAVYA');
   await expect(cards(page)).toHaveCount(1);
-  await expect(cards(page)).toContainText('Tara Bose');
+  await expect(cards(page)).toContainText('Kavya Nambiar');
   await search(page).fill('imran.sheikh@');
   await expect(cards(page)).toContainText('Imran Sheikh');
   await search(page).fill('  farhan ');

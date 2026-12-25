@@ -111,7 +111,7 @@ test('those who completed the program are apart from those who wait', async ({ p
   await expect(page.getByRole('option')).toHaveText(['All coaches', 'Waiting for a coach', 'Completed', 'Riya Menon', 'Dev Patel', 'Meera Joshi']);
   await page.getByRole('option', { name: 'Completed', exact: true }).click();
   await expect(main(page).getByRole('heading', { level: 2 })).toHaveText(['Completed (3)']);
-  expect((await names(page, 'Completed')).sort()).toEqual(['Imran Sheikh', 'Meenakshisundaram Venkataraghavan', 'Tara Bose']);
+  expect((await names(page, 'Completed')).sort()).toEqual(['Imran Sheikh', 'Kavya Nambiar', 'Meenakshisundaram Venkataraghavan']);
   await main(page).getByRole('combobox', { name: 'Coach' }).click();
   await page.getByRole('option', { name: 'Waiting for a coach' }).click();
   await expect(main(page).getByRole('heading', { level: 2 })).toHaveText(['Waiting for a coach (1)']);
