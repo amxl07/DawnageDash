@@ -23,8 +23,8 @@ import { parseSort, parseView, searchEntries, sortEntries, VIEW_LABELS, viewPath
 const EMPTY = "rounded-[22px] bg-card p-6 text-sm shadow-raised";
 
 function ClaimButton() {
-  const { data, isError } = useUnassignedClients();
-  const waiting = isError ? 0 : data?.length ?? 0;
+  const unassigned = useUnassignedClients();
+  const waiting = unassigned.isError ? 0 : unassigned.waiting?.length ?? 0;
   return (
     <Button asChild variant="outline">
       <Link href="/coach/claim" aria-label={waiting ? `Claim clients, ${waiting} without a coach` : undefined}>
