@@ -1,6 +1,6 @@
 /** A client's Check-ins tab: what a coach sees, what a client can still do, and what isn't made up. */
 import { expect, test, type Page } from '@playwright/test';
-import { ASHA_ID, authSession, isoDate } from './fixtures';
+import { ASHA_ID, PRIYA_ID, authSession, isoDate } from './fixtures';
 import { coachPage } from './meal-page';
 
 const coach = coachPage();
@@ -111,6 +111,58 @@ test('a client with no check-ins: the coach is told whose are missing', async ({
   await expect(page.getByRole('main')).toContainText("Asha hasn't sent a daily check-in.");
   await expect(page.getByRole('button', { name: /log .*check-in|the check-in for/i })).toHaveCount(0);
 });
+
+test('offline, check-ins never read are not “none sent”', async ({ page, context }) => {
+  const go = (id: string) => page.evaluate((to) => window.history.pushState({}, '', to), `/clients/${id}/check-ins`);
+  await page.goto(`/clients/${PRIYA_ID}/check-ins`);   // the page's code is here before the connection goes
+  await expect(page.getByTestId('text-checkins-title')).toBeVisible();
+  await expect(page.getByRole('status', { name: 'Loading check-ins' })).toHaveCount(0);
+  await context.setOffline(true);
+  await go(ASHA_ID);
+  await expect(page.getByRole('status', { name: 'Loading check-ins' })).toBeVisible();
+  await expect(page.getByRole('main')).not.toContainText(/No check-ins yet|hasn't sent/);
+  await context.setOffline(false);
+  await expect(weeks(page).first()).toBeVisible();
+});
+
+test('one check-in is “the last check-in”, and the averages keep the decimal of their days', async ({ page }) => {
+  const one = ashasRows()[0];
+  coach.tables.daily_check_ins = [...coach.tables.daily_check_ins.filter((r) => r.user_id !== ASHA_ID), { ...one, date: isoDate(0), morning_weight: 69, sleep_hours: 7, water_liters: 2 }];
+  await page.goto(tab);
+  await expect(page.getByText('Out of 10, last check-in', { exact: true })).toBeVisible();
+  await expect(page.getByText('Out of 10, when rated, last check-in', { exact: true })).toBeVisible();
+  await expect(page.getByRole('main')).not.toContainText('last 1');
+  const cells = weeks(page).first().getByRole('row').filter({ hasText: 'Average' }).getByRole('cell');
+  await expect(cells.nth(0)).toHaveText('69.0 kg');
+  await expect(cells.nth(5)).toHaveText('7.0 h');
+  await expect(cells.nth(10)).toHaveText('2.0 l');
+  await expect(page.getByText('Average weight 69.0 kg')).toBeVisible();
+  // The number of sessions is never split.
+  await expect(cells.nth(3).locator('span.whitespace-nowrap')).toHaveText(/^\d+ of \d+$/);
+});
+
+for (const theme of ['light', 'dark'] as const) {
+  test(`the Energy line stands out from its card (${theme})`, async ({ page }) => {
+    await page.addInitScript((t) => localStorage.setItem('theme', t), theme);
+    await page.goto(tab);
+    await expect(trends(page)).toBeVisible();
+    if (theme === 'dark') await page.evaluate(() => document.documentElement.classList.add('dark'));
+    await page.getByTestId('tab-scores').click();
+    const line = trends(page).locator('.recharts-line-curve').nth(2);
+    await expect(line).toBeVisible();
+    const ratio = await line.evaluate((path) => {
+      const rgb = (color: string) => color.match(/[\d.]+/g)!.slice(0, 3).map(Number);
+      const card = rgb(getComputedStyle(path.closest('section')!).backgroundColor);
+      const style = getComputedStyle(path);
+      const alpha = Number(style.strokeOpacity);
+      const drawn = rgb(style.stroke).map((v, i) => v * alpha + card[i] * (1 - alpha));
+      const light = (c: number[]) => c.map((v) => { const x = v / 255; return x <= 0.04045 ? x / 12.92 : ((x + 0.055) / 1.055) ** 2.4; }).reduce((sum, v, i) => sum + v * [0.2126, 0.7152, 0.0722][i], 0);
+      const [a, b] = [light(drawn), light(card)].sort((x, y) => y - x);
+      return (a + 0.05) / (b + 0.05);
+    });
+    expect(ratio).toBeGreaterThanOrEqual(3);
+  });
+}
 
 test('a client’s own page: their words, and they can still add one and edit one', async ({ page }) => {
   coach.allow('daily_check_ins');

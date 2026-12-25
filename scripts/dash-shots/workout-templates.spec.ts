@@ -2,7 +2,7 @@
 import { expect, test, type Page } from '@playwright/test';
 import { coachPage } from './meal-page';
 import { fakeSupabase } from './fake-supabase';
-import { COACH_ID, NOW, PRIYA_ID, authSession, type Row } from './fixtures';
+import { ADMIN_ID, COACH_ID, NOW, PRIYA_ID, authSession, type Row } from './fixtures';
 
 const coach = coachPage();
 
@@ -152,6 +152,145 @@ test('a new template is saved as one row per day', async ({ page }) => {
   const day = (n: number) => ({ coach_id: COACH_ID, template_name: 'Two day plan', level: 'Beginner', workout_type: 'GYM_WORKOUT', sub_category: null, days_per_week: 2, day_number: n, focus: '', exercises: '[]' });
   expect(all).toEqual([{ method: 'DELETE', table: 'workout_templates', where, body: null }, { method: 'POST', table: 'workout_templates', where: {}, body: [day(1), day(2)] }]);
 });
+
+for (const [what, table] of [['sharing', 'Share'], ['saving', 'Save'], ['deleting', 'Delete']] as const) {
+  test(`${what}, when the old rows can’t be removed: said, and nothing is inserted`, async ({ page }) => {
+    coach.allow('workout_templates');
+    const all = await sent(page);
+    await page.route('**/rest/v1/workout_templates**', (route) => (route.request().method() === 'DELETE'
+      ? route.fulfill({ status: 500, headers: { 'access-control-allow-origin': '*' }, contentType: 'application/json', body: '{"message":"boom"}' })
+      : route.fallback()));
+    await page.goto('/coach/templates');
+    await open(page, 'Riya full body');
+    if (table === 'Share') await share(page);
+    if (table === 'Save') { await firstName(page).fill('Hack squat'); await save(page); }
+    if (table === 'Delete') await removeTemplate(page, 'Riya full body');
+    await expect(page.getByText('boom').first()).toBeVisible();
+    expect(all.map((w) => w.method)).toEqual(['DELETE']);
+  });
+}
+
+// --- the editor's small points ----------------------------------------------------------------------------
+test('Sets takes “2-3” on a phone’s keyboard, and sharing names the category too', async ({ page }) => {
+  await page.goto('/coach/templates');
+  await open(page, 'Riya full body');
+  await expect(page.getByRole('textbox', { name: 'Sets' }).first()).not.toHaveAttribute('inputmode', /.*/);
+  await page.getByRole('button', { name: 'Share a copy with all coaches' }).click();
+  const dialog = page.getByRole('alertdialog');
+  await expect(dialog).toContainText('Clients on this level, type, category and number of days');
+  await expect(dialog).toContainText('the same name, level, type, category and number of days is replaced');
+});
+
+test('a template that is gone leaves the list too', async ({ page }) => {
+  await page.goto('/coach/templates');
+  await expect(item(page, 'Riya full body')).toBeVisible();
+  coach.tables.workout_templates = coach.tables.workout_templates.filter((r) => r.template_name !== 'Riya full body');   // deleted elsewhere
+  await open(page, 'Riya full body');
+  await expect(page.getByText('This template isn\'t there any more.', { exact: false })).toBeVisible();
+  await expect(item(page, 'Riya full body')).toHaveCount(0);
+});
+
+test('a new template with the name and choice of one that is gone opens empty, ready to edit', async ({ page }) => {
+  coach.tables.workout_templates = [...coach.tables.workout_templates, ...[1, 2].map((n): Row => ({
+    id: `gone-${n}`, coach_id: COACH_ID, template_name: 'Two day plan', level: 'Beginner', workout_type: 'GYM_WORKOUT', sub_category: null, days_per_week: 2, day_number: n,
+    focus: 'Old focus', exercises: '[]', created_at: '2026-01-01T00:00:00Z',
+  }))];
+  await page.goto('/coach/templates');
+  await expect(item(page, 'Two day plan')).toBeVisible();
+  coach.tables.workout_templates = coach.tables.workout_templates.filter((r) => r.template_name !== 'Two day plan');   // deleted elsewhere
+  await open(page, 'Two day plan');
+  await expect(page.getByText('This template isn\'t there any more.', { exact: false })).toBeVisible();
+  await newTemplate(page, 'Two day plan', '2');
+  await expect(editor(page, 'Two day plan')).toContainText('Not saved yet');
+  await expect(day(page, 1)).toContainText('No exercises yet');
+  await expect(day(page, 2)).toBeVisible();
+  await expect(saveButton(page)).toBeEnabled();
+  await expect(page.getByRole('status', { name: 'Loading the template' })).toHaveCount(0);
+});
+
+test('a day saved twice in one template: the editor and Assign take the newer row, as the Training tab does', async ({ page }) => {
+  coach.allow('workout_plans', 'users');
+  const first = own('Riya full body')[0];
+  // Saved later, and its id is the lower one.
+  coach.tables.workout_templates = [...coach.tables.workout_templates, { ...first, id: '00000000-0000-4000-0000-000000000001', focus: 'Saved later', created_at: '2026-12-01T09:00:00+00:00' }];
+  await page.goto('/coach/templates');
+  await open(page, 'Riya full body');
+  await expect(day(page, 1)).toContainText('Saved later');
+  await assign(page, 'Priya Nair');
+  await toasted(page, 'Assigned to 1 client');
+  expect((coach.writes.find((w) => w.table === 'workout_plans' && w.method === 'POST')!.body as Row[])[0].focus).toBe('Saved later');
+});
+
+test('a copy under a name already taken for this choice writes nothing and says so', async ({ page }) => {
+  coach.allow('workout_templates');
+  addShared();
+  await page.goto('/coach/templates');
+  await showShared(page);
+  await open(page, 'Gym starter');
+  await copy(page, 'Gym starter (Copy)');
+  await toasted(page, 'Copied to your templates');
+  await showShared(page);
+  await open(page, 'Gym starter');
+  const written = coach.writes.length;
+  await copy(page, 'Gym starter (Copy)');
+  await expect(page.getByText('You already have a template called “Gym starter (Copy)” for this choice. Choose another name.', { exact: true })).toBeVisible();
+  await expect(page.getByRole('dialog').getByRole('textbox', { name: 'Template name' })).toHaveValue('Gym starter (Copy)');
+  expect(coach.writes).toHaveLength(written);
+});
+
+test('what is typed while a save is on its way stays, and stays unsaved', async ({ page }) => {
+  coach.allow('workout_templates');
+  let release = () => {};
+  const held = new Promise<void>((resolve) => { release = resolve; });
+  await page.route('**/rest/v1/workout_templates**', async (route) => { if (route.request().method() === 'POST') await held; await route.fallback(); });
+  await page.goto('/coach/templates');
+  await open(page, 'Riya full body');
+  await firstName(page).fill('Hack squat');
+  await save(page);
+  await expect(page.getByRole('button', { name: 'Saving…' })).toBeVisible();
+  await firstName(page).fill('Front squat');
+  const reread = page.waitForResponse((r) => r.request().method() === 'GET' && daysRead(new URL(r.url())));
+  release();
+  await toasted(page, 'Template saved');
+  await reread;
+  await page.waitForTimeout(300);
+  await expect(firstName(page)).toHaveValue('Front squat');
+  await expect(editor(page, 'Riya full body')).toContainText('Unsaved changes');
+  await expect(saveButton(page)).toBeEnabled();
+  await save(page);
+  await expect(editor(page, 'Riya full body')).not.toContainText('Unsaved changes');
+  expect(JSON.parse((coach.writes.at(-1)!.body as Row[])[0].exercises as string)[0].name).toBe('Front squat');
+});
+
+for (const who of ['a coach with the permission', 'an admin'] as const) {
+  test(`${who} saves and deletes a shared template as a shared one`, async ({ page }) => {
+    coach.allow('workout_templates');
+    addShared();
+    if (who === 'an admin') await page.addInitScript((id) => {
+      const stored = JSON.parse(localStorage.getItem('sb-preview-auth-token')!);
+      stored.user = { ...stored.user, id, app_metadata: { ...stored.user.app_metadata, role: 'admin' }, user_metadata: { ...stored.user.user_metadata, role: 'admin' } };
+      localStorage.setItem('sb-preview-auth-token', JSON.stringify(stored));
+    }, ADMIN_ID);
+    const all = await sent(page);
+    await page.goto('/coach/templates');
+    await showShared(page);
+    await open(page, 'Gym starter');
+    const where = { level: 'eq.Beginner', workout_type: 'eq.GYM_WORKOUT', days_per_week: 'eq.2', sub_category: 'is.null', coach_id: 'is.null', template_name: 'eq.Gym starter' };
+    const before = own('Gym starter');
+    await firstName(page).fill('Hack squat');
+    await save(page);
+    await expect.poll(() => all.length).toBe(2);
+    await toasted(page, 'Template saved');
+    const [first] = exercises(before[0]);
+    expect(all).toEqual([
+      { method: 'DELETE', table: 'workout_templates', where, body: null },
+      { method: 'POST', table: 'workout_templates', where: {}, body: [rowOf(before[0], { exercises: JSON.stringify([{ ...first, name: 'Hack squat' }]) }), rowOf(before[1])] },
+    ]);
+    await removeTemplate(page, 'Gym starter');
+    await expect.poll(() => all.length).toBe(3);
+    expect(all[2]).toEqual({ method: 'DELETE', table: 'workout_templates', where, body: null });
+  });
+}
 
 // --- the list ---------------------------------------------------------------------------------------------
 const toasted = (page: Page, text: string) => expect(page.getByText(text, { exact: true }).first()).toBeVisible();

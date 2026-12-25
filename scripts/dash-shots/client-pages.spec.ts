@@ -193,6 +193,19 @@ test('Cancel puts the form back and sends nothing; a later save writes only what
   expect(JSON.stringify(coach.writes)).not.toMatch(/Sesame|Nepal/);
 });
 
+test('Cancel after a save that failed reads the profile again, and focus is back on Edit', async ({ page }) => {
+  coach.allow('users', 'onboarding_questionnaire');
+  await page.route('**/rest/v1/users?*', (route) => (route.request().method() === 'PATCH' ? route.abort('failed') : route.fallback()));
+  await page.goto(`/clients/${ASHA_ID}/profile`);
+  await page.getByTestId('button-edit-profile').click();
+  await page.getByLabel('Country').fill('Nepal');
+  await page.getByTestId('button-edit-profile').click();
+  await expect(notices(page)).toContainText('Could not finish saving');
+  await page.getByRole('button', { name: 'Cancel' }).click();
+  await expect(page.getByTestId('button-edit-profile')).toHaveText('Edit profile');
+  await expect(page.getByTestId('button-edit-profile')).toBeFocused();
+});
+
 test('what isn’t filled in says so: no allergies is not “none reported”', async ({ page }) => {
   setUser(PRIYA_ID, { profile_data: {}, country: null, phone_number: null, package_start_date: null, package_duration: null });
   coach.tables.onboarding_questionnaire = coach.tables.onboarding_questionnaire.map((r) => (r.user_id === PRIYA_ID ? { ...r, answers: '{}' } : r));
@@ -289,6 +302,27 @@ test('Cancel after a save that failed half way reads the profile again and write
   await expect(page.getByTestId('button-edit-profile')).toHaveText('Edit profile');
   expect(coach.writes).toHaveLength(written);
 });
+
+for (const elsewhere of [false, true]) {
+  test(`Cancel that reads the profile again: ${elsewhere ? 'focus moved meanwhile stays where it is' : 'the focus comes back to Edit'}`, async ({ page }) => {
+    await failAssessment(page);
+    coach.allow('users', 'onboarding_questionnaire');
+    await page.goto(`/clients/${PRIYA_ID}/profile`);
+    await page.getByTestId('button-edit-profile').click();
+    await page.getByTestId('input-allergies').fill('Paneer');
+    await page.getByTestId('button-edit-profile').click();
+    await expect(notices(page)).toContainText('Your edits are still here.');
+    let release = () => {};
+    const held = new Promise<void>((resolve) => { release = resolve; });
+    await page.route(/\/rest\/v1\/onboarding_questionnaire\?select=answers/, async (route) => { await held; await route.fallback(); });
+    await page.getByRole('button', { name: 'Cancel' }).click();
+    await expect(page.getByRole('status', { name: 'Loading profile' })).toBeVisible();
+    if (elsewhere) await clientsLink(page).focus();
+    release();
+    await expect(page.getByTestId('button-edit-profile')).toBeVisible();
+    await expect(elsewhere ? clientsLink(page) : page.getByTestId('button-edit-profile')).toBeFocused();
+  });
+}
 
 test('what the medical-conditions link opened is not carried to the next client', async ({ page }) => {
   answer(PRIYA_ID, { q62: 'Underactive thyroid' });

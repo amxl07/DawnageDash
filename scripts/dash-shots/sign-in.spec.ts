@@ -63,6 +63,16 @@ async function fillAccount(page: Page, secret = 'secret-123') {
 const ACCOUNT = { full_name: 'Nisha Pillai', phone_number: '+919800000000', country: 'India' };
 
 test.describe('signing in', () => {
+  test('Enter in the password field signs in once', async ({ page }) => {
+    const fake = await start(page);
+    await page.goto('/login');
+    await email(page).fill(EMAIL);
+    await password(page).fill('secret-123');
+    await password(page).press('Enter');
+    await expect(page).toHaveURL(/\/coach\/today$/);
+    expect(sent(fake, 'token')).toHaveLength(1);
+  });
+
   test('a coach gets to Today, sending the address and password', async ({ page }) => {
     const fake = await start(page);
     await page.goto('/login');
@@ -205,6 +215,36 @@ test.describe('creating an account', () => {
     await expect(signIn(page)).toBeVisible();
   });
 
+  test('a double click on Continue or Back presses one button, not also the one that takes its place', async ({ page }) => {
+    const fake = await start(page);
+    await open(page);
+    await fillAboutYou(page);
+    await fillAccount(page);   // filled, so a second press on "Create my account" would send
+    const back = page.getByRole('button', { name: 'Back', exact: true });
+    await back.click();
+    await proceed(page).dblclick();
+    await expect(heading(page, 'Secure your account')).toBeVisible();
+    await expect(create(page)).toBeEnabled();
+    expect(sent(fake, 'signup')).toEqual([]);
+    await back.dblclick();
+    await expect(heading(page, 'Let\'s get started')).toBeVisible();
+    await page.waitForTimeout(300);
+    await expect(heading(page, 'Let\'s get started')).toBeVisible();
+  });
+
+  test('Enter in the first step sends nothing', async ({ page }) => {
+    const fake = await start(page);
+    await open(page);
+    await page.getByLabel('Full name').fill('Nisha Pillai');
+    await chooseCountry(page, 'India');
+    await page.getByLabel('WhatsApp number').fill('98000 00000');
+    await page.getByLabel('WhatsApp number').press('Enter');
+    await page.getByLabel('Full name').press('Enter');
+    await page.waitForTimeout(300);
+    await expect(heading(page, 'Let\'s get started')).toBeVisible();
+    expect(fake.auth.filter((c) => c.method === 'POST')).toEqual([]);
+  });
+
   test('a refusal from auth is shown as it is', async ({ page }) => {
     await start(page);
     await refuse(page, 'signup', 422, 'User already registered');
@@ -242,11 +282,12 @@ test.describe('a forgotten password', () => {
 
   test('a failure is shown, and Back leaves without sending', async ({ page }) => {
     const fake = await start(page);
-    await refuse(page, 'recover', 429, 'Email rate limit exceeded');
     await open(page);
+    await email(page).fill(EMAIL);
     await backToSignIn(page).click();
     await expect(signIn(page)).toBeVisible();
     expect(sent(fake, 'recover')).toEqual([]);
+    await refuse(page, 'recover', 429, 'Email rate limit exceeded');
     await page.getByRole('button', { name: /Forgot/ }).click();
     await email(page).fill(EMAIL);
     await send(page).click();
@@ -440,6 +481,8 @@ test.describe('on a phone, and for screen readers and password managers', () => 
     await tall(page, back, page.getByRole('button', { name: 'Send reset link', exact: true }));
     await email(page).fill(EMAIL);
     await page.getByRole('button', { name: 'Send reset link', exact: true }).click();
+    // The confirmation, not the form on its way out: that one's button is gone while it is being measured.
+    await expect(heading(page, 'Check your email')).toBeVisible();
     await tall(page, back);
     await page.goto(recoveryPath('coach'));
     await expect(page.locator('#new-password')).toHaveAttribute('autocomplete', 'new-password');

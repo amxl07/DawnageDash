@@ -14,6 +14,7 @@ import { supabase } from "@/lib/supabase";
 import { useAuth } from "@/contexts/AuthContext";
 import { Loader2, Copy, Search, Users } from "lucide-react";
 import { Input } from "@/components/ui/input";
+import { Skeleton } from "@/components/ui/skeleton";
 
 interface CopyPlanToClientDialogProps {
     open: boolean;
@@ -43,7 +44,7 @@ export function CopyPlanToClientDialog({
     const [isCopying, setIsCopying] = useState(false);
 
     // Fetch coach's assigned clients
-    const { data: clients, isLoading } = useQuery({
+    const { data: clients, isError, isFetching, fetchStatus, refetch } = useQuery({
         queryKey: ['coachClients', user?.id],
         queryFn: async () => {
             const { data, error } = await supabase
@@ -137,10 +138,18 @@ export function CopyPlanToClientDialog({
                         />
                     </div>
 
-                    {isLoading ? (
-                        <div className="flex items-center justify-center py-8">
-                            <Loader2 className="w-6 h-6 animate-spin text-muted-foreground" />
-                        </div>
+                    {!clients ? (
+                        isError && !isFetching ? (
+                            <div role="alert" className="flex flex-wrap items-center gap-3 py-2 text-sm text-danger">
+                                Couldn't load your clients.
+                                <Button size="sm" variant="outline" className="max-sm:min-h-11" onClick={() => void refetch()}>Retry</Button>
+                            </div>
+                        ) : (
+                            <div role="status" aria-label="Loading clients" className="space-y-2">
+                                {fetchStatus === "paused" ? <p className="text-sm text-muted-foreground">Waiting for a connection.</p> : null}
+                                {[0, 1, 2].map((i) => <Skeleton key={i} className="h-14 rounded-lg bg-secondary" />)}
+                            </div>
+                        )
                     ) : filteredClients.length === 0 ? (
                         <div className="flex flex-col items-center justify-center py-8 text-center">
                             <Users className="w-8 h-8 text-muted-foreground mb-2" />

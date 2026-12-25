@@ -1,6 +1,7 @@
 import { userRole } from "@/lib/utils";
-import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
+import { useQuery, useMutation, useQueryClient, type QueryClient } from "@tanstack/react-query";
 import { supabase } from "@/lib/supabase";
+import { pickTemplate } from '@/lib/workout-templates';
 import { whileGoing } from "@/lib/work-going";
 import { useAuth } from "@/contexts/AuthContext";
 import type { Level } from "@/lib/workout-constants";
@@ -201,17 +202,8 @@ export function useWorkoutTemplateDetail(key: WorkoutHierarchyKey | null) {
       const { data, error } = await query.order('day_number', { ascending: true });
       if (error) throw error;
 
-      // Deduplicate by day_number (keep latest)
-      const seen = new Map<number, any>();
-      for (const row of data || []) {
-        const existing = seen.get(row.day_number);
-        if (!existing || row.id > existing.id) {
-          seen.set(row.day_number, row);
-        }
-      }
-
-      return Array.from(seen.values())
-        .sort((a, b) => a.day_number - b.day_number)
+      // One row per day, as the Training tab picks them.
+      return pickTemplate<any>(data || []).days
         .map(plan => {
           const exercises = plan.exercises ? JSON.parse(plan.exercises) : [];
           return {
@@ -227,6 +219,13 @@ export function useWorkoutTemplateDetail(key: WorkoutHierarchyKey | null) {
     },
     enabled: !!key,
   });
+}
+
+/** After a change to a template. The Training tab keeps the days a template offers under 'workoutPlans'. */
+function refreshTemplates(queryClient: QueryClient) {
+  queryClient.invalidateQueries({ queryKey: ['workoutTemplateList'] });
+  queryClient.invalidateQueries({ queryKey: ['workoutTemplateDetail'] });
+  queryClient.invalidateQueries({ queryKey: ['workoutPlans'] });
 }
 
 export function useSaveWorkoutTemplate() {
@@ -271,10 +270,7 @@ export function useSaveWorkoutTemplate() {
       const { error: insError } = await supabase.from('workout_templates').insert(rows);
       if (insError) throw insError;
     },
-    onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ['workoutTemplateList'] });
-      queryClient.invalidateQueries({ queryKey: ['workoutTemplateDetail'] });
-    },
+    onSuccess: () => refreshTemplates(queryClient),
   });
 }
 
@@ -303,10 +299,7 @@ export function useDeleteWorkoutTemplate() {
       const { error } = await query;
       if (error) throw error;
     },
-    onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ['workoutTemplateList'] });
-      queryClient.invalidateQueries({ queryKey: ['workoutTemplateDetail'] });
-    },
+    onSuccess: () => refreshTemplates(queryClient),
   });
 }
 
@@ -423,15 +416,13 @@ export function usePushWorkoutToGlobal() {
 
       delQuery = addTemplateNameFilter(delQuery, key.templateName);
 
-      await delQuery;
+      const { error: delError } = await delQuery;
+      if (delError) throw delError;
 
       const { error: insError } = await supabase.from('workout_templates').insert(globalRows);
       if (insError) throw insError;
     },
-    onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ['workoutTemplateList'] });
-      queryClient.invalidateQueries({ queryKey: ['workoutTemplateDetail'] });
-    },
+    onSuccess: () => refreshTemplates(queryClient),
   });
 }
 
@@ -470,6 +461,19 @@ export function useCloneWorkoutToMine() {
       if (fetchError) throw fetchError;
       if (!data || data.length === 0) throw new Error('No template data found to clone');
 
+      // Rows added under a name that is taken would double that template.
+      let taken = supabase
+        .from('workout_templates')
+        .select('id')
+        .eq('coach_id', targetCoachId)
+        .eq('level', sourceKey.level)
+        .eq('workout_type', sourceKey.workoutType)
+        .eq('days_per_week', sourceKey.daysPerWeek);
+      taken = addTemplateNameFilter(addSubCategoryFilter(taken, sourceKey.subCategory), newName);
+      const { data: there, error: takenError } = await taken.limit(1);
+      if (takenError) throw takenError;
+      if (there?.length) throw new Error(`You already have a template called “${newName}” for this choice. Choose another name.`);
+
       // Insert as personal template with new name
       const clonedRows = data.map(({ id, coach_id, created_at, updated_at, template_name, ...rest }) => ({
         ...rest,
@@ -489,10 +493,7 @@ export function useCloneWorkoutToMine() {
         templateName: newName,
       } as WorkoutHierarchyKey;
     },
-    onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ['workoutTemplateList'] });
-      queryClient.invalidateQueries({ queryKey: ['workoutTemplateDetail'] });
-    },
+    onSuccess: () => refreshTemplates(queryClient),
   });
 }
 

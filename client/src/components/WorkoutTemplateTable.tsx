@@ -1,4 +1,5 @@
 import { useEffect, useId, useRef, useState } from "react";
+import { useQueryClient } from "@tanstack/react-query";
 import { ArrowLeft, GripVertical, Plus, Trash2 } from "lucide-react";
 import {
   DndContext, closestCenter, KeyboardSensor, PointerSensor,
@@ -70,9 +71,17 @@ export function WorkoutTemplateTable({ templateKey, isNew, canEdit, scope, coach
 
   // Only a read that is up to date fills the editor: a copy kept from before a save, waiting to be read again, could be saved over the newer one.
   const applied = useRef<DayPlan[]>();
+  // What is on screen and not saved is never replaced by a read.
+  const unsaved = useRef(hasChanges);
+  unsaved.current = hasChanges;
+  const latest = useRef(days);
+  latest.current = days;
   useEffect(() => {
-    if (!data || isStale || applied.current === data) return;
+    if (!data || isStale) return;
+    // A read is used once. The exception: "New template" with the name and choice of the one open, which has gone, starts it empty.
+    if (applied.current === data && !(isNew && data.length === 0)) return;
     applied.current = data;
+    if (unsaved.current) return;
     if (data.length > 0) {
       setDays(data.map((d) => ({ ...d, exercises: d.exercises.map((ex, i) => ({ ...ex, id: ex.id || `ex-${d.dayNumber}-${i}-${Date.now()}` })) })));
       setOpenDays((open) => open ?? [String(data[0].dayNumber)]);
@@ -86,6 +95,11 @@ export function WorkoutTemplateTable({ templateKey, isNew, canEdit, scope, coach
 
   const gone = !isNew && !saved && !isStale && data?.length === 0;
   const ready = days !== null && !gone;
+  const queryClient = useQueryClient();
+  // Someone else deleted it: the list still has it.
+  useEffect(() => {
+    if (gone) void queryClient.invalidateQueries({ queryKey: ["workoutTemplateList"] });
+  }, [gone, queryClient]);
   const stored = saved || (data?.length ?? 0) > 0;
 
   const title = templateTitle(templateKey);
@@ -124,10 +138,11 @@ export function WorkoutTemplateTable({ templateKey, isNew, canEdit, scope, coach
 
   const handleSave = async () => {
     if (!days) return;
+    const sent = days;
     try {
-      await saveTemplate.mutateAsync({ key: templateKey, days });
+      await saveTemplate.mutateAsync({ key: templateKey, days: sent });
       setSaved(true);
-      setHasChanges(false);
+      if (latest.current === sent) setHasChanges(false);   // what was typed meanwhile is still to be saved
       toast({ title: "Template saved" });
     } catch (err) {
       failed("Couldn't save the template")(err);
@@ -366,10 +381,10 @@ interface SortableExerciseProps {
 function SortableExercise({ id, exercise, number, onUpdate, onRemove }: SortableExerciseProps) {
   const { attributes, listeners, setNodeRef, transform, transition, isDragging } = useSortable({ id: exercise.id });
   const name = exercise.name || `exercise ${number}`;
-  const field = (key: keyof Exercise, label: string, props: { placeholder?: string; inputMode?: "numeric"; className?: string } = {}) => (
+  const field = (key: keyof Exercise, label: string, props: { placeholder?: string; className?: string } = {}) => (
     <div className={props.className ?? "space-y-1"}>
       <Label htmlFor={`${id}-${key}`} className="text-xs text-muted-foreground">{label}</Label>
-      <Input id={`${id}-${key}`} value={exercise[key] ?? ""} onChange={(e) => onUpdate(key, e.target.value)} placeholder={props.placeholder} inputMode={props.inputMode} className="bg-card" />
+      <Input id={`${id}-${key}`} value={exercise[key] ?? ""} onChange={(e) => onUpdate(key, e.target.value)} placeholder={props.placeholder} className="bg-card" />
     </div>
   );
   return (
@@ -397,7 +412,7 @@ function SortableExercise({ id, exercise, number, onUpdate, onRemove }: Sortable
         <div className="space-y-2">
           <div className="grid grid-cols-2 gap-2 md:grid-cols-4">
             {field("name", "Exercise name", { className: "col-span-2 space-y-1" })}
-            {field("sets", "Sets", { placeholder: "3", inputMode: "numeric" })}
+            {field("sets", "Sets", { placeholder: "3" })}
             {field("reps", "Reps", { placeholder: "10-12" })}
           </div>
           {field("videoLink", "Video link", { placeholder: "YouTube address" })}

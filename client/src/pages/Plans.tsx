@@ -30,10 +30,11 @@ import {
   WORKOUT_HIERARCHY, BEGINNER_GYM_DAYS,
   WORKOUT_TYPE_LABELS, SUB_CATEGORY_LABELS,
 } from "@/lib/workout-constants";
+import { pickTemplate, templateLine } from "@/lib/workout-templates";
 
 
 
-// Deduplicate rows by day_number, keeping the most recent entry (last by id/created_at)
+// The client's own rows: one per day_number, the one with the higher id
 function deduplicateByDayNumber(rows: any[]): any[] {
   const seen = new Map<number, any>();
   for (const row of rows) {
@@ -210,6 +211,27 @@ export default function Plans({ section }: { section?: 'training' } = {}) {
       const { data: userPlans, error: userError } = await userQuery.order('day_number', { ascending: true });
       if (userError) throw userError;
 
+      // A template's days, with the words that say which template it is.
+      const templateDays = (rows: any[], shared: boolean, idPrefix: string) => {
+        const pick = pickTemplate(rows);
+        const from = templateLine(pick, shared);
+        return pick.days.map(plan => {
+          const exercises = plan.exercises ? JSON.parse(plan.exercises) : [];
+          const exercisesWithIds = exercises.map((ex: any, idx: number) => ({
+            ...ex,
+            id: ex.id || `${idPrefix}-${plan.id}-${idx}`
+          }));
+          return {
+            id: plan.id,
+            dayNumber: plan.day_number,
+            focus: plan.focus || '',
+            exercises: exercisesWithIds,
+            isTemplate: true,
+            from,
+          };
+        });
+      };
+
       // If user has custom plans, return those (deduplicated by day_number)
       if (userPlans && userPlans.length > 0) {
         const deduped = deduplicateByDayNumber(userPlans);
@@ -225,6 +247,7 @@ export default function Plans({ section }: { section?: 'training' } = {}) {
             focus: plan.focus || '',
             exercises: exercisesWithIds,
             isTemplate: false,
+            from: undefined,
           };
         });
       }
@@ -248,23 +271,7 @@ export default function Plans({ section }: { section?: 'training' } = {}) {
         const { data: coachTemplates, error: coachError } = await coachQuery.order('day_number', { ascending: true });
         if (coachError) throw coachError;
 
-        if (coachTemplates && coachTemplates.length > 0) {
-          const dedupedCoach = deduplicateByDayNumber(coachTemplates);
-          return dedupedCoach.map(plan => {
-            const exercises = plan.exercises ? JSON.parse(plan.exercises) : [];
-            const exercisesWithIds = exercises.map((ex: any, idx: number) => ({
-              ...ex,
-              id: ex.id || `coach-tpl-ex-${plan.id}-${idx}`
-            }));
-            return {
-              id: plan.id,
-              dayNumber: plan.day_number,
-              focus: plan.focus || '',
-              exercises: exercisesWithIds,
-              isTemplate: true,
-            };
-          });
-        }
+        if (coachTemplates && coachTemplates.length > 0) return templateDays(coachTemplates, false, 'coach-tpl-ex');
       }
 
       // Third: Fall back to global templates
@@ -285,22 +292,7 @@ export default function Plans({ section }: { section?: 'training' } = {}) {
       const { data: templates, error: templateError } = await templateQuery.order('day_number', { ascending: true });
       if (templateError) throw templateError;
 
-      // Deduplicate templates by day_number as well
-      const dedupedTemplates = deduplicateByDayNumber(templates || []);
-      return dedupedTemplates.map(plan => {
-        const exercises = plan.exercises ? JSON.parse(plan.exercises) : [];
-        const exercisesWithIds = exercises.map((ex: any, idx: number) => ({
-          ...ex,
-          id: ex.id || `tpl-ex-${plan.id}-${idx}`
-        }));
-        return {
-          id: plan.id,
-          dayNumber: plan.day_number,
-          focus: plan.focus || '',
-          exercises: exercisesWithIds,
-          isTemplate: true,
-        };
-      });
+      return templateDays(templates || [], true, 'tpl-ex');
     },
     enabled: !!targetUserId && isSelectionComplete,
   });
@@ -424,17 +416,20 @@ export default function Plans({ section }: { section?: 'training' } = {}) {
         } else {
           deleteQuery = deleteQuery.is('sub_category', null);
         }
-        await deleteQuery;
-
-        const { error: insertError } = await supabase
+        // Nothing is inserted beside days that are still there: they would be there twice.
+        const { error: deleteError } = await deleteQuery;
+        const { error: insertError } = deleteError ? { error: deleteError } : await supabase
           .from('workout_plans')
           .insert(rows);
 
-        if (insertError) throw insertError;
-
-        queryClient.invalidateQueries({ queryKey: ['workoutPlans'] });
-        queryClient.invalidateQueries({ queryKey: ['userProfile'] }); // Refresh profile to confirm active logic
+        // The profile isn't read again, so "Confirm plan" stays.
+        if (insertError) throw new Error("The days weren't saved. Press Confirm plan again.");
       }
+
+      // The days are read again only when a template was copied. The client's own rows are as they were, and reading them again
+      // would replace what is typed and not yet saved.
+      if (isTemplate) queryClient.invalidateQueries({ queryKey: ['workoutPlans'] });
+      queryClient.invalidateQueries({ queryKey: ['userProfile'] }); // what the client follows now
 
       toast({
         title: "Plan confirmed",
@@ -523,7 +518,6 @@ export default function Plans({ section }: { section?: 'training' } = {}) {
         description: `Plan copied to ${targetClientIds.length} client${targetClientIds.length > 1 ? 's' : ''} successfully.`,
       });
 
-      queryClient.invalidateQueries({ queryKey: ['workoutPlans'] });
     } catch (error: any) {
       toast({
         title: "Error",
@@ -531,6 +525,10 @@ export default function Plans({ section }: { section?: 'training' } = {}) {
         variant: "destructive",
       });
       throw error; // Re-throw so dialog knows it failed
+    } finally {
+      // Some may be written even when one failed.
+      queryClient.invalidateQueries({ queryKey: ['workoutPlans'] });
+      queryClient.invalidateQueries({ queryKey: ['userProfile'] }); // what the others follow now
     }
   });
 
@@ -568,6 +566,9 @@ export default function Plans({ section }: { section?: 'training' } = {}) {
         variant: "destructive",
       });
       throw error;
+    } finally {
+      // An old note of theirs, kept from before, could be saved over the copy. Some may be written even when one failed.
+      void queryClient.invalidateQueries({ queryKey: ['trainingNote'] });
     }
   });
 
@@ -654,8 +655,13 @@ export default function Plans({ section }: { section?: 'training' } = {}) {
         ) : !workoutPlans ? (
           <CardSkeleton label="Loading the training plan" lines={5} />
         ) : (
-          // EditableWorkoutPlan now uses AuthContext internally for user ID
+          <>
+          {/* Which template these days are: for the coach and the admin, not on a client's own page. */}
+          {(isCoach || isAdmin) && workoutPlans[0]?.from ? <p className="text-sm text-muted-foreground">{workoutPlans[0].from}</p> : null}
+          {/* EditableWorkoutPlan now uses AuthContext internally for user ID */}
           <EditableWorkoutPlan
+            // Another client or choice starts a new editor, so that typed days can't be saved under it.
+            key={[targetUserId, level, workoutType, subCategory, daysPerWeek].join('|')}
             initialPlan={workoutPlans.length > 0 ? workoutPlans : defaultWorkoutPlan}
             level={level}
             workoutType={workoutType as WorkoutType}
@@ -666,6 +672,7 @@ export default function Plans({ section }: { section?: 'training' } = {}) {
               queryClient.invalidateQueries({ queryKey: ['workoutPlans'] });
             }}
           />
+          </>
         )}
       </>
     );

@@ -67,7 +67,11 @@ export default function Login() {
     setResetEmailSent(false);
   }, [isSignUp]);
 
-  const handleNextStep = () => {
+  // The second click of a double click lands on the button that has just taken this one's place. Enter is a click of 0.
+  const secondClick = (e: React.MouseEvent) => e.detail > 1;
+
+  const handleNextStep = (e: React.MouseEvent) => {
+    if (secondClick(e)) return;
     // Validate Step 1
     if (!fullName.trim()) {
       toast({ title: "Name required", description: "Please enter your full name", variant: "destructive" });
@@ -84,8 +88,8 @@ export default function Login() {
     setStep(2);
   };
 
-  const handleBack = () => {
-    setStep(1);
+  const handleBack = (e: React.MouseEvent) => {
+    if (!secondClick(e)) setStep(1);
   };
 
   const handleForgotPassword = async (e: React.FormEvent) => {
@@ -472,6 +476,7 @@ export default function Login() {
                 type="submit"
                 size="lg"
                 className="min-w-0 flex-1"
+                onClick={(e) => { if (isSignUp && secondClick(e)) e.preventDefault(); }}
                 disabled={isLoading || (isSignUp && password !== confirmPassword)}
               >
                 {isLoading ? (

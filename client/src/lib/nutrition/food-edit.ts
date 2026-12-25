@@ -1,7 +1,7 @@
 // The "Edit food" form: filled from a food, checked, and turned into the columns that changed. Pure; relative imports only.
-import { emptyCustomFood, type CustomFoodForm } from './custom-food';
+import { emptyCustomFood, labelError, type CustomFoodForm } from './custom-food';
 import { checkFood } from './food-checks';
-import { baseAmount, foodRowOf, verifyBlock, type CheckedList } from './food-page';
+import { foodRowOf, verifyBlock, type CheckedList } from './food-page';
 import { readNumber } from './numbers';
 import type { Food, FoodNumber, FoodPortion } from './types';
 import { isMassUnit } from './units';
@@ -57,19 +57,6 @@ export function editForm(food: Food): FoodEditForm {
 /** The columns have two decimals. */
 const hundredth = (v: number) => Math.round(v * 100) / 100;
 const above0 = (value: string): number | null => { const n = readNumber(value); return n !== null && n > 0 ? n : null; };
-/** Why "g", "ml" or the base unit itself can't be the name of a unit, in words that are true for the food. */
-function labelError(label: string, servingUnit: string): string | null {
-  const l = label.toLowerCase();
-  const base = servingUnit.toLowerCase();
-  const household = 'Name a household unit.';
-  if (l === base) return `${l === 'g' ? 'Grams are' : l === 'ml' ? 'ml is' : `“${label}” is`} already there. ${household}`;
-  if (l !== 'g' && l !== 'ml') return null;
-  const is = isMassUnit(servingUnit)
-    ? `measured in ${base === 'g' ? 'grams' : base}`
-    : `counted in ${baseAmount(2, servingUnit).replace(/^2 /, '')}`;
-  return `This food is ${is}, not ${l === 'g' ? 'grams' : 'ml'}. ${household}`;
-}
-
 /**
  * The units editor's rows as portions. A weight is typed only for a counted food: in grams it is the amount, and in ml none
  * is offered, so there it follows the amount once that changes and is otherwise left as it was.

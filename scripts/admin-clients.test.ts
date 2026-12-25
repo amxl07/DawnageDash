@@ -11,8 +11,8 @@ test('clients without a coach come first, each group keeping its order', () => {
   assert.deepEqual(withCoach.map((r) => r.client.id), ['a', 'c']);
 });
 
-test('status: no coach, quiet after more than 14 days or with nothing, else active', () => {
-  assert.equal(clientStatus(null, '2026-12-19', NOW).label, 'No coach');
+test('status: unassigned, quiet after more than 14 days or with nothing, else active', () => {
+  assert.equal(clientStatus(null, '2026-12-19', NOW).label, 'Unassigned');
   assert.equal(clientStatus('x', '2026-12-05', NOW).label, 'Active');
   assert.equal(clientStatus('x', '2026-12-04', NOW).label, 'Quiet for 14 days');
   assert.equal(clientStatus('x', null, NOW).label, 'Quiet for 14 days');
@@ -24,7 +24,7 @@ test('without any check-in, someone who joined 14 days ago or less is not “qui
   assert.deepEqual(clientStatus('x', null, NOW, '2026-12-04T01:00:00'), { tone: 'warning', label: 'Quiet for 14 days' });
   assert.equal(clientStatus('x', null, NOW, null).label, 'Quiet for 14 days');
   assert.equal(clientStatus('x', '2026-12-04', NOW, '2026-12-18T09:00:00').label, 'Quiet for 14 days');
-  assert.equal(clientStatus(null, null, NOW, '2026-12-18T09:00:00').label, 'No coach');
+  assert.equal(clientStatus(null, null, NOW, '2026-12-18T09:00:00').label, 'Unassigned');
 });
 
 test('the last check-in is a day in words; only 60 days are read, so none is not “never”', () => {

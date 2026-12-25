@@ -24,7 +24,6 @@ import {
   fetchAllCoaches,
   fetchAllClients,
   fetchCheckInsForClients,
-  fetchWeeklyCheckInsForClients,
   fetchMeasurementsForClients,
   fetchPhotosForClients,
   fetchCoachClientHistory,
@@ -221,14 +220,9 @@ export default function AdminDashboard() {
   const clientIds = useMemo(() => (clientsRead.data || []).map((c: any) => c.id), [clientsRead.data]);
 
   const checkInsQuery = useQuery({
-    queryKey: ["admin-all-checkins", clientIds],
+    // The day is in the key: a tab left open past midnight reads again.
+    queryKey: ["admin-all-checkins", clientIds, today.toDateString()],
     queryFn: () => fetchCheckInsForClients(clientIds),
-    enabled: clientIds.length > 0,
-  });
-
-  const { data: weeklyData } = useQuery({
-    queryKey: ["admin-all-weekly", clientIds],
-    queryFn: () => fetchWeeklyCheckInsForClients(clientIds),
     enabled: clientIds.length > 0,
   });
 
@@ -249,7 +243,6 @@ export default function AdminDashboard() {
   const checkIns: any[] = checkInsQuery.data ?? [];
 
   const checkInsByClient = useMemo(() => groupByField(checkInsQuery.data || [], "user_id"), [checkInsQuery.data]);
-  const weeklyByClient = useMemo(() => groupByField(weeklyData || [], "user_id"), [weeklyData]);
   const measurementsByClient = useMemo(() => groupByField(measurementsData || [], "user_id"), [measurementsData]);
   const photosByClient = useMemo(() => groupByField(photosData || [], "user_id"), [photosData]);
 
@@ -269,7 +262,7 @@ export default function AdminDashboard() {
 
   const coachRates = (): CoachRates[] => coaches
     .map((coach) => {
-      const metrics = calculateCoachMetrics(coach.id, clients, checkInsByClient, weeklyByClient, measurementsByClient, photosByClient);
+      const metrics = calculateCoachMetrics(coach.id, clients, checkInsByClient, {}, measurementsByClient, photosByClient);
       const theirs = clients.filter((c) => c.coach_id === coach.id).flatMap((c) => checkInsByClient[c.id] || []);
       return {
         coachId: coach.id,

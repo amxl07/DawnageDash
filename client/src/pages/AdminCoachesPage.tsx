@@ -468,7 +468,7 @@ export default function AdminCoachesPage() {
 
       <div className="grid grid-cols-2 gap-3 sm:gap-4 lg:grid-cols-4">
         <Tile label="Coaches" reads={[coachesRead]} value={() => coaches!.length} />
-        <Tile label="Clients" reads={[clientsRead]} value={() => clients!.length} caption={() => (unassigned() > 0 ? `${unassigned()} without a coach` : undefined)} />
+        <Tile label="Clients" reads={[clientsRead]} value={() => clients!.length} caption={() => (unassigned() > 0 ? `${unassigned()} unassigned` : undefined)} />
         <Tile
           label="Compliance" reads={activity} value={() => <Rate percent={totals().compliance} />}
           caption={() => (totals().compliance === null ? "No coaches with clients yet" : "Average by coach, last 30 days")}

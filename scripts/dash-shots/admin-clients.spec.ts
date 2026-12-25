@@ -41,9 +41,9 @@ const addWaiting = () => {
 test('clients without a coach come first, each with their facts in words', async ({ page }) => {
   addWaiting();
   await page.goto(PATH);
-  await expect(main(page)).toContainText('15 clients · 1 without a coach');
-  await expect(main(page).getByRole('heading', { level: 2 })).toHaveText(['Without a coach (1)', 'With a coach (14)']);
-  await expect(row(page, 'Waiting Client').getByRole('cell')).toHaveText(['–', 'No package', 'No check-ins in 60 days', 'None in 60 days', 'No coach', 'Open']);
+  await expect(main(page)).toContainText('15 clients · 1 unassigned');
+  await expect(main(page).getByRole('heading', { level: 2 })).toHaveText(['Unassigned (1)', 'With a coach (14)']);
+  await expect(row(page, 'Waiting Client').getByRole('cell')).toHaveText(['–', 'No package', 'No check-ins in 60 days', 'None in 60 days', 'Unassigned', 'Open']);
   await expect(row(page, 'Asha Rao').getByRole('cell')).toHaveText(['Riya Menon', 'Elite', '93%Good', 'Sat 19 Dec', 'Active', 'Open']);
   tables.daily_check_ins = tables.daily_check_ins.filter((c) => String(c.date) < '2026-12-05' || c.user_id !== ASHA_ID);
   await page.reload();
@@ -70,7 +70,7 @@ test('sorting applies inside each section', async ({ page }) => {
   ]);
   await head('Coach').getByRole('button').click();
   await expect(row(page, (await names(page))[0]).getByRole('cell').first()).toHaveText('Dev Patel');
-  await expect(main(page).getByRole('heading', { level: 2 }).first()).toHaveText('Without a coach (1)');
+  await expect(main(page).getByRole('heading', { level: 2 }).first()).toHaveText('Unassigned (1)');
 });
 
 test('search and the two filters, each section only when it has rows', async ({ page }) => {
@@ -82,8 +82,8 @@ test('search and the two filters, each section only when it has rows', async ({ 
   };
   await choose('Coach', 'Dev Patel');
   await expect(main(page).getByRole('heading', { level: 2 })).toHaveText(['With a coach (3)']);
-  await choose('Coach', 'Without a coach');
-  await expect(main(page).getByRole('heading', { level: 2 })).toHaveText(['Without a coach (1)']);
+  await choose('Coach', 'Unassigned');
+  await expect(main(page).getByRole('heading', { level: 2 })).toHaveText(['Unassigned (1)']);
   await choose('Coach', 'All coaches');
   await choose('Package', 'Elite');
   await expect(main(page).getByRole('heading', { level: 2 })).toHaveText(['With a coach (5)']);
@@ -161,7 +161,7 @@ test('both tables fit their box at 1024', async ({ page }) => {
   await page.setViewportSize({ width: 1024, height: 768 });
   await page.goto(PATH);
   await expect(row(page, 'Asha Rao')).toContainText('Active');
-  for (const name of ['Without a coach', 'With a coach']) {
+  for (const name of ['Unassigned', 'With a coach']) {
     expect(await table(page, name).evaluate((t) => t.parentElement!.scrollWidth - t.parentElement!.clientWidth)).toBe(0);
   }
 });

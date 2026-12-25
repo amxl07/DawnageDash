@@ -42,8 +42,16 @@ export default function CoachClaimPage() {
     if (!selectedClientId || !effectiveCoachId) return;
 
     setIsClaiming(true);
+    const reread = () => {
+      queryClient.invalidateQueries({ queryKey: ["unassigned-clients"] });
+      queryClient.invalidateQueries({ queryKey: ["coach-clients"] });
+      queryClient.invalidateQueries({ queryKey: ["coachClients"] });   // the assign and copy lists
+      queryClient.invalidateQueries({ queryKey: ["shell-clients"] });
+      queryClient.invalidateQueries({ queryKey: ["admin-all-clients"] });
+    };
     try {
-      const { error } = await supabase
+      // Only while nobody coaches them. Row security lets a second claim change 0 rows without an error, so the count is asked for.
+      const { error, count } = await supabase
         .from("users")
         .update({
           coach_id: effectiveCoachId,
@@ -55,34 +63,55 @@ export default function CoachClaimPage() {
             subCategory: "5_DAY_PLAN",
             daysPerWeek: 5,
           }),
-        })
-        .eq("id", selectedClientId);
+        }, { count: "exact" })
+        .eq("id", selectedClientId)
+        .is("coach_id", null);
 
       if (error) throw error;
+
+      // The dialog closes and the lists are read again, claimed or not.
+      const done = () => {
+        setIsClaimDialogOpen(false);
+        reread();
+      };
+
+      // What is written to the history and said: what was chosen, or what an earlier press saved.
+      let saved: { package_type: PackageType | null; package_duration: number | null } = { package_type: packageType, package_duration: duration };
+      if (!(count && count > 0)) {
+        // Nothing changed: another coach was faster, or an earlier press went through and its answer was lost.
+        const { data: now, error: readError } = await supabase
+          .from("users")
+          .select("coach_id, package_type, package_duration")
+          .eq("id", selectedClientId)
+          .maybeSingle();
+        if (readError) throw readError;
+        if (now?.coach_id !== effectiveCoachId) {
+          toast({ title: `${selectedClientName} isn’t waiting any more`, description: "Another coach may have claimed them already." });
+          done();
+          return;
+        }
+        saved = { package_type: now.package_type, package_duration: now.package_duration };
+      }
 
       // Log assignment in history for retention tracking
       await supabase.from("coach_client_history").insert({
         coach_id: effectiveCoachId,
         client_id: selectedClientId,
         event_type: "assigned",
-        package_type: packageType,
-        package_duration: duration,
+        ...saved,
       });
 
+      const label = saved.package_type ? PACKAGE_LABEL[saved.package_type] : undefined;
       toast({
-        title: "Success",
-        description: `Client assigned with ${packageType} package for ${duration} months!`,
+        title: "Client claimed",
+        description: `${selectedClientName} is on your list now${label ? `, with the ${label.replace("Package", "package")} for ${saved.package_duration} months` : ""}.`,
       });
 
       // ponytail: welcome email removed; the "send-welcome-email" function was never deployed
       // and, as designed, let any signed-in user mail any address. Rebuild it server-side (Phase 6).
-      setIsClaimDialogOpen(false);
-      // Invalidate both queries
-      queryClient.invalidateQueries({ queryKey: ["unassigned-clients"] });
-      queryClient.invalidateQueries({ queryKey: ["coach-clients"] });
-      queryClient.invalidateQueries({ queryKey: ["shell-clients"] });
-      queryClient.invalidateQueries({ queryKey: ["admin-all-clients"] });
+      done();
     } catch (error: any) {
+      reread();   // the claim may be in though its answer isn't: they mustn't stay among the waiting
       toast({
         title: "Error",
         description: "Failed to claim client",
@@ -146,7 +175,7 @@ export default function CoachClaimPage() {
                 <div className="space-y-1 text-sm">
                   {facts.joined && <p className="text-muted-foreground">Joined {facts.joined}</p>}
                   {facts.goal && <p className="text-foreground">Goal: {facts.goal}</p>}
-                  {facts.packageType && <p className="text-foreground">{PACKAGE_LABEL[facts.packageType]}</p>}
+                  {facts.packageType && <p className="text-foreground">Last package: {PACKAGE_LABEL[facts.packageType].replace(" Package", "")}</p>}
                 </div>
                 <Button
                   className="mt-auto w-full sm:w-auto sm:self-end"

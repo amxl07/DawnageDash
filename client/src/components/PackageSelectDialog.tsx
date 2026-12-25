@@ -288,7 +288,7 @@ export function PackageSelectDialog({
                                 />
                                 <Popover>
                                     <PopoverTrigger asChild>
-                                        <Button variant="outline" size="icon" className="h-12 w-12 rounded-xl shrink-0">
+                                        <Button variant="outline" size="icon" className="h-12 w-12 rounded-xl shrink-0" aria-label="Choose the start date">
                                             <CalendarIcon className="h-5 w-5" />
                                         </Button>
                                     </PopoverTrigger>

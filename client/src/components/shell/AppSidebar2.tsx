@@ -52,7 +52,7 @@ export function AppSidebar2({ role }: { role: ShellRole }) {
 
   return (
     <Sidebar variant="floating" collapsible="icon" data-testid="app-sidebar">
-      <SidebarContent className="gap-0 overflow-x-hidden px-3 pb-2 pt-5">
+      <SidebarContent className={cn("gap-0 overflow-x-hidden pb-2 pt-5", rail ? "px-1" : "px-3")}>
         <div className={cn("flex justify-center pb-4", rail ? "px-0" : "px-2")}>
           <img src={logoUrl} alt="Dawnage AI" className={cn("h-auto", rail ? "w-[72px]" : "w-[148px]")} />
         </div>

@@ -45,7 +45,7 @@ export function useClientChanges() {
       const gone = () => {
         toast({ title: `${client.name} is no longer on your list` });
         rereadRoster(queryClient);
-        reread(["unassigned-clients"], ["shell-clients"], ["admin-all-clients"]);
+        reread(["coachClients"], ["unassigned-clients"], ["shell-clients"], ["admin-all-clients"]);
         return true;
       };
       if (current?.coach_id !== effectiveCoachId) return gone();
@@ -65,7 +65,7 @@ export function useClientChanges() {
       });
 
       toast({ title: `${client.name} unassigned`, description: "They're no longer on your list." });
-      reread(["coach-clients"], ["unassigned-clients"], ["shell-clients"], ["admin-all-clients"]);
+      reread(["coach-clients"], ["coachClients"], ["unassigned-clients"], ["shell-clients"], ["admin-all-clients"]);
       return true;
     } catch {
       toast({ title: `Couldn't unassign ${client.name}`, description: "Check your connection and try again.", variant: "destructive" });

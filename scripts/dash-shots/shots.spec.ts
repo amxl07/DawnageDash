@@ -168,7 +168,7 @@ export const ROUTES: Route[] = [
   },
   { name: '13-admin-clients', path: '/admin/clients', role: 'admin', waitFor: 'Vikram Shah' },
   {
-    name: '52-admin-clients-unassigned', path: '/admin/clients', role: 'admin', waitFor: 'Without a coach (2)',
+    name: '52-admin-clients-unassigned', path: '/admin/clients', role: 'admin', waitFor: 'Unassigned (2)',
     data: (tables) => {
       tables.users = [...tables.users, ...['Nisha Pillai', 'Farhan Qadri'].map((full_name, n): Row => ({
         id: `waiting-${n}`, role: 'client', coach_id: null, full_name, email: `waiting.${n + 1}@example.invalid`, package_type: null,
@@ -284,6 +284,15 @@ export const ROUTES: Route[] = [
     before: async (page) => {
       await page.getByTestId('button-edit-plan').click();
       await page.getByRole('button', { name: /^Day 1/ }).click();
+    },
+  },
+  {
+    name: '67-client-training-template', path: `/clients/${ASHA_ID}/training`, role: 'coach', waitFor: 'From your template',
+    // She follows a choice she has no days of her own for, and the coach has two templates for it.
+    data: (tables) => {
+      tables.users = tables.users.map((u) => (u.id === ASHA_ID ? { ...u, active_workout_plan: JSON.stringify({ level: 'Intermediate', workoutType: 'GYM_WORKOUT', subCategory: '', daysPerWeek: 4 }) } : u));
+      tables.workout_templates = [...tables.workout_templates, ...tables.workout_templates.filter((r) => r.template_name === 'Riya upper lower')
+        .map((r) => ({ ...r, id: `older-${r.day_number}`, template_name: 'Riya older split', created_at: '2026-09-01T09:00:00+00:00' }))];
     },
   },
   {
