@@ -315,14 +315,9 @@ export default function AdminBusinessPage() {
     onSuccess: ({ statusUpdated }, sent) => {
       const said = `${sent.name || "This client"}, ${rupeesExact(sent.amount)}`;
       toast({ title: "Transaction deleted", description: statusUpdated ? said : `${said}. ${STATUS_NOT_UPDATED}` });
-      // Refresh the history, if it is still the one open. A closed one stays closed.
-      if (onScreen.current.history === sent.paymentId) handleViewTransactions(viewingPayment);
     },
     onError: (err: any, sent) => {
-      const open = onScreen.current.history === sent.paymentId;
-      toast(writeFailure(err, "delete", { name: sent.name, open }));
-      // The history that is open may be from before the delete.
-      if (open) handleViewTransactions(viewingPayment);
+      toast(writeFailure(err, "delete", { name: sent.name, open: onScreen.current.history === sent.paymentId }));
     },
     onSettled: () => {
       queryClient.invalidateQueries({ queryKey: ["admin-payments"] });
@@ -364,15 +359,14 @@ export default function AdminBusinessPage() {
     setCommissionDialogOpen(true);
   }
 
-  const handleViewTransactions = useCallback(async (payment: any) => {
+  // What is shown stays until the answer is here: read this way, an open history neither flashes nor loses the focus.
+  const readHistory = useCallback(async (payment: any) => {
     const asked = ++historyAsked.current;   // an earlier answer that comes late is not this dialog's
-    setViewingPayment(payment);
-    setLoadingTransactions(true);
-    setHistoryFailed(false);
-    setViewTransactionsDialogOpen(true);
     try {
       const txns = await fetchTransactionsForPayment(payment.id);
-      if (asked === historyAsked.current) setViewingTransactions(txns);
+      if (asked !== historyAsked.current) return;
+      setViewingTransactions(txns);
+      setHistoryFailed(false);
     } catch {
       if (asked !== historyAsked.current) return;
       setViewingTransactions([]);
@@ -381,6 +375,19 @@ export default function AdminBusinessPage() {
       if (asked === historyAsked.current) setLoadingTransactions(false);
     }
   }, []);
+
+  const handleViewTransactions = useCallback((payment: any) => {
+    setViewingPayment(payment);
+    setLoadingTransactions(true);
+    setHistoryFailed(false);
+    setViewTransactionsDialogOpen(true);
+    return readHistory(payment);
+  }, [readHistory]);
+
+  // An open history follows the transactions: a payment or a delete that ended late, also one sent on an earlier visit of the page.
+  useEffect(() => {
+    if (viewTransactionsDialogOpen && viewingPayment) void readHistory(viewingPayment);
+  }, [transactionsRead.data, transactionsRead.isError]);   // not when it is opened: that reads it itself
 
   // ---- What is shown ----
   // The dialog's deal and status as they are now, not as they were when it was opened.
@@ -653,7 +660,7 @@ export default function AdminBusinessPage() {
               }}
               disabled={!setAmountDialogOpen || setAmountMutation.isPending || dealBusy || !canPay}
             >
-              {setAmountMutation.isPending ? "Saving..." : "Save"}
+              {setAmountMutation.isPending && setAmountMutation.variables?.opening === amountOpening.current ? "Saving..." : "Save"}
             </Button>
           </DialogFooter>
         </DialogContent>
@@ -743,7 +750,7 @@ export default function AdminBusinessPage() {
               }}
               disabled={!recordPaymentDialogOpen || recordTransactionMutation.isPending || paymentBusy || !canPay}
             >
-              {recordTransactionMutation.isPending ? "Recording..." : "Record Payment"}
+              {recordTransactionMutation.isPending && recordTransactionMutation.variables?.opening === paymentOpening.current ? "Recording..." : "Record Payment"}
             </Button>
           </DialogFooter>
         </DialogContent>
@@ -797,7 +804,7 @@ export default function AdminBusinessPage() {
               }}
               disabled={!commissionDialogOpen || setCommissionMutation.isPending || commissionBusy || !canSetCommission}
             >
-              {setCommissionMutation.isPending ? "Saving..." : "Save"}
+              {setCommissionMutation.isPending && setCommissionMutation.variables?.opening === commissionOpening.current ? "Saving..." : "Save"}
             </Button>
           </DialogFooter>
         </DialogContent>

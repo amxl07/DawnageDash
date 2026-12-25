@@ -523,7 +523,7 @@ export default function AdminPayoutsPage() {
               }}
               disabled={!payoutDialogOpen || recordPayoutMutation.isPending || payoutBusy || !payoutAmountOverride || !canRecord}
             >
-              {recordPayoutMutation.isPending ? "Recording..." : "Record Payout"}
+              {recordPayoutMutation.isPending && recordPayoutMutation.variables?.opening === opening.current ? "Recording..." : "Record Payout"}
             </Button>
           </DialogFooter>
         </DialogContent>

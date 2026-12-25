@@ -730,10 +730,10 @@ test('a payment that ends while another page is open has its figures read again'
   await expect(row(page, 'Sana Qureshi').getByRole('cell').nth(2)).toHaveText('₹14,000');
 });
 
-for (const { kind, tab, opener, method, table, field, button, first, next } of [
-  { kind: 'payment', tab: 'Payments', opener: 'Record payment', method: 'POST', table: 'payment_transactions', field: 'e.g. 15000', button: /^Record/, first: 'Sana Qureshi', next: 'Asha Rao' },
-  { kind: 'deal amount', tab: 'Payments', opener: 'Edit deal amount', method: 'PATCH', table: 'client_payments', field: 'e.g. 30000', button: /^Sav/, first: 'Sana Qureshi', next: 'Asha Rao' },
-  { kind: 'commission', tab: 'Commissions', opener: 'Set commission %', method: 'PATCH', table: 'coach_commissions', field: 'e.g. 15', button: /^Sav/, first: 'Riya Menon', next: 'Dev Patel' },
+for (const { kind, tab, opener, method, table, field, button, first, next, own, normal } of [
+  { kind: 'payment', tab: 'Payments', opener: 'Record payment', method: 'POST', table: 'payment_transactions', field: 'e.g. 15000', button: /^Record/, first: 'Sana Qureshi', next: 'Asha Rao' , own: 'Recording...', normal: 'Record Payment' },
+  { kind: 'deal amount', tab: 'Payments', opener: 'Edit deal amount', method: 'PATCH', table: 'client_payments', field: 'e.g. 30000', button: /^Sav/, first: 'Sana Qureshi', next: 'Asha Rao' , own: 'Saving...', normal: 'Save' },
+  { kind: 'commission', tab: 'Commissions', opener: 'Set commission %', method: 'PATCH', table: 'coach_commissions', field: 'e.g. 15', button: /^Sav/, first: 'Riya Menon', next: 'Dev Patel' , own: 'Saving...', normal: 'Save' },
 ] as const) {
   test(`while a ${kind} is on its way, another dialog of that kind says why it waits, and its own says nothing`, async ({ page }) => {
     await open(page, tab);
@@ -742,11 +742,13 @@ for (const { kind, tab, opener, method, table, field, button, first, next } of [
     await dialog(page).getByPlaceholder(field).fill('25');
     await dialog(page).getByRole('button', { name: button }).click();
     await write.arrived;
-    await expect(dialog(page).getByRole('button', { name: button })).toBeDisabled();
+    await expect(dialog(page).getByRole('button', { name: own, exact: true })).toBeDisabled();
     await expect(dialog(page)).not.toContainText('is still being saved');
     await dialog(page).getByRole('button', { name: 'Close' }).click();
     await row(page, next).getByTitle(opener).click();
     await expect(dialog(page).getByRole('status').filter({ hasText: `Another ${kind} is still being saved.` })).toBeVisible();
+    await expect(dialog(page).getByRole('button', { name: normal, exact: true })).toBeDisabled();
+    await expect(dialog(page)).not.toContainText(own);
     write.release();
     await expect(dialog(page)).not.toContainText('is still being saved');
   });
@@ -765,6 +767,7 @@ test('while a delete is on its way, no delete is offered, also after leaving the
   await expect(dialog(page).getByRole('button', { name: /^Delete/ })).toBeDisabled();
   write.release();
   await expect(toasts(page)).toContainText('Transaction deleted');
+  await expect(dialog(page)).toContainText('No payments recorded yet');   // the history opened on this visit
 });
 
 test('a delete that succeeds after its history was closed doesn’t open it again', async ({ page }) => {
@@ -885,4 +888,33 @@ test('a first deal whose answer is lost is one write', async ({ page }) => {
   await dialog(page).getByRole('button', { name: 'Save' }).click();
   await expect(toasts(page)).toContainText('No answer from the server');
   await settled(page, sent, 1);
+});
+
+test('a history opened while a payment is out shows it once it is read, without a flash or losing the focus', async ({ page }) => {
+  const payment = paymentOf(tables, 'Sana Qureshi');
+  await open(page, 'Payments');
+  await openPayment(page, 'Sana Qureshi');
+  await amountField(page).fill('2000');
+  let lose = () => {};
+  await answerLost(page, 'POST', 'payment_transactions', () => {}, new Promise<void>((resolve) => { lose = resolve; }));
+  await recordButton(page).click();
+  await dialog(page).getByRole('button', { name: 'Close' }).click();
+  await row(page, 'Sana Qureshi').getByTitle('View transactions').click();
+  await expect(dialog(page)).toContainText('Total Paid₹12,000');
+  const close = dialog(page).getByRole('button', { name: 'Close' });
+  await close.focus();
+  const reread = await held(page, /payment_transactions\?select=\*&client_payment_id=eq/);
+  const asked = page.waitForRequest(/payment_transactions\?select=\*&client_payment_id=eq/);
+  tables.payment_transactions = [...tables.payment_transactions, { id: 'lost', client_payment_id: payment.id, amount: 2000, payment_date: '2026-12-19', payment_method: null, notes: null, created_at: STAMP }];
+  lose();
+  await expect(toasts(page)).toContainText('No answer from the server');
+  await asked;
+  await expect(dialog(page).getByRole('listitem')).toHaveCount(1);   // what was there stays while it is read
+  await expect(dialog(page).getByRole('status', { name: 'Loading the payment history' })).toHaveCount(0);
+  reread();
+  await expect(dialog(page).getByRole('listitem')).toHaveCount(2);
+  await expect(dialog(page)).toContainText('Total Paid₹14,000');
+  await expect(close).toBeFocused();
+  await close.click();
+  await expect(page.getByRole('dialog')).toHaveCount(0);
 });

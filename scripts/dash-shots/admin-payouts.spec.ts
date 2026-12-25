@@ -406,6 +406,11 @@ test('a payout under way is not offered again after leaving the page and coming 
   await markPaid(page, 'Riya Menon').click();
   await recordButton(page).click();
   await write.arrived;
+  await expect(dialog(page).getByRole('button', { name: 'Recording...', exact: true })).toBeDisabled();
+  await dialog(page).getByRole('button', { name: 'Close' }).click();
+  await markPaid(page, 'Dev Patel').click();   // another coach's, on the same visit: its button keeps its words
+  await expect(dialog(page).getByRole('status').filter({ hasText: 'Another payout is still being saved.' })).toBeVisible();
+  await expect(dialog(page).getByRole('button', { name: 'Record Payout', exact: true })).toBeDisabled();
   await dialog(page).getByRole('button', { name: 'Close' }).click();
   await sidebar(page, 'Business').click();
   await expect(main(page).getByRole('heading', { level: 1 })).toHaveText('Business');
