@@ -566,6 +566,11 @@ export function useAssignWorkoutToClients() {
       days: DayPlan[];
       clientIds: string[];
     }) => {
+      // The plan a client has is deleted first, so an empty template would leave them with nothing.
+      if (!days.some(day => day.exercises.length > 0 || day.focus.trim())) {
+        throw new Error("This template is empty, so it wasn't assigned. Your clients keep the plans they have.");
+      }
+
       for (const clientId of clientIds) {
         // Delete ALL existing workout_plans for this client (replace entire plan)
         const { error: delError } = await supabase
