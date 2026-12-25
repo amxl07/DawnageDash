@@ -12,6 +12,7 @@ import { supabase } from "@/lib/supabase";
 import { whileGoing } from "@/lib/work-going";
 import { useAuth } from "@/contexts/AuthContext";
 import { useToast } from "@/hooks/use-toast";
+import { clientDays, putDays } from "@/lib/workout-days";
 import {
   DndContext,
   closestCenter,
@@ -251,24 +252,6 @@ export function EditableWorkoutPlan({
     setIsLoading(true);
 
     try {
-      // Delete existing plans for this hierarchy path
-      let deleteQuery = supabase
-        .from('workout_plans')
-        .delete()
-        .eq('user_id', targetUserId)
-        .eq('level', level)
-        .eq('workout_type', workoutType)
-        .eq('days_per_week', daysPerWeek);
-
-      if (subCategory) {
-        deleteQuery = deleteQuery.eq('sub_category', subCategory);
-      } else {
-        deleteQuery = deleteQuery.is('sub_category', null);
-      }
-
-      const { error: deleteError } = await deleteQuery;
-      if (deleteError) throw deleteError;
-
       const rows = workoutPlan.map(day => ({
         user_id: targetUserId,
         level: level,
@@ -280,11 +263,8 @@ export function EditableWorkoutPlan({
         exercises: JSON.stringify(day.exercises),
       }));
 
-      const { error: insertError } = await supabase
-        .from('workout_plans')
-        .insert(rows);
-
-      if (insertError) throw insertError;
+      const removeOld = await putDays('workout_plans', clientDays(targetUserId, { level, workoutType, subCategory, daysPerWeek }), rows);
+      await removeOld();
 
       toast({
         title: "Success",

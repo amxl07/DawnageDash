@@ -31,6 +31,7 @@ import {
   WORKOUT_TYPE_LABELS, SUB_CATEGORY_LABELS,
 } from "@/lib/workout-constants";
 import { pickTemplate, templateLine } from "@/lib/workout-templates";
+import { clientDays, putDays } from "@/lib/workout-days";
 
 
 
@@ -376,17 +377,9 @@ export default function Plans({ section }: { section?: 'training' } = {}) {
     if (!targetUserId || !isSelectionComplete || !isCoach) return; // Only coaches can confirm plans
 
     try {
-      // 1. Update user's active plan preference
-      const planConfig = { level, workoutType, subCategory, daysPerWeek };
-      const { error: updateError } = await supabase
-        .from('users')
-        .update({ active_workout_plan: JSON.stringify(planConfig) })
-        .eq('id', targetUserId);
-
-      if (updateError) throw updateError;
-
-      // 2. If it's a template, copy to workout_plans
+      // 1. If it's a template, copy to workout_plans. First, so that the client is never sent to a plan whose days aren't there.
       const isTemplate = workoutPlans?.[0]?.isTemplate;
+      let removeOld = async () => {};
 
       if (isTemplate && workoutPlans) {
         const rows = workoutPlans.map(day => ({
@@ -400,31 +393,20 @@ export default function Plans({ section }: { section?: 'training' } = {}) {
           exercises: JSON.stringify(day.exercises),
         }));
 
-        // First delete any existing to avoid duplicates if they click multiple times or overwrite
-        // Actually EditableWorkoutPlan does delete-insert, so we can do same or just insert if empty.
-        // Let's use delete-then-insert to be safe and consistent with "Reset to template" logic.
-        let deleteQuery = supabase
-          .from('workout_plans')
-          .delete()
-          .eq('user_id', targetUserId)
-          .eq('level', level)
-          .eq('workout_type', workoutType)
-          .eq('days_per_week', daysPerWeek);
-
-        if (subCategory) {
-          deleteQuery = deleteQuery.eq('sub_category', subCategory);
-        } else {
-          deleteQuery = deleteQuery.is('sub_category', null);
-        }
-        // Nothing is inserted beside days that are still there: they would be there twice.
-        const { error: deleteError } = await deleteQuery;
-        const { error: insertError } = deleteError ? { error: deleteError } : await supabase
-          .from('workout_plans')
-          .insert(rows);
-
         // The profile isn't read again, so "Confirm plan" stays.
-        if (insertError) throw new Error("The days weren't saved. Press Confirm plan again.");
+        removeOld = await putDays('workout_plans', clientDays(targetUserId, { level, workoutType, subCategory, daysPerWeek: daysPerWeek as number }), rows)
+          .catch(() => { throw new Error("The days weren't saved. Press Confirm plan again."); });
       }
+
+      // 2. Update user's active plan preference
+      const planConfig = { level, workoutType, subCategory, daysPerWeek };
+      const { error: updateError } = await supabase
+        .from('users')
+        .update({ active_workout_plan: JSON.stringify(planConfig) })
+        .eq('id', targetUserId);
+
+      if (updateError) throw updateError;
+      await removeOld();
 
       // The days are read again only when a template was copied. The client's own rows are as they were, and reading them again
       // would replace what is typed and not yet saved.
@@ -469,32 +451,7 @@ export default function Plans({ section }: { section?: 'training' } = {}) {
       const planConfig = JSON.stringify({ level, workoutType, subCategory, daysPerWeek });
 
       for (const clientId of targetClientIds) {
-        // 1. Update target client's active workout plan
-        const { error: updateError } = await supabase
-          .from('users')
-          .update({ active_workout_plan: planConfig })
-          .eq('id', clientId);
-
-        if (updateError) throw updateError;
-
-        // 2. Delete existing workout plans for this config
-        let deleteQuery = supabase
-          .from('workout_plans')
-          .delete()
-          .eq('user_id', clientId)
-          .eq('level', level)
-          .eq('workout_type', workoutType)
-          .eq('days_per_week', daysPerWeek);
-
-        if (subCategory) {
-          deleteQuery = deleteQuery.eq('sub_category', subCategory);
-        } else {
-          deleteQuery = deleteQuery.is('sub_category', null);
-        }
-        const { error: delError } = await deleteQuery;
-        if (delError) throw delError;
-
-        // 3. Insert copied workout plan rows
+        // 1. The copied days, over the ones the client has for this choice
         const rows = workoutPlans.map(day => ({
           user_id: clientId,
           level: level,
@@ -506,11 +463,16 @@ export default function Plans({ section }: { section?: 'training' } = {}) {
           exercises: JSON.stringify(day.exercises),
         }));
 
-        const { error: insertError } = await supabase
-          .from('workout_plans')
-          .insert(rows);
+        const removeOld = await putDays('workout_plans', clientDays(clientId, { level, workoutType, subCategory, daysPerWeek: daysPerWeek as number }), rows);
 
-        if (insertError) throw insertError;
+        // 2. Now that the days are there, the client follows them
+        const { error: updateError } = await supabase
+          .from('users')
+          .update({ active_workout_plan: planConfig })
+          .eq('id', clientId);
+
+        if (updateError) throw updateError;
+        await removeOld();
       }
 
       toast({

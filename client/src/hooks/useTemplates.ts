@@ -2,6 +2,7 @@ import { userRole } from "@/lib/utils";
 import { useQuery, useMutation, useQueryClient, type QueryClient } from "@tanstack/react-query";
 import { supabase } from "@/lib/supabase";
 import { pickTemplate } from '@/lib/workout-templates';
+import { putDays } from '@/lib/workout-days';
 import { whileGoing } from "@/lib/work-going";
 import { useAuth } from "@/contexts/AuthContext";
 import type { Level } from "@/lib/workout-constants";
@@ -126,6 +127,13 @@ function addSubCategoryFilter<T extends { eq: (col: string, val: string) => T; i
   return query.is('sub_category', null);
 }
 
+/** Every row of one workout template. */
+function templateDays(key: WorkoutHierarchyKey) {
+  const rows = addSubCategoryFilter(supabase.from('workout_templates').select('*')
+    .eq('level', key.level).eq('workout_type', key.workoutType).eq('days_per_week', key.daysPerWeek), key.subCategory);
+  return addTemplateNameFilter(key.coachId ? rows.eq('coach_id', key.coachId) : rows.is('coach_id', null), key.templateName);
+}
+
 // ============================================================================
 // Workout Template Hooks
 // ============================================================================
@@ -233,28 +241,6 @@ export function useSaveWorkoutTemplate() {
 
   return useMutation({
     mutationFn: async ({ key, days }: { key: WorkoutHierarchyKey; days: DayPlan[] }) => {
-      // Delete existing rows for this hierarchy + coach_id + template_name
-      let deleteQuery = supabase
-        .from('workout_templates')
-        .delete()
-        .eq('level', key.level)
-        .eq('workout_type', key.workoutType)
-        .eq('days_per_week', key.daysPerWeek);
-
-      deleteQuery = addSubCategoryFilter(deleteQuery, key.subCategory);
-
-      if (key.coachId) {
-        deleteQuery = deleteQuery.eq('coach_id', key.coachId);
-      } else {
-        deleteQuery = deleteQuery.is('coach_id', null);
-      }
-
-      deleteQuery = addTemplateNameFilter(deleteQuery, key.templateName);
-
-      const { error: delError } = await deleteQuery;
-      if (delError) throw delError;
-
-      // Insert new rows
       const rows = days.map(day => ({
         coach_id: key.coachId || null,
         template_name: normalizeTemplateName(key.templateName),
@@ -267,8 +253,8 @@ export function useSaveWorkoutTemplate() {
         exercises: JSON.stringify(day.exercises.map(({ id, ...rest }) => rest)),
       }));
 
-      const { error: insError } = await supabase.from('workout_templates').insert(rows);
-      if (insError) throw insError;
+      const removeOld = await putDays('workout_templates', templateDays(key), rows);
+      await removeOld();
     },
     onSuccess: () => refreshTemplates(queryClient),
   });
@@ -382,19 +368,7 @@ export function usePushWorkoutToGlobal() {
     mutationFn: async (key: WorkoutHierarchyKey) => {
       if (!key.coachId) throw new Error('Can only push coach templates to global');
 
-      let query = supabase
-        .from('workout_templates')
-        .select('*')
-        .eq('level', key.level)
-        .eq('workout_type', key.workoutType)
-        .eq('days_per_week', key.daysPerWeek)
-        .eq('coach_id', key.coachId);
-
-      query = addSubCategoryFilter(query, key.subCategory);
-
-      query = addTemplateNameFilter(query, key.templateName);
-
-      const { data, error: fetchError } = await query;
+      const { data, error: fetchError } = await templateDays(key);
       if (fetchError) throw fetchError;
       if (!data || data.length === 0) throw new Error('No template data found');
 
@@ -403,24 +377,8 @@ export function usePushWorkoutToGlobal() {
         coach_id: null,
       }));
 
-      // Delete existing global template for same hierarchy + name first
-      let delQuery = supabase
-        .from('workout_templates')
-        .delete()
-        .eq('level', key.level)
-        .eq('workout_type', key.workoutType)
-        .eq('days_per_week', key.daysPerWeek)
-        .is('coach_id', null);
-
-      delQuery = addSubCategoryFilter(delQuery, key.subCategory);
-
-      delQuery = addTemplateNameFilter(delQuery, key.templateName);
-
-      const { error: delError } = await delQuery;
-      if (delError) throw delError;
-
-      const { error: insError } = await supabase.from('workout_templates').insert(globalRows);
-      if (insError) throw insError;
+      const removeOld = await putDays('workout_templates', templateDays({ ...key, coachId: null }), globalRows);
+      await removeOld();
     },
     onSuccess: () => refreshTemplates(queryClient),
   });
@@ -567,33 +525,27 @@ export function useAssignWorkoutToClients() {
       days: DayPlan[];
       clientIds: string[];
     }) => {
-      // The plan a client has is deleted first, so an empty template would leave them with nothing.
+      // It takes the place of every plan a client has, so an empty template would leave them with nothing.
       if (!days.some(day => day.exercises.length > 0 || day.focus.trim())) {
         throw new Error("This template is empty, so it wasn't assigned. Your clients keep the plans they have.");
       }
 
       for (const clientId of clientIds) {
-        // Delete ALL existing workout_plans for this client (replace entire plan)
-        const { error: delError } = await supabase
-          .from('workout_plans')
-          .delete()
-          .eq('user_id', clientId);
-        if (delError) throw delError;
-
-        // Insert template days as workout_plans
+        const subCategory = normalizeSubCategory(key.subCategory);
         const rows = days.map(day => ({
           user_id: clientId,
           level: key.level,
           workout_type: key.workoutType,
-          sub_category: normalizeSubCategory(key.subCategory),
+          sub_category: subCategory,
           days_per_week: key.daysPerWeek,
           day_number: day.dayNumber,
           focus: day.focus,
           exercises: JSON.stringify(day.exercises.map(({ id, ...rest }) => rest)),
         }));
 
-        const { error: insError } = await supabase.from('workout_plans').insert(rows);
-        if (insError) throw insError;
+        // All their other plans go too, but only once they follow this one.
+        const removeOld = await putDays('workout_plans', supabase.from('workout_plans').select('*').eq('user_id', clientId), rows,
+          (row) => row.level === key.level && row.workout_type === key.workoutType && row.days_per_week === key.daysPerWeek && row.sub_category === subCategory);
 
         // Update user's active_workout_plan metadata
         const { error: updError } = await supabase
@@ -608,6 +560,7 @@ export function useAssignWorkoutToClients() {
           })
           .eq('id', clientId);
         if (updError) throw updError;
+        await removeOld();
       }
     },
     onSuccess: () => {
