@@ -21,11 +21,11 @@ export const uuid = (n: number) => `00000000-0000-4000-8000-${String(n).padStart
 const root = path.resolve(import.meta.dirname, '../..');
 
 /** The food list as it is exported after the small import. */
-export const trialFoodsCsv = (): string => toCsv([['id', 'name', 'serving_size', 'serving_unit', 'calories', 'protein', 'carbs', 'fats', 'verified', 'hidden', 'coach_id', 'diet_tag', 'aliases', 'portions'],
+export const trialFoodsCsv = (): string => toCsv([['id', 'name', 'serving_size', 'serving_unit', 'calories', 'protein', 'carbs', 'fats', 'verified', 'hidden', 'coach_id', 'diet_tag', 'aliases', 'portions', 'source'],
   ...templateFoodsFromCsv(fs.readFileSync(path.join(root, TEMPLATE_FOODS), 'utf8')).map((f, i) => {
     const [grams, ...values] = TRIAL[f.name];
     const portions = f.unit === 'g' || f.unit === 'ml' ? [] : portionsFrom([{ label: f.unit, grams }], f.name);
-    return [uuid(100 + i), f.name, '100', f.unit === 'ml' ? 'ml' : 'g', ...values.map((v) => String((v / grams) * 100)), 'true', 'false', '', f.dietTag, '{}', JSON.stringify(portions)];
+    return [uuid(100 + i), f.name, '100', f.unit === 'ml' ? 'ml' : 'g', ...values.map((v) => String((v / grams) * 100)), 'true', 'false', '', f.dietTag, '{}', JSON.stringify(portions), f.source || `label:trial-food-${i}`];
   })]);
 export const trialFoods = () => foodsFromCsv(trialFoodsCsv());
 
