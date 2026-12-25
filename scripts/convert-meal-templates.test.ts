@@ -591,6 +591,15 @@ test('the file says which version is the one to approve', () => {
   assert.match(writeReview(one([...meals, ['Cashew (5 pcs)', 55]], { Vegetables: '100 g' })), /totals below include your answers.*1 question is open.*stay as they are written/is);
 });
 
+test('“80 g” and “80g” are the same text: one question, one answer', () => {
+  const meals: Written[] = [['Boiled Rice (80 g)', 284], ['Boiled Rice (80g)', 284], ['Boiled rice (80 G)', 284]];
+  assert.deepEqual(one(meals).questions.map((q) => [q.text, q.uses]), [['Boiled Rice (80 g)', 3]]);
+  const answered = one(meals, { 'Boiled Rice (80g)': 'Rice' });
+  assert.deepEqual(answered.templates[0].meals.slice(0, 3).map((m) => m.parts[0].food), Array(3).fill('Rice — 80 g'));
+  // Another amount is another question, and so is a space that isn't between a number and its unit.
+  assert.equal(new Set(['Rice (40 g)', 'Rice (400 g)', 'Vitamin B 12', 'Vitamin B12'].map(answerKey)).size, 4);
+});
+
 // ---------------------------------------------------------------- the 27 shared templates, with the foods of the small import
 const savedAnswers = () => readAnswers(readFileSync(join(import.meta.dirname, '../data/meal-templates/answers.md'), 'utf8'));
 

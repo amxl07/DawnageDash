@@ -14,8 +14,8 @@ import type { TemplateRow } from './input';
 
 /** The owner's answers, by the text they are about (answerKey). */
 export type Answers = Map<string, string>;
-/** The same for "Baker's rice" and what a phone makes of it. */
-export const answerKey = (text: string) => text.trim().toLowerCase().replace(/\s+/g, ' ').replace(/[‘’]/g, "'").replace(/[“”]/g, '"');
+/** The same for "Baker's rice" and what a phone makes of it, and for "80 g" and "80g". */
+export const answerKey = (text: string) => text.trim().toLowerCase().replace(/\s+/g, ' ').replace(/(\d)(?=[a-z])/g, '$1 ').replace(/[‘’]/g, "'").replace(/[“”]/g, '"');
 
 export interface PartResult {
   /** As written. */

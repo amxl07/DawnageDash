@@ -29,7 +29,7 @@ export const trialFoodsCsv = (): string => toCsv([['id', 'name', 'serving_size',
   })]);
 export const trialFoods = () => foodsFromCsv(trialFoodsCsv());
 
-/** The 27 shared templates, from the repo's own seed files. `live`: with the two snacks and the drinks as the live rows have them. */
+/** The 27 shared templates, from the repo's own seed files. `live`: with the two snacks, the drinks and the spelling ("40 g", not "40g") of the live rows. */
 export function seedTemplates({ live = false } = {}): TemplateRow[] {
   const seeds = ['insert_meal_templates.sql', 'insert_meal_templates_part2.sql'].map((f) => fs.readFileSync(path.join(root, 'sqlmigrationfiles', f), 'utf8')).join('\n');
   const rows = Array.from(seeds.matchAll(/\('([^']+)', (\d+), '([^']+)', '((?:[^']|'')*)'::text\)/g), ([, name, kcal, diet, content]) => [name, kcal, diet, content.replaceAll("''", "'")]);
@@ -38,7 +38,7 @@ export function seedTemplates({ live = false } = {}): TemplateRow[] {
     const [mid, evening] = snacks.map(({ id: _id, ...snack }: { id: string }) => snack);
     breakfast.name += ', Green Tea (1 cup)';
     evening.name += ', Tea/Coffee (1 cup)';
-    return JSON.stringify({ breakfast, mid_morning_snack: mid, lunch, evening_snack: evening, dinner }, null, 2);
+    return JSON.stringify({ breakfast, mid_morning_snack: mid, lunch, evening_snack: evening, dinner }, null, 2).replace(/\((\d+)(g|ml)\)/g, '($1 $2)');
   };
   return templatesFromCsv(toCsv([['id', 'name', 'calories_target', 'diet_type', 'content', 'coach_id'], ...rows.map(([name, kcal, diet, content], i) => [uuid(i + 1), name, kcal, diet, live ? asLive(content) : content, ''])]));
 }
