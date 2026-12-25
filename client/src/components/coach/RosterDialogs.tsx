@@ -1,10 +1,13 @@
 /** The questions the menu asks: the client's package, and whether to unassign them. */
 import { useState } from "react";
+import { format } from "date-fns";
 import { PackageSelectDialog, type PackageType } from "@/components/PackageSelectDialog";
 import { AlertDialog, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from "@/components/ui/alert-dialog";
 import { Button } from "@/components/ui/button";
 import type { useClientChanges } from "@/hooks/useClientChanges";
+import { useToday } from "@/hooks/useToday";
 import type { RosterEntry } from "@/lib/coach-roster";
+import { programState, type ProgramState } from "@/lib/program-state";
 
 interface Props {
   entry: RosterEntry;
@@ -35,8 +38,18 @@ export function EditPackage({ entry, onClosed, save }: Props & { save: ReturnTyp
   );
 }
 
+const AGAIN = "Every coach finds them on Completed clients and can start them again with a new package.";
+/** Where someone without a coach is listed goes by how far they are in the program. */
+const WHERE_TO: Record<ProgramState, string> = {
+  not_started: ", and other coaches can claim them.",
+  starts_later: ", and other coaches can claim them.",
+  running: `, and their package stops early. ${AGAIN}`,
+  completed: `. ${AGAIN}`,
+};
+
 export function Unassign({ entry, onClosed, unassign }: Props & { unassign: ReturnType<typeof useClientChanges>["unassign"] }) {
   const [open, setOpen] = useState(true);
+  const state = programState({ package_start_date: entry.pkg.startDate, package_duration: entry.pkg.months }, format(useToday(), "yyyy-MM-dd"));
   const [saving, setSaving] = useState(false);
   const confirm = async () => {
     setSaving(true);
@@ -48,7 +61,7 @@ export function Unassign({ entry, onClosed, unassign }: Props & { unassign: Retu
       <AlertDialogContent onCloseAutoFocus={(event) => { event.preventDefault(); onClosed(); }}>
         <AlertDialogHeader>
           <AlertDialogTitle className="[overflow-wrap:anywhere]">Unassign {entry.name}?</AlertDialogTitle>
-          <AlertDialogDescription className="[overflow-wrap:anywhere]">{entry.name} leaves your list, and other coaches can claim them.</AlertDialogDescription>
+          <AlertDialogDescription className="[overflow-wrap:anywhere]">{entry.name} leaves your list{WHERE_TO[state]}</AlertDialogDescription>
         </AlertDialogHeader>
         <AlertDialogFooter>
           <AlertDialogCancel disabled={saving}>Cancel</AlertDialogCancel>

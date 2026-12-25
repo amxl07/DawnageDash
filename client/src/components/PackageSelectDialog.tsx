@@ -10,17 +10,31 @@ import { Button } from "@/components/ui/button";
 import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group";
 import { Label } from "@/components/ui/label";
 import { Crown, Star, Shield, CalendarIcon } from "lucide-react";
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { cn } from "@/lib/utils";
 import { Calendar } from "@/components/ui/calendar";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { differenceInCalendarDays, format, parse, parseISO, isValid } from "date-fns";
 import { formatDisplayDate } from "@/lib/date-utils";
+import { packageEnd } from "@/lib/client-facts";
+import { PACKAGE_LABEL, type PackageType } from "@/lib/packages";
 
-export type PackageType = 'elite' | 'standard' | 'beginner';
+export { PACKAGE_LABEL, type PackageType };
 
-/** The packages by the names the dialog gives them. */
-export const PACKAGE_LABEL: Record<PackageType, string> = { elite: 'Elite Package', standard: 'Standard Package', beginner: 'Student Package' };
+type Mode = 'claim' | 'edit' | 'renew' | 'restart';
+
+const WORDS: Record<Mode, { title: string; confirm: string; saving: string }> = {
+    claim: { title: 'Claim Client', confirm: 'Confirm & Claim', saving: 'Claiming...' },
+    edit: { title: 'Edit Package', confirm: 'Update Package', saving: 'Updating...' },
+    renew: { title: 'Renew package', confirm: 'Renew package', saving: 'Renewing…' },
+    restart: { title: 'Start again', confirm: 'Start again', saving: 'Starting…' },
+};
+
+/** What is typed, as "2027-01-04"; null unless it is a whole date: "04-01-27" would be the year 27. */
+const readDate = (text: string): string | null => {
+    const parsed = /^\d{1,2}-\d{1,2}-\d{4}$/.test(text.trim()) ? parse(text.trim(), 'dd-MM-yyyy', new Date()) : null;
+    return parsed && isValid(parsed) ? format(parsed, 'yyyy-MM-dd') : null;
+};
 
 interface PackageSelectDialogProps {
     open: boolean;
@@ -28,8 +42,11 @@ interface PackageSelectDialogProps {
     onConfirm: (packageType: PackageType, duration: number, startDate?: string) => void;
     isLoading?: boolean;
     clientName: string;
-    /** 'renew': the next term of a package, starting on `initialStartDate`, the day the current one ends. */
-    mode?: 'claim' | 'edit' | 'renew';
+    /**
+     * 'renew': the next term of a package, starting on `initialStartDate`, the day the current one ends.
+     * 'restart': for someone without a coach who was in the program. `initialStartDate` is today, or the start of a package that isn't over.
+     */
+    mode?: Mode;
     /** Where the focus goes when the dialog closes, for a page that opens it without a trigger. */
     onCloseAutoFocus?: (event: Event) => void;
     initialPackage?: PackageType | null;
@@ -66,6 +83,10 @@ export function PackageSelectDialog({
         initialStartDate ? formatDisplayDate(initialStartDate) : ''
     );
 
+    // What is wrong with the date is said once it has been left or confirmed, not while it is typed.
+    const [dateLeft, setDateLeft] = useState(false);
+    const dateInput = useRef<HTMLInputElement>(null);
+
     // Update state when open changes to true
     /* eslint-disable react-hooks/exhaustive-deps */
     const [prevOpen, setPrevOpen] = useState(open);
@@ -75,6 +96,7 @@ export function PackageSelectDialog({
         setSelectedDuration(initialDuration || 3);
         setSelectedStartDate(initialStartDate || '');
         setDateInputValue(initialStartDate ? formatDisplayDate(initialStartDate) : '');
+        setDateLeft(false);
     } else if (!open && prevOpen) {
         setPrevOpen(false);
     }
@@ -83,38 +105,44 @@ export function PackageSelectDialog({
     const handleDateInputChange = (e: React.ChangeEvent<HTMLInputElement>) => {
         const val = e.target.value;
         setDateInputValue(val);
-
-        // Try to parse when it looks like a complete DD-MM-YYYY date
-        if (/^\d{2}-\d{2}-\d{4}$/.test(val)) {
-            const parsed = parse(val, 'dd-MM-yyyy', new Date());
-            if (isValid(parsed)) {
-                setSelectedStartDate(format(parsed, 'yyyy-MM-dd'));
-            }
-        }
+        setDateLeft(false);
+        const day = readDate(val);
+        if (day) setSelectedStartDate(day);
     };
 
     // Handle blur - try to parse the date
     const handleDateInputBlur = () => {
-        if (!dateInputValue) {
-            setSelectedStartDate('');
-            return;
-        }
-        const parsed = parse(dateInputValue, 'dd-MM-yyyy', new Date());
-        if (isValid(parsed)) {
-            setSelectedStartDate(format(parsed, 'yyyy-MM-dd'));
-            setDateInputValue(format(parsed, 'dd-MM-yyyy'));
-        }
+        setDateLeft(true);
+        if (!dateInputValue.trim()) setSelectedStartDate('');
+        else if (readDate(dateInputValue)) setDateInputValue(formatDisplayDate(readDate(dateInputValue)));
     };
 
+    // Both begin a new term from the last one: they need a start date, and keep the length there is.
+    const newTerm = mode === 'renew' || mode === 'restart';
+
+    const lastDay = mode === 'restart' ? packageEnd(selectedStartDate, selectedDuration) : null;
+    const dateProblem = mode === 'claim' || !dateInputValue.trim() ? null
+        : !readDate(dateInputValue) ? `Type the start date as DD-MM-YYYY, for example ${format(new Date(), 'dd-MM-yyyy')}.`
+        : lastDay && differenceInCalendarDays(lastDay, new Date()) < 0 ? `A package of ${selectedDuration} ${selectedDuration === 1 ? 'month' : 'months'} from this day is over already. Choose a later one.`
+        : null;
+
     const handleConfirm = () => {
-        // A renewal with the date field emptied would renew nothing.
-        const startDate = selectedStartDate || (mode === 'renew' ? initialStartDate : '');
+        if (dateProblem) {
+            setDateLeft(true);
+            dateInput.current?.focus();
+            return;
+        }
+        // A new term with the date field emptied would begin nothing.
+        const startDate = selectedStartDate || (newTerm ? initialStartDate : '');
         onConfirm(selectedPackage, selectedDuration, startDate || undefined);
     };
 
+    // The package they had goes on, unless a later start date is chosen.
+    const began = mode === 'restart' && initialStartDate && differenceInCalendarDays(parseISO(initialStartDate), new Date()) < 0 ? parseISO(initialStartDate) : null;
+    const ends = began && packageEnd(initialStartDate, initialDuration);
     const renewal = mode === 'renew' && initialStartDate ? parseISO(initialStartDate) : null;
-    // A renewal keeps the length there is, even one there is no button for.
-    const otherDuration = mode === 'renew' && initialDuration && initialDuration !== 3 && initialDuration !== 6 ? initialDuration : null;
+    // Even a length there is no button for.
+    const otherDuration = newTerm && initialDuration && initialDuration !== 3 && initialDuration !== 6 ? initialDuration : null;
 
     return (
         // Not closed while it saves: another client's dialog could take over the save that is running.
@@ -122,11 +150,15 @@ export function PackageSelectDialog({
             <DialogContent className="max-h-[90vh] overflow-y-auto sm:max-w-md" onCloseAutoFocus={onCloseAutoFocus}>
                 <DialogHeader>
                     <DialogTitle>
-                        {mode === 'claim' ? `Claim Client: ${clientName}` : mode === 'renew' ? `Renew package: ${clientName}` : `Edit Package: ${clientName}`}
+                        {WORDS[mode].title}: {clientName}
                     </DialogTitle>
                     <DialogDescription>
                         {mode === 'claim'
                             ? "Select a coaching package and duration for this client."
+                            : mode === 'restart'
+                                ? began && ends
+                                    ? `Their last package isn’t over: it began on ${format(began, 'd MMM yyyy')} and ends on ${format(ends, 'd MMM yyyy')}. Keep this start date to go on with it, or choose a later one for a new package.`
+                                    : "Choose the package and the day the new one starts."
                             : renewal
                                 ? `The current package ${differenceInCalendarDays(renewal, new Date()) < 0 ? 'ended' : 'ends'} on ${format(renewal, 'd MMMM')}.`
                                 : "Update the coaching package and duration."}
@@ -276,10 +308,13 @@ export function PackageSelectDialog({
                     {/* Start Date - not asked when claiming */}
                     {mode !== 'claim' && (
                         <div className="space-y-3">
-                            <Label className="text-xs font-semibold uppercase tracking-[0.4px] text-muted-foreground">{mode === 'renew' ? 'Start Date' : 'Start Date (Optional)'}</Label>
+                            <Label className="text-xs font-semibold uppercase tracking-[0.4px] text-muted-foreground">{newTerm ? 'Start Date' : 'Start Date (Optional)'}</Label>
                             <div className="flex gap-2">
                                 <input
+                                    ref={dateInput}
                                     type="text"
+                                    aria-invalid={dateLeft && dateProblem ? true : undefined}
+                                    aria-describedby="start-date-help"
                                     placeholder="DD-MM-YYYY"
                                     value={dateInputValue}
                                     onChange={handleDateInputChange}
@@ -307,7 +342,9 @@ export function PackageSelectDialog({
                                     </PopoverContent>
                                 </Popover>
                             </div>
-                            <p className="text-xs text-muted-foreground">Type the date (DD-MM-YYYY) or click the calendar icon to select.</p>
+                            <p id="start-date-help" role={dateLeft && dateProblem ? 'alert' : undefined} className={cn("text-xs", dateLeft && dateProblem ? "font-medium text-danger" : "text-muted-foreground")}>
+                                {(dateLeft && dateProblem) || 'Type the date (DD-MM-YYYY) or click the calendar icon to select.'}
+                            </p>
                         </div>
                     )}
                 </div>
@@ -315,9 +352,7 @@ export function PackageSelectDialog({
                 <DialogFooter>
                     <Button variant="outline" onClick={() => onOpenChange(false)} disabled={isLoading}>Cancel</Button>
                     <Button onClick={handleConfirm} disabled={isLoading}>
-                        {isLoading
-                            ? (mode === 'claim' ? "Claiming..." : mode === 'renew' ? "Renewing…" : "Updating...")
-                            : (mode === 'claim' ? "Confirm & Claim" : mode === 'renew' ? "Renew package" : "Update Package")}
+                        {isLoading ? WORDS[mode].saving : WORDS[mode].confirm}
                     </Button>
                 </DialogFooter>
             </DialogContent>

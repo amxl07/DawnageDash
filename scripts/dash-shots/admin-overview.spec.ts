@@ -1,7 +1,7 @@
 /** The admin's Overview: its numbers, viewing a coach from it, and what fails or has not arrived. */
 import { expect, test, type Page } from '@playwright/test';
 import { fakeSupabase } from './fake-supabase';
-import { COACH_ID, NOW, authSession, type Row } from './fixtures';
+import { COACH_ID, FINISHED, NOW, authSession, type Row } from './fixtures';
 import { pageErrors } from './page-errors';
 
 const PATH = '/admin/dashboard';
@@ -63,6 +63,14 @@ test('a client without a coach is counted as unassigned, and marked', async ({ p
   await page.goto(PATH);
   await expect(value(page, 'Unassigned')).toHaveText('1');
   await expect(tile(page, 'Unassigned').locator('.bg-warning')).toHaveCount(1);
+});
+
+test('those who completed the program don’t wait for a coach', async ({ page }) => {
+  tables.users = [...tables.users, ...FINISHED];
+  await page.goto(PATH);
+  await expect(value(page, 'Clients')).toHaveText('17');
+  await expect(value(page, 'Unassigned')).toHaveText('0');
+  await expect(tile(page, 'Unassigned').locator('.bg-warning')).toHaveCount(0);
 });
 
 test('view as coach from the table, by keyboard', async ({ page }) => {

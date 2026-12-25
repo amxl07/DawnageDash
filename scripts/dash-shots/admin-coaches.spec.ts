@@ -1,7 +1,7 @@
 /** The admin's Coaches page: the writes that give people rights, its numbers, sorting, and what fails or has not arrived. */
 import { expect, test, type Page, type Route } from '@playwright/test';
 import { fakeSupabase, type FakeWrite } from './fake-supabase';
-import { COACH_ID, NOW, authSession, type Row } from './fixtures';
+import { COACH_ID, FINISHED, NOW, authSession, type Row } from './fixtures';
 import { pageErrors } from './page-errors';
 
 const PATH = '/admin/coaches';
@@ -45,6 +45,20 @@ const NUMBERS: [string, string][] = [
   ['Needs attention', '4'], ['Workout rate', '100%Good'], ['Satisfaction', '90%Good'], ['Packages ending', '3'],
 ];
 const expectNumbers = async (page: Page) => { for (const [label, number] of NUMBERS) await expect(value(page, label)).toHaveText(number); };
+
+test('under Clients: how many wait for a coach and how many completed, without a part that is 0', async ({ page }) => {
+  const clients = main(page).getByRole('group', { name: 'Clients', exact: true });
+  await page.goto(PATH);
+  await expect(clients.getByTestId('tile-value')).toHaveText('14');
+  await expect(clients).not.toContainText(/waiting|completed/);
+  tables.users = [...tables.users, ...FINISHED];
+  await page.reload();
+  await expect(clients).toContainText('3 completed');
+  await expect(clients).not.toContainText('waiting');
+  addRequest();
+  await page.reload();
+  await expect(clients).toContainText('1 waiting · 3 completed');
+});
 
 test('the numbers, the charts’ words and each coach’s row', async ({ page }) => {
   await page.goto(PATH);

@@ -14,6 +14,7 @@ import { StatusChip, type StatusTone } from "@/components/dash/StatusChip";
 import { CARD, CardError, CardSkeleton } from "@/components/overview/OverviewCard";
 import { Button } from "@/components/ui/button";
 import { useMediaQuery } from "@/hooks/useMediaQuery";
+import { useToday } from "@/hooks/useToday";
 import {
   fetchAllCoaches,
   fetchAllClients,
@@ -26,6 +27,7 @@ import {
   calculateCoachMetrics,
   calculateRetentionFromHistory,
 } from "@/lib/admin-utils";
+import { withoutCoachWords } from "@/lib/admin-clients";
 import { coachTotals } from "@/lib/admin-coaches";
 import { coachName, hasWorkoutDays, wholeShares } from "@/lib/admin-overview";
 import { cn } from "@/lib/utils";
@@ -211,6 +213,7 @@ export default function AdminCoachesPage() {
   const [sortDirection, setSortDirection] = useState<SortDirection>("desc");
   const { setViewedCoachId } = useAuth();
   const [, setLocation] = useLocation();
+  const today = useToday();
 
   const queryClient = useQueryClient();
   const { toast } = useToast();
@@ -408,7 +411,6 @@ export default function AdminCoachesPage() {
   const sorting: Sorting<SortField> = { field: sortField, direction: sortDirection, onSort: handleSort };
   const wide = useMediaQuery("(min-width: 1440px)");
   const totals = () => coachTotals(coachMetrics.map((cm) => ({ ...cm.metrics, hasWorkouts: cm.hasWorkouts, retention: cm.retention })));
-  const unassigned = () => (clients || []).filter((c: any) => !c.coach_id).length;
   const coachRequests = (clients || []).filter((c: any) => c.profile_data?.requested_role === 'coach');
 
   const people = [coachesRead, clientsRead];
@@ -468,7 +470,7 @@ export default function AdminCoachesPage() {
 
       <div className="grid grid-cols-2 gap-3 sm:gap-4 lg:grid-cols-4">
         <Tile label="Coaches" reads={[coachesRead]} value={() => coaches!.length} />
-        <Tile label="Clients" reads={[clientsRead]} value={() => clients!.length} caption={() => (unassigned() > 0 ? `${unassigned()} unassigned` : undefined)} />
+        <Tile label="Clients" reads={[clientsRead]} value={() => clients!.length} caption={() => withoutCoachWords(clients!, format(today, "yyyy-MM-dd")) ?? undefined} />
         <Tile
           label="Compliance" reads={activity} value={() => <Rate percent={totals().compliance} />}
           caption={() => (totals().compliance === null ? "No coaches with clients yet" : "Average by coach, last 30 days")}

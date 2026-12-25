@@ -23,3 +23,18 @@ export function claimFacts(row: Record<string, any>) {
     packageType,
   };
 }
+
+/** Why someone with half a package is among those who wait; null when there is nothing to explain. */
+export function pastLine(row: Record<string, any>): string | null {
+  if (row.package_duration && !row.package_start_date) return "Had a coach before, never started";
+  if (row.package_start_date && !row.package_duration) return "Uses the app, never had a package";
+  return null;
+}
+
+/**
+ * The start date a claim has to save: `today` when the row has one from before, or their new package would have begun, and
+ * maybe ended, already. Without one, or with one still to come, undefined: the row is left as it is.
+ */
+export function claimStart(row: { package_start_date?: string | null }, today: string): string | undefined {
+  return row.package_start_date && row.package_start_date.slice(0, 10) < today ? today : undefined;
+}

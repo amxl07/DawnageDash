@@ -1,12 +1,14 @@
 /** Claim clients: who is listed, what claiming writes, and what the page says while it reads, when it can't and when nobody waits. */
 import { expect, test, type Page } from '@playwright/test';
-import { COACH_ID, ADMIN_ID, OTHER_COACH_IDS, type Row } from './fixtures';
+import { COACH_ID, ADMIN_ID, FINISHED, OTHER_COACH_IDS, TODAY, type Row } from './fixtures';
 import { coachPage } from './meal-page';
 
 const WAITING: Row[] = [
   { id: 'waiting-1', role: 'client', coach_id: null, full_name: 'Nisha Pillai', email: 'nisha.pillai@example.invalid', created_at: '2026-12-12T09:00:00Z', country: 'India', package_type: 'elite', profile_data: { goal: 'Lose 8 kg' } },
   { id: 'waiting-2', role: 'client', coach_id: null, full_name: 'Farhan Qadri', email: 'farhan.qadri@example.invalid', created_at: '2026-12-15T09:00:00Z' },
 ];
+/** Uses the app since March, and never had a package. */
+const NO_PACKAGE: Row = { id: 'waiting-old', role: 'client', coach_id: null, full_name: 'Gita Raman', email: 'gita.raman@example.invalid', created_at: '2026-03-01T09:00:00Z', package_start_date: '2026-03-01', package_duration: null };
 const WORKOUT = JSON.stringify({ level: 'Beginner', workoutType: 'ASSESSMENT', subCategory: '5_DAY_PLAN', daysPerWeek: 5 });
 
 const dialog = (page: Page) => page.getByRole('dialog');
@@ -33,6 +35,71 @@ test.describe('as the coach', () => {
     await expect(main).not.toContainText('Asha Rao');
     await page.getByRole('link', { name: 'Back to Clients' }).click();
     await expect(page).toHaveURL(/\/coach\/clients$/);
+  });
+
+  test('closing the dialog puts the focus back on the card’s button, or on the heading once the card has left', async ({ page }) => {
+    coach.allow('users', 'coach_client_history');
+    await open(page);
+    const button = claimOf(page, 'Farhan Qadri');
+    await button.click();
+    await expect(dialog(page)).toBeVisible();
+    await page.keyboard.press('Escape');
+    await expect(button).toBeFocused();
+    await button.click();
+    await dialog(page).getByRole('button', { name: 'Confirm & Claim' }).click();
+    await expect(button).toHaveCount(0);
+    await expect(page.getByRole('heading', { level: 1, name: 'Claim clients' })).toBeFocused();
+  });
+
+  test('someone who completed the program is not here', async ({ page }) => {
+    coach.tables.users = [...coach.tables.users, ...FINISHED];
+    await open(page);
+    await expect(page.getByRole('main')).toContainText('2 clients waiting for a coach');
+    for (const person of FINISHED) await expect(page.getByRole('main')).not.toContainText(person.full_name as string);
+    await expect(page.getByRole('main').getByRole('button', { name: /^Claim / })).toHaveCount(2);
+  });
+
+  test('the number on Clients is the length of this list', async ({ page }) => {
+    coach.tables.users = [...coach.tables.users, ...FINISHED, NO_PACKAGE];
+    await page.goto('/coach/clients');
+    await page.getByRole('link', { name: 'Claim clients, 3 without a coach' }).click();
+    await expect(page.getByRole('main').getByRole('button', { name: /^Claim / })).toHaveCount(3);
+    await expect(page.getByRole('main')).toContainText('3 clients waiting for a coach');
+  });
+
+  test('a card says why someone with half a package is here', async ({ page }) => {
+    coach.tables.users = [...coach.tables.users, NO_PACKAGE, { ...WAITING[1], id: 'waiting-left', full_name: 'Om Prakash', package_type: 'elite', package_duration: 3 }];
+    await open(page);
+    const card = (name: string) => page.getByRole('main').getByRole('listitem').filter({ hasText: name });
+    await expect(card('Gita Raman')).toContainText('Uses the app, never had a package');
+    await expect(card('Om Prakash')).toContainText('Had a coach before, never started');
+    await expect(card('Farhan Qadri')).not.toContainText(/never/);
+  });
+
+  test('a client with an old start date starts today', async ({ page }) => {
+    coach.allow('users', 'coach_client_history');
+    coach.tables.users = [...coach.tables.users, NO_PACKAGE];
+    await open(page);
+    await claimOf(page, 'Gita Raman').click();
+    await dialog(page).getByRole('button', { name: 'Confirm & Claim' }).click();
+    await expect(toasts(page)).toContainText('Gita Raman is on your list now, with the Standard package for 3 months.');
+    expect(coach.writes[0]).toEqual({ table: 'users', method: 'PATCH', body: { coach_id: COACH_ID, package_type: 'standard', package_duration: 3, package_start_date: TODAY, active_workout_plan: WORKOUT } });
+  });
+
+  test('a new client is claimed without a start date, and a start to come is kept', async ({ page }) => {
+    coach.allow('users', 'coach_client_history');
+    coach.tables.users = [...coach.tables.users, { ...WAITING[1], id: 'waiting-later', full_name: 'Leela Das', package_type: 'elite', package_start_date: '2026-12-28', package_duration: 6 }];
+    await open(page);
+    for (const name of ['Farhan Qadri', 'Leela Das']) {
+      await claimOf(page, name).click();
+      await dialog(page).getByRole('button', { name: 'Confirm & Claim' }).click();
+      await expect(toasts(page)).toContainText(`${name} is on your list now`);
+      await expect(dialog(page)).toHaveCount(0);
+    }
+    const claims = coach.writes.filter((w) => w.table === 'users').map((w) => w.body as Row);
+    expect(claims).toHaveLength(2);
+    for (const body of claims) expect(body).not.toHaveProperty('package_start_date');
+    expect(user('waiting-later')).toMatchObject({ coach_id: COACH_ID, package_start_date: '2026-12-28' });
   });
 
   test('the header counts who waits', async ({ page }) => {

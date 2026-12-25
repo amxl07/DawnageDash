@@ -22,16 +22,24 @@ import { parseSort, parseView, searchEntries, sortEntries, VIEW_LABELS, viewPath
 
 const EMPTY = "rounded-[22px] bg-card p-6 text-sm shadow-raised";
 
-function ClaimButton() {
-  const { data, isError } = useUnassignedClients();
-  const waiting = isError ? 0 : data?.length ?? 0;
+function Count({ n }: { n: number }) {
+  return n ? <span className="flex h-[22px] min-w-[22px] items-center justify-center rounded-full bg-brand-soft px-1.5 text-xs tabular-nums text-brand-ink">{n}</span> : null;
+}
+
+/** The two lists of people without a coach, each with how many are on it. */
+function WithoutCoachButtons() {
+  const unassigned = useUnassignedClients();
+  const waiting = unassigned.isError ? 0 : unassigned.waiting?.length ?? 0;
+  const finished = unassigned.isError ? 0 : unassigned.finished?.length ?? 0;
   return (
-    <Button asChild variant="outline">
-      <Link href="/coach/claim" aria-label={waiting ? `Claim clients, ${waiting} without a coach` : undefined}>
-        Claim clients
-        {waiting ? <span className="flex h-[22px] min-w-[22px] items-center justify-center rounded-full bg-brand-soft px-1.5 text-xs tabular-nums text-brand-ink">{waiting}</span> : null}
-      </Link>
-    </Button>
+    <div className="flex flex-wrap gap-3">
+      <Button asChild variant="outline" className="flex-1 px-3 sm:flex-none sm:px-5">
+        <Link href="/coach/claim" aria-label={waiting ? `Claim clients, ${waiting} without a coach` : undefined}>Claim clients<Count n={waiting} /></Link>
+      </Button>
+      <Button asChild variant="outline" className="flex-1 px-3 sm:flex-none sm:px-5">
+        <Link href="/coach/completed" aria-label={finished ? `Completed clients, ${finished}` : "Completed clients"}>Completed<Count n={finished} /></Link>
+      </Button>
+    </div>
   );
 }
 
@@ -99,7 +107,7 @@ export default function CoachClientsPage() {
               className="h-11 w-full rounded-full border-0 bg-sunken pl-11 pr-4 text-sm shadow-sunken placeholder:text-muted-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
             />
           </div>
-          <ClaimButton />
+          <WithoutCoachButtons />
         </div>
       </header>
 

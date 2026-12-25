@@ -339,11 +339,37 @@ test.describe('as the coach', () => {
     await open(page);
     await choose(page, 'Vikram Shah', 'Unassign');
     const dialog = page.getByRole('alertdialog', { name: 'Unassign Vikram Shah?' });
-    await expect(dialog).toHaveAccessibleDescription('Vikram Shah leaves your list, and other coaches can claim them.');
+    await expect(dialog).toHaveAccessibleDescription('Vikram Shah leaves your list, and their package stops early. Every coach finds them on Completed clients and can start them again with a new package.');
     await dialog.getByRole('button', { name: 'Cancel' }).click();
     await expect(dialog).toHaveCount(0);
     await expect(actions(page, 'Vikram Shah')).toBeFocused();
     await expect(row(page, 'Vikram Shah')).toHaveCount(1);
+  });
+
+  test('unassign says where the client goes: Completed clients once their package is over, Claim clients when it never began', async ({ page }) => {
+    change('Neha', { package_start_date: '2026-06-01', package_duration: 3 });
+    change('Vikram', { package_start_date: null });
+    change('Rahul', { package_start_date: '2027-01-05' });
+    await open(page);
+    const words = { 'Neha Kapoor': 'Neha Kapoor leaves your list. Every coach finds them on Completed clients and can start them again with a new package.', 'Vikram Shah': 'Vikram Shah leaves your list, and other coaches can claim them.', 'Rahul Iyer': 'Rahul Iyer leaves your list, and other coaches can claim them.' };
+    for (const [name, text] of Object.entries(words)) {
+      await choose(page, name, 'Unassign');
+      const dialog = page.getByRole('alertdialog', { name: `Unassign ${name}?` });
+      await expect(dialog).toHaveAccessibleDescription(text);
+      await dialog.getByRole('button', { name: 'Cancel' }).click();
+      await expect(dialog).toHaveCount(0);
+    }
+  });
+
+  test('edit package: a date that can’t be read is not saved as the old one', async ({ page }) => {
+    coach.allow('users');
+    await open(page);
+    await choose(page, 'Neha Kapoor', 'Edit package');
+    const date = page.getByRole('dialog').getByPlaceholder('DD-MM-YYYY');
+    await date.fill('04/01/2027');
+    await page.getByRole('dialog').getByRole('button', { name: 'Update Package' }).click();
+    await expect(date).toHaveAccessibleDescription(/Type the start date as DD-MM-YYYY/);
+    expect(coach.writes).toEqual([]);
   });
 
   test('an unassigned client is gone from the lists for assigning', async ({ page }) => {
@@ -1012,7 +1038,8 @@ test.describe('as an admin viewing a coach', () => {
     await page.getByRole('alertdialog').getByRole('button', { name: 'Unassign' }).click();
     await expect(row(page, 'Priya Nair')).toHaveCount(0);
     await goTo('/admin/clients');
-    await expect(priya).toContainText('Unassigned');
+    // Her package had begun, so she is with those who were in the program, not with those who wait for a first coach.
+    await expect(priya).toContainText('Completed');
     await expect(priya).not.toContainText('Riya Menon');
   });
 
