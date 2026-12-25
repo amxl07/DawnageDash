@@ -202,8 +202,15 @@ export async function fakeSupabase(page: Page, role: 'coach' | 'admin' | 'client
         let echoed: Row[];
         if (method === 'POST') {
           if (table === 'food_items' && !sent.every(food.maySave)) return reply(route, 403, FOOD_REFUSED);
-          echoed = sent.map((row, n) => ({ id: `00000000-0000-4000-9000-${String(writes.length * 100 + n).padStart(12, '0')}`, hidden: false, ...row }));
-          tables[table] = [...all, ...echoed];
+          // "now" is the database's own time. An upsert changes the row that is already there and keeps what it isn't given.
+          const now = new Date(NOW.getTime() + writes.length * 1000).toISOString();
+          const over = (request.headers().prefer ?? '').includes('resolution=merge-duplicates') ? url.searchParams.get('on_conflict') ?? 'id' : null;
+          const there = (row: Row) => (over && row[over] != null ? all.find((r) => r[over] === row[over]) : undefined);
+          echoed = sent.map((row, n) => ({
+            ...(there(row) ?? { id: `00000000-0000-4000-9000-${String(writes.length * 100 + n).padStart(12, '0')}`, hidden: false }),
+            ...Object.fromEntries(Object.entries(row).map(([column, value]) => [column, value === 'now' && column.endsWith('_at') ? now : value])),
+          }));
+          tables[table] = [...all.filter((row) => !over || !echoed.some((r) => r[over] === row[over])), ...echoed];
         } else {
           // Like the real one: the rows the filters match are changed or removed, and those are what comes back.
           // Row security, as for updates of users (migration 2026-11-29_15): a row the caller may not change is simply not matched,

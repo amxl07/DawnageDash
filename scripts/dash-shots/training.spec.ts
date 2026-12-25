@@ -45,7 +45,7 @@ test('three sections for the coach, the picker labelled, and the followed plan m
   await expect(day(page, 1)).not.toContainText('Leg press');
 });
 
-test('another plan: what Asha follows is said, and Confirm sends the same writes', async ({ page }) => {
+test('another plan: what Asha follows is said, and Confirm sends the days first, then points Asha to them', async ({ page }) => {
   coach.allow('users', 'workout_plans');
   await page.goto(tab);
   await pick(page, 'Level', 'Intermediate');
@@ -55,9 +55,9 @@ test('another plan: what Asha follows is said, and Confirm sends the same writes
   await expect(plan(page).getByRole('button', { name: 'Copy to another client' })).toHaveCount(0);   // a template isn't theirs to copy
   await plan(page).getByRole('button', { name: 'Confirm plan' }).click();
   await expect(plan(page).getByText('Current plan')).toBeVisible();
-  expect(written()).toEqual(['PATCH users', 'DELETE workout_plans', 'POST workout_plans']);
-  expect(coach.writes[0].body).toEqual({ active_workout_plan: JSON.stringify({ level: 'Intermediate', workoutType: 'GYM_WORKOUT', subCategory: '', daysPerWeek: 4 }) });
-  expect(coach.writes[2].body).toHaveLength(4);
+  expect(written()).toEqual(['POST workout_plans', 'PATCH users']);
+  expect(coach.writes[1].body).toEqual({ active_workout_plan: JSON.stringify({ level: 'Intermediate', workoutType: 'GYM_WORKOUT', subCategory: '', daysPerWeek: 4 }) });
+  expect(coach.writes[0].body).toHaveLength(4);
   await expect(page.getByText('Plan confirmed', { exact: true })).toBeVisible();
   await expect(page.getByText('Asha now follows this plan.', { exact: true })).toBeVisible();
 });
@@ -83,27 +83,28 @@ test('a saved plan can be confirmed: the page then agrees that Asha follows it',
   await expect(plan(page).getByText('Current plan')).toBeVisible();
   await expect(plan(page)).not.toContainText('Asha follows');
   await expect(confirmPlan(page)).toHaveCount(0);
-  expect(written()).toEqual(['DELETE workout_plans', 'POST workout_plans', 'PATCH users']);
+  expect(written()).toEqual(['POST workout_plans', 'PATCH users']);
 });
 
-for (const [what, method, expected] of [
-  ['the old days can’t be cleared', 'DELETE', ['PATCH users']],
-  ['the new days can’t be written', 'POST', ['PATCH users', 'DELETE workout_plans']],
+for (const [what, method] of [
+  ['the days that are there can’t be read', 'GET'],
+  ['the new days can’t be written', 'POST'],
 ] as const) {
-  test(`confirming when ${what}: said, nothing more written, and the button stays`, async ({ page }) => {
+  test(`confirming when ${what}: said, Asha isn’t pointed to it, and the button stays`, async ({ page }) => {
     coach.allow('users', 'workout_plans');
+    await page.goto(tab);
+    await another(page);
+    await expect(day(page, 4)).toBeVisible();
     await page.route(`${FAKE_SUPABASE}/rest/v1/workout_plans**`, (route) => (route.request().method() === method
       ? route.fulfill({ status: 500, headers: { 'access-control-allow-origin': '*' }, contentType: 'application/json', body: '{"message":"boom"}' })
       : route.fallback()));
-    await page.goto(tab);
-    await another(page);
     await confirmPlan(page).click();
     await expect(page.getByText('The days weren\'t saved. Press Confirm plan again.', { exact: true })).toBeVisible();
     await expect(page.getByText('Error', { exact: true })).toBeVisible();
     await expect(page.getByText('Plan confirmed', { exact: true })).toHaveCount(0);
     await expect(confirmPlan(page)).toBeVisible();
     await expect(plan(page).getByText('Current plan')).toHaveCount(0);
-    expect(written()).toEqual(expected);
+    expect(written()).toEqual([]);
   });
 }
 
@@ -176,6 +177,7 @@ test('edit, change and save sends the whole plan; cancel sends nothing', async (
   await expect(day(page, 1)).toContainText('Leg press');
   expect(written()).toEqual([]);
 
+  const stored = coach.tables.workout_plans.filter((r) => r.user_id === ASHA_ID);
   await page.getByTestId('button-edit-plan').click();
   await day(page, 1).getByRole('button', { name: 'Edit day 1' }).click();
   await page.getByRole('textbox', { name: 'Focus of day 1' }).fill('Legs');
@@ -183,8 +185,9 @@ test('edit, change and save sends the whole plan; cancel sends nothing', async (
   await day(page, 1).getByRole('button', { name: 'Remove Plank' }).click();
   await page.getByTestId('button-save-plan').click();
   await expect(page.getByTestId('button-edit-plan')).toBeVisible();
-  expect(written()).toEqual(['DELETE workout_plans', 'POST workout_plans']);
-  const rows = coach.writes[1].body as { focus: string; day_number: number; sub_category: string }[];
+  expect(written()).toEqual(['POST workout_plans']);
+  const rows = coach.writes[0].body as { id: string; focus: string; day_number: number; sub_category: string }[];
+  expect(rows.map((r) => r.id)).toEqual(stored.map((r) => r.id));   // written over the days that were there
   expect(rows.map((r) => [r.day_number, r.focus, r.sub_category])).toEqual([[1, 'Legs', '0_EXPERIENCE'], [2, 'Full body B', '0_EXPERIENCE'], [3, 'Full body C', '0_EXPERIENCE']]);
   expect(names(rows)[0]).toEqual(['Hack squat', 'Chest press machine', 'Seated cable row']);
 });
@@ -204,7 +207,7 @@ test('the keyboard moves an exercise by its named handle', async ({ page }) => {
   await expect(day(page, 1).getByRole('textbox', { name: 'Exercise name' }).first()).toHaveValue('Chest press machine');
   await page.getByTestId('button-save-plan').click();
   await expect(page.getByTestId('button-edit-plan')).toBeVisible();
-  expect(names(coach.writes[1].body)[0].slice(0, 2)).toEqual(['Chest press machine', 'Leg press']);
+  expect(names(coach.writes[0].body)[0].slice(0, 2)).toEqual(['Chest press machine', 'Leg press']);
 });
 
 test('both copy dialogs open', async ({ page }) => {
@@ -402,7 +405,7 @@ test('two templates for one choice: every day is the newest one’s, the tab say
   await expect(plan(page).getByText('From your template “Newest split”. You have 1 other for this choice under Templates.', { exact: true })).toBeVisible();
   await confirmPlan(page).click();
   await expect(page.getByText('Asha now follows this plan.', { exact: true })).toBeVisible();
-  expect(names(coach.writes[2].body)).toEqual([1, 2, 3, 4].map((n) => [`Newest split move ${n}`]));
+  expect(names(coach.writes[0].body)).toEqual([1, 2, 3, 4].map((n) => [`Newest split move ${n}`]));
 });
 
 test('shared templates are named as shared, one without a name too', async ({ page }) => {
@@ -509,14 +512,13 @@ test('a template edited and not saved: “Confirm plan” keeps what was typed, 
   const before = coach.writes.length;
   await page.getByTestId('button-save-plan').click();
   await expect(page.getByTestId('button-edit-plan')).toBeVisible();
-  expect(written().slice(before)).toEqual(['DELETE workout_plans', 'POST workout_plans']);
+  expect(written().slice(before)).toEqual(['POST workout_plans']);
   const rows = coach.writes.at(-1)!.body as Record<string, unknown>[];
-  const copied = coach.writes[before - 1].body as Record<string, unknown>[];   // what Confirm wrote
-  expect(rows.map(({ exercises, ...rest }) => rest)).toEqual(copied.map(({ exercises, ...rest }) => ({ ...rest, sub_category: null })));
+  const copied = coach.writes[before - 2].body as Record<string, unknown>[];   // what Confirm wrote, before it pointed Asha to it
+  expect(rows.map(({ exercises, created_at, ...rest }) => rest)).toEqual(copied.map(({ exercises, created_at, ...rest }) => ({ ...rest, sub_category: null })));
   expect(names(rows)).toEqual(names(copied).map((list, d) => (d ? list : ['Box squat', ...list.slice(1)])));
   expect(rows[0]).toMatchObject({ user_id: ASHA_ID, level: 'Intermediate', workout_type: 'GYM_WORKOUT', days_per_week: 4 });
-  await page.waitForLoadState('networkidle');   // the saved days are read, and shown closed
-  await openDay(page, 1);
+  await page.waitForLoadState('networkidle');   // the saved days are read, and the day stays open
   await expect(day(page, 1)).toContainText('Box squat');
 });
 
@@ -527,9 +529,11 @@ test('after “Save plan” the days read again are shown, and “Cancel” show
   await page.getByTestId('button-save-plan').click();
   await expect(page.getByTestId('button-edit-plan')).toBeVisible();
   await page.waitForLoadState('networkidle');
-  await editFirstName(page, 'Front squat');
-  await page.getByTestId('button-cancel-edit').click();
   await expect(day(page, 1)).toContainText('Box squat');   // the day stays open
+  await page.getByTestId('button-edit-plan').click();
+  await exerciseName(page).fill('Front squat');
+  await page.getByTestId('button-cancel-edit').click();
+  await expect(day(page, 1)).toContainText('Box squat');
   await expect(day(page, 1)).not.toContainText('Front squat');
 });
 
@@ -567,7 +571,7 @@ test('while the days are being read again “Edit plan” waits, so that an edit
   await expect(edit).toBeEnabled();
   let release = () => {};
   const gate = new Promise<void>((resolve) => { release = resolve; });
-  await page.route(/\/rest\/v1\/workout_plans\?select/, async (route) => { await gate; await route.fallback(); });
+  await page.route(new RegExp(`/rest/v1/workout_plans\\?select=.*${ASHA_ID}`), async (route) => { await gate; await route.fallback(); });
   // Someone else changes the plan; the copy makes the page read it again.
   coach.tables.workout_plans = coach.tables.workout_plans.map((r) => (r.user_id === ASHA_ID && r.day_number === 1 ? { ...r, focus: 'Changed since' } : r));
   await copyTo(page, 'Priya Nair');

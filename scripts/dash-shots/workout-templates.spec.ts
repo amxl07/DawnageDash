@@ -32,6 +32,9 @@ const rowOf = (row: Row, over: Row = {}) => ({
   coach_id: row.coach_id, template_name: row.template_name, level: row.level, workout_type: row.workout_type, sub_category: row.sub_category, days_per_week: row.days_per_week,
   day_number: row.day_number, focus: row.focus, exercises: JSON.stringify(exercises(row)), ...over,
 });
+/** The row it is written over, and a new time from the database's clock: which template counts goes by it. */
+const overRow = (row: Row) => ({ id: row.id, created_at: 'now' });
+const newId = { id: expect.stringMatching(/^[0-9a-f-]{36}$/) as unknown };
 
 // --- how the page is used ---------------------------------------------------------------------------------
 const list = (page: Page) => page.getByRole('region', { name: /^(Your|Shared) templates$/ });
@@ -73,7 +76,7 @@ const newTemplate = async (page: Page, name: string, days: string) => {
 };
 
 // --- what each action sends -------------------------------------------------------------------------------
-test('save deletes the template and inserts its days again', async ({ page }) => {
+test('save writes the days over the template’s own, in one request', async ({ page }) => {
   coach.allow('workout_templates');
   const all = await sent(page);
   await page.goto('/coach/templates');
@@ -81,11 +84,10 @@ test('save deletes the template and inserts its days again', async ({ page }) =>
   const before = own('Riya full body');
   await firstName(page).fill('Hack squat');
   await save(page);
-  await expect.poll(() => all.length).toBe(2);
+  await toasted(page, 'Template saved');
   const [first, ...rest] = exercises(before[0]);
   expect(all).toEqual([
-    { method: 'DELETE', table: 'workout_templates', where: FULL, body: null },
-    { method: 'POST', table: 'workout_templates', where: {}, body: [rowOf(before[0], { exercises: JSON.stringify([{ ...first, name: 'Hack squat' }, ...rest]) }), rowOf(before[1]), rowOf(before[2])] },
+    { method: 'POST', table: 'workout_templates', where: {}, body: [rowOf(before[0], { ...overRow(before[0]), exercises: JSON.stringify([{ ...first, name: 'Hack squat' }, ...rest]) }), rowOf(before[1], overRow(before[1])), rowOf(before[2], overRow(before[2]))] },
   ]);
 });
 
@@ -118,11 +120,15 @@ test('sharing a template replaces the shared one of the same name', async ({ pag
   await open(page, 'Riya full body');
   const source = own('Riya full body');
   await share(page);
+  await toasted(page, 'Shared with all coaches');
+  const copied = source.map(({ id, coach_id, created_at, ...rest }) => ({ ...rest, coach_id: null }));
+  expect(all).toEqual([{ method: 'POST', table: 'workout_templates', where: {}, body: copied.map((day) => ({ ...day, ...newId })) }]);
+  const shared = own('Riya full body').filter((r) => r.coach_id === null);
+  await page.keyboard.press('Escape');
+  await share(page);
   await expect.poll(() => all.length).toBe(2);
-  expect(all).toEqual([
-    { method: 'DELETE', table: 'workout_templates', where: { ...FULL, coach_id: 'is.null' }, body: null },
-    { method: 'POST', table: 'workout_templates', where: {}, body: source.map(({ id, coach_id, created_at, ...rest }) => ({ ...rest, coach_id: null })) },
-  ]);
+  expect(all[1]).toEqual({ method: 'POST', table: 'workout_templates', where: {}, body: copied.map((day, n) => ({ ...day, id: shared[n].id })) });
+  expect(own('Riya full body').filter((r) => r.coach_id === null)).toHaveLength(3);
 });
 
 test('assign replaces the client’s plan with the days on screen', async ({ page }) => {
@@ -132,12 +138,15 @@ test('assign replaces the client’s plan with the days on screen', async ({ pag
   await open(page, 'Riya full body');
   const source = own('Riya full body');
   await expect(firstName(page)).toBeVisible();
+  // What Priya has: a plan for another choice, and one day of this one.
+  const priyas = (id: string, over: Row): Row => ({ id, user_id: PRIYA_ID, level: 'Beginner', workout_type: 'GYM_WORKOUT', sub_category: '0_EXPERIENCE', days_per_week: 3, day_number: 2, focus: 'Old', exercises: '[]', ...over });
+  coach.tables.workout_plans = [...coach.tables.workout_plans, priyas('other', { level: 'Advanced' }), priyas('other-days', { days_per_week: 4 }), priyas('other-category', { sub_category: null }), priyas('same', {})];
   await assign(page, 'Priya Nair');
-  await expect.poll(() => all.length).toBe(3);
+  await toasted(page, 'Assigned to 1 client');
   expect(all).toEqual([
-    { method: 'DELETE', table: 'workout_plans', where: { user_id: `eq.${PRIYA_ID}` }, body: null },
-    { method: 'POST', table: 'workout_plans', where: {}, body: source.map((row) => ({ user_id: PRIYA_ID, level: 'Beginner', workout_type: 'GYM_WORKOUT', sub_category: '0_EXPERIENCE', days_per_week: 3, day_number: row.day_number, focus: row.focus, exercises: JSON.stringify(exercises(row)) })) },
+    { method: 'POST', table: 'workout_plans', where: {}, body: source.map((row) => ({ ...(row.day_number === 2 ? { id: 'same' } : newId), user_id: PRIYA_ID, level: 'Beginner', workout_type: 'GYM_WORKOUT', sub_category: '0_EXPERIENCE', days_per_week: 3, day_number: row.day_number, focus: row.focus, exercises: JSON.stringify(exercises(row)) })) },
     { method: 'PATCH', table: 'users', where: { id: `eq.${PRIYA_ID}` }, body: { active_workout_plan: JSON.stringify({ level: 'Beginner', workoutType: 'GYM_WORKOUT', subCategory: '0_EXPERIENCE', daysPerWeek: 3 }) } },
+    { method: 'DELETE', table: 'workout_plans', where: { id: 'in.(other,other-days,other-category)' }, body: null },
   ]);
 });
 
@@ -147,17 +156,17 @@ test('a new template is saved as one row per day', async ({ page }) => {
   await page.goto('/coach/templates');
   await newTemplate(page, 'Two day plan', '2');
   await save(page);
-  await expect.poll(() => all.length).toBe(2);
-  const where = { level: 'eq.Beginner', workout_type: 'eq.GYM_WORKOUT', days_per_week: 'eq.2', sub_category: 'is.null', coach_id: `eq.${COACH_ID}`, template_name: 'eq.Two day plan' };
-  const day = (n: number) => ({ coach_id: COACH_ID, template_name: 'Two day plan', level: 'Beginner', workout_type: 'GYM_WORKOUT', sub_category: null, days_per_week: 2, day_number: n, focus: '', exercises: '[]' });
-  expect(all).toEqual([{ method: 'DELETE', table: 'workout_templates', where, body: null }, { method: 'POST', table: 'workout_templates', where: {}, body: [day(1), day(2)] }]);
+  await toasted(page, 'Template saved');
+  const day = (n: number) => ({ ...newId, coach_id: COACH_ID, template_name: 'Two day plan', level: 'Beginner', workout_type: 'GYM_WORKOUT', sub_category: null, days_per_week: 2, day_number: n, focus: '', exercises: '[]' });
+  expect(all).toEqual([{ method: 'POST', table: 'workout_templates', where: {}, body: [day(1), day(2)] }]);
 });
 
-for (const [what, table] of [['sharing', 'Share'], ['saving', 'Save'], ['deleting', 'Delete']] as const) {
-  test(`${what}, when the old rows can’t be removed: said, and nothing is inserted`, async ({ page }) => {
+for (const [what, table, method] of [['sharing', 'Share', 'POST'], ['saving', 'Save', 'POST'], ['deleting', 'Delete', 'DELETE']] as const) {
+  test(`${what} is refused: said, and nothing has changed`, async ({ page }) => {
     coach.allow('workout_templates');
+    const before = coach.tables.workout_templates;
     const all = await sent(page);
-    await page.route('**/rest/v1/workout_templates**', (route) => (route.request().method() === 'DELETE'
+    await page.route('**/rest/v1/workout_templates**', (route) => (route.request().method() === method
       ? route.fulfill({ status: 500, headers: { 'access-control-allow-origin': '*' }, contentType: 'application/json', body: '{"message":"boom"}' })
       : route.fallback()));
     await page.goto('/coach/templates');
@@ -166,7 +175,8 @@ for (const [what, table] of [['sharing', 'Share'], ['saving', 'Save'], ['deletin
     if (table === 'Save') { await firstName(page).fill('Hack squat'); await save(page); }
     if (table === 'Delete') await removeTemplate(page, 'Riya full body');
     await expect(page.getByText('boom').first()).toBeVisible();
-    expect(all.map((w) => w.method)).toEqual(['DELETE']);
+    expect(all.map((w) => w.method)).toEqual([method]);
+    expect(coach.tables.workout_templates).toEqual(before);
   });
 }
 
@@ -279,16 +289,14 @@ for (const who of ['a coach with the permission', 'an admin'] as const) {
     const before = own('Gym starter');
     await firstName(page).fill('Hack squat');
     await save(page);
-    await expect.poll(() => all.length).toBe(2);
     await toasted(page, 'Template saved');
     const [first] = exercises(before[0]);
     expect(all).toEqual([
-      { method: 'DELETE', table: 'workout_templates', where, body: null },
-      { method: 'POST', table: 'workout_templates', where: {}, body: [rowOf(before[0], { exercises: JSON.stringify([{ ...first, name: 'Hack squat' }]) }), rowOf(before[1])] },
+      { method: 'POST', table: 'workout_templates', where: {}, body: [rowOf(before[0], { ...overRow(before[0]), exercises: JSON.stringify([{ ...first, name: 'Hack squat' }]) }), rowOf(before[1], overRow(before[1]))] },
     ]);
     await removeTemplate(page, 'Gym starter');
-    await expect.poll(() => all.length).toBe(3);
-    expect(all[2]).toEqual({ method: 'DELETE', table: 'workout_templates', where, body: null });
+    await expect.poll(() => all.length).toBe(2);
+    expect(all[1]).toEqual({ method: 'DELETE', table: 'workout_templates', where, body: null });
   });
 }
 
@@ -439,7 +447,7 @@ test('days and exercises are added, moved and removed, and saved as they are on 
   await save(page);
   await toasted(page, 'Template saved');
 
-  const rows = coach.writes[1].body as Row[];
+  const rows = coach.writes[0].body as Row[];
   expect(rows.map((r) => [r.day_number, r.focus, r.days_per_week])).toEqual([[1, before[0].focus, 3], [2, before[2].focus, 3], [3, 'Arms', 3]]);
   expect(JSON.parse(rows[0].exercises as string)).toEqual([first, ...rest]);
   expect(JSON.parse(rows[2].exercises as string)).toEqual([{ name: 'Curl', sets: '3', reps: '10', videoLink: 'https://youtu.be/fictional', notes: 'Elbows in' }]);
@@ -538,7 +546,9 @@ test('after a save whose re-read failed, the old days are not shown again', asyn
   await page.goto('/coach/templates');
   await open(page, 'Riya full body');
   await firstName(page).fill('Hack squat');
-  const mend = await breakReads(page, daysRead);
+  let saved = false;   // a save reads the days too, so the reads fail from its write on
+  page.on('request', (r) => { if (r.method() === 'POST' && r.url().includes('/workout_templates')) saved = true; });
+  const mend = await breakReads(page, (url) => saved && daysRead(url));
   await save(page);
   await toasted(page, 'Template saved');
   await open(page, 'Riya upper lower');

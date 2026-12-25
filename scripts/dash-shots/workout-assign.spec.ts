@@ -1,5 +1,5 @@
 /**
- * Templates → Workouts: assigning deletes a client's whole plan and then writes the template's days, so an empty template must never be
+ * Templates → Workouts: assigning puts the template's days in place of every plan a client has, so an empty template must never be
  * assigned. What happens to a template that couldn't be read, and what a normal assign sends, is in workout-templates.spec.ts.
  */
 import { expect, test, type Page } from '@playwright/test';
