@@ -22,6 +22,7 @@ import { convertTemplates, type Answers, type Conversion } from './template-conv
 import { foodsFromCsv, freePath, templatesFromCsv } from './template-conversion/input';
 import { checkAnswers, codeIn, readAnswers, textOf } from './template-conversion/read-review';
 import { checkCode, writeReview } from './template-conversion/review';
+import { saveSql } from './template-conversion/save-sql';
 import { conversionSql, rollbackSql } from './template-conversion/sql';
 
 const USAGE = `usage:
@@ -66,11 +67,7 @@ function main([step, templatesPath, foodsPath, reviewPath, sqlPath]: string[]): 
   if (codeIn(review) !== checkCode(result)) {
     throw new Error(`The totals in ${reviewPath} are not the ones this SQL would give: an answer or an export has changed since. No SQL was written.\nRun “review” on this file first, show the owner the new totals, and make the SQL once those are approved.`);
   }
-  const rollbackPath = `${sqlPath.replace(/\.sql$/, '')}.rollback.sql`;
-  if (existsSync(rollbackPath) && read(rollbackPath) !== rollback) throw new Error(`${rollbackPath} puts back other templates, and may still be needed. No SQL was written. Give this SQL another name.`);
-  writeFileSync(sqlPath, sql);
-  writeFileSync(rollbackPath, rollback);
-  console.log(`${summary(result)}\nwrote ${sqlPath}\nwrote ${rollbackPath}`);
+  console.log([summary(result), ...saveSql(sqlPath, sql, rollback).map((path) => `wrote ${path}`)].join('\n'));
   return 0;
 }
 

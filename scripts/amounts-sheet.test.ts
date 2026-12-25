@@ -184,3 +184,51 @@ test('the command makes the sheet, and keeps the one that came back', () => {
     assert.equal(readFileSync(ANSWERS, 'utf8').includes('Option'), false);
   } finally { rmSync(dir, { recursive: true, force: true }); }
 });
+
+test('SQL is only made from the approved sheet', () => {
+  const dir = mkdtempSync(join(tmpdir(), 'amounts-sql-'));
+  const file = (name: string) => join(dir, name);
+  const exportOf = (rows: ReturnType<typeof seedTemplates>) => toCsv([['id', 'name', 'calories_target', 'diet_type', 'content', 'coach_id'], ...rows.map((r) => [r.id, r.name, String(r.calories), r.diet, r.content, ''])]);
+  const rows = seedTemplates({ live: true });
+  writeFileSync(file('templates.csv'), exportOf(rows));
+  writeFileSync(file('foods.csv'), trialFoodsCsv());
+  const run = (step: 'review' | 'sql', ...more: string[]) => spawnSync(process.execPath, ['--import', 'tsx', 'scripts/fit-meal-templates.ts', step, file('templates.csv'), file('foods.csv'), ANSWERS, file('amounts.csv'), ...more], { cwd: join(import.meta.dirname, '..'), encoding: 'utf8' });
+  const refused = (why: RegExp) => {
+    const { status, stderr } = run('sql', file('new.sql'));
+    assert.equal(status, 1);
+    assert.match(stderr, why);
+    assert.deepEqual(readdirSync(dir).filter((name) => name.endsWith('.sql')), [], 'and nothing is written');
+  };
+  try {
+    assert.equal(run('sql').status, 2, 'the name of the SQL file is missing');
+    // An amount whose totals the coach hasn't seen, then a day that breaks a rule, then the coach's “ok” beside it.
+    writeFileSync(file('amounts.csv'), filled(FIRST, [...BREAD, 'coach_amount', '5']));
+    refused(/totals .* are not the ones this SQL would give.*“review”/s);
+    const { csv } = again(filled(FIRST, [...BREAD, 'coach_amount', '5']));
+    writeFileSync(file('amounts.csv'), csv);
+    refused(/Non-Vegetarian 1800: 2,0\d\d kcal, and it should be 1,764 to 1,836.*“ok”/s);
+    // The day above now has less bread than this one. An “ok” counts for its own day only.
+    const above = 'Non-Vegetarian 2000';
+    writeFileSync(file('amounts.csv'), filled(csv, [BREAD[0], 'DAY TOTAL', '', 'note', 'ok']));
+    refused(/break a rule[^\n]*\n- Non-Vegetarian 2000: Whole wheat bread at breakfast: 4 slices, less than the 5 slices at 1,800 kcal\nThe coach/);
+    writeFileSync(file('amounts.csv'), filled(csv, [BREAD[0], 'DAY TOTAL', '', 'note', 'ok'], [above, 'DAY TOTAL', '', 'note', 'ok']));
+    const done = run('sql', file('new.sql'));
+    assert.equal(done.status, 0, done.stderr);
+    assert.deepEqual(readdirSync(dir).filter((name) => name.endsWith('.sql')).sort(), ['new.rollback.sql', 'new.sql']);
+    const [sql, back] = ['new.sql', 'new.rollback.sql'].map((name) => readFileSync(file(name), 'utf8'));
+    assert.match(sql, /^-- .*amounts of the approved sheet.*scripts\/fit-meal-templates\.ts/s);
+    assert.doesNotMatch(sql, /convert-meal-templates|review file/);
+    // Other SQL under the same name would lose the way back that may still be needed.
+    writeFileSync(file('amounts.csv'), FIRST);
+    const other = run('sql', file('new.sql'));
+    assert.equal(other.status, 1);
+    assert.match(other.stderr, /new\.rollback\.sql puts back other templates/);
+    assert.deepEqual(['new.sql', 'new.rollback.sql'].map((name) => readFileSync(file(name), 'utf8')), [sql, back]);
+    rmSync(file('new.sql')); rmSync(file('new.rollback.sql'));
+    // An export without one of the templates, and a sheet made from it.
+    writeFileSync(file('templates.csv'), exportOf(rows.slice(1)));
+    rmSync(file('amounts.csv'));
+    assert.equal(run('review').status, 0);
+    refused(/26 shared templates.*27/s);
+  } finally { rmSync(dir, { recursive: true, force: true }); }
+});
