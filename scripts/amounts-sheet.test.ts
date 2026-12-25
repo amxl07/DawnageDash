@@ -1,0 +1,186 @@
+// The sheet with the new amounts for the head coach (docs/superpowers/plans/2026-12-25-meal-template-amounts.md, Task 4). Trial values only.
+import assert from 'node:assert/strict';
+import { spawnSync } from 'node:child_process';
+import { mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { test } from 'node:test';
+import { fromTemplateContent } from '../client/src/lib/nutrition/plan-io';
+import { seedTemplates, trialFoods, trialFoodsCsv } from './fixtures/template-foods';
+import { parseCsvObjects, toCsv } from './food-list/csv';
+import { checkSheet, fittedConversion, planAmounts, readAmounts, withCoachAmounts, writeAmounts, type SheetDay } from './template-conversion/amounts-sheet';
+import { convertTemplates } from './template-conversion/convert';
+import { readAnswers } from './template-conversion/read-review';
+import { checkCode } from './template-conversion/review';
+
+const ANSWERS = join(import.meta.dirname, '../data/meal-templates/answers.md');
+const FOODS = trialFoods();
+const convert = (rows = seedTemplates({ live: true })) => convertTemplates(rows, FOODS, readAnswers(readFileSync(ANSWERS, 'utf8')));
+const CONVERSION = convert();
+const DAYS = planAmounts(CONVERSION, FOODS);
+const FIRST = writeAmounts(CONVERSION, DAYS);
+
+type Line = Record<string, string>;
+const lines = (csv: string): Line[] => parseCsvObjects(csv);
+const save = (rows: Line[]) => toCsv([Object.keys(rows[0]), ...rows.map((r) => Object.values(r))]);
+const at = (template: string, meal: string, food = '') => (l: Line) => l.template === template && l.meal === meal && (!food || l.food === food);
+const total = (csv: string, template: string) => lines(csv).find(at(template, 'DAY TOTAL'))!;
+/** The sheet as it comes back: what the coach typed in one column of some lines. */
+const filled = (csv: string, ...edits: [template: string, meal: string, food: string, column: 'coach_amount' | 'note', text: string][]) => {
+  const rows = lines(csv);
+  for (const [template, meal, food, column, text] of edits) rows.find(at(template, meal, food))![column] = text;
+  return save(rows);
+};
+/** What `review` does with a sheet that is there already. */
+const again = (csv: string) => {
+  const sheet = readAmounts(csv);
+  checkSheet(DAYS, sheet);
+  const days = withCoachAmounts(DAYS, sheet);
+  return { days, csv: writeAmounts(CONVERSION, days, sheet) };
+};
+const dayOf = (days: SheetDay[], label: string) => days.find((d) => d.label === label)!;
+const BREAD = ['Non-Vegetarian 1800', 'Breakfast', 'Whole wheat bread'] as const;
+
+test('every food of every template is there once', () => {
+  const rows = lines(FIRST);
+  assert.deepEqual(Object.keys(rows[0]), ['template', 'meal', 'food', 'old_amount', 'new_amount', 'unit', 'kcal', 'changed', 'coach_amount', 'note']);
+  const written = CONVERSION.templates.flatMap((t) => t.meals.flatMap((m) => m.converted!.items.map((i) => `${t.diet} ${t.calories}|${m.meal.key}|${i.food_name}`)));
+  const foods = rows.filter((l) => l.food && l.meal !== 'DAY TOTAL');
+  const KEYS: Record<string, string> = { Breakfast: 'breakfast', 'Mid-morning snack': 'mid_morning_snack', Lunch: 'lunch', 'Evening snack': 'evening_snack', Dinner: 'dinner' };
+  assert.equal(new Set(written).size, written.length);
+  assert.deepEqual(foods.map((l) => `${l.template}|${KEYS[l.meal]}|${l.food}`).sort(), [...written].sort());
+  assert.equal(rows.filter((l) => l.meal === 'DAY TOTAL').length, 27);
+});
+
+test('a line says what changes, as the phone will show it', () => {
+  const line = (template: string, meal: string, food: string) => { const l = lines(FIRST).find(at(template, meal, food))!; return [l.old_amount, l.new_amount, l.unit, l.kcal, l.changed]; };
+  assert.deepEqual(line(...BREAD), ['4 slices', '2 slices', 'slice', '162', 'yes']);
+  assert.deepEqual(line('Non-Vegetarian 1800', 'Lunch', 'White rice (raw)'), ['55 g', '55 g', 'g', '201', '']);
+  assert.deepEqual(line('Vegetarian 1200', 'Breakfast', 'Mixed vegetables (cooked)'), ['no amount', '150 g', 'g', '45', 'new']);
+  assert.deepEqual(line('Vegetarian 1200', 'Mid-morning snack', 'Banana'), ['100 g', '1 medium', 'medium', '107', 'unit']);
+  assert.match(lines(FIRST).find((l) => l.food === 'Low fat milk')!.note, /^\[.*whole milk.*\]$/);
+  assert.ok(lines(FIRST).every((l) => l.coach_amount === ''));
+});
+
+test('a day has the written calories, the real ones before, and the numbers after', () => {
+  const day = total(FIRST, 'Non-Vegetarian 1800');
+  const { template: t } = dayOf(DAYS, 'Non-Vegetarian 1800');
+  assert.equal(day.food, 'Target 1,800 kcal and 135 g protein');
+  assert.equal(day.old_amount, `${t.before.calories.toLocaleString('en-US')} kcal written, ${t.after.calories.toLocaleString('en-US')} real`);
+  assert.match(day.new_amount, /^1,80\d kcal, protein 14\d(\.\d)? g, carbs \d+(\.\d)? g, fat \d+(\.\d)? g \(2\d%\)$/);
+  assert.equal(day.note, '');
+});
+
+test('an edited amount is used as written', () => {
+  const { days, csv } = again(filled(FIRST, [...BREAD, 'coach_amount', '3']));
+  assert.equal(dayOf(days, BREAD[0]).meals[0].items[0].quantity, 3);
+  const [before, after] = [total(FIRST, BREAD[0]), total(csv, BREAD[0])];
+  assert.equal(Number(after.kcal) - Number(before.kcal), 81);
+  const line = lines(csv).find(at(...BREAD))!;
+  assert.deepEqual([line.new_amount, line.coach_amount, line.kcal, line.changed], ['2 slices', '3', '243', 'yes']);
+  assert.equal(again(csv).csv, csv, 'a second run changes nothing more');
+  // With its unit, or as a spreadsheet writes it, it is the same number.
+  for (const typed of ['3 slices', '3 slice', ' 3 ', '3.0', '3.00']) assert.equal(dayOf(again(filled(FIRST, [...BREAD, 'coach_amount', typed])).days, BREAD[0]).meals[0].items[0].quantity, 3, typed);
+  for (const typed of ['0', '-2', 'two', '3 g', '2-3', '1,00']) assert.throws(() => readAmounts(filled(FIRST, [...BREAD, 'coach_amount', typed])), /Non-Vegetarian 1800, Breakfast, Whole wheat bread/, typed);
+});
+
+test('a day that breaks a rule is marked', () => {
+  const note = (csv: string, template: string) => total(csv, template).note;
+  // 5 slices: 1,804 + 243 kcal.
+  const { csv, days } = again(filled(FIRST, [...BREAD, 'coach_amount', '5']));
+  assert.match(note(csv, BREAD[0]), /^\[2,0\d\d kcal, and it should be 1,764 to 1,836.*\]$/);
+  assert.equal(dayOf(days, BREAD[0]).meals[0].items[0].quantity, 5, 'and not corrected');
+  // Off its step or limits, or a food that the rules keep the same everywhere.
+  assert.match(note(again(filled(FIRST, ['Non-Vegetarian 1800', 'Lunch', 'White rice (raw)', 'coach_amount', '82'])).csv, 'Non-Vegetarian 1800'), /White rice \(raw\) at lunch: 82 g is not in steps of 5 g/);
+  assert.match(note(again(filled(FIRST, ['Non-Vegetarian 1800', 'Lunch', 'White rice (raw)', 'coach_amount', '125'])).csv, 'Non-Vegetarian 1800'), /125 g is not between 30 g and 120 g/);
+  assert.match(note(again(filled(FIRST, ['Vegetarian 1200', 'Breakfast', 'Mixed vegetables (cooked)', 'coach_amount', '100'])).csv, 'Vegetarian 1200'), /Mixed vegetables \(cooked\) at breakfast: 100 g, where the rules have 150 g in every meal/);
+  // Less than the level below: the mark is on the day that has less, also when the lower one was edited.
+  const more = again(filled(FIRST, ['Non-Vegetarian 1600', 'Breakfast', 'Whole wheat bread', 'coach_amount', '4'])).csv;
+  assert.match(note(more, 'Non-Vegetarian 1800'), /Whole wheat bread at breakfast: 2 slices, less than the 4 slices at 1,600 kcal/);
+});
+
+test('the coach’s “ok” holds for the totals it was given for, and other words stay', () => {
+  const broken = again(filled(FIRST, [...BREAD, 'coach_amount', '5'])).csv;
+  const okayed = (csv: string) => dayOf(again(csv).days, BREAD[0]).okayed;
+  const mark = total(broken, BREAD[0]).note;
+  assert.equal(okayed(broken), false);
+  for (const text of ['ok', 'OK.', `ok ${mark}`, `${mark} ok`, 'Okay, they train twice a day']) assert.equal(okayed(filled(broken, [BREAD[0], 'DAY TOTAL', '', 'note', text])), true, text);
+  for (const text of ['not ok', 'is this ok?', mark.replace(']', ' ok]'), 'looks wrong']) assert.equal(okayed(filled(broken, [BREAD[0], 'DAY TOTAL', '', 'note', text])), false, text);
+  // Given before the new totals were seen, it doesn't count.
+  const early = filled(FIRST, [...BREAD, 'coach_amount', '5'], [BREAD[0], 'DAY TOTAL', '', 'note', 'ok']);
+  assert.equal(okayed(early), false);
+  assert.doesNotMatch(total(again(early).csv, BREAD[0]).note, /\bok\b/);
+  // Kept through another run, and so is what is written on a food.
+  const kept = again(filled(broken, [BREAD[0], 'DAY TOTAL', '', 'note', 'ok'], [...BREAD, 'note', 'they like toast'])).csv;
+  assert.equal(total(kept, BREAD[0]).note, `ok ${mark}`);
+  assert.equal(okayed(kept), true);
+  assert.equal(lines(kept).find(at(...BREAD))!.note, 'they like toast');
+});
+
+test('a sheet with a missing line is refused', () => {
+  const rows = lines(FIRST);
+  const without = (test: (l: Line) => boolean) => () => { const sheet = readAmounts(save(rows.filter((l) => !test(l)))); checkSheet(DAYS, sheet); };
+  assert.throws(without(at(...BREAD)), /Non-Vegetarian 1800, Breakfast, Whole wheat bread.*isn't there/s);
+  assert.throws(without(at('Vegetarian 1200', 'DAY TOTAL')), /Vegetarian 1200, DAY TOTAL/);
+  assert.throws(without((l) => l.template.startsWith('Check code')), /check code/i);
+  assert.throws(() => checkSheet(DAYS, readAmounts(save(rows.map((l) => (at(...BREAD)(l) ? { ...l, food: 'Brown bread' } : l))))), /Brown bread/);
+  // The coach's number in the wrong column would be lost.
+  assert.throws(() => checkSheet(DAYS, readAmounts(save(rows.map((l) => (at(...BREAD)(l) ? { ...l, new_amount: '3 slices' } : l))))), /“3 slices”.*“2 slices”.*coach_amount/s);
+  assert.throws(() => readAmounts(save([...rows, rows.find(at(...BREAD))!])), /Whole wheat bread.*twice/s);
+  assert.throws(() => readAmounts('a;b;c\n1;2;3\n'), /columns/);
+});
+
+test('a changed export makes the sheet out of date', () => {
+  assert.equal(readAmounts(FIRST).code, checkCode(fittedConversion(CONVERSION, DAYS)));
+  // An amount that the sheet's totals don't have yet.
+  const edited = withCoachAmounts(DAYS, readAmounts(filled(FIRST, [...BREAD, 'coach_amount', '3'])));
+  assert.notEqual(checkCode(fittedConversion(CONVERSION, edited)), readAmounts(FIRST).code);
+  // A template that was saved again with another text, though every amount is the same.
+  const rows = seedTemplates({ live: true });
+  const changed = convert(rows.map((r, i) => (i === 0 ? { ...r, content: r.content.replace('"calories": 310', '"calories": 311') } : r)));
+  assert.notEqual(checkCode(fittedConversion(changed, planAmounts(changed, FOODS))), readAmounts(FIRST).code);
+});
+
+test('what goes to the database: the same template with the new amounts, and targets that are its own totals', () => {
+  const { templates } = fittedConversion(CONVERSION, DAYS);
+  assert.equal(templates.length, 27);
+  for (const t of templates) {
+    const plan = fromTemplateContent(t.content!);
+    const day = DAYS.find((d) => d.template.id === t.id)!;
+    assert.deepEqual(plan.meals.map((m) => [m.key, m.items]), JSON.parse(JSON.stringify(day.meals.map((m) => [m.key, m.items]))));
+    assert.deepEqual(plan.targets, { ...day.totals, calories: t.calories });
+    assert.deepEqual([plan.dietType, t.old, t.after], [t.diet, CONVERSION.templates.find((x) => x.id === t.id)!.old, day.totals]);
+  }
+});
+
+test('a text without an answer, or two templates for the same clients, stop the sheet', () => {
+  assert.throws(() => planAmounts(convertTemplates(seedTemplates({ live: true }), FOODS, new Map()), FOODS), /“Vegetables”/);
+  const rows = seedTemplates({ live: true });
+  assert.throws(() => planAmounts(convert([...rows, { ...rows[0], id: 'other' }]), FOODS), /Vegetarian 1200.*twice/);
+});
+
+test('the command makes the sheet, and keeps the one that came back', () => {
+  const dir = mkdtempSync(join(tmpdir(), 'amounts-'));
+  const file = (name: string) => join(dir, name);
+  const rows = seedTemplates({ live: true });
+  writeFileSync(file('templates.csv'), toCsv([['id', 'name', 'calories_target', 'diet_type', 'content', 'coach_id'], ...rows.map((r) => [r.id, r.name, String(r.calories), r.diet, r.content, ''])]));
+  writeFileSync(file('foods.csv'), trialFoodsCsv());
+  const review = () => spawnSync('npx', ['tsx', 'scripts/fit-meal-templates.ts', 'review', file('templates.csv'), file('foods.csv'), ANSWERS, file('amounts.csv')], { cwd: join(import.meta.dirname, '..'), encoding: 'utf8' });
+  try {
+    const first = review();
+    assert.equal(first.status, 0, first.stderr);
+    assert.match(first.stdout, /27 templates.*0 break a rule/s);
+    assert.equal(readFileSync(file('amounts.csv'), 'utf8').replace(/^\ufeff/, ''), FIRST);
+    writeFileSync(file('amounts.csv'), filled(FIRST, [...BREAD, 'coach_amount', '5']));
+    const second = review();
+    assert.equal(second.status, 0, second.stderr);
+    assert.match(second.stdout, /Non-Vegetarian 1800: 2,0\d\d kcal/);
+    assert.deepEqual(readdirSync(dir).sort(), ['amounts.csv', 'amounts.returned.csv', 'foods.csv', 'templates.csv']);
+    writeFileSync(file('amounts.csv'), save(lines(FIRST).slice(1)));
+    const refused = review();
+    assert.equal(refused.status, 1);
+    assert.match(refused.stderr, /isn't there/);
+    assert.equal(readFileSync(file('amounts.csv'), 'utf8'), save(lines(FIRST).slice(1)), 'a refused sheet is not written over');
+    assert.equal(readFileSync(ANSWERS, 'utf8').includes('Option'), false);
+  } finally { rmSync(dir, { recursive: true, force: true }); }
+});

@@ -18,9 +18,8 @@
  * The exports hold the live data, and this repository is public: keep them, the review file and the SQL out of it.
  */
 import { copyFileSync, existsSync, readFileSync, writeFileSync } from 'node:fs';
-import { join, parse } from 'node:path';
 import { convertTemplates, type Answers, type Conversion } from './template-conversion/convert';
-import { foodsFromCsv, templatesFromCsv } from './template-conversion/input';
+import { foodsFromCsv, freePath, templatesFromCsv } from './template-conversion/input';
 import { checkAnswers, codeIn, readAnswers, textOf } from './template-conversion/read-review';
 import { checkCode, writeReview } from './template-conversion/review';
 import { conversionSql, rollbackSql } from './template-conversion/sql';
@@ -30,12 +29,6 @@ const USAGE = `usage:
   convert-meal-templates.ts sql <meal_templates.csv> <food_items.csv> <review.md> <convert.sql>`;
 
 const read = (path: string) => readFileSync(path, 'utf8');
-
-/** "review.returned.md", or with a number when that exists. */
-function freePath(path: string): string {
-  const { dir, name, ext } = parse(path);
-  for (let n = 1; ; n += 1) { const free = join(dir, `${name}.returned${n > 1 ? `-${n}` : ''}${ext}`); if (!existsSync(free)) return free; }
-}
 
 function summary({ templates, questions }: Conversion): string {
   const meals = templates.flatMap((t) => t.meals);
