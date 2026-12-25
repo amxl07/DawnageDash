@@ -8,12 +8,12 @@ Rice,White rice (raw),usda-fdc:168877,g,1,veg,"Weighed raw, as the old amounts w
 Wheat Flour,Whole wheat flour (chapati),usda-fdc:168893,g,1,veg,"The dry flour, as the old amounts were",,,,
 Oats,Oats (dry),usda-fdc:2346396,g,1,veg,"Weighed dry, as the old amounts were",,,,
 Chicken Breast,Chicken breast (raw),usda-fdc:171077,g,1,non_veg,"Weighed raw, without skin and bone",,,,
-Low Fat Paneer,Low fat paneer,,g,1,veg,USDA has none. Needs a photo of the label,,,,
-Full Fat Paneer,Full fat paneer,,g,1,veg,"USDA's ""Cheese, paneer"" has 22.5 g of carbs per 100 g, which real paneer doesn't have. Needs a photo of the label",,,,
+Low Fat Paneer,Low fat paneer,label:amul-high-protein-paneer,g,1,veg,"USDA has none. The values Amul gives for its High Protein Paneer, which it calls low fat; Open Food Facts has the same",170,25,4,6
+Full Fat Paneer,Full fat paneer,label:amul-malai-paneer,g,1,veg,"USDA's ""Cheese, paneer"" has 22.5 g of carbs per 100 g, which real paneer doesn't have. The label of Amul Malai Paneer; Mother Dairy's paneer has the same",312,20,4,24
 Curd,Plain yogurt (curd),usda-fdc:2259793,g,1,veg,Weighed as it is; USDA's plain yogurt from whole milk,,,,
 Low Fat Milk,Low fat milk,usda-fdc:173441,ml,1.031,veg,"USDA: 1 cup (236.6 ml) is 244 g, so 1 ml is 1.031 g. Milk with 1% fat",,,,
 Cheese,Cheese slice,usda-fdc:2705764,slice,21,veg,USDA: 1 slice is 21 g. Processed cheese,,,,
-Whey Protein,Whey protein powder,,scoop,,veg,A scoop and its protein differ for each product. Needs a photo of the label,,,,
+Whey Protein,Whey protein powder,usda-fdc:2710742,scoop,31,veg,USDA's whey powder. A scoop is 31 g and has 24 g of protein (Optimum Nutrition Gold Standard); it differs a little for each product,,,,
 Soy Chunks,Soy chunks (dry),usda-fdc:2707451,g,1,veg,Weighed dry. USDA calls it textured vegetable protein,,,,
 Almond; Almonds,Almonds,usda-fdc:2346393,piece,1.2,veg,"USDA: 1 nut is 1.2 g (from its ""Almonds, unroasted"")",,,,
 Cashew; Cashew Nuts,Cashews,usda-fdc:2515374,piece,1.5,veg,"USDA: 1 nut is 1.5 g (from its ""Cashews, unroasted"")",,,,

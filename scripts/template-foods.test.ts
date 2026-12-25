@@ -47,10 +47,10 @@ test('a food says whether it is weighed raw or dry when cooking changes its weig
   }
 });
 
-test('each food of the list has a source, or waits for a label', () => {
+test('each food of the list has a source', () => {
   for (const f of FOODS) {
-    if (f.source) assert.ok(/^(?:usda-fdc:\d+|label:[a-z0-9]+(?:-[a-z0-9]+)+)$/.test(f.source) && f.unitGrams > 0, f.name);
-    assert.ok(f.note.length > 10, `${f.name}: a note says which portion its weight is, or what is missing`);
+    assert.ok(/^(?:usda-fdc:\d+|label:[a-z0-9]+(?:-[a-z0-9]+)+)$/.test(f.source) && f.unitGrams > 0, f.name);
+    assert.ok(f.note.length > 10, `${f.name}: a note says which portion its weight is, or where a label's values are from`);
   }
 });
 
