@@ -560,6 +560,24 @@ test('a plan being edited stays as typed when it is copied to another client', a
   await expect(exerciseName(page)).toHaveValue('Box squat');
 });
 
+test('while the days are being read again “Edit plan” waits, so that an edit starts from the newest', async ({ page }) => {
+  coach.allow('users', 'workout_plans');
+  await page.goto(tab);
+  const edit = page.getByTestId('button-edit-plan');
+  await expect(edit).toBeEnabled();
+  let release = () => {};
+  const gate = new Promise<void>((resolve) => { release = resolve; });
+  await page.route(/\/rest\/v1\/workout_plans\?select/, async (route) => { await gate; await route.fallback(); });
+  // Someone else changes the plan; the copy makes the page read it again.
+  coach.tables.workout_plans = coach.tables.workout_plans.map((r) => (r.user_id === ASHA_ID && r.day_number === 1 ? { ...r, focus: 'Changed since' } : r));
+  await copyTo(page, 'Priya Nair');
+  await expect(page.getByText('Workout plan copied', { exact: true })).toBeVisible();
+  await expect(edit).toBeDisabled();
+  release();
+  await expect(day(page, 1)).toContainText('Changed since');
+  await expect(edit).toBeEnabled();
+});
+
 test('another choice or client during an edit starts fresh: their days, nothing typed', async ({ page }) => {
   const go = (id: string) => page.evaluate((to) => window.history.pushState({}, '', to), `/clients/${id}/training`);
   const five = () => pick(page, 'Days per week', '5 days');

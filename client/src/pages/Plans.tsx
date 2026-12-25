@@ -190,7 +190,7 @@ export default function Plans({ section }: { section?: 'training' } = {}) {
 
   // Query workout plans based on selections
   // First tries user's custom plans, then falls back to global templates
-  const { data: workoutPlans, isError: isWorkoutError, refetch: refetchWorkouts } = useQuery({
+  const { data: workoutPlans, isError: isWorkoutError, isFetching: isReadingWorkouts, refetch: refetchWorkouts } = useQuery({
     queryKey: ['workoutPlans', targetUserId, effectiveCoachId, level, workoutType, subCategory, daysPerWeek],
     queryFn: async () => {
       // First: Try to get user's custom workout plans
@@ -668,6 +668,7 @@ export default function Plans({ section }: { section?: 'training' } = {}) {
             subCategory={subCategory || null}
             daysPerWeek={daysPerWeek as number}
             isReadOnly={!isCoach}
+            isReading={isReadingWorkouts}
             onSave={() => {
               queryClient.invalidateQueries({ queryKey: ['workoutPlans'] });
             }}

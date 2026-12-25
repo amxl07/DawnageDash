@@ -58,6 +58,8 @@ interface EditableWorkoutPlanProps {
   daysPerWeek: number;
   onSave?: (plan: DayWorkout[]) => void;
   isReadOnly?: boolean;
+  /** The plan is being read again. An edit begun now would start from the old days, and the new ones would be ignored. */
+  isReading?: boolean;
 }
 
 const renderWithLinks = (text: string) => {
@@ -214,7 +216,8 @@ export function EditableWorkoutPlan({
   subCategory,
   daysPerWeek,
   onSave,
-  isReadOnly = false
+  isReadOnly = false,
+  isReading = false,
 }: EditableWorkoutPlanProps) {
   const { user, viewedUserId, isCoachView } = useAuth();
   const targetUserId = viewedUserId || user?.id;
@@ -403,7 +406,7 @@ export function EditableWorkoutPlan({
                 </Button>
               </>
             ) : (
-              <Button variant="outline" onClick={() => setIsEditing(true)} data-testid="button-edit-plan">
+              <Button variant="outline" onClick={() => setIsEditing(true)} disabled={isReading} data-testid="button-edit-plan">
                 <Edit2 aria-hidden /> Edit plan
               </Button>
             )}
