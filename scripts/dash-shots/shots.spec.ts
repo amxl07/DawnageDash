@@ -2,7 +2,7 @@ import { mkdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { expect, test, type Page } from '@playwright/test';
 import { fakeSupabase } from './fake-supabase';
-import { ADMIN_ID, ASHA_ID, COACH_ID, ITEM_PLAN, NOW, PRIYA_ID, SANA_ID, authSession, clientId, recoveryPath, type Row } from './fixtures';
+import { ADMIN_ID, ASHA_ID, COACH_ID, FINISHED, ITEM_PLAN, NOW, PRIYA_ID, SANA_ID, authSession, clientId, recoveryPath, type Row } from './fixtures';
 import { draftKey } from './meal-page';
 import { pageErrors } from './page-errors';
 import { designClient, designRoster } from './today-data';
@@ -80,6 +80,12 @@ const waitingClients = (tables: Record<string, Row[]>) => {
     { id: 'waiting-2', role: 'client', coach_id: null, full_name: 'Farhan Qadri', email: 'farhan.qadri@example.invalid', created_at: '2026-12-15T09:00:00Z' },
     { id: 'waiting-3', role: 'client', coach_id: null, full_name: 'Lakshminarayanan Venkatasubramanian', email: 'lakshminarayanan.venkatasubramanian@example.invalid', created_at: '2026-12-18T09:00:00Z', country: 'United Arab Emirates', profile_data: { goal: 'Build strength' } },
   ];
+};
+
+/** Three people who were in the program before, and those who wait for a coach. */
+const completedClients = (tables: Record<string, Row[]>) => {
+  waitingClients(tables);
+  tables.users = [...tables.users, ...FINISHED];
 };
 
 /** Later tasks add routes here. */
@@ -318,6 +324,13 @@ export const ROUTES: Route[] = [
   { name: '63-privacy', path: '/privacy', role: null, waitFor: 'Privacy policy' },
   { name: '64-not-found', path: '/does-not-exist', role: null, waitFor: 'Page not found' },
   { name: '65-coach-claim', path: '/coach/claim', role: 'coach', waitFor: 'Farhan Qadri', data: waitingClients },
+  { name: '68-coach-completed', path: '/coach/completed', role: 'coach', waitFor: 'Imran Sheikh', data: completedClients },
+  { name: '69-coach-completed-empty', path: '/coach/completed', role: 'coach', waitFor: 'Nobody has finished a program yet.' },
+  {
+    name: '70-coach-completed-no-match', path: '/coach/completed', role: 'coach', waitFor: 'Imran Sheikh', data: completedClients,
+    before: async (page) => { await page.getByRole('searchbox').fill('zz'); await expect(page.getByText('No completed client matches “zz”.')).toBeVisible(); },
+  },
+  { name: '71-coach-clients-completed', path: '/coach/clients', role: 'coach', waitFor: 'Vikram Shah', data: completedClients },
   {
     name: '66-package-dialog', path: '/coach/claim', role: 'coach', waitFor: 'Farhan Qadri', data: waitingClients,
     before: async (page) => { await page.getByRole('button', { name: /^Claim / }).first().click(); await expect(page.getByRole('dialog')).toBeVisible(); },

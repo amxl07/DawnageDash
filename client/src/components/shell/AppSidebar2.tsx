@@ -20,7 +20,7 @@ type Item = {
 
 const coachItems: Item[] = [
   { title: "Today", url: "/coach/today", icon: CalendarDays },
-  { title: "Clients", url: "/coach/clients", icon: Users, activeFor: ["/coach/clients", "/coach/claim", "/clients"] },
+  { title: "Clients", url: "/coach/clients", icon: Users, activeFor: ["/coach/clients", "/coach/claim", "/coach/completed", "/clients"] },
   { title: "Templates", url: "/coach/templates", icon: LayoutTemplate },
   { title: "Food list", url: "/foods", icon: Utensils },
 ];

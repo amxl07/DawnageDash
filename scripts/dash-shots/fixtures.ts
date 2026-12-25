@@ -115,6 +115,16 @@ export const USERS: Row[] = [
   ...clientRows,
 ];
 
+/**
+ * People who were in the program and have no coach now, for a test to add to the users: one finished in September, one stopped
+ * early, and one finished a week ago and has a long name, no number and no goal.
+ */
+export const FINISHED: Row[] = [
+  { id: 'done-1', role: 'client', coach_id: null, full_name: 'Imran Sheikh', email: 'imran.sheikh@example.invalid', phone_number: '+91 98000 00101', avatar_url: null, created_at: '2026-06-01T09:00:00Z', package_type: 'elite', package_start_date: '2026-06-02', package_duration: 3, profile_data: { goal: 'Lose 8 kg before the wedding' }, active_workout_plan: null, active_meal_plan: null },
+  { id: 'done-2', role: 'client', coach_id: null, full_name: 'Tara Bose', email: 'tara.bose@example.invalid', phone_number: '+91 98000 00102', avatar_url: null, created_at: '2026-11-28T09:00:00Z', package_type: 'standard', package_start_date: '2026-12-01', package_duration: 3, profile_data: { goal: 'Run 5 km' }, active_workout_plan: null, active_meal_plan: null },
+  { id: 'done-3', role: 'client', coach_id: null, full_name: 'Meenakshisundaram Venkataraghavan', email: 'meenakshisundaram.venkataraghavan@example.invalid', phone_number: null, avatar_url: null, created_at: '2026-06-10T09:00:00Z', package_type: 'beginner', package_start_date: '2026-06-12', package_duration: 6, profile_data: {}, active_workout_plan: null, active_meal_plan: null },
+];
+
 // ---------------------------------------------------------------------------------------------------------
 // Per-client history
 // ---------------------------------------------------------------------------------------------------------

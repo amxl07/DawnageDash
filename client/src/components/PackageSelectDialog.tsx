@@ -16,11 +16,9 @@ import { Calendar } from "@/components/ui/calendar";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { differenceInCalendarDays, format, parse, parseISO, isValid } from "date-fns";
 import { formatDisplayDate } from "@/lib/date-utils";
+import { PACKAGE_LABEL, type PackageType } from "@/lib/packages";
 
-export type PackageType = 'elite' | 'standard' | 'beginner';
-
-/** The packages by the names the dialog gives them. */
-export const PACKAGE_LABEL: Record<PackageType, string> = { elite: 'Elite Package', standard: 'Standard Package', beginner: 'Student Package' };
+export { PACKAGE_LABEL, type PackageType };
 
 interface PackageSelectDialogProps {
     open: boolean;

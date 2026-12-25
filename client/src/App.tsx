@@ -23,6 +23,7 @@ const Dashboard = lazyPage(() => import("@/pages/Dashboard"));
 const CoachTodayPage = lazyPage(() => import("@/pages/CoachTodayPage"));
 const CoachClientsPage = lazyPage(() => import("@/pages/CoachClientsPage"));
 const CoachClaimPage = lazyPage(() => import("@/pages/CoachClaimPage"));
+const CoachCompletedPage = lazyPage(() => import("@/pages/CoachCompletedPage"));
 const AdminDashboard = lazyPage(() => import("@/pages/AdminDashboard"));
 const AdminCoachesPage = lazyPage(() => import("@/pages/AdminCoachesPage"));
 const AdminClientsPage = lazyPage(() => import("@/pages/AdminClientsPage"));
@@ -137,6 +138,11 @@ function Router() {
         <Route path="/coach/claim">
           <ProtectedRoute>
             <CoachClaimPage />
+          </ProtectedRoute>
+        </Route>
+        <Route path="/coach/completed">
+          <ProtectedRoute>
+            <CoachCompletedPage />
           </ProtectedRoute>
         </Route>
         <Route path="/coach/templates">

@@ -1,16 +1,11 @@
 /** Claim clients: who is listed, what claiming writes, and what the page says while it reads, when it can't and when nobody waits. */
 import { expect, test, type Page } from '@playwright/test';
-import { COACH_ID, ADMIN_ID, OTHER_COACH_IDS, TODAY, type Row } from './fixtures';
+import { COACH_ID, ADMIN_ID, FINISHED, OTHER_COACH_IDS, TODAY, type Row } from './fixtures';
 import { coachPage } from './meal-page';
 
 const WAITING: Row[] = [
   { id: 'waiting-1', role: 'client', coach_id: null, full_name: 'Nisha Pillai', email: 'nisha.pillai@example.invalid', created_at: '2026-12-12T09:00:00Z', country: 'India', package_type: 'elite', profile_data: { goal: 'Lose 8 kg' } },
   { id: 'waiting-2', role: 'client', coach_id: null, full_name: 'Farhan Qadri', email: 'farhan.qadri@example.invalid', created_at: '2026-12-15T09:00:00Z' },
-];
-/** Not on this page: one finished the program, one stopped early. */
-const FINISHED: Row[] = [
-  { id: 'done-1', role: 'client', coach_id: null, full_name: 'Imran Sheikh', email: 'imran.sheikh@example.invalid', created_at: '2026-01-02T09:00:00Z', package_type: 'elite', package_start_date: '2026-06-02', package_duration: 3 },
-  { id: 'done-2', role: 'client', coach_id: null, full_name: 'Tara Bose', email: 'tara.bose@example.invalid', created_at: '2026-11-02T09:00:00Z', package_type: 'standard', package_start_date: '2026-12-01', package_duration: 3 },
 ];
 /** Uses the app since March, and never had a package. */
 const NO_PACKAGE: Row = { id: 'waiting-old', role: 'client', coach_id: null, full_name: 'Gita Raman', email: 'gita.raman@example.invalid', created_at: '2026-03-01T09:00:00Z', package_start_date: '2026-03-01', package_duration: null };

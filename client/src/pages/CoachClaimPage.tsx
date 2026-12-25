@@ -3,15 +3,16 @@ import { format } from "date-fns";
 import { Link } from "wouter";
 import { ArrowLeft } from "lucide-react";
 import { ClientAvatar } from "@/components/coach/ClientAvatar";
+import { PeopleSkeleton } from "@/components/coach/PeopleSkeleton";
 import { PageHeader } from "@/components/dash/PageHeader";
 import { CARD, CardError } from "@/components/overview/OverviewCard";
-import { PackageSelectDialog, PACKAGE_LABEL, type PackageType } from "@/components/PackageSelectDialog";
+import { PackageSelectDialog, type PackageType } from "@/components/PackageSelectDialog";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
-import { Skeleton } from "@/components/ui/skeleton";
 import { useClaimClient } from "@/hooks/useClaimClient";
 import { useUnassignedClients } from "@/hooks/useUnassignedClients";
 import { claimFacts, claimStart, pastLine, waitingLine } from "@/lib/claim-list";
+import { packageShortName } from "@/lib/packages";
 import { cn } from "@/lib/utils";
 
 export default function CoachClaimPage() {
@@ -36,27 +37,18 @@ export default function CoachClaimPage() {
           Back to Clients
         </Link>
         {/* No count until the list is here: an unread list is not 0. */}
-        <PageHeader title="Claim clients" subtitle={waiting ? waitingLine(waiting.length) : undefined} />
+        <PageHeader
+          title="Claim clients"
+          subtitle={waiting ? waitingLine(waiting.length) : undefined}
+          actions={<Button asChild variant="outline"><Link href="/coach/completed">Completed clients</Link></Button>}
+        />
       </div>
 
       {!waiting ? (
         isError ? (
           <CardError what="the clients waiting for a coach" onRetry={() => void refetch()} />
         ) : (
-          <div role="status" aria-label="Loading waiting clients" className="grid grid-cols-1 gap-4 md:grid-cols-2">
-            {[0, 1, 2, 3].map((i) => (
-              <div key={i} className={cn(CARD, "space-y-4")}>
-                <div className="flex items-center gap-3">
-                  <Skeleton className="h-10 w-10 shrink-0 rounded-full bg-secondary" />
-                  <div className="flex-1 space-y-2">
-                    <Skeleton className="h-5 w-1/2 bg-secondary" />
-                    <Skeleton className="h-4 w-3/4 bg-secondary" />
-                  </div>
-                </div>
-                <Skeleton className="h-11 w-full rounded-full bg-secondary" />
-              </div>
-            ))}
-          </div>
+          <PeopleSkeleton label="Loading waiting clients" />
         )
       ) : waiting.length === 0 ? (
         <Card className="p-6 text-sm">
@@ -83,7 +75,7 @@ export default function CoachClaimPage() {
                   {past && <p className="text-foreground">{past}</p>}
                   {facts.joined && <p className="text-muted-foreground">Joined {facts.joined}</p>}
                   {facts.goal && <p className="text-foreground">Goal: {facts.goal}</p>}
-                  {facts.packageType && <p className="text-foreground">Last package: {PACKAGE_LABEL[facts.packageType].replace(" Package", "")}</p>}
+                  {facts.packageType && <p className="text-foreground">Last package: {packageShortName(facts.packageType)}</p>}
                 </div>
                 <Button
                   className="mt-auto w-full sm:w-auto sm:self-end"
