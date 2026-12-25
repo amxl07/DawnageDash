@@ -86,6 +86,9 @@ export interface Conversion {
   leftAlone: { name: string; why: string }[];
 }
 
+/** Why a template is left alone when it was converted before. */
+export const HAS_FOODS = 'it already has its foods';
+
 /** A day that differs by more than 2% is marked, so the owner looks at it. */
 export const moves = (before: number, after: number) => Math.abs(after - before) > 0.02 * before;
 const ODD_KCAL = 10;
@@ -187,7 +190,7 @@ export function convertTemplates(rows: TemplateRow[], foods: Food[], answers: An
     if (!isDiet(row.diet)) { leftAlone.push({ name: row.name, why: `its diet type “${row.diet}” isn't one the app knows` }); continue; }
     let plan;
     try { plan = fromTemplateContent(row.content, { dietType: row.diet, calories: row.calories }); } catch { leftAlone.push({ name: row.name, why: "its content can't be read" }); continue; }
-    if (!plan.meals.some((m) => m.legacy)) { leftAlone.push({ name: row.name, why: 'it already has its foods' }); continue; }
+    if (!plan.meals.some((m) => m.legacy)) { leftAlone.push({ name: row.name, why: HAS_FOODS }); continue; }
 
     const { diet } = row as { diet: ClientDiet };
     const meals = plan.meals.filter((m) => m.legacy).map((m) => convertMeal(m, row, diet));

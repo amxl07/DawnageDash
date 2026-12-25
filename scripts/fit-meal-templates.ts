@@ -21,8 +21,8 @@
  */
 import { copyFileSync, existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { formatKcal } from '../client/src/lib/nutrition/summary';
-import { checkSheet, fittedConversion, planAmounts, readAmounts, withCoachAmounts, writeAmounts, type SheetDay } from './template-conversion/amounts-sheet';
-import { convertTemplates, type Conversion } from './template-conversion/convert';
+import { checkSheet, fittedConversion, planAmounts, readAmounts, remarks, withCoachAmounts, writeAmounts, type SheetDay } from './template-conversion/amounts-sheet';
+import { convertTemplates, HAS_FOODS, type Conversion } from './template-conversion/convert';
 import { foodsFromCsv, freePath, templatesFromCsv } from './template-conversion/input';
 import { readAnswers, textOf } from './template-conversion/read-review';
 import { checkCode } from './template-conversion/review';
@@ -42,14 +42,21 @@ function summary(days: SheetDay[]): string {
   const broken = days.filter((d) => d.broken.length > 0);
   return [
     `${days.length} templates, ${changes.reduce((sum, n) => sum + n, 0)} amounts change, ${broken.length} break a rule`,
-    ...broken.map((d) => `${d.label}: ${formatKcal(d.totals.calories)} kcal${d.okayed ? ', and the coach wrote “ok”' : ''}. ${d.broken.join('; ')}`),
+    ...broken.map((d) => `${d.label}: ${formatKcal(d.totals.calories)} kcal${d.okayed ? `, marked “${d.words}”` : ''}. ${d.broken.join('; ')}`),
     ...days.filter((d) => d.early).map((d) => `${d.label}: the “ok” was given for other totals, so it is taken out. Ask again.`),
   ].join('\n');
 }
 
+/** All of them, or none: a level is compared with the one below it, and the head coach approves one sheet. */
+function allShared({ templates, leftAlone }: Conversion): void {
+  if (templates.length >= SHARED) return;
+  const done = leftAlone.filter((t) => t.why === HAS_FOODS).length;
+  throw new Error(`The export has ${templates.length} shared templates that are still text, and there are ${SHARED}. ${done > 0
+    ? `${done} of the shared templates have foods already. Put their old text back first, with the .rollback.sql that was made with their SQL, and export the table again.` : 'Was all of the table exported?'} Nothing was written.`);
+}
+
 /** The SQL of the approved sheet. Throws when it would do anything the coach hasn't seen. */
 function approvedSql(conversion: Conversion, planned: SheetDay[], sheetPath: string): { days: SheetDay[]; sql: string; rollback: string } {
-  if (planned.length < SHARED) throw new Error(`The export has ${planned.length} shared templates, and there are ${SHARED}. Was all of the table exported? No SQL was written.`);
   const sheet = readAmounts(textOf(readFileSync(sheetPath)));
   checkSheet(planned, sheet);
   const days = withCoachAmounts(planned, sheet);
@@ -58,6 +65,8 @@ function approvedSql(conversion: Conversion, planned: SheetDay[], sheetPath: str
     throw new Error(`The totals in ${sheetPath} are not the ones this SQL would give: an amount or an export has changed since. No SQL was written.\nRun “review” on this sheet first, show the coach the new totals, and make the SQL once those are approved.`);
   }
   const open = days.filter((d) => d.broken.length > 0 && !d.okayed);
+  const said = remarks(planned, days, sheet);
+  if (said.length > 0) throw new Error(`The sheet also says this, and nothing was changed for it. No SQL was written.\n${said.map((x) => `- ${x}`).join('\n')}\nSettle each with the coach: put a number in coach_amount, or take the words out. Run “review” again when an amount changes.`);
   if (open.length > 0) throw new Error(`These days break a rule. No SQL was written.\n${open.map((d) => `- ${d.label}: ${d.broken.join('; ')}`).join('\n')}\nThe coach changes their amounts, or writes “ok” in the note of their DAY TOTAL.`);
   return { days, sql: conversionSql(result, 'Gives the shared meal templates their foods with the amounts of the approved sheet. Made by scripts/fit-meal-templates.ts from that sheet.'), rollback: rollbackSql(result) };
 }
@@ -66,6 +75,7 @@ function main([step, templatesPath, foodsPath, answersPath, sheetPath, sqlPath]:
   if (!((step === 'review' && sheetPath) || (step === 'sql' && sqlPath))) { console.error(USAGE); return 2; }
   const foods = foodsFromCsv(read(foodsPath));
   const conversion = convertTemplates(templatesFromCsv(read(templatesPath)), foods, readAnswers(textOf(readFileSync(answersPath))));
+  allShared(conversion);
   let days = planAmounts(conversion, foods);
   if (step === 'sql') {
     const approved = approvedSql(conversion, days, sheetPath);
@@ -76,7 +86,10 @@ function main([step, templatesPath, foodsPath, answersPath, sheetPath, sqlPath]:
   const notes = conversion.leftAlone.map((t) => `left alone: ${t.name}, ${t.why}`);
   if (back) {
     checkSheet(days, back);   // before the file is written over
+    const planned = days;
     days = withCoachAmounts(days, back);
+    const said = remarks(planned, days, back);
+    if (said.length > 0) notes.push(`The coach also wrote this, and nothing was changed for it. Ask the coach:\n${said.map((x) => `- ${x}`).join('\n')}`);
     const kept = freePath(sheetPath);
     copyFileSync(sheetPath, kept);
     notes.push(`The sheet as it came back is kept in ${kept}.`);

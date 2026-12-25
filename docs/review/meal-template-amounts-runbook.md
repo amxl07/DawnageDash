@@ -46,12 +46,12 @@ select (select count(*) from public.meal_templates where coach_id is null) as sh
 - **It stops with an error:** nothing changed. Send the message, and don't go on.
 - **The editor says that the query is too large:** nothing changed. Stop and say so; it can be split into smaller files.
 - **You aren't sure whether it ran:** run it again. Then each line says "left alone: already converted", and nothing changes.
-- **A line says "left alone: it was changed since the export":** someone edited that template after the export. It still has its old text, and the others have their new amounts. Send its name: it needs a new export and a new sheet.
+- **A line says "left alone: it was changed since the export":** someone edited that template after the export. It still has its text, and the others have their new amounts. That is safe, so carry on with step 4. How it gets its amounts too is under "A template that was left alone".
 - **A line says "left alone: changed in the food list since the export":** the same, for the foods it names.
 
 ## 4. Check that it worked
 
-1. Run the query of step 2 again. Both numbers must be the same as before.
+1. Run the query of step 2 again. `shared_templates` must still be **27**. `client_meals` is normally the same as before: this SQL never touches it. If a coach published a plan in the meantime, it can be a little different, and that is fine.
 2. Run this. It only reads, and works out every day again from the foods in the templates.
 
    <!-- run: check -->
@@ -77,9 +77,21 @@ select (select count(*) from public.meal_templates where coach_id is null) as sh
    order by diet_type, calories_target;
    ```
 
-   Expected: 27 lines, each with 5 meals and **ok**. "LOOK" is right only for a day whose calories the head coach changed and marked "ok" in the sheet. For any other day, go to "If something goes wrong".
+   Expected: 27 lines, each with 5 meals and **ok**. "LOOK" is also right in two cases, and then nothing has to be undone:
+   - a template that step 3 left alone. It shows 0 meals and 0 kcal, because it is still text.
+   - a day whose calories the head coach changed and marked "ok" in the sheet.
+
+   For any other "LOOK", go to "If something goes wrong".
 3. In the dashboard, reload the page and open **Vegetarian 1200**, **Non-Vegetarian 2000** and **Eggetarian 2800**. Their foods and amounts must be those of the sheet.
 4. On the phone app, look at the same three with a test client who has no plan of their own. Each of the five meals must show its foods with the new amounts.
+
+## A template that was left alone
+
+It can stay as it is: the phone app still shows its text. To give it its new amounts too, all 27 need a new sheet, because each level is compared with the one below it:
+
+1. Run `amounts.rollback.sql` the same way as in step 3. It puts the old text of the others back.
+2. Export `meal_templates` and `food_items` again, and make a new sheet and new SQL from them. Give the new SQL another name than `amounts.sql`.
+3. When the head coach has approved the new sheet, start again at step 1 with the new files.
 
 ## If something goes wrong
 
