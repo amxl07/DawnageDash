@@ -14,6 +14,8 @@ export interface Candidate {
   calories: number; protein: number; carbs: number; fats: number;
   portions: { label: string; plural?: string; base_amount: number }[];
   flags: string[]; verified: boolean; core: boolean;
+  /** Set when the values are for 100 ml. Otherwise they are for 100 g. */
+  serving_unit?: 'ml';
 }
 export interface Selection { excludeCategories: Record<FdcSet, string[]>; excludeKeywords: string[] }
 export interface Excluded { source: string; name: string; reason: string }

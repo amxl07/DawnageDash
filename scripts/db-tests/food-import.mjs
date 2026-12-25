@@ -144,6 +144,33 @@ await step('the runbook puts everything back', async () => {
   assert.deepEqual(await everything(), before);
 });
 
+// ---------------------------------------------------------------- the small import for the meal templates, and the full one after it
+await step('the full import skips the template foods', async () => {
+  const list = path.join(dir, 'template-foods.csv');
+  save('template-foods.csv', csv([['template_text', 'name', 'source', 'unit', 'unit_grams', 'diet_tag', 'note', 'kcal', 'protein', 'carbs', 'fat'],
+    ['Rice', 'White rice (cooked)', 'usda-fdc:9', 'g', 1, 'veg', 'x', '', '', '', ''], ['Milk', 'Low fat milk', 'usda-fdc:2', 'ml', 1.03, 'veg', 'x', '', '', '', ''],
+    ['Low Fat Paneer', 'Low fat paneer', 'label:acme-low-fat-paneer', 'g', 1, 'veg', 'x', 170, 21, 4.5, 8]]));
+  const small = spawnSync('npx', ['tsx', 'scripts/food-import/template-foods.ts', dir, list], { cwd: root, encoding: 'utf8' });
+  assert.equal(small.status, 0, small.stderr);
+  const part = (name) => sql(path.join('template-foods', name));
+  const results = async (text) => (await q(text)).rows.filter((r) => r.result).map((r) => [r.what, Number(r.found), r.result]);
+  for (let run = 0; run < 2; run += 1) {
+    await q(part('import.sql'));
+    await q(part('hide-old.sql'));
+    assert.deepEqual(await results(part('check.sql')), [['New foods', 2, 'ok'], ['Foods imported twice', 0, 'ok'], ['Old foods hidden', 3, 'ok'], ['Foods from a product label', 1, 'ok']]);
+  }
+  const ours = async () => (await q(`select * from public.food_items where source in ('usda-fdc:9', 'usda-fdc:2') or source like 'label:%' order by source`)).rows;
+  const short = await ours();
+  assert.deepEqual(short.map((r) => [r.name, r.serving_unit]), [['Low fat paneer', 'g'], ['Low fat milk', 'ml'], ['White rice (cooked)', 'g']]);
+
+  await apply();
+  assert.deepEqual(await ours(), short, 'they keep their short names and their values');
+  assert.equal((await q('select 1 from public.food_items where source is not null')).rows.length, foods.length + 1);
+  assert.deepEqual((await results(sql('check.sql'))).slice(0, 2), [['New foods', 7, 'ok'], ['Foods imported twice', 0, 'ok']], 'the food from a label is not counted as one too many');
+  await q(part('unhide-old.sql'));
+  assert.equal((await everything()).find((r) => r.id === id.paneer).hidden, false);
+});
+
 await db.end();
 fs.rmSync(dir, { recursive: true, force: true });
 console.log(failed ? `${failed} failed` : 'all passed');
