@@ -1,6 +1,7 @@
 import { clientPath } from "@/lib/client-routes";
 import { useQuery } from "@tanstack/react-query";
 import { useMemo, useState, useCallback, type ReactNode } from "react";
+import { format } from "date-fns";
 import { useLocation } from "wouter";
 import { useAuth } from "@/contexts/AuthContext";
 import { DASH, Rate, readState, whenRead, type Read } from "@/components/admin/reads";
@@ -25,7 +26,7 @@ import {
   fetchCheckInsForClients,
   groupByField,
 } from "@/lib/admin-utils";
-import { clientStatus, lastCheckInWords, packageWords, splitByCoach } from "@/lib/admin-clients";
+import { clientStatus, lastCheckInWords, packageWords, splitByCoach, withoutCoachWords } from "@/lib/admin-clients";
 import {
   calculateCompliance,
   mapLegacyPackage,
@@ -51,7 +52,7 @@ interface Reads { coaches: Read; checkIns: Read }
 /** Each fact of one client, the same in the table and on the cards. */
 function facts({ client, compliance, lastCheckIn, coachName }: ClientRow, reads: Reads, today: Date) {
   const status = () => {
-    const { tone, label } = clientStatus(client.coach_id, lastCheckIn, today, client.created_at);
+    const { tone, label } = clientStatus(client, lastCheckIn, today);
     return <StatusChip tone={tone} label={label} />;
   };
   return {
@@ -88,7 +89,7 @@ function OpenButton({ row: { client }, onOpen, className }: { row: ClientRow; on
 function ClientTable({ title, rows, reads, today, sorting, onOpen }: ListProps) {
   return (
     <div className={TABLE_BOX}>
-      {/* Fixed widths, so the columns of the two sections line up. */}
+      {/* Fixed widths, so the columns of the sections line up. */}
       <table aria-label={title} className="w-full min-w-[820px] table-fixed border-collapse">
         <colgroup>
           {["26%", "13%", "10%", "14%", "12%", "17%", "88px"].map((width, i) => <col key={i} style={{ width }} />)}
@@ -234,9 +235,13 @@ export default function AdminClientsPage() {
     });
   }, [clients, checkInsByClient, coachNameMap]);
 
+  const day = format(today, "yyyy-MM-dd");
+
   // Filter
   const filtered = useMemo(() => {
-    return clientRows.filter((row) => {
+    const { waiting, finished } = splitByCoach(clientRows, day);
+    const inCoachFilter = filterCoach === "waiting" ? waiting : filterCoach === "completed" ? finished : clientRows;
+    return inCoachFilter.filter((row) => {
       if (search.trim()) {
         const q = search.toLowerCase();
         if (
@@ -245,14 +250,11 @@ export default function AdminClientsPage() {
         )
           return false;
       }
-      if (filterCoach !== "all") {
-        if (filterCoach === "unassigned" && row.client.coach_id) return false;
-        if (filterCoach !== "unassigned" && row.client.coach_id !== filterCoach) return false;
-      }
+      if (!["all", "waiting", "completed"].includes(filterCoach) && row.client.coach_id !== filterCoach) return false;
       if (filterPackage !== "all" && row.packageName !== filterPackage) return false;
       return true;
     });
-  }, [clientRows, search, filterCoach, filterPackage]);
+  }, [clientRows, day, search, filterCoach, filterPackage]);
 
   // Sort
   const sorted = useMemo(() => {
@@ -294,19 +296,20 @@ export default function AdminClientsPage() {
     { what: "check-ins", ...readState([checkInsRead]) },
     { what: "coach names", ...readState([coachesRead]) },
   ].filter((read) => read.status === "failed");
-  const { without, withCoach } = splitByCoach(sorted);
+  const { waiting, finished, withCoach } = splitByCoach(sorted, day);
   const sections = [
-    { title: "Unassigned", rows: without },
+    { title: "Waiting for a coach", rows: waiting },
     { title: "With a coach", rows: withCoach },
+    { title: "Completed", rows: finished },
   ].filter((section) => section.rows.length);
-  const unassigned = (clients || []).filter((c: any) => !c.coach_id).length;
+  const without = withoutCoachWords(clients || [], day);
   const List = wide ? ClientTable : ClientCards;
 
   return (
     <div className="space-y-6">
       <PageHeader
         title="Clients"
-        subtitle={list.status === "ready" ? `${clients!.length} ${clients!.length === 1 ? "client" : "clients"} · ${unassigned} unassigned` : undefined}
+        subtitle={list.status === "ready" ? `${clients!.length} ${clients!.length === 1 ? "client" : "clients"}${without ? ` · ${without}` : ""}` : undefined}
       />
 
       <div className="flex flex-col gap-3 sm:flex-row sm:flex-wrap sm:items-center">
@@ -317,7 +320,8 @@ export default function AdminClientsPage() {
           </SelectTrigger>
           <SelectContent>
             <SelectItem value="all">All coaches</SelectItem>
-            <SelectItem value="unassigned">Unassigned</SelectItem>
+            <SelectItem value="waiting">Waiting for a coach</SelectItem>
+            <SelectItem value="completed">Completed</SelectItem>
             {(coaches || []).map((c: any) => (
               <SelectItem key={c.id} value={c.id}>
                 {c.full_name || c.email}

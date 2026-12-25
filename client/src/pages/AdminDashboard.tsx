@@ -42,6 +42,7 @@ import {
   packageShares,
   type PackageShare,
 } from "@/lib/admin-overview";
+import { splitUnassigned } from "@/lib/program-state";
 import { calculateCompliance } from "@/lib/coach-utils";
 import { cn } from "@/lib/utils";
 
@@ -247,7 +248,7 @@ export default function AdminDashboard() {
   const photosByClient = useMemo(() => groupByField(photosData || [], "user_id"), [photosData]);
 
   const assigned = clients.filter((c) => c.coach_id);
-  const unassigned = clients.length - assigned.length;
+  const waiting = splitUnassigned(clients, format(today, "yyyy-MM-dd")).waiting.length;
   const avgCompliance = () => (assigned.length
     ? Math.round(assigned.reduce((sum, c) => sum + calculateCompliance(checkInsByClient[c.id] || []), 0) / assigned.length)
     : null);
@@ -313,7 +314,7 @@ export default function AdminDashboard() {
       <div className="grid grid-cols-2 gap-3 sm:gap-4 lg:grid-cols-4">
         <Tile label="Coaches" reads={[coachesRead]} value={() => coaches.length} />
         <Tile label="Clients" reads={people} value={() => clients.length} />
-        <Tile label="Unassigned" reads={people} value={() => unassigned} caption="Waiting for a coach" tone={() => (unassigned > 0 ? "warning" : undefined)} />
+        <Tile label="Unassigned" reads={people} value={() => waiting} caption="Waiting for a coach" tone={() => (waiting > 0 ? "warning" : undefined)} />
         <Tile label="Check-ins today" reads={activity} value={() => checkInsOn(checkIns, today)} />
         <Tile label="New clients" reads={people} value={recentSignups} caption="Last 30 days" />
         <Tile label="Compliance" reads={activity} value={() => <Rate percent={avgCompliance()} />} caption="Clients with a coach, last 30 days" />
