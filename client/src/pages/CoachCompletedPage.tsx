@@ -16,7 +16,7 @@ import { useClaimClient } from "@/hooks/useClaimClient";
 import { useToday } from "@/hooks/useToday";
 import { useUnassignedClients } from "@/hooks/useUnassignedClients";
 import { claimFacts } from "@/lib/claim-list";
-import { completedCards, finishedLine, searchCompleted } from "@/lib/completed-list";
+import { completedCards, finishedLine, restartDate, searchCompleted } from "@/lib/completed-list";
 import { cn } from "@/lib/utils";
 
 export default function CoachCompletedPage() {
@@ -28,14 +28,14 @@ export default function CoachCompletedPage() {
 
   const { isSaving, claim } = useClaimClient();
   // Who starts again stays after the dialog closes, so that it keeps its words while it fades.
-  const [starting, setStarting] = useState<{ id: string; name: string; packageType: PackageType | null; months: number | null } | null>(null);
+  const [starting, setStarting] = useState<{ id: string; name: string; packageType: PackageType | null; months: number | null; startDate: string } | null>(null);
   const [isOpen, setIsOpen] = useState(false);
   const focus = useCardFocus();
   const openFor = (id: string) => {
     const row = finished?.find((person) => person.id === id);
     if (!row) return;
     const { name, packageType } = claimFacts(row);
-    setStarting({ id, name, packageType, months: row.package_duration });
+    setStarting({ id, name, packageType, months: row.package_duration, startDate: restartDate(row, today) });
     setIsOpen(true);
   };
   const confirm = async (packageType: PackageType, duration: number, startDate?: string) => {
@@ -115,7 +115,7 @@ export default function CoachCompletedPage() {
         clientName={starting?.name ?? ""}
         initialPackage={starting?.packageType}
         initialDuration={starting?.months}
-        initialStartDate={today}
+        initialStartDate={starting?.startDate}
         onCloseAutoFocus={focus.onCloseAutoFocus}
       />
     </div>

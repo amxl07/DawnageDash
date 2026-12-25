@@ -185,6 +185,7 @@ What it shows:
 **Rules:**
 - Title "Start again: {name}". Text: "Choose the package and the day the new one starts." The package and length start as their last ones, the date as today.
 - An emptied date counts as today, as `renew` does with its own date.
+- **Changed on 25 December 2026, by the owner:** someone who stopped early may only be changing coach. Their date starts as their old start date, the text says that the package isn't over, and an emptied date counts as that date. A later date begins a new package.
 - `saved`: "{name} is on your list again. Their new package starts {day}." The card leaves the list.
 - `taken`: the Claim page's words, and the list is read again.
 - `failed`: the dialog stays open with its choices.

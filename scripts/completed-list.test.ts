@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 
-import { completedCards, searchCompleted } from '../client/src/lib/completed-list.ts';
+import { completedCards, restartDate, searchCompleted } from '../client/src/lib/completed-list.ts';
 
 const today = '2026-12-25';
 const row = (id: string, start: string, months: number, more: Record<string, unknown> = {}) =>
@@ -52,4 +52,11 @@ test('search by name or email, whatever the case', () => {
   assert.deepEqual(found('tb@'), ['b']);
   assert.deepEqual(found('zz'), []);
   assert.equal(found('').length, 3);
+});
+
+test('who stopped early goes on from their old start date, and who finished starts today', () => {
+  assert.equal(restartDate(row('stopped', '2026-12-01', 3), today), '2026-12-01');
+  assert.equal(restartDate(row('last-day', '2026-09-25', 3), today), '2026-09-25', 'its last day still counts');
+  assert.equal(restartDate(row('done', '2026-09-24', 3), today), today);
+  assert.equal(restartDate(row('stopped', '2026-12-01T00:00:00+00:00', 3), today), '2026-12-01');
 });

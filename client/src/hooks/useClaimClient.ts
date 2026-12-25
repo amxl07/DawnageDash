@@ -14,7 +14,7 @@ export interface ClaimChoice {
   duration: number;
   /** Saved only when given: a first check-in sets it otherwise. */
   startDate?: string;
-  /** They were in the program before: what is said names the day their new package starts. */
+  /** They were in the program before: what is said names the day their package starts, or began. */
   again?: boolean;
 }
 
@@ -84,10 +84,12 @@ export function useClaimClient() {
         ...saved,
       });
 
+      const from = starts && format(parseISO(starts), "d MMM yyyy");
+      const hasBegun = !!starts && starts.slice(0, 10) < format(new Date(), "yyyy-MM-dd");
       const label = saved.package_type ? PACKAGE_LABEL[saved.package_type] : undefined;
       toast(again ? {
         title: "Started again",
-        description: `${client.name} is on your list again.${starts ? ` Their new package starts ${format(parseISO(starts), "d MMM yyyy")}.` : ""}`,
+        description: `${client.name} is on your list again.${from ? (hasBegun ? ` Their package began on ${from}.` : ` Their new package starts ${from}.`) : ""}`,
       } : {
         title: "Client claimed",
         description: `${client.name} is on your list now${label ? `, with the ${label.replace("Package", "package")} for ${saved.package_duration} months` : ""}.`,

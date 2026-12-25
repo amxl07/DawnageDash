@@ -44,7 +44,7 @@ interface PackageSelectDialogProps {
     clientName: string;
     /**
      * 'renew': the next term of a package, starting on `initialStartDate`, the day the current one ends.
-     * 'restart': a new package for someone whose last one is over, starting on `initialStartDate`, today.
+     * 'restart': for someone without a coach who was in the program. `initialStartDate` is today, or the start of a package that isn't over.
      */
     mode?: Mode;
     /** Where the focus goes when the dialog closes, for a page that opens it without a trigger. */
@@ -137,6 +137,9 @@ export function PackageSelectDialog({
         onConfirm(selectedPackage, selectedDuration, startDate || undefined);
     };
 
+    // The package they had goes on, unless a later start date is chosen.
+    const began = mode === 'restart' && initialStartDate && differenceInCalendarDays(parseISO(initialStartDate), new Date()) < 0 ? parseISO(initialStartDate) : null;
+    const ends = began && packageEnd(initialStartDate, initialDuration);
     const renewal = mode === 'renew' && initialStartDate ? parseISO(initialStartDate) : null;
     // Even a length there is no button for.
     const otherDuration = newTerm && initialDuration && initialDuration !== 3 && initialDuration !== 6 ? initialDuration : null;
@@ -153,7 +156,9 @@ export function PackageSelectDialog({
                         {mode === 'claim'
                             ? "Select a coaching package and duration for this client."
                             : mode === 'restart'
-                                ? "Choose the package and the day the new one starts."
+                                ? began && ends
+                                    ? `Their last package isn’t over: it began on ${format(began, 'd MMM yyyy')} and ends on ${format(ends, 'd MMM yyyy')}. Keep this start date to go on with it, or choose a later one for a new package.`
+                                    : "Choose the package and the day the new one starts."
                             : renewal
                                 ? `The current package ${differenceInCalendarDays(renewal, new Date()) < 0 ? 'ended' : 'ends'} on ${format(renewal, 'd MMMM')}.`
                                 : "Update the coaching package and duration."}

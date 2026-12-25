@@ -334,6 +334,10 @@ export const ROUTES: Route[] = [
     name: '72-coach-completed-start-again', path: '/coach/completed', role: 'coach', waitFor: 'Imran Sheikh', data: completedClients,
     before: async (page) => { await page.getByRole('button', { name: 'Start again: Imran Sheikh' }).click(); await expect(page.getByRole('dialog')).toBeVisible(); },
   },
+  {
+    name: '73-coach-completed-go-on', path: '/coach/completed', role: 'coach', waitFor: 'Kavya Nambiar', data: completedClients,
+    before: async (page) => { await page.getByRole('button', { name: 'Start again: Kavya Nambiar' }).click(); await expect(page.getByRole('dialog')).toBeVisible(); },
+  },
   { name: '71-coach-clients-completed', path: '/coach/clients', role: 'coach', waitFor: 'Vikram Shah', data: completedClients },
   {
     name: '66-package-dialog', path: '/coach/claim', role: 'coach', waitFor: 'Farhan Qadri', data: waitingClients,

@@ -150,11 +150,11 @@ test.describe('Start again', () => {
   const date = (page: Page) => dialog(page).getByPlaceholder('DD-MM-YYYY');
   const toasts = (page: Page) => page.getByRole('region', { name: /^Notifications/ });
   const user = (person: Row) => coach.tables.users.find((u) => u.id === person.id)!;
-  const start = async (page: Page, person: Row) => {
-    await open(page);
+  const press = async (page: Page, person: Row) => {
     await card(page, person).getByRole('button', { name: `Start again: ${person.full_name}` }).click();
     await expect(dialog(page)).toContainText(`Start again: ${person.full_name}`);
   };
+  const start = async (page: Page, person: Row) => { await open(page); await press(page, person); };
   const confirm = (page: Page) => dialog(page).getByRole('button', { name: 'Start again', exact: true }).click();
   const claimOf = (person: Row, packageType: string, months: number, day: string) => [
     { table: 'users', method: 'PATCH', body: { coach_id: COACH_ID, package_type: packageType, package_duration: months, package_start_date: day, active_workout_plan: WORKOUT } },
@@ -230,16 +230,45 @@ test.describe('Start again', () => {
     // Its last day is today: it still counts.
     await date(page).fill('19-09-2026');
     await confirm(page);
-    await expect(toasts(page)).toContainText('Their new package starts 19 Sep 2026.');
+    await expect(toasts(page)).toContainText('Their package began on 19 Sep 2026.');
   });
 
-  test('someone who stopped early starts a new package from today', async ({ page }) => {
+  test('someone who stopped early goes on from their old start date', async ({ page }) => {
     coach.allow('users', 'coach_client_history');
     await start(page, KAVYA);
-    await expect(date(page)).toHaveValue('19-12-2026');
+    await expect(dialog(page)).toContainText('Their last package isn’t over: it began on 1 Dec 2026 and ends on 1 Mar 2027. Keep this start date to go on with it, or choose a later one for a new package.');
+    await expect(dialog(page).getByRole('radio', { name: /Standard Package/ })).toBeChecked();
+    await expect(dialog(page).getByRole('radio', { name: '3 Months' })).toBeChecked();
+    await expect(date(page)).toHaveValue('01-12-2026');
+    await confirm(page);
+    await expect(toasts(page)).toContainText('Kavya Nambiar is on your list again. Their package began on 1 Dec 2026.');
+    expect(coach.writes).toEqual(claimOf(KAVYA, 'standard', 3, '2026-12-01'));
+    await page.goto(`/clients/${KAVYA.id}/overview`);
+    await expect(page.getByText('Week 3 of 13')).toBeVisible();
+  });
+
+  test('someone who stopped early can begin a new package instead', async ({ page }) => {
+    coach.allow('users', 'coach_client_history');
+    await start(page, KAVYA);
+    await date(page).fill('19-12-2026');
     await confirm(page);
     await expect(toasts(page)).toContainText('Kavya Nambiar is on your list again. Their new package starts 19 Dec 2026.');
-    expect(user(KAVYA)).toMatchObject({ coach_id: COACH_ID, package_start_date: TODAY });
+    expect(coach.writes).toEqual(claimOf(KAVYA, 'standard', 3, TODAY));
+  });
+
+  test('for someone who stopped early an emptied date counts as the old one, and the next person’s dialog has today again', async ({ page }) => {
+    coach.allow('users', 'coach_client_history');
+    await start(page, KAVYA);
+    await dialog(page).getByRole('button', { name: 'Cancel' }).click();
+    await press(page, IMRAN);
+    await expect(date(page)).toHaveValue('19-12-2026');
+    await expect(dialog(page)).toContainText('Choose the package and the day the new one starts.');
+    await dialog(page).getByRole('button', { name: 'Cancel' }).click();
+    await press(page, KAVYA);
+    await date(page).fill('');
+    await confirm(page);
+    await expect(toasts(page)).toContainText('Their package began on 1 Dec 2026.');
+    expect(coach.writes).toEqual(claimOf(KAVYA, 'standard', 3, '2026-12-01'));
   });
 
   test('closing the dialog puts the focus back on the card’s button, or on the heading once the card has left', async ({ page }) => {

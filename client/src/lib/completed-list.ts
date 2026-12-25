@@ -3,7 +3,7 @@ import { compareDesc, format } from 'date-fns';
 import { claimFacts } from './claim-list';
 import { packageEnd, whatsappUrl } from './client-facts';
 import { packageShortName } from './packages';
-import { programState } from './program-state';
+import { programState, type ProgramRow } from './program-state';
 
 export interface CompletedCard {
   id: string; name: string; initials: string; avatarUrl: string | null; email: string | null; goal: string | null;
@@ -31,6 +31,10 @@ export function completedCards(rows: Record<string, any>[], today: string): Comp
       };
     });
 }
+
+/** The start date that Start again suggests: the old one while that package isn't over, as they may only change coach, or else today. */
+export const restartDate = (row: ProgramRow, today: string): string =>
+  (programState(row, today) === 'running' ? row.package_start_date!.slice(0, 10) : today);
 
 export function searchCompleted(cards: CompletedCard[], q: string): CompletedCard[] {
   const words = q.trim().toLowerCase();
