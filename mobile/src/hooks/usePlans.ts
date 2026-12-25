@@ -2,6 +2,7 @@ import { useQuery } from '@tanstack/react-query';
 
 import { useAuth } from '@/contexts/AuthContext';
 import { supabase } from '@/lib/supabase';
+import { pickTemplate } from '../../../shared/workout-template';
 
 export type PlanPointer = {
   level: string;
@@ -151,7 +152,7 @@ export function useUserProfile() {
  * Client-side plan resolution (contract §"Client-side plan resolution").
  * 1. users.active_workout_plan pointer
  * 2. the user's own workout_plans rows, deduped by day_number keeping highest id
- * 3. fall back to GLOBAL workout_templates (coach_id IS NULL)
+ * 3. fall back to GLOBAL workout_templates (coach_id IS NULL): one whole template, the one saved last
  *
  * `templateOnly: false` (default) allows the template fallback; the logger's
  * day picker passes true to use ONLY the user's own rows.
@@ -216,7 +217,8 @@ export function useWorkoutPlan(opts: { userRowsOnly?: boolean } = {}) {
 
       const { data: templateRows, error: tErr } = await tq.order('day_number', { ascending: true });
       if (tErr) throw tErr;
-      if (templateRows?.length) return { days: dedupe(templateRows), source: 'template' };
+      // Several templates can fit one choice. Their days are never mixed.
+      if (templateRows?.length) return { days: dedupe(pickTemplate(templateRows).days), source: 'template' };
       return { days: [], source: 'none' };
     },
     enabled: !!user?.id && !!pointer,

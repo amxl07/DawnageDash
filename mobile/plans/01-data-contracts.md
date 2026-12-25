@@ -86,7 +86,7 @@ Questions/sections come verbatim from `client/src/lib/questionnaire-data.ts` (10
 For a **client** (no coach context, `effectiveCoachId` is null):
 1. Read `users.active_workout_plan`. If null → empty state "No workout plan has been assigned yet. Please contact your coach."
 2. Parse `{level, workoutType, subCategory, daysPerWeek}` and query `workout_plans` filtered by user_id + all four fields (`sub_category` uses `.is('sub_category', null)` when empty). Order by day_number, **deduplicate by day_number keeping highest id**.
-3. If no user rows → same query against `workout_templates` with `.is('coach_id', null)` (global). (The coach-private-template middle step never applies to a client.)
+3. If no user rows → same query against `workout_templates` with `.is('coach_id', null)` (global). Several templates can fit: take **one whole template, the one saved last** (`pickTemplate` in `shared/workout-template.ts`, also used by the dashboard), never days of two. (The coach-private-template middle step never applies to a client.)
 4. Meal: `users.active_meal_plan` → if null, empty state. Else query `meal_plans` by user_id + calories_target + diet_type; prefer `day_of_week='Daily'`, fallback 'Monday' rows, one meal per meal_type; if none → global `meal_templates` `.maybeSingle()` and parse `content`.
 5. WorkoutLogDialog uses the SAME resolution but only user `workout_plans` (no template fallback) for the day picker.
 
