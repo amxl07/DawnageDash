@@ -1,7 +1,5 @@
 [
   "client/src/components/AppSidebar.tsx",
-  "client/src/components/ClientDetailsSheet.tsx",
-  "client/src/components/CoachClientTable.tsx",
   "client/src/components/CoachSidebar.tsx",
   "client/src/components/OnboardingFlow.tsx",
   "client/src/components/PackageSelectDialog.tsx",

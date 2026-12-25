@@ -1,6 +1,6 @@
 # Migration 18 (meal items, food list, weekly reviews): how to apply it
 
-**Status:** reported as applied on 22 December 2026. Not checked from here: [step 5](#5-check-that-it-worked) confirms it.
+**Status:** applied on 22 December 2026. [Step 5](#5-check-that-it-worked) was run read-only on 23 December 2026 and confirms it.
 
 This is the one place with the steps. Follow them in order: 1 backup, 2 pre-checks, 3 optional dry run, 4 apply, 5 check. Every query is in its own box. Run them **one at a time** in the Supabase SQL editor and compare each result with the one shown.
 

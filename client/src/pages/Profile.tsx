@@ -8,21 +8,24 @@ import { Textarea } from "@/components/ui/textarea";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Separator } from "@/components/ui/separator";
 import { Badge } from "@/components/ui/badge";
-import { User, Mail, Phone, MapPin, Target, Calendar, Activity, Loader2, AlertCircle, Dumbbell } from "lucide-react";
+import { User, Mail, Phone, MapPin, Target, Calendar, Activity, Loader2, AlertCircle, Dumbbell, HeartPulse } from "lucide-react";
 import { useAuth } from "@/contexts/AuthContext";
 import { supabase } from "@/lib/supabase";
 import { dismissAbout, useToast } from "@/hooks/use-toast";
-import { formatDisplayDate } from "@/lib/date-utils";
+import { format } from "date-fns";
 
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { QuestionnaireWizard } from "@/components/QuestionnaireWizard";
 
-import { answerText, parseAnswers, changedAnswers } from '@/lib/questionnaire-data';
+import { answerText, parseAnswers, changedAnswers, hasAnswer } from '@/lib/questionnaire-data';
 import { profileSettled, saveClientProfile } from '@/lib/client-profile-save';
-import { firstName } from '@/lib/client-facts';
+import { firstName, packageDates } from '@/lib/client-facts';
 import { sameSignIn } from '@/lib/signed-in';
 import { withinTime } from '@/lib/time-limit';
 import { useInView } from '@/hooks/useInView';
+
+/** The assessment's other health questions. A client may have answered these and left their medical conditions empty. */
+const HEALTH_QUESTIONS = [['q62', 'Current health issues'], ['q61', 'Hormonal or vitamin deficiencies'], ['q68', 'Medications']];
 
 export default function Profile() {
   const { user, viewedUserId } = useAuth();
@@ -30,6 +33,10 @@ export default function Profile() {
   const queryClient = useQueryClient();
   const inView = useInView();
   const [isEditing, setIsEditing] = useState(false);
+  const [tab, setTab] = useState("details");
+  const assessmentTab = useRef<HTMLButtonElement>(null);
+  /** Which of those are answered. Only shown: the answers are read on the Detailed Assessment tab. */
+  const [healthAnswered, setHealthAnswered] = useState<string[]>([]);
   const [isLoading, setIsLoading] = useState(false);
   const targetUserId = viewedUserId || user?.id;
 
@@ -44,6 +51,7 @@ export default function Profile() {
     allergies: "",
     workoutDays: "",
     medicalCondition: "",
+    joined: "",
     startDate: "",
     packageEndDate: "", // Calculated
   });
@@ -61,7 +69,7 @@ export default function Profile() {
       if (!targetUserId) return;
       const generation = ++epoch.current;
       const active = () => identity.current === targetUserId && epoch.current === generation;
-      setReady(false); setLoadError(false); setIsEditing(false); setIsLoading(false);
+      setReady(false); setLoadError(false); setIsEditing(false); setIsLoading(false); setTab("details");
       try {
         // A save that is still on its way for this person comes first: before that, half of it can be read.
         await withinTime(10_000, () => profileSettled(targetUserId));
@@ -89,18 +97,10 @@ export default function Profile() {
         if (data) {
           const profileData = data.profile_data || {};
 
-          // Calculate End Date
-          let endDateStr = "";
           // @ts-ignore
           const pkgStart = data.package_start_date;
           // @ts-ignore
-          const pkgDuration = data.package_duration;
-
-          if (pkgStart && pkgDuration) {
-            const start = new Date(pkgStart);
-            const end = new Date(start.setMonth(start.getMonth() + pkgDuration));
-            endDateStr = formatDisplayDate(end);
-          }
+          const dates = packageDates(pkgStart, data.package_duration);
 
           // Sync logic: prefer questionnaire answers, fallback to profile_data
           const next = {
@@ -115,9 +115,11 @@ export default function Profile() {
             allergies: answerText(questionnaireAnswers,'q64',profileData.allergies),
             workoutDays: answerText(questionnaireAnswers,'q33',profileData.workoutDays),
             medicalCondition: profileData.medicalCondition || "",
-            startDate: formatDisplayDate(pkgStart),
-            packageEndDate: endDateStr,
+            joined: data.created_at ? format(new Date(data.created_at), "d MMMM yyyy") : "",
+            startDate: dates.start,
+            packageEndDate: dates.end,
           };
+          setHealthAnswered(HEALTH_QUESTIONS.filter(([id]) => hasAnswer(questionnaireAnswers[id])).map(([, label]) => label));
           baseline.current = next; setFormData(next); setReady(true);
         }
       } catch (err) {
@@ -170,10 +172,10 @@ export default function Profile() {
         <p className="text-sm md:text-base text-muted-foreground">Manage your personal information and complete your onboarding assessment</p>
       </div>
 
-      <Tabs defaultValue="details" className="w-full">
+      <Tabs value={tab} onValueChange={setTab} className="w-full">
         <TabsList className="grid w-full grid-cols-2 mb-8 rounded-xl p-1 h-auto bg-muted/50">
           <TabsTrigger value="details" className="rounded-lg py-3 text-base">Basic Details</TabsTrigger>
-          <TabsTrigger value="questionnaire" className="rounded-lg py-3 text-base">Detailed Assessment</TabsTrigger>
+          <TabsTrigger ref={assessmentTab} value="questionnaire" className="rounded-lg py-3 text-base">Detailed Assessment</TabsTrigger>
         </TabsList>
 
         <TabsContent value="details" className="space-y-8">
@@ -311,6 +313,30 @@ export default function Profile() {
                   </div>
 
                   <div className="space-y-2">
+                    <Label htmlFor="medicalCondition">Medical conditions</Label>
+                    <div className="flex items-center gap-3">
+                      <HeartPulse className="w-5 h-5 text-muted-foreground" />
+                      {isEditing ? (
+                        <Textarea
+                          id="medicalCondition"
+                          value={formData.medicalCondition}
+                          onChange={(e) => setFormData({ ...formData, medicalCondition: e.target.value })}
+                          className="rounded-xl flex-1"
+                          data-testid="input-medicalCondition"
+                        />
+                      ) : (
+                        <span className="text-foreground">{formData.medicalCondition || "Not filled in"}</span>
+                      )}
+                    </div>
+                    {healthAnswered.length ? (
+                      <div className="pl-8 text-sm">
+                        <p className="text-muted-foreground">The assessment also answers: {healthAnswered.join(", ")}.</p>
+                        <Button type="button" variant="ghost" className="-ml-3 min-h-11 px-3 text-brand-ink underline underline-offset-2" onClick={() => { setTab("questionnaire"); assessmentTab.current?.focus(); }}>Open Detailed Assessment</Button>
+                      </div>
+                    ) : null}
+                  </div>
+
+                  <div className="space-y-2">
                     <Label htmlFor="allergies">Food Allergies</Label>
                     <div className="flex items-center gap-3">
                       <AlertCircle className="w-5 h-5 text-muted-foreground" />
@@ -357,6 +383,14 @@ export default function Profile() {
               <div>
                 <h3 className="text-lg font-semibold mb-4 uppercase text-xs tracking-wide text-muted-foreground">Program Details</h3>
                 <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+                  <div className="space-y-2">
+                    <Label htmlFor="joined">Joined</Label>
+                    <div className="flex items-center gap-3">
+                      <Calendar className="w-5 h-5 text-muted-foreground" />
+                      <span className="text-foreground">{formData.joined || "—"}</span>
+                    </div>
+                  </div>
+
                   <div className="space-y-2">
                     <Label htmlFor="startDate">Start Date</Label>
                     <div className="flex items-center gap-3">

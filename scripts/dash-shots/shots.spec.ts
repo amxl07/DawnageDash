@@ -5,6 +5,8 @@ import { fakeSupabase } from './fake-supabase';
 import { ADMIN_ID, ASHA_ID, COACH_ID, ITEM_PLAN, NOW, PRIYA_ID, SANA_ID, authSession, clientId, type Row } from './fixtures';
 import { draftKey } from './meal-page';
 import { pageErrors } from './page-errors';
+import { designClient, designRoster } from './today-data';
+import { allReviewed, nothingYet, overviewDesign } from './overview-data';
 import { toTemplateContent } from '../../client/src/lib/nutrition/plan-io';
 
 /** Themes to shoot. The app picks one from localStorage `dawnage-dash-theme` (next-themes). */
@@ -33,6 +35,8 @@ type Route = {
   data?: (tables: Record<string, Row[]>) => void;
   /** Runs once the page is ready, e.g. to open a tab. */
   before?: (page: Page) => Promise<void>;
+  /** The writes this page's `before` makes; without it, none. */
+  writes?: string[];
   /** Extra time for charts that animate in. */
   settleMs?: number;
 };
@@ -51,14 +55,69 @@ const openItemTemplate = async (page: Page) => {
   await expect(page.getByText('124 kcal under')).toBeVisible();
 };
 
+/** The design's roster, with three clients still to claim. */
+const clientsRoster = (tables: Record<string, Row[]>) => {
+  designRoster(tables);
+  tables.users = [...tables.users, ...[1, 2, 3].map((n): Row => ({ id: `waiting-${n}`, role: 'client', coach_id: null, full_name: `Waiting Client ${n}` }))];
+};
+
 /** Later tasks add routes here. */
 export const ROUTES: Route[] = [
   { name: '00-login', path: '/login', role: null, waitFor: /sign in/i },
   // The client app has moved: a client who signs in here sees this page (the shots build sets VITE_CLIENT_APP_URL).
   { name: '20-client-app-moved', path: '/', role: 'client', waitFor: /Dawnage/ },
   { name: '01-coach-clients', path: '/coach/clients', role: 'coach', waitFor: 'Vikram Shah' },
+  // Clients: the design's roster with three clients still to claim, a coach with none, an empty view, and the note and menu open.
+  { name: '33-coach-clients-design', path: '/coach/clients', role: 'coach', waitFor: 'Vikram Shah', data: clientsRoster },
+  {
+    name: '34-coach-clients-empty', path: '/coach/clients', role: 'coach', waitFor: 'No clients yet',
+    data: (tables) => { tables.users = tables.users.filter((u) => u.role !== 'client'); },
+  },
+  {
+    name: '35-coach-clients-empty-view', path: '/coach/clients?view=watch', role: 'coach', waitFor: 'No clients in “Watch” right now.',
+    data: (tables) => { designRoster(tables); tables.users = tables.users.filter((u) => u.role !== 'client' || u.id === designClient('Priya').id); },
+  },
+  {
+    name: '36-coach-clients-note', path: '/coach/clients', role: 'coach', waitFor: 'Vikram Shah', data: clientsRoster,
+    before: async (page) => { await page.getByRole('button', { name: 'Note about Vikram Shah' }).click(); await expect(page.getByRole('dialog')).toBeVisible(); },
+  },
+  {
+    name: '37-coach-clients-menu', path: '/coach/clients', role: 'coach', waitFor: 'Vikram Shah', data: clientsRoster,
+    before: async (page) => { await page.getByRole('button', { name: 'Actions for Vikram Shah' }).click(); await expect(page.getByRole('menu')).toBeVisible(); },
+  },
+  // Today: the design's roster, the harness's own, a coach with no clients, and one whom nobody needs.
+  { name: '29-coach-today-design', path: '/coach/today', role: 'coach', waitFor: 'Show 1 more', data: designRoster },
+  { name: '30-coach-today', path: '/coach/today', role: 'coach', waitFor: /Show \d+ more/ },
+  // Mark reviewed on Today: one that failed, with its message, and one that worked.
+  {
+    name: '41-coach-today-mark-failed', path: '/coach/today', role: 'coach', waitFor: 'Show 1 more', data: designRoster,
+    before: async (page) => {
+      await page.route('**/rest/v1/rpc/mark_weekly_reviewed', (route) => (route.request().method() === 'OPTIONS' ? route.fallback() : route.abort('failed')));
+      await page.getByRole('article', { name: 'Karan Malhotra' }).getByRole('button', { name: 'Mark reviewed' }).click();
+      await expect(page.getByRole('button', { name: 'Retry' })).toBeVisible();
+    },
+  },
+  {
+    name: '42-coach-today-marked', path: '/coach/today', role: 'coach', waitFor: 'Show 1 more', data: designRoster, writes: ['rpc/mark_weekly_reviewed'],
+    before: async (page) => {
+      const rahul = page.getByRole('article', { name: 'Rahul Iyer' });
+      await rahul.getByRole('button', { name: 'Mark reviewed' }).click();
+      await expect(rahul).not.toContainText('Weekly check-in to review');
+      await expect(rahul.getByRole('button', { name: 'Mark reviewed' })).toHaveCount(0);
+      await expect(rahul).toContainText('Missed sessions: 2 (travel)');   // they stay for this
+      await page.evaluate(() => (document.activeElement as HTMLElement).blur());
+    },
+  },
+  {
+    name: '31-coach-today-empty', path: '/coach/today', role: 'coach', waitFor: 'No clients yet',
+    data: (tables) => { tables.users = tables.users.filter((u) => u.role !== 'client'); tables.notifications = []; },
+  },
+  {
+    name: '32-coach-today-on-track', path: '/coach/today', role: 'coach', waitFor: 'Everyone\'s on track. Nice work.',
+    data: (tables) => { designRoster(tables); tables.users = tables.users.filter((u) => u.role !== 'client' || u.id === designClient('Priya').id); },
+  },
   { name: '02-coach-templates', path: '/coach/templates', role: 'coach', waitFor: /templates/i },
-  { name: '03-dashboard', path: '/', role: 'coach', viewedUserId: ASHA_ID, waitFor: 'Weight Trend', settleMs: 1800 },
+  { name: '03-dashboard', path: '/', role: 'coach', viewedUserId: ASHA_ID, waitFor: 'Latest weekly check-in', settleMs: 1800 },   // redirects to the client Overview
   { name: '04-check-ins', path: '/check-ins', role: 'coach', viewedUserId: ASHA_ID, waitFor: /check-in/i },
   { name: '05-measurements', path: '/measurements', role: 'coach', viewedUserId: ASHA_ID, waitFor: /measurement/i, settleMs: 1800 },
   { name: '06-media', path: '/media', role: 'coach', viewedUserId: ASHA_ID, waitFor: /photo/i },
@@ -77,7 +136,13 @@ export const ROUTES: Route[] = [
   { name: '13-admin-clients', path: '/admin/clients', role: 'admin', waitFor: 'Vikram Shah' },
   { name: '14-admin-business', path: '/admin/business', role: 'admin', waitFor: /Business|Revenue/i },
   { name: '15-admin-payouts', path: '/admin/payouts', role: 'admin', waitFor: /Payout/i },
-  { name: '17-client-overview', path: `/clients/${ASHA_ID}/overview`, role: 'coach', waitFor: 'Week 9 of 26', settleMs: 1800 },
+  { name: '17-client-overview', path: `/clients/${ASHA_ID}/overview`, role: 'coach', waitFor: 'Week 9 of 26', data: overviewDesign, settleMs: 1800 },
+  { name: '38-client-feedback', path: `/clients/${ASHA_ID}/feedback`, role: 'coach', waitFor: 'weekly check-ins', data: overviewDesign },
+  { name: '39-client-overview-nothing', path: `/clients/${ASHA_ID}/overview`, role: 'coach', waitFor: 'No weights yet', data: nothingYet },
+  {
+    name: '40-client-overview-reviewed', path: `/clients/${ASHA_ID}/overview`, role: 'coach', waitFor: 'Reviewed', settleMs: 1800,
+    data: (tables) => { overviewDesign(tables); allReviewed(tables); },
+  },
   // A plan written before the builder: its text and 1,564 kcal must show exactly as saved.
   { name: '18-client-nutrition', path: `/clients/${ASHA_ID}/nutrition`, role: 'coach', waitFor: '1,564' },
   // The plan on the design canvas, saved as items.
@@ -193,7 +258,7 @@ for (const theme of THEMES) {
         await page.screenshot({ path: join(OUT, `${route.name}-${viewport.name}-${theme}.png`), fullPage: true });
 
         expect(errors, 'page errors').toEqual([]);
-        expect(fake.writes, 'the harness never writes').toEqual([]);
+        expect(fake.writes.map((w) => w.table), 'the harness writes only what the route says').toEqual(route.writes ?? []);
       });
     }
   }

@@ -1,7 +1,7 @@
 /** A client's own pages around the meal plan: the list of clients after a publish, the private note, and the Profile tab. */
 import { expect, test, type Page } from '@playwright/test';
 import { ASHA_ID, PRIYA_ID, authSession } from './fixtures';
-import { amount, coachPage, open, status } from './meal-page';
+import { addFood, amount, coachPage, open, startBlank, status } from './meal-page';
 
 const coach = coachPage();
 const clientsLink = (page: Page) => page.getByRole('navigation').getByRole('link', { name: 'Clients', exact: true });
@@ -9,26 +9,23 @@ const summary = (page: Page) => page.getByRole('region', { name: /summary$/ });
 const noteField = (page: Page) => page.getByRole('textbox', { name: 'Private note' });
 /** From the list of clients to a client's page, without loading the app again. */
 const openFromList = async (page: Page, name: string) => {
-  await page.getByRole('row').filter({ hasText: name }).getByRole('button').last().click();
-  await page.getByRole('menuitem', { name: 'View Dashboard' }).click();
+  await page.getByRole('row').filter({ hasText: name }).getByRole('link', { name, exact: true }).click();
 };
 const NOTES = '**/rest/v1/coach_notes*';
 
 test('M1: the list of clients shows the plan that was just published', async ({ page }) => {
   coach.allow('rpc/save_meal_plan');
   await page.goto('/coach/clients');
-  const priya = page.getByRole('row').filter({ hasText: 'Priya Nair' });
-  await expect(priya).toContainText('1750 cal');
-  await openFromList(page, 'Priya Nair');
+  const neha = page.getByRole('row').filter({ hasText: 'Neha Kapoor' });
+  await expect(neha).toContainText('Standard · No plan yet');
+  await openFromList(page, 'Neha Kapoor');
   await page.getByRole('tab', { name: 'Nutrition', exact: true }).click();
-  await expect(amount(page, 'Rice, raw')).toBeVisible();
-  await page.getByRole('button', { name: 'Edit targets' }).click();
-  await page.getByRole('dialog').getByLabel('Calories').fill('1400');
-  await page.getByRole('dialog').getByRole('button', { name: 'Save targets' }).click();
-  await page.getByRole('button', { name: 'Publish to Priya' }).click();
+  await startBlank(page, '1400', 'Vegetarian');
+  await addFood(page, 'Lunch', 'rice');
+  await page.getByRole('button', { name: 'Publish to Neha' }).click();
   await expect(status(page)).toContainText('Published');
   await clientsLink(page).click();
-  await expect(priya).toContainText('1400 cal');
+  await expect(neha).toContainText('Standard · Tone up');
 });
 
 test('the private note: when it can’t be read again, no old note is offered for editing', async ({ page }) => {
@@ -81,6 +78,93 @@ test('a client with two assessments: the Profile tab opens with the latest, and 
   await expect(page.getByRole('region', { name: /^Notifications/ })).toContainText('Profile saved to your account.');
   const answers = (id: unknown) => JSON.parse(coach.tables.onboarding_questionnaire.find((r) => r.id === id)!.answers as string);
   expect([answers(second.id).q64, answers(second.id).q14, answers(mine.id).q64]).toEqual(['Cashews and milk', 'Run 10 km', 'Allergic to peanuts and prawns']);
+});
+
+/** One labelled fact of the Profile tab. */
+const fact = (page: Page, label: string) => page.getByRole('main').locator('div.space-y-2').filter({ has: page.getByText(label, { exact: true }) });
+const userRow = (id: string) => coach.tables.users.find((r) => r.id === id)!;
+const setUser = (id: string, over: Record<string, unknown>) => { coach.tables.users = coach.tables.users.map((r) => (r.id === id ? { ...r, ...over } : r)); };
+const save = async (page: Page) => {
+  await page.getByTestId('button-edit-profile').click();
+  await expect(notices(page)).toContainText('Profile saved to your account.');
+};
+
+test('the Profile tab shows the medical conditions, and the day the client joined beside the start date', async ({ page }) => {
+  setUser(ASHA_ID, { created_at: '2026-10-20T09:00:00Z' });
+  setUser(PRIYA_ID, { created_at: null });
+  await page.goto(`/clients/${ASHA_ID}/profile`);
+  await expect(fact(page, 'Medical conditions')).toContainText('Mild asthma, carries an inhaler');
+  await expect(fact(page, 'Joined')).toContainText('20 October 2026');
+  const [joined, start] = await Promise.all([fact(page, 'Joined').boundingBox(), fact(page, 'Start Date').boundingBox()]);
+  expect(joined!.y).toBe(start!.y);
+  await page.goto(`/clients/${PRIYA_ID}/profile`);
+  await expect(fact(page, 'Medical conditions')).toContainText('Not filled in');
+  await expect(fact(page, 'Joined')).toContainText('—');
+  // Joined is only read.
+  await page.getByTestId('button-edit-profile').click();
+  await expect(fact(page, 'Joined').getByRole('textbox')).toHaveCount(0);
+  await expect(page.getByTestId('input-medicalCondition')).toHaveValue('');
+});
+
+test('an edited medical condition is saved in the profile data, and nothing else changes', async ({ page }) => {
+  coach.allow('users', 'onboarding_questionnaire');
+  const before = structuredClone(userRow(ASHA_ID));
+  const assessment = () => coach.tables.onboarding_questionnaire.find((r) => r.user_id === ASHA_ID)!;
+  answer(ASHA_ID, { q62: 'Migraine' });   // shown beside the field, and never written into it
+  const answersBefore = JSON.parse(assessment().answers as string);
+  await page.goto(`/clients/${ASHA_ID}/profile`);
+  await page.getByTestId('button-edit-profile').click();
+  await expect(page.getByLabel('Medical conditions')).toHaveValue('Mild asthma, carries an inhaler');
+  await page.getByLabel('Medical conditions').fill('Asthma and low blood pressure');
+  await save(page);
+  const data = { ...(before.profile_data as object), medicalCondition: 'Asthma and low blood pressure' };
+  expect(coach.writes.filter((w) => w.table === 'users').map((w) => w.body)).toEqual([{ profile_data: data }]);
+  expect(userRow(ASHA_ID)).toEqual({ ...before, profile_data: data });
+  expect(JSON.parse(assessment().answers as string)).toEqual(answersBefore);
+  await expect(fact(page, 'Medical conditions')).toContainText('Asthma and low blood pressure');
+});
+
+const answer = (id: string, answers: Record<string, string>) => {
+  coach.tables.onboarding_questionnaire = coach.tables.onboarding_questionnaire.map((r) =>
+    (r.user_id === id ? { ...r, answers: JSON.stringify({ ...JSON.parse(r.answers as string), ...answers }) } : r));
+};
+const pointer = (page: Page) => fact(page, 'Medical conditions').getByText('The assessment also answers');
+
+test('medical conditions not filled in, but the assessment has a health issue: the Profile tab points to it', async ({ page }) => {
+  answer(PRIYA_ID, { q62: 'Underactive thyroid' });
+  await page.goto(`/clients/${PRIYA_ID}/profile`);
+  await expect(fact(page, 'Medical conditions')).toContainText('Not filled in');
+  await expect(pointer(page)).toHaveText('The assessment also answers: Current health issues.');
+  await page.getByRole('button', { name: 'Open Detailed Assessment' }).click();
+  await expect(page.getByRole('tab', { name: 'Detailed Assessment' })).toHaveAttribute('aria-selected', 'true');
+  await expect(page.getByRole('tab', { name: 'Detailed Assessment' })).toBeFocused();
+  await expect(page.getByRole('main')).toContainText('Underactive thyroid');
+});
+
+test('medical conditions filled in and assessment answers: both', async ({ page }) => {
+  answer(ASHA_ID, { q62: 'Migraine', q61: 'Vitamin D', q68: 'Inhaler, 3 years' });
+  await page.goto(`/clients/${ASHA_ID}/profile`);
+  await expect(fact(page, 'Medical conditions')).toContainText('Mild asthma, carries an inhaler');
+  await expect(pointer(page)).toHaveText('The assessment also answers: Current health issues, Hormonal or vitamin deficiencies, Medications.');
+});
+
+test('neither medical conditions nor health answers: nothing to point to', async ({ page }) => {
+  answer(PRIYA_ID, { q62: '  ' });
+  await page.goto(`/clients/${PRIYA_ID}/profile`);
+  await expect(fact(page, 'Medical conditions')).toContainText('Not filled in');
+  await expect(page.getByRole('button', { name: 'Open Detailed Assessment' })).toHaveCount(0);
+});
+
+test('a save that doesn’t touch the medical conditions leaves them as they were', async ({ page }) => {
+  coach.allow('users', 'onboarding_questionnaire');
+  for (const [id, stored] of [[ASHA_ID, 'Mild asthma, carries an inhaler'], [PRIYA_ID, null]] as const) {
+    const before = structuredClone(userRow(id).profile_data);
+    await page.goto(`/clients/${id}/profile`);
+    await page.getByTestId('button-edit-profile').click();
+    await save(page);
+    expect(userRow(id).profile_data).toEqual(before);
+    expect((userRow(id).profile_data as { medicalCondition: unknown }).medicalCondition).toBe(stored);
+  }
 });
 
 test('a publish that fails because the connection is gone: the client’s page stays, with the changes and Retry', async ({ page }) => {
@@ -299,4 +383,35 @@ test('it fails while the coach is still there: the edits stay in the form, and S
   await page.unroute('**/rest/v1/onboarding_questionnaire?*');
   await page.getByTestId('button-edit-profile').click();
   await expect.poll(() => allergiesOf(PRIYA_ID)).toEqual(['Paneer', 'Paneer']);
+});
+
+test('Detailed Assessment for a client with two assessments: it opens with the latest, and saving changes that one', async ({ page }) => {
+  coach.allow('onboarding_questionnaire');
+  const mine = coach.tables.onboarding_questionnaire.find((r) => r.user_id === PRIYA_ID)!;
+  const second = { ...mine, id: '00000000-0000-4000-8000-0000000000bb', answers: JSON.stringify({ q1: 'Priya from the newer one' }), completed_sections: JSON.stringify([]), created_at: '2026-12-15T00:00:00Z' };
+  coach.tables.onboarding_questionnaire = [...coach.tables.onboarding_questionnaire, second];
+  // An admin gets the assessment as the form.
+  await page.addInitScript((session) => localStorage.setItem('sb-preview-auth-token', JSON.stringify(session)), authSession('admin'));
+  await page.route('**/auth/v1/user', (route) => route.fulfill({ status: 200, headers: { 'access-control-allow-origin': '*' }, contentType: 'application/json', body: JSON.stringify(authSession('admin').user) }));
+  await page.goto(`/clients/${PRIYA_ID}/profile`);
+  await page.getByRole('tab', { name: 'Detailed Assessment' }).click();
+  await expect(page.getByRole('main')).not.toContainText('Could not load your assessment.');
+  const name = page.getByRole('main').getByRole('textbox').first();
+  await expect(name).toHaveValue('Priya from the newer one');
+  await name.fill('Priya, corrected');
+  await page.getByRole('button', { name: 'Save Draft' }).click();
+  await expect(notices(page)).toContainText('Your answers have been saved to your account.');
+  const answers = (id: unknown) => JSON.parse(coach.tables.onboarding_questionnaire.find((r) => r.id === id)!.answers as string);
+  expect(answers(second.id).q1).toBe('Priya, corrected');
+  expect(answers(mine.id).q1).toBeUndefined();
+});
+
+test('the client header: reasons in the words of Today and Clients, and the diet as the builder says it', async ({ page }) => {
+  coach.tables.users = coach.tables.users.map((u) => (u.id === PRIYA_ID ? { ...u, active_meal_plan: JSON.stringify({ calories: 1750, dietType: 'Non-Vegetarian' }) } : u));
+  coach.tables.daily_check_ins = coach.tables.daily_check_ins.filter((r) => r.user_id !== PRIYA_ID || String(r.date) < '2026-12-12');
+  await page.goto(`/clients/${PRIYA_ID}/profile`);
+  await expect(summary(page)).toContainText('Non-vegetarian');
+  await expect(summary(page)).not.toContainText('Non-Vegetarian');
+  await expect(summary(page).getByTestId('attention-reasons')).toContainText(/No check-in in \d+ days/);
+  await expect(summary(page)).not.toContainText('No check-in in 5+ days');
 });

@@ -23,7 +23,7 @@ export const daysAgo = (n: number): string => {
   const [y, m, d] = TODAY.split('-').map(Number);
   return new Date(Date.UTC(y, m - 1, d - n)).toISOString().slice(0, 10);
 };
-const stamp = (n: number, time = '07:30:00') => `${daysAgo(n)}T${time}+05:30`;
+export const stamp = (n: number, time = '07:30:00') => `${daysAgo(n)}T${time}+05:30`;
 /** Deterministic pseudo-random in [0, 1) so the data never changes between runs. */
 const noise = (a: number, b: number) => ((Math.sin(a * 12.9898 + b * 78.233) * 43758.5453) % 1 + 1) % 1;
 
@@ -35,7 +35,7 @@ type ClientSpec = {
   name: string; pkg: 'elite' | 'standard' | 'beginner'; months: number; startedDaysAgo: number;
   lastCheckInGap: number; adherence: number; weeklyGap: number | null; measurementGap: number | null; photoGap: number | null;
   weight: number; weeklyChange: number; note?: string; coachId?: string;
-  goal: string; injuries?: string; allergies?: string;
+  goal: string; injuries?: string; allergies?: string; medical?: string;
   weekly?: Partial<Record<'joint_pain' | 'missed_sessions' | 'recovery_issues' | 'feedback', string>>;
 };
 
@@ -44,7 +44,7 @@ const RIYA_CLIENTS: ClientSpec[] = [
   { name: 'Karan Malhotra', pkg: 'elite', months: 6, startedDaysAgo: 120, lastCheckInGap: 6, adherence: 0.7, weeklyGap: 8, measurementGap: 9, photoGap: 12, weight: 79.2, weeklyChange: -0.3, goal: 'Build muscle', injuries: 'Left knee', weekly: { joint_pain: 'Left knee hurts on deep squats', feedback: 'Strength is up, knee still sore.' } },
   { name: 'Rahul Iyer', pkg: 'beginner', months: 3, startedDaysAgo: 25, lastCheckInGap: 0, adherence: 0.95, weeklyGap: 4, measurementGap: 5, photoGap: 5, weight: 94.6, weeklyChange: -0.7, goal: 'Lose fat', note: 'Very keen. Keep the plan simple for the first month.' },
   { name: 'Sana Qureshi', pkg: 'standard', months: 3, startedDaysAgo: 45, lastCheckInGap: 1, adherence: 0.8, weeklyGap: 3, measurementGap: 3, photoGap: 10, weight: 63.1, weeklyChange: -0.4, goal: 'Tone up', weekly: { missed_sessions: '2', feedback: 'Missed two sessions after exams.' } },
-  { name: 'Asha Rao', pkg: 'elite', months: 6, startedDaysAgo: 60, lastCheckInGap: 0, adherence: 0.92, weeklyGap: 2, measurementGap: 2, photoGap: 2, weight: 68.3, weeklyChange: -0.5, goal: 'Lose fat', allergies: 'Allergic to peanuts and prawns', note: 'Eggetarian. Allergic to peanuts and prawns. Prefers a light dinner.', weekly: { feedback: 'Feeling stronger. Dinner portions are filling.' } },
+  { name: 'Asha Rao', pkg: 'elite', months: 6, startedDaysAgo: 60, lastCheckInGap: 0, adherence: 0.92, weeklyGap: 2, measurementGap: 2, photoGap: 2, weight: 68.3, weeklyChange: -0.5, goal: 'Lose fat', allergies: 'Allergic to peanuts and prawns', medical: 'Mild asthma, carries an inhaler', note: 'Eggetarian. Allergic to peanuts and prawns. Prefers a light dinner.', weekly: { feedback: 'Feeling stronger. Dinner portions are filling.' } },
   { name: 'Neha Kapoor', pkg: 'standard', months: 6, startedDaysAgo: 150, lastCheckInGap: 3, adherence: 0.75, weeklyGap: 6, measurementGap: 14, photoGap: 21, weight: 71.8, weeklyChange: -0.2, goal: 'Tone up' },
   { name: 'Priya Nair', pkg: 'beginner', months: 1, startedDaysAgo: 28, lastCheckInGap: 0, adherence: 0.88, weeklyGap: 5, measurementGap: 7, photoGap: 7, weight: 59.4, weeklyChange: -0.3, goal: 'Lose fat', note: 'Package ends in two days. Ask about renewing.' },
   { name: 'Arjun Mehta', pkg: 'elite', months: 3, startedDaysAgo: 80, lastCheckInGap: 12, adherence: 0.3, weeklyGap: 25, measurementGap: 35, photoGap: 50, weight: 101.5, weeklyChange: 0.1, goal: 'Lose fat', injuries: 'Lower back', weekly: { recovery_issues: 'Poor sleep, back stiff', feedback: 'Busy quarter-end at work.' } },
@@ -62,7 +62,7 @@ const OTHER_CLIENTS: ClientSpec[] = [
 const ALL_CLIENTS = [...RIYA_CLIENTS, ...OTHER_CLIENTS];
 const specOf = (i: number) => ALL_CLIENTS[i - 1];
 const emailOf = (name: string) => `${name.toLowerCase().replace(/[^a-z]+/g, '.')}@example.invalid`;
-const isoDate = (n: number) => daysAgo(n);
+export const isoDate = (n: number) => daysAgo(n);
 const addMonths = (date: string, months: number) => {
   const d = new Date(`${date}T00:00:00Z`);
   d.setUTCMonth(d.getUTCMonth() + months);
@@ -98,7 +98,7 @@ const clientRows: Row[] = ALL_CLIENTS.map((spec, index) => {
     id, email: emailOf(spec.name), full_name: spec.name, role: 'client', coach_id: spec.coachId ?? COACH_ID,
     phone_number: `+9198${String(10000000 + index * 137).slice(0, 8)}`, avatar_url: null, created_at: stamp(spec.startedDaysAgo + 3),
     package_type: spec.pkg, package_duration: spec.months, package_start_date: startDate,
-    profile_data: { goal: spec.goal, injuries: spec.injuries ?? null, medicalCondition: null, allergies: spec.allergies ?? null },
+    profile_data: { goal: spec.goal, injuries: spec.injuries ?? null, medicalCondition: spec.medical ?? null, allergies: spec.allergies ?? null },
     active_meal_plan: ACTIVE_MEAL_PLANS[id] ?? null, active_workout_plan: id === ASHA_ID ? WORKOUT_PLAN_ASHA : null,
     training_note: id === ASHA_ID ? 'Start with machines for the first two weeks. Add 2.5 kg only when every set is clean.' : null,
     nutrition_note: id === ASHA_ID ? 'Two litres of water before 4 pm. Keep dinner light and finish by 8:30 pm.' : null,
@@ -369,15 +369,21 @@ const coachPayouts: Row[] = [COACH_ID, ...OTHER_COACH_IDS].flatMap((id, n) => [[
   payment_date: status === 'paid' ? isoDate(50) : null, notes: null, created_at: stamp(20), updated_at: stamp(20),
 })));
 
+/** As the database's triggers and daily job write them (sqlmigrationfiles/2026-11-29_16_notifications_and_jobs.sql). */
+const alert = (n: number, kind: string, title: string, data: Row, created_at: string): Row =>
+  ({ id: uuid(18, n), user_id: COACH_ID, kind, title, body: '', data: { ...data, url: '/coach/clients' }, created_at, read_at: null });
+const idOf = (name: string) => clientId(RIYA_CLIENTS.findIndex((c) => c.name === name) + 1);
 const notifications: Row[] = [
-  { id: uuid(18, 1), user_id: COACH_ID, title: 'Vikram Shah has not checked in for 9 days', body: '', data: { url: '/coach/clients' }, created_at: stamp(0, '06:00:00'), read_at: null },
-  { id: uuid(18, 2), user_id: COACH_ID, title: 'Priya Nair’s package ends in 2 days', body: '', data: { url: '/coach/clients' }, created_at: stamp(0, '06:00:00'), read_at: null },
+  alert(1, 'clients_silent', '3 clients haven\'t checked in for 3+ days', { client_ids: ['Vikram Shah', 'Karan Malhotra', 'Arjun Mehta'].map(idOf) }, stamp(0, '06:00:00')),
+  alert(2, 'packages_ending', '1 client package ends within 7 days', { client_ids: [PRIYA_ID] }, stamp(0, '06:00:00')),
+  alert(3, 'weekly_check_in', 'Asha Rao sent their weekly check-in', { client_id: ASHA_ID }, stamp(2, '19:40:00')),
 ];
 
 export const TABLES: Record<string, Row[]> = {
   users: USERS,
   daily_check_ins: dailyCheckIns,
   weekly_check_ins: weeklyCheckIns,
+  weekly_check_in_reviews: [],
   body_measurements: bodyMeasurements,
   weekly_progress_photos: progressPhotos,
   coach_notes: coachNotes,

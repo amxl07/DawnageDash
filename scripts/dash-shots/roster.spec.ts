@@ -1,0 +1,121 @@
+/** What the coach's roster reads and listens to: whole lists, however long, and changes on every visit. */
+import { expect, test, type Page } from '@playwright/test';
+import { FAKE_SUPABASE } from './fake-supabase';
+import { ASHA_ID, COACH_ID, authSession, clientId, daysAgo, type Row } from './fixtures';
+import { coachPage } from './meal-page';
+
+const coach = coachPage();
+const nav = (page: Page, name: string) => page.getByRole('navigation').getByRole('link', { name, exact: true });
+/** How the list says a last check-in that many days ago. */
+const shown = (ago: number) => (ago === 0 ? 'Today' : ago === 1 ? 'Yesterday' : `${ago} days ago`);
+
+test('a roster with more than 1000 check-ins shows every client’s last check-in', async ({ page }) => {
+  const extra = Array.from({ length: 12 }, (_, n): Row => ({
+    ...coach.tables.users.find((u) => u.id === ASHA_ID)!, id: clientId(100 + n), full_name: `Extra Client ${n + 1}`, email: `extra.${n + 1}@example.invalid`,
+  }));
+  coach.tables.users = [...coach.tables.users, ...extra];
+  const mine = coach.tables.users.filter((u) => u.coach_id === COACH_ID);
+  const lastGap = (n: number) => n % 6;
+  // Oldest first, as a table fills up: a read that stops at 1000 rows loses the newest.
+  const checkIns: Row[] = [];
+  for (let ago = 59; ago >= 0; ago--) {
+    mine.forEach((user, n) => {
+      if (ago >= lastGap(n)) checkIns.push({ id: `check-${String(checkIns.length).padStart(6, '0')}`, user_id: user.id, date: daysAgo(ago), workout_status: 'done' });
+    });
+  }
+  expect(checkIns.length).toBeGreaterThan(1000);
+  coach.tables.daily_check_ins = checkIns;
+
+  await page.goto('/coach/clients');
+  for (const [n, user] of mine.entries()) {
+    const row = page.getByRole('row').filter({ has: page.getByRole('link', { name: user.full_name as string, exact: true }) });
+    await expect(row, String(user.full_name)).toContainText(shown(lastGap(n)));
+  }
+});
+
+type Join = { topic: string; tables: string[] };
+
+/** Records each join, and answers it, a leave and a heartbeat as the server does. */
+async function listen(page: Page) {
+  const joins: Join[] = [];
+  await page.routeWebSocket(/preview\.invalid/, (socket) => socket.onMessage((raw) => {
+    const message = JSON.parse(String(raw));
+    const answer = (response: unknown) => socket.send(JSON.stringify({ ...message, event: 'phx_reply', payload: { status: 'ok', response } }));
+    if (message.event === 'heartbeat' || message.event === 'phx_leave') answer({});
+    if (message.event !== 'phx_join') return;
+    const changes: { table: string }[] = message.payload.config?.postgres_changes ?? [];
+    joins.push({ topic: message.topic, tables: changes.map((c) => c.table).sort() });
+    answer({ postgres_changes: changes.map((c, id) => ({ ...c, id: id + 1 })) });
+  }));
+  return joins;
+}
+
+test('coming back to the page listens again, and no channel asks for the reviews', async ({ page }) => {
+  const joins = await listen(page);
+  const five = ['body_measurements', 'daily_check_ins', 'users', 'weekly_check_ins', 'weekly_progress_photos'];
+  const roster = () => joins.filter((j) => j.tables.includes('daily_check_ins') || j.tables.includes('weekly_check_in_reviews'));
+  const tables = () => roster().map((j) => j.tables.join()).sort();
+  const once = [five.join()];
+
+  await page.goto('/coach/clients');
+  await expect.poll(tables).toEqual(once);
+  await nav(page, 'Templates').click();
+  await expect(page.getByRole('tab', { name: 'Meal Plan' })).toBeVisible();
+  await nav(page, 'Clients').click();
+  await expect.poll(tables).toEqual([...once, ...once].sort());
+  expect(new Set(roster().map((j) => j.topic)).size).toBe(2);
+  expect(joins.flatMap((j) => j.tables)).not.toContain('weekly_check_in_reviews');
+});
+
+test('the fake marks check-ins reviewed as the database function does', async ({ page }) => {
+  coach.allow('rpc/mark_weekly_reviewed');
+  const at = (micros: string) => `2026-12-17T14:10:00.${micros}+00:00`;
+  coach.tables.weekly_check_ins = [
+    { id: 'first', user_id: ASHA_ID, created_at: at('000100') }, { id: 'second', user_id: ASHA_ID, created_at: at('000200') },
+    { id: 'other', user_id: clientId(1), created_at: at('000000') },
+  ];
+  await page.goto('/coach/clients');
+  const mark = (p_up_to: string) => page.evaluate(async ([url, token, body]) => {
+    const response = await fetch(url, { method: 'POST', headers: { authorization: `Bearer ${token}`, 'content-type': 'application/json' }, body });
+    return response.json();
+  }, [`${FAKE_SUPABASE}/rest/v1/rpc/mark_weekly_reviewed`, authSession('coach').access_token, JSON.stringify({ p_client: ASHA_ID, p_up_to })] as const);
+
+  expect(await mark(at('000100'))).toBe(1);
+  expect(await mark(at('000200'))).toBe(1);
+  expect(await mark(at('000200'))).toBe(0);
+  expect(coach.tables.weekly_check_in_reviews.map((r) => [r.weekly_check_in_id, r.client_id])).toEqual([['first', ASHA_ID], ['second', ASHA_ID]]);
+  expect(coach.writes).toHaveLength(3);
+});
+
+test('a coach’s changes from the list: the package, the note, and unassigning with its history', async ({ page }) => {
+  coach.allow('users', 'coach_notes', 'coach_client_history');
+  await page.goto('/coach/clients');
+  const row = page.getByRole('row').filter({ has: page.getByRole('link', { name: 'Vikram Shah', exact: true }) });
+  const notices = page.getByRole('region', { name: /^Notifications/ });
+  const menu = async (item: string) => {
+    await row.getByRole('button', { name: 'Actions for Vikram Shah' }).click();
+    await page.getByRole('menuitem', { name: item }).click();
+  };
+  const vikram = () => coach.tables.users.find((u) => u.id === clientId(1))!;
+
+  await menu('Edit package');
+  await page.getByRole('dialog').getByRole('button', { name: 'Update Package' }).click();
+  await expect(notices).toContainText('Package updated');
+  await expect(notices).toContainText('Vikram Shah: Standard Package, 3 months.');
+  await expect(page.getByRole('dialog')).toHaveCount(0);
+  expect(coach.writes.at(-1)).toMatchObject({ table: 'users', method: 'PATCH', body: { package_type: 'standard', package_duration: 3 } });
+
+  await row.getByRole('button', { name: 'Note about Vikram Shah' }).click();
+  await page.getByRole('dialog').getByRole('button', { name: 'Edit' }).click();
+  await page.getByRole('textbox', { name: 'Private note' }).fill('Back on Monday');
+  await page.getByRole('button', { name: 'Save' }).click();
+  await expect(notices).toContainText('Note saved');
+  expect(coach.writes.at(-1)).toMatchObject({ table: 'coach_notes', body: { client_id: clientId(1), note: 'Back on Monday' } });
+
+  await menu('Unassign');
+  await page.getByRole('alertdialog').getByRole('button', { name: 'Unassign' }).click();
+  await expect(notices).toContainText('Vikram Shah unassigned');
+  await expect(row).toHaveCount(0);
+  expect(vikram().coach_id).toBeNull();
+  expect(coach.writes.at(-1)).toMatchObject({ table: 'coach_client_history', body: { coach_id: COACH_ID, client_id: clientId(1), event_type: 'unassigned', package_type: 'standard', package_duration: 3 } });
+});

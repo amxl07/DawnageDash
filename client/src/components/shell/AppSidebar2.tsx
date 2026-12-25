@@ -1,11 +1,12 @@
 import type { LucideIcon } from "lucide-react";
-import { CalendarDays, IndianRupee, LayoutDashboard, LayoutTemplate, UserCheck, UserPlus, Users, Wallet } from "lucide-react";
+import { CalendarDays, IndianRupee, LayoutDashboard, LayoutTemplate, UserCheck, Users, Wallet } from "lucide-react";
 import { Link, useLocation } from "wouter";
 import logoUrl from "@assets/logo.png";
 import { useAuth } from "@/contexts/AuthContext";
 import { cn } from "@/lib/utils";
 import { Sidebar, SidebarContent, SidebarFooter, SidebarMenu, SidebarMenuItem, useSidebar } from "@/components/ui/sidebar";
 import { useShellClients, useShellUser } from "./useShellData";
+import { initialsOf } from "@/lib/client-facts";
 
 export type ShellRole = "coach" | "admin";
 
@@ -17,15 +18,12 @@ type Item = {
   activeFor?: string[];
 };
 
-// Today links to Clients until the Today page ships; it only lights up on its own path.
 const coachItems: Item[] = [
-  { title: "Today", url: "/coach/clients", icon: CalendarDays, activeFor: ["/coach/today"] },
-  { title: "Clients", url: "/coach/clients", icon: Users, activeFor: ["/coach/clients", "/clients"] },
+  { title: "Today", url: "/coach/today", icon: CalendarDays },
+  { title: "Clients", url: "/coach/clients", icon: Users, activeFor: ["/coach/clients", "/coach/claim", "/clients"] },
   { title: "Templates", url: "/coach/templates", icon: LayoutTemplate },
   // TODO(plan C card C11): show once /foods is routed
   // { title: "Food list", url: "/foods", icon: Utensils },
-  // TODO(plan B task 4): move to a button on Clients
-  { title: "Claim clients", url: "/coach/claim", icon: UserPlus },
 ];
 
 const adminItems: Item[] = [
@@ -41,10 +39,7 @@ const adminItems: Item[] = [
 
 const isOn = (location: string, paths: string[]) => paths.some((p) => location === p || location.startsWith(`${p}/`));
 
-export function initialsOf(name: string) {
-  const parts = name.trim().split(/\s+/).filter(Boolean);
-  return ((parts[0]?.[0] ?? "") + (parts.length > 1 ? parts[parts.length - 1][0] : "")).toUpperCase() || "?";
-}
+export { initialsOf };
 
 export function AppSidebar2({ role }: { role: ShellRole }) {
   const [location] = useLocation();
@@ -72,8 +67,8 @@ export function AppSidebar2({ role }: { role: ShellRole }) {
                 <Link
                   href={item.url}
                   onClick={() => {
-                    // Back to the roster: no client is being viewed any more.
-                    if (item.title === "Clients") setViewedUserId(null);
+                    // Back to Today or the roster: no client is being viewed any more.
+                    if (item.title === "Today" || item.title === "Clients") setViewedUserId(null);
                     if (isMobile) setOpenMobile(false);
                   }}
                   aria-current={active ? "page" : undefined}

@@ -272,7 +272,7 @@ export default function AdminDashboard() {
 
   const handleViewCoach = useCallback((coachId: string) => {
     setViewedCoachId(coachId);
-    setLocation("/coach/clients");
+    setLocation("/coach/today");
   }, [setViewedCoachId, setLocation]);
 
   const isLoading = coachesLoading || clientsLoading;

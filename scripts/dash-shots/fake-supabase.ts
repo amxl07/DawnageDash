@@ -62,6 +62,12 @@ function matchesOr(row: Row, expression: string): boolean {
   });
 }
 
+/** The API answers a read with at most this many rows. */
+const MAX_ROWS = 1000;
+
+/** A timestamptz to the microsecond, which Date.parse alone drops. */
+const micros = (stamp: unknown) => Date.parse(String(stamp)) * 1000 + Number((String(stamp).match(/\.(\d+)/)?.[1] ?? '').padEnd(6, '0').slice(3, 6));
+
 const RESERVED = new Set(['select', 'order', 'limit', 'offset', 'on_conflict', 'columns']);
 
 function select(tables: Record<string, Row[]>, table: string, url: URL): Row[] {
@@ -91,13 +97,16 @@ function select(tables: Record<string, Row[]>, table: string, url: URL): Row[] {
 }
 
 export interface FakeWrite { table: string; method: string; body: unknown }
+/** What a test can tell the fake to get wrong: mark_weekly_reviewed refused (42501), or its connection dropped. */
+export interface FakeFaults { markReviewed?: 'refuse' | 'drop' }
 
 /**
  * Signs in as the given role; every request is answered from the fixtures. Returns the writes the page made.
  * Published meal plans and inserted, changed or deleted rows are kept for this page only, so a later read returns them; the fixtures never change.
  * `tables` is this page's copy: a test may replace a table before it opens the page.
  */
-export async function fakeSupabase(page: Page, role: 'coach' | 'admin' | 'client'): Promise<{ writes: FakeWrite[]; external: string[]; tables: Record<string, Row[]> }> {
+export async function fakeSupabase(page: Page, role: 'coach' | 'admin' | 'client'): Promise<{ writes: FakeWrite[]; external: string[]; tables: Record<string, Row[]>; faults: FakeFaults }> {
+  const faults: FakeFaults = {};
   const writes: FakeWrite[] = [];
   const tables: Record<string, Row[]> = { ...TABLES };
   const external: string[] = [];
@@ -125,6 +134,12 @@ export async function fakeSupabase(page: Page, role: 'coach' | 'admin' | 'client
       if (url.pathname.endsWith('/logout')) return reply(route, 204, undefined);
       return reply(route, 200, url.pathname.endsWith('/user') ? authUser(role) : session);
     }
+    // Progress photos: a signed address for a reference a fixture names, and a plain picture behind it. Nothing else is stored.
+    if (url.pathname.startsWith('/storage/v1/object/sign/progress_photos/')) {
+      const path = url.pathname.slice('/storage/v1'.length);
+      if (request.method() === 'POST') return reply(route, 200, { signedURL: `${path}?token=fictional` });
+      return route.fulfill({ status: 200, contentType: 'image/svg+xml', headers: CORS, body: '<svg xmlns="http://www.w3.org/2000/svg" width="300" height="400"><rect width="300" height="400" fill="#b9b9b9"/><circle cx="150" cy="120" r="44" fill="#7a7a7a"/><path d="M70 400c0-130 30-200 80-200s80 70 80 200z" fill="#7a7a7a"/></svg>' });
+    }
     if (url.pathname.startsWith('/storage/v1/')) return reply(route, 404, { message: 'Not found' });
 
     if (url.pathname === '/rest/v1/rpc/save_meal_plan') {
@@ -143,6 +158,22 @@ export async function fakeSupabase(page: Page, role: 'coach' | 'admin' | 'client
       tables.users = tables.users.map((row) => (row.id === args.p_client ? { ...row, active_meal_plan: JSON.stringify(pointer) } : row));
       return reply(route, 200, saved);
     }
+    if (url.pathname === '/rest/v1/rpc/mark_weekly_reviewed') {
+      // As the function of migration 18: the client's coach or an admin marks every unreviewed check-in up to a time.
+      const args = JSON.parse(request.postData() ?? '{}') as Row;
+      const client = tables.users.find((row) => row.id === args.p_client);
+      if (faults.markReviewed === 'drop') return route.abort('failed');
+      if (faults.markReviewed === 'refuse') return reply(route, 403, { code: '42501', message: 'Only this client\'s coach or an admin can mark their check-ins reviewed' });
+      if (role !== 'admin' && !(role === 'coach' && client?.coach_id === session.user.id)) return reply(route, 403, { code: '42501', message: 'Only this client\'s coach or an admin can mark their check-ins reviewed' });
+      if (!args.p_up_to) return reply(route, 400, { code: '22023', message: 'p_up_to is required' });
+      writes.push({ table: 'rpc/mark_weekly_reviewed', method: 'POST', body: args });
+      const reviewed = new Set(tables.weekly_check_in_reviews.map((row) => row.weekly_check_in_id));
+      const marked = tables.weekly_check_ins
+        .filter((row) => row.user_id === args.p_client && !reviewed.has(row.id) && micros(row.created_at) <= micros(args.p_up_to))
+        .map((row): Row => ({ weekly_check_in_id: row.id, client_id: row.user_id, reviewed_by: session.user.id, reviewed_at: NOW.toISOString() }));
+      tables.weekly_check_in_reviews = [...tables.weekly_check_in_reviews, ...marked];
+      return reply(route, 200, marked.length);
+    }
     if (url.pathname.startsWith('/rest/v1/rpc/')) return reply(route, 200, []);
     if (url.pathname.startsWith('/rest/v1/')) {
       const table = url.pathname.split('/').at(-1) ?? '';
@@ -158,7 +189,11 @@ export async function fakeSupabase(page: Page, role: 'coach' | 'admin' | 'client
           tables[table] = [...all, ...echoed];
         } else {
           // Like the real one: the rows the filters match are changed or removed, and those are what comes back.
-          const found = new Set(select(tables, table, url));
+          // Row security, as for updates of users (migration 2026-11-29_15): a row the caller may not change is simply not matched,
+          // and nothing is an error.
+          const mayChange = (row: Row) => table !== 'users' || role === 'admin' || row.id === session.user.id
+            || (role === 'coach' && row.role === 'client' && (row.coach_id === session.user.id || row.coach_id == null));
+          const found = new Set(select(tables, table, url).filter(mayChange));
           echoed = method === 'DELETE' ? Array.from(found) : [];
           tables[table] = method === 'DELETE' ? all.filter((row) => !found.has(row)) : all.map((row) => {
             if (!found.has(row)) return row;
@@ -167,10 +202,13 @@ export async function fakeSupabase(page: Page, role: 'coach' | 'admin' | 'client
             return changed;
           });
         }
-        const wantsRows = (request.headers().prefer ?? '').includes('return=representation');
-        return wantsRows ? reply(route, method === 'POST' ? 201 : 200, (request.headers().accept ?? '').includes('vnd.pgrst.object') ? echoed[0] : echoed) : reply(route, method === 'POST' ? 201 : 204, undefined);
+        const prefer = request.headers().prefer ?? '';
+        const wantsRows = prefer.includes('return=representation');
+        // As the API does when a count is asked for: how many rows the change matched.
+        const counted: Record<string, string> = prefer.includes('count=exact') ? { 'content-range': echoed.length ? `0-${echoed.length - 1}/${echoed.length}` : '*/0' } : {};
+        return wantsRows ? reply(route, method === 'POST' ? 201 : 200, (request.headers().accept ?? '').includes('vnd.pgrst.object') ? echoed[0] : echoed, counted) : reply(route, method === 'POST' ? 201 : 204, undefined, counted);
       }
-      const rows = select(tables, table, url);
+      const rows = select(tables, table, url).slice(0, MAX_ROWS);
       const total = rows.length;
       const headers = { 'content-range': total ? `0-${total - 1}/${total}` : '*/0' };
       if ((request.headers().accept ?? '').includes('vnd.pgrst.object')) {
@@ -182,5 +220,5 @@ export async function fakeSupabase(page: Page, role: 'coach' | 'admin' | 'client
     return reply(route, 404, { message: 'Unknown fake Supabase path' });
   });
 
-  return { writes, external, tables };
+  return { writes, external, tables, faults };
 }

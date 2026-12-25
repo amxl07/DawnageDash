@@ -1,21 +1,21 @@
 /** What the meal plan interaction specs share: the coach's page on the fake Supabase, and where things are on it. */
 import { expect, test, type Locator, type Page } from '@playwright/test';
 import type { MealPlanDraft } from '../../client/src/lib/nutrition/types';
-import { fakeSupabase, type FakeWrite } from './fake-supabase';
+import { fakeSupabase, type FakeFaults, type FakeWrite } from './fake-supabase';
 import { COACH_ID, NOW, authSession, clientId, type Row } from './fixtures';
 import { NOT_DRAWN, pageErrors } from './page-errors';
 
 export const NO_PLAN_ID = clientId(6);   // Neha Kapoor: no meal plan
 export const RPC = '**/rest/v1/rpc/save_meal_plan';
 
-export interface CoachPage { writes: FakeWrite[]; tables: Record<string, Row[]>; /** Names a table the test may write to. */ allow: (...names: string[]) => void; /** This test is about a page that can't be drawn. */ expectNotDrawn: () => void }
+export interface CoachPage { writes: FakeWrite[]; tables: Record<string, Row[]>; faults: FakeFaults; /** Names a table the test may write to. */ allow: (...names: string[]) => void; /** This test is about a page that can't be drawn. */ expectNotDrawn: () => void }
 
 /** Opens every test of the file as the coach. A test fails on a page error, on a page that couldn't be drawn, and when the page writes to a table it didn't allow. */
 export function coachPage(): CoachPage {
   let errors: string[] = [];
   let allowed: string[] = [];
   let undrawn = false;
-  const state: CoachPage = { writes: [], tables: {}, allow: (...names) => { allowed.push(...names); }, expectNotDrawn: () => { undrawn = true; } };
+  const state: CoachPage = { writes: [], tables: {}, faults: {}, allow: (...names) => { allowed.push(...names); }, expectNotDrawn: () => { undrawn = true; } };
   test.beforeEach(async ({ page }) => {
     allowed = [];
     undrawn = false;
@@ -25,6 +25,7 @@ export function coachPage(): CoachPage {
     const fake = await fakeSupabase(page, 'coach');
     state.writes = fake.writes;
     state.tables = fake.tables;
+    state.faults = fake.faults;
     await page.addInitScript((session) => {
       localStorage.setItem('sb-preview-auth-token', JSON.stringify(session));
       // Records every change to a stored draft, so a test can say that nothing was written.
@@ -84,6 +85,8 @@ export const startBlank = async (page: Page, calories: string, diet: string) => 
 export async function holdPageCode(page: Page, name: string) {
   let release = () => {};
   const held = new Promise<void>((resolve) => { release = resolve; });
-  await page.route(`**/assets/${name}-*.js`, async (route) => { await held; await route.continue(); });
-  return () => release();
+  let asked = false;
+  await page.route(`**/assets/${name}-*.js`, async (route) => { asked = true; await held; await route.continue(); });
+  // A name that no page has any more would hold nothing back, and the test would test nothing.
+  return () => { release(); expect(asked, `the code of ${name} was never asked for`).toBe(true); };
 }

@@ -1,4 +1,4 @@
-import { useRef, type KeyboardEvent } from "react"
+import { useLayoutEffect, useRef, type KeyboardEvent } from "react"
 import { Link } from "wouter"
 import { cn } from "@/lib/utils"
 
@@ -6,6 +6,8 @@ export interface SegmentedTabItem {
   id: string
   label: string
   count?: number
+  /** A brand dot beside the label, saying this to screen readers. */
+  dot?: string
 }
 
 export interface SegmentedTabsProps {
@@ -20,6 +22,18 @@ export interface SegmentedTabsProps {
 
 export function SegmentedTabs({ items, value, onChange, ariaLabel, hrefFor, className }: SegmentedTabsProps) {
   const refs = useRef<(HTMLElement | null)[]>([])
+  const strip = useRef<HTMLDivElement>(null)
+
+  // The open tab is brought into view inside its strip. Only the strip scrolls: scrollIntoView would move the page too.
+  const widths = items.map((item) => `${item.label}${item.count ?? ""}${item.dot ? "•" : ""}`).join()
+  useLayoutEffect(() => {
+    const box = strip.current
+    const open = refs.current[items.findIndex((item) => item.id === value)]
+    if (!box || !open) return
+    const [at, within] = [open.getBoundingClientRect(), box.getBoundingClientRect()]
+    if (at.left < within.left) box.scrollLeft -= within.left - at.left + 4
+    else if (at.right > within.right) box.scrollLeft += at.right - within.right + 4
+  }, [value, widths])
 
   function onKeyDown(e: KeyboardEvent<HTMLElement>, index: number) {
     let next = index
@@ -36,6 +50,7 @@ export function SegmentedTabs({ items, value, onChange, ariaLabel, hrefFor, clas
 
   return (
     <div
+      ref={strip}
       role="tablist"
       aria-label={ariaLabel}
       className={cn("inline-flex max-w-full items-center gap-1 overflow-x-auto rounded-full bg-sunken p-1 shadow-sunken", className)}
@@ -53,11 +68,13 @@ export function SegmentedTabs({ items, value, onChange, ariaLabel, hrefFor, clas
             {item.count !== undefined ? (
               <span className="text-xs font-medium text-muted-foreground">{item.count}</span>
             ) : null}
+            {item.dot ? <span aria-hidden className="h-2 w-2 rounded-full bg-brand" /> : null}
           </>
         )
         const common = {
           role: "tab",
           "aria-selected": active,
+          "aria-label": item.dot ? `${item.label}, ${item.dot}` : undefined,
           tabIndex: active ? 0 : -1,
           onKeyDown: (e: KeyboardEvent<HTMLElement>) => onKeyDown(e, i),
           className,

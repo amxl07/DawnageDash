@@ -20,6 +20,7 @@ import { clientPath, legacyRouteToTab } from "@/lib/client-routes";
 
 // Lazy-loaded pages — each loads only when navigated to
 const Dashboard = lazyPage(() => import("@/pages/Dashboard"));
+const CoachTodayPage = lazyPage(() => import("@/pages/CoachTodayPage"));
 const CoachClientsPage = lazyPage(() => import("@/pages/CoachClientsPage"));
 const CoachClaimPage = lazyPage(() => import("@/pages/CoachClaimPage"));
 const AdminDashboard = lazyPage(() => import("@/pages/AdminDashboard"));
@@ -53,9 +54,9 @@ function Router() {
   const { user, viewedUserId, setViewedUserId, viewedCoachId } = useAuth();
   const role = roleOf(user);
   const [location] = useLocation();
-  // The roster means no client is being viewed (also when reached with the browser's back/forward buttons).
+  // Today and the roster mean no client is being viewed (also when reached with the browser's back/forward buttons).
   useEffect(() => {
-    if (viewedUserId && (location === '/coach/clients' || location === '/admin/clients')) setViewedUserId(null);
+    if (viewedUserId && (location === '/coach/today' || location === '/coach/clients' || location === '/admin/clients')) setViewedUserId(null);
   }, [location, viewedUserId, setViewedUserId]);
   // A coach or admin who is viewing a client belongs on that client's page, not on the old stand-alone routes.
   const legacy = (path: string, page: ReactNode) => {
@@ -75,9 +76,9 @@ function Router() {
             {role === 'admin' && !viewedCoachId ? (
               <Redirect replace to="/admin/dashboard" />
             ) : role === 'admin' && viewedCoachId && !viewedUserId ? (
-              <Redirect replace to="/coach/clients" />
+              <Redirect replace to="/coach/today" />
             ) : role === 'coach' && !viewedUserId ? (
-              <Redirect replace to="/coach/clients" />
+              <Redirect replace to="/coach/today" />
             ) : (
               legacy('/', <Dashboard />)
             )}
@@ -122,6 +123,11 @@ function Router() {
           </ProtectedRoute>
         </Route>
         {/* Coach Routes */}
+        <Route path="/coach/today">
+          <ProtectedRoute>
+            <CoachTodayPage />
+          </ProtectedRoute>
+        </Route>
         <Route path="/coach/clients">
           <ProtectedRoute>
             <CoachClientsPage />

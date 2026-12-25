@@ -239,8 +239,8 @@ test('a page that fails to draw says so, and the menu stays', async ({ page }) =
 test('one tab that fails to draw leaves the client’s other tabs open', async ({ page }) => {
   coach.expectNotDrawn();
   await open(page, PRIYA_ID, 'Rice, raw');
-  await page.route('**/assets/WeeklyFeedback-*.js', (route) => route.fulfill({ contentType: 'text/javascript', body: 'export default function Broken() { throw new Error("cannot draw"); }' }));
-  await tab(page, 'Feedback').click();
+  await page.route('**/assets/FeedbackTab-*.js', (route) => route.fulfill({ contentType: 'text/javascript', body: 'export default function Broken() { throw new Error("cannot draw"); }' }));
+  await page.getByRole('tab', { name: /^Weekly feedback/ }).click();
   await expect(notice(page)).toContainText('Something went wrong');
   await tab(page, 'Nutrition').click();
   await expect(meal(page, 'lunch')).toBeVisible();

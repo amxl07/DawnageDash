@@ -187,7 +187,9 @@ function Sidebar({
           data-sidebar="sidebar"
           data-slot="sidebar"
           data-mobile="true"
-          className="bg-sidebar text-sidebar-foreground w-[var(--sidebar-width)] p-0 [&>button]:hidden"
+          // Above the messages (z-[100]): one that is waiting would lie across the menu's links.
+          className="bg-sidebar text-sidebar-foreground z-[110] w-[var(--sidebar-width)] p-0 [&>button]:hidden"
+          overlayClassName="z-[110]"
           style={
             {
               "--sidebar-width": SIDEBAR_WIDTH_MOBILE,

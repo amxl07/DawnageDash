@@ -1,9 +1,11 @@
-import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { useQueryClient } from "@tanstack/react-query";
+import { Link } from "wouter";
 import { useAuth } from "@/contexts/AuthContext";
 import { supabase } from "@/lib/supabase";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
-import { UserPlus } from "lucide-react";
+import { ArrowLeft, UserPlus } from "lucide-react";
+import { useUnassignedClients } from "@/hooks/useUnassignedClients";
 import { useToast } from "@/hooks/use-toast";
 import { useState } from "react";
 import { PackageSelectDialog, PackageType } from "@/components/PackageSelectDialog";
@@ -19,19 +21,7 @@ export default function CoachClaimPage() {
   const [selectedClientName, setSelectedClientName] = useState("");
   const [isClaiming, setIsClaiming] = useState(false);
 
-  // Fetch only unassigned clients
-  const { data: unassignedClients, isLoading } = useQuery({
-    queryKey: ["unassigned-clients"],
-    queryFn: async () => {
-      const { data, error } = await supabase
-        .from("users")
-        .select("*")
-        .eq("role", "client")
-        .is("coach_id", null);
-      if (error) throw error;
-      return data;
-    },
-  });
+  const { data: unassignedClients, isLoading } = useUnassignedClients();
 
   const openClaimDialog = (clientId: string, clientName: string) => {
     setSelectedClientId(clientId);
@@ -111,6 +101,10 @@ export default function CoachClaimPage() {
   return (
     <div className="space-y-6 max-w-6xl mx-auto">
       <div>
+        <Link href="/coach/clients" className="mb-2 inline-flex min-h-11 items-center gap-1 text-sm font-semibold text-brand-ink underline-offset-2 hover:underline">
+          <ArrowLeft className="h-4 w-4" aria-hidden />
+          Back to Clients
+        </Link>
         <h1 className="text-2xl md:text-3xl font-bold">Claim Clients</h1>
         <p className="text-muted-foreground mt-1">
           Assign unassigned clients to your coaching roster
