@@ -168,15 +168,23 @@ What a coach sees first:
 - **This week** (side column): check-ins today, average nutrition score across the roster, workouts logged against target, and roster consistency. All are computed from data the roster page already loads.
 - **Recent activity:** the coach's notifications (weekly check-ins arrived, packages ending), newest first, each linking to the client.
 
+**Who is on Today (26 December 2026):** the queue, the tiles and "This week" are about **current clients**. A client is current when at least one of these is true:
+- their package runs, starts within 14 days, or ended 14 days ago or less;
+- they sent a daily or weekly check-in or logged a workout in the last 14 days, whatever their package says;
+- this coach took them on in the last 14 days.
+
+Everyone else is **Finished** (their last package is over) or **Not started** (they have no package dates, or a start more than 14 days ahead). They stay on the coach's list and in search, get no status, no score and no reasons, and nothing is expected of them. Under the queue a quiet card says how many there are, with a link to each list: "2 clients haven't started yet", "1 client has finished", and "They come back here when they check in, log a workout or renew." When nobody is current, the queue says "No active clients right now." instead of praising. The rule is `stageOf` in `client/src/lib/coach-roster.ts`, for Today, Clients and the client page alike.
+
 The rules for "Needs attention" and "Silent" are today's (`coach-utils.ts`), so nothing changes in meaning. "To review" means a weekly check-in from the last 14 days with no review (section 12).
 
 ## 8. Coach: Clients
 
-- **Saved views** as segmented chips with live counts: All · Needs attention · Watch · To review · Silent 3+ days · Ending soon · New (joined in the last 14 days).
-- **Toolbar:** search by name or email, sort (Attention, Name, Last check-in, Package end), and the Claim clients button.
+- **Saved views** as segmented chips with live counts: All · Needs attention · Watch · To review · Silent 3+ days · Ending soon · New (joined in the last 14 days) · Not started · Finished. The last two hold everyone who isn't a current client (section 7).
+- **Beside the title:** "8 active of 11", or "8 active" when everyone is current.
+- **Toolbar:** search by name or email, sort (Attention, with current clients first; Name, Last check-in, Package end), and the Claim clients button.
 - **Table columns (raised white table, 64px rows):**
   1. **Client:** avatar, name, package and goal.
-  2. **Status:** On track / Watch / Needs attention, with the top reason on hover.
+  2. **Status:** On track / Watch / Needs attention, with the top reason on hover; Not started / Finished, without one.
   3. **Last check-in:** relative ("2 days ago"), coloured when 3+ days.
   4. **This week:** check-ins as 7 small dots (Mon–Sun) and workouts "3/4".
   5. **Weight:** 30-day sparkline and change ("−1.2 kg").
