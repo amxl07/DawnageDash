@@ -370,6 +370,24 @@ Same shell and components. These are restyles with light layout fixes:
 - **Business** and **Payouts:** tiles plus tables; amounts in ₹ with tabular figures.
 - **Templates (global)** and **Food list (verify)**.
 
+**Who the numbers are about (26 December 2026):** compliance and attention on the admin pages are about **current clients**, by the rule in section 7, so that an admin sees the same clients needing attention as each coach does.
+
+| Number | Who it counts |
+|---|---|
+| Compliance (Overview, Coaches, both charts) | Current clients only |
+| Needs attention, Level and Score, Attention levels chart | Current clients only |
+| Clients, Share of all clients, Packages, Clients over time, New clients | Everyone |
+| Retention, Packages ending | As before |
+| Workout rate, Satisfaction | As before: they only count clients who sent something, so nobody who is gone pulls them down |
+
+- **A coach without any current client** has no compliance and no attention: "–" with "No current clients", never 0%, "All good" or "Low". Such a coach doesn't count in the averages, isn't in the Attention levels chart, and stands at the end of the compliance charts.
+- **Coaches** says under each number of clients how many are current ("8 current").
+- **Overview → Coach workload** has a column "Current" after "Clients".
+- **Clients** says "Not started" or "Finished" for a client whose coach isn't coaching them now, in the words of the coach's own pages. "Active" means something else: heard from in the last 14 days, by a check-in or a workout. A third filter, "Status", shows Current, Not started or Finished; those three hold only clients with a coach.
+- Who is current is only known once the daily and weekly check-ins, the workouts and the coaches' history have all arrived. If one of them can't be read, these numbers are "–" with Retry, and nobody is called finished.
+
+The rule is `stageOf` alone; `standingsOf` in `client/src/lib/admin-standings.ts` applies it to every client who has a coach.
+
 ## 15. Responsive and accessibility
 - Designed for 1440 and 1280, works at 1024, and is usable on a phone. Coaches can check the queue and a client on a phone; the builder works but is best on a laptop.
 - Keyboard: every action reachable, visible focus ring (coral 2px), and the builder's keyboard flow (10.2).
