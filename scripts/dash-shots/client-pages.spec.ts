@@ -52,9 +52,12 @@ test('the private note: one that was never read isn’t called empty, also witho
   await expect(summary(page).getByRole('alert')).toHaveText("Couldn't read the note.");
   await expect(summary(page)).not.toContainText('No note yet.');
   await context.setOffline(true);
+  // It doesn't wait for the connection in silence. The read has to fail before the test goes on: a late one would get the note.
+  const readAgain = page.waitForEvent('requestfailed', (r) => r.url().includes('/rest/v1/coach_notes'));
   await summary(page).getByRole('button', { name: 'Try again' }).click();
+  await readAgain;
   await expect(summary(page).getByRole('alert')).toBeVisible();
-  await expect(summary(page).getByRole('button', { name: 'Try again' })).toBeEnabled();   // it doesn't wait for the connection in silence
+  await expect(summary(page).getByRole('button', { name: 'Try again' })).toBeEnabled();
   await context.setOffline(false);
   await page.unroute(NOTES);
   await summary(page).getByRole('button', { name: 'Try again' }).click();
