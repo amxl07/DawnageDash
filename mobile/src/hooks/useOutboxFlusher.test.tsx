@@ -72,3 +72,20 @@ it('when the sign-in renews after an offline start, sends what waited and reload
   act(() => renderer.unmount());
   app.mockRestore();
 });
+
+it.each([
+  ['a delivered workout reads the profile again', 1, [['workoutLogs'], ['userProfile', 'user-1']]],
+  ['a queued workout does not', 0, []],
+])('%s', async (_name, sent, expected) => {
+  const app = jest.spyOn(AppState, 'addEventListener').mockImplementation(() => ({ remove: () => undefined }) as ReturnType<typeof AppState.addEventListener>);
+  mockWorkouts.mockResolvedValueOnce(sent);
+  const client = new QueryClient();
+  const invalidate = jest.spyOn(client, 'invalidateQueries').mockResolvedValue(undefined);
+  function Harness() { useOutboxFlusher(true); return null; }
+  let renderer!: ReturnType<typeof create>;
+  await act(async () => { renderer = create(<QueryClientProvider client={client}><Harness /></QueryClientProvider>); });
+  // The check-ins that wait are read again on every visit; they are not what this is about.
+  expect(invalidate.mock.calls.map(([filter]) => filter?.queryKey).filter((key) => key?.[0] !== 'homeLocalRecords')).toEqual(expected);
+  act(() => renderer.unmount());
+  app.mockRestore();
+});

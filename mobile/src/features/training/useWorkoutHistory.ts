@@ -6,6 +6,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { AppState } from 'react-native';
 
 import { useAuth } from '@/contexts/AuthContext';
+import { rereadAfterWorkout } from '@/lib/after-workout';
 import { parseLocalDate } from '@/lib/dates';
 import { flushOutbox, readOutbox, type OutboxItem } from '@/lib/outbox';
 import { supabase } from '@/lib/supabase';
@@ -91,10 +92,11 @@ export function useWorkoutHistory(): WorkoutHistoryModel {
   useEffect(() => {
     refreshPending();
     const flushPending = () => {
-      if (!user?.id) return;
-      void flushOutbox(user.id).then((count) => {
+      const userId = user?.id;
+      if (!userId) return;
+      void flushOutbox(userId).then((count) => {
         refreshPending();
-        if (count > 0) void queryClient.invalidateQueries({ queryKey: ['workoutLogs'] });
+        if (count > 0) rereadAfterWorkout(queryClient, userId, true);
       }).catch(refreshPending);
     };
     const appSub = AppState.addEventListener('change', (state) => {

@@ -12,6 +12,7 @@ import { workoutIsLive } from '@/features/native-surfaces/model';
 import { historyFromLastSets } from '@/features/offline/pack-model';
 import { useLastSets } from '@/hooks/usePackData';
 import type { PlanExercise } from '@/hooks/usePlans';
+import { rereadAfterWorkout } from '@/lib/after-workout';
 import { localDateString } from '@/lib/dates';
 import { flushOutbox } from '@/lib/outbox';
 import { supabase } from '@/lib/supabase';
@@ -83,7 +84,7 @@ export function useLoggerController({ userId, date, logId, outboxId, initialDay 
     const unsubscribe = NetInfo.addEventListener((connection) => {
       if (!connection.isConnected) return;
       void flushOutbox(userId).then((count) => {
-        if (active && count > 0) void queryClient.invalidateQueries({ queryKey: ['workoutLogs'] });
+        if (active && count > 0) rereadAfterWorkout(queryClient, userId, true);
       }).catch(() => {});
     });
     return () => { active = false; unsubscribe(); };
