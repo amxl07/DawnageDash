@@ -406,7 +406,11 @@ test('delete asks first, says what happens, and Keep it sends nothing', async ({
   await showShared(page);
   await list(page).getByRole('button', { name: 'Delete Gym starter' }).click();
   await expect(dialog).toContainText('Clients on Beginner · Gym Workout · 2 days a week who have no plan of their own may see it in the app');
-  await page.keyboard.press('Escape');
+  // A key pressed in the same instant the question appears, faster than a person can, is not yet heard.
+  await expect(async () => {
+    await page.keyboard.press('Escape');
+    await expect(dialog).toHaveCount(0, { timeout: 1000 });
+  }).toPass();
 
   await page.getByRole('tab', { name: 'Yours' }).click();
   await open(page, 'Riya full body');
