@@ -585,8 +585,7 @@ test('“Cancel” after a confirm during an edit shows the confirmed days', asy
   await page.waitForLoadState('networkidle');
   await expect(exerciseName(page)).toHaveValue('Box squat');
   await page.getByTestId('button-cancel-edit').click();
-  await openDay(page, 1);
-  await expect(day(page, 1)).toContainText('Leg press');
+  await expect(day(page, 1)).toContainText('Leg press');   // the day stays open
   await expect(day(page, 1)).not.toContainText('Box squat');
 });
 
