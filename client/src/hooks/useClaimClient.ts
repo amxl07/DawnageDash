@@ -7,7 +7,7 @@ import { useAuth } from "@/contexts/AuthContext";
 import { useToast } from "@/hooks/use-toast";
 import { supabase } from "@/lib/supabase";
 
-/** `taken`: they have another coach now. After `failed` the lists are read again too: the claim may be in though its answer isn't. */
+/** `taken`: they have another coach now. After `failed` the lists are read again too: the claim may be in though its answer or its day isn't. */
 export type ClaimResult = "saved" | "taken" | "failed";
 export interface ClaimChoice {
   packageType: PackageType;
@@ -76,13 +76,18 @@ export function useClaimClient() {
         starts = now.package_start_date;
       }
 
-      // Log assignment in history for retention tracking
-      await supabase.from("coach_client_history").insert({
+      // The day of the claim: payouts, retention and the start date (migration 20) use it. Pressing again comes here with what was saved.
+      const { error: dayError } = await supabase.from("coach_client_history").insert({
         coach_id: coachId,
         client_id: client.id,
         event_type: "assigned",
         ...saved,
       });
+      if (dayError) {
+        reread();
+        toast({ title: "Not finished yet", description: `${client.name} is on your list now, but the day you took them on wasn’t saved. Press the button again.`, variant: "destructive" });
+        return "failed";
+      }
 
       const from = starts && format(parseISO(starts), "d MMM yyyy");
       const hasBegun = !!starts && starts.slice(0, 10) < format(new Date(), "yyyy-MM-dd");

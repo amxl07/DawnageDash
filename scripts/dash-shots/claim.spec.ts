@@ -268,6 +268,33 @@ test.describe('as the coach', () => {
     expect(coach.writes).toEqual([HISTORY]);
   });
 
+  for (const why of ['refused', 'lost on the way'] as const) {
+    test(`the claim is saved but its day is ${why}: it says so, and pressing again saves the day alone`, async ({ page }) => {
+      coach.allow('users', 'coach_client_history');
+      let first = true;
+      await page.route('**/rest/v1/coach_client_history*', (route) => {
+        if (route.request().method() !== 'POST' || !first) return route.fallback();
+        first = false;
+        return why === 'refused' ? route.fulfill({ status: 403, contentType: 'application/json', headers: CORS, body: JSON.stringify({ code: '42501', message: 'no' }) }) : route.abort('failed');
+      });
+      await open(page);
+      await claimOf(page, 'Farhan Qadri').click();
+      await dialog(page).getByRole('radio', { name: /Elite Package/ }).click();
+      await dialog(page).getByText('6 Months').click();
+      await dialog(page).getByRole('button', { name: 'Confirm & Claim' }).click();
+      await expect(page.getByText('Not finished yet', { exact: true })).toBeVisible();   // the open dialog hides the rest from roles
+      await expect(page.getByText('Farhan Qadri is on your list now, but the day you took them on wasn’t saved. Press the button again.', { exact: true })).toBeVisible();
+      await expect(page.getByText('Client claimed', { exact: true })).toHaveCount(0);
+      await expect(page.getByRole('main', { includeHidden: true })).not.toContainText('Farhan Qadri');
+      await dialog(page).getByRole('radio', { name: /Standard Package/ }).click();   // what is saved counts, not this
+      await dialog(page).getByRole('button', { name: 'Confirm & Claim' }).click();
+      await expect(toasts(page)).toContainText('Farhan Qadri is on your list now, with the Elite package for 6 months.');
+      await expect(dialog(page)).toHaveCount(0);
+      expect(coach.writes.filter((w) => w.table === 'coach_client_history')).toEqual([HISTORY]);
+      expect(user('waiting-2')).toMatchObject({ coach_id: COACH_ID, package_type: 'elite', package_duration: 6 });
+    });
+  }
+
   test('nothing changed and whose client they are can’t be read: a failed claim, no history', async ({ page }) => {
     coach.allow('users');
     await open(page);
@@ -314,5 +341,7 @@ test.describe('as the coach', () => {
     await dialog(page).getByRole('button', { name: 'Confirm & Claim' }).click();
     await expect(dialog(page)).toHaveCount(0);
     expect(user('waiting-2').coach_id).toBe(COACH_ID);
+    // The day is written down for the coach, not for the admin.
+    expect(coach.writes.filter((w) => w.table === 'coach_client_history')).toEqual([{ ...HISTORY, body: { ...HISTORY.body, package_type: 'standard', package_duration: 3 } }]);
   });
 });
