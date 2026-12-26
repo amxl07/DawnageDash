@@ -1,0 +1,31 @@
+{
+  "protein": {
+    "Non-Vegetarian": {"1200": 105, "1400": 115, "1600": 125, "1800": 135, "2000": 145, "2200": 150, "2400": 155, "2600": 160, "2800": 165},
+    "Eggetarian": {"1200": 95, "1400": 105, "1600": 115, "1800": 125, "2000": 135, "2200": 140, "2400": 145, "2600": 150, "2800": 155},
+    "Vegetarian": {"1200": 90, "1400": 95, "1600": 105, "1800": 110, "2000": 120, "2200": 125, "2400": 130, "2600": 135, "2800": 140}
+  },
+  "foods": {
+    "Whole wheat bread": {"unit": "slice", "step": 1, "min": 1, "max": 5},
+    "Egg white (raw)": {"unit": "piece", "step": 1, "min": 2, "max": 8},
+    "Whole egg (raw)": {"unit": "piece", "step": 1, "min": 1, "max": 4},
+    "Banana": {"unit": "medium", "step": 1, "min": 1, "max": 1, "fixed": true},
+    "Apple": {"unit": "medium", "step": 1, "min": 1, "max": 1, "fixed": true},
+    "White rice (raw)": {"unit": "g", "step": 5, "min": 30, "max": 120},
+    "Whole wheat flour (chapati)": {"unit": "g", "step": 10, "min": 30, "max": 120},
+    "Oats (dry)": {"unit": "g", "step": 10, "min": 30, "max": 90},
+    "Chicken breast (raw)": {"unit": "g", "step": 25, "min": 100, "max": 225},
+    "Low fat paneer": {"unit": "g", "step": 25, "min": 50, "max": 150},
+    "Full fat paneer": {"unit": "g", "step": 25, "min": 50, "max": 150},
+    "Plain yogurt (curd)": {"unit": "g", "step": 50, "min": 100, "max": 250},
+    "Low fat milk": {"unit": "ml", "step": 50, "min": 150, "max": 400},
+    "Cheese slice": {"unit": "slice", "step": 1, "min": 1, "max": 2},
+    "Whey protein powder": {"unit": "scoop", "step": 1, "min": 1, "max": 1, "fixed": true},
+    "Soy chunks (dry)": {"unit": "g", "step": 10, "min": 20, "max": 50},
+    "Almonds": {"unit": "piece", "step": 5, "min": 5, "max": 25},
+    "Cashews": {"unit": "piece", "step": 5, "min": 5, "max": 20},
+    "Peanut butter": {"unit": "g", "step": 5, "min": 5, "max": 25},
+    "Mixed vegetables (cooked)": {"unit": "g", "step": 150, "min": 150, "max": 150, "fixed": true},
+    "Green tea": {"unit": "cup", "step": 1, "min": 1, "max": 1, "fixed": true},
+    "Tea or coffee (no milk)": {"unit": "cup", "step": 1, "min": 1, "max": 1, "fixed": true}
+  }
+}

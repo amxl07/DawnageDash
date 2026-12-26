@@ -1,4 +1,6 @@
 // Reads the two exports (meal_templates and food_items) the conversion works from.
+import { existsSync } from 'node:fs';
+import { join, parse } from 'node:path';
 import { foodFromRow } from '../../client/src/lib/nutrition/food-row';
 import type { Food } from '../../client/src/lib/nutrition/types';
 import { parseCsvObjects } from '../food-list/csv';
@@ -36,4 +38,10 @@ export function foodsFromCsv(csv: string): Food[] {
   const rows = parseCsvObjects(csv);
   needs(rows, 'food list', ['id', 'name', 'serving_size', 'serving_unit', 'calories', 'protein', 'carbs', 'fats']);
   return rows.filter((r) => !r.coach_id).map((r) => foodFromRow({ ...r, coach_id: null, verified: isTrue(r.verified), hidden: isTrue(r.hidden), aliases: textList(r.aliases) }));
+}
+
+/** Where a file that came back is kept before it is written over: "review.returned.md", or with a number when that exists. */
+export function freePath(path: string): string {
+  const { dir, name, ext } = parse(path);
+  for (let n = 1; ; n += 1) { const free = join(dir, `${name}.returned${n > 1 ? `-${n}` : ''}${ext}`); if (!existsSync(free)) return free; }
 }

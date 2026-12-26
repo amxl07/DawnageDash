@@ -92,7 +92,7 @@ Run `out/hide-old.sql` the same way. Old foods without a new one, such as "5 sta
 
 **To bring the old foods back**, run `out/unhide-old.sql`. It shows again exactly what `hide-old.sql` hid. This is always safe. If you made the files more than once, the newest one brings back everything the earlier ones hid.
 
-**To take the new foods out as well**, first check that no plan or template uses them. It only reads:
+**To take the new foods out as well**, first check that no plan or template uses them. If you ran the small import for the meal templates before this one, its USDA foods are among them, so the shared templates count as well. It only reads:
 
 <!-- run: new-foods-in-plans -->
 ```sql

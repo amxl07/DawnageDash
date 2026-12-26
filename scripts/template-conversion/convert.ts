@@ -14,8 +14,8 @@ import type { TemplateRow } from './input';
 
 /** The owner's answers, by the text they are about (answerKey). */
 export type Answers = Map<string, string>;
-/** The same for "Baker's rice" and what a phone makes of it. */
-export const answerKey = (text: string) => text.trim().toLowerCase().replace(/\s+/g, ' ').replace(/[‘’]/g, "'").replace(/[“”]/g, '"');
+/** The same for "Baker's rice" and what a phone makes of it, and for "80 g" and "80g". */
+export const answerKey = (text: string) => text.trim().toLowerCase().replace(/\s+/g, ' ').replace(/(\d)(?=[a-z])/g, '$1 ').replace(/[‘’]/g, "'").replace(/[“”]/g, '"');
 
 export interface PartResult {
   /** As written. */
@@ -85,6 +85,9 @@ export interface Conversion {
   questions: Question[];
   leftAlone: { name: string; why: string }[];
 }
+
+/** Why a template is left alone when it was converted before. */
+export const HAS_FOODS = 'it already has its foods';
 
 /** A day that differs by more than 2% is marked, so the owner looks at it. */
 export const moves = (before: number, after: number) => Math.abs(after - before) > 0.02 * before;
@@ -187,7 +190,7 @@ export function convertTemplates(rows: TemplateRow[], foods: Food[], answers: An
     if (!isDiet(row.diet)) { leftAlone.push({ name: row.name, why: `its diet type “${row.diet}” isn't one the app knows` }); continue; }
     let plan;
     try { plan = fromTemplateContent(row.content, { dietType: row.diet, calories: row.calories }); } catch { leftAlone.push({ name: row.name, why: "its content can't be read" }); continue; }
-    if (!plan.meals.some((m) => m.legacy)) { leftAlone.push({ name: row.name, why: 'it already has its foods' }); continue; }
+    if (!plan.meals.some((m) => m.legacy)) { leftAlone.push({ name: row.name, why: HAS_FOODS }); continue; }
 
     const { diet } = row as { diet: ClientDiet };
     const meals = plan.meals.filter((m) => m.legacy).map((m) => convertMeal(m, row, diet));

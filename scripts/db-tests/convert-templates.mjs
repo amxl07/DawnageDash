@@ -2,6 +2,8 @@
 //   sh scripts/db-tests/with-local-pg.sh scripts/db-tests/convert-templates.mjs
 // Puts templates and foods in the database, exports both to CSV, runs scripts/convert-meal-templates.ts on the files (review, an
 // answer, review, SQL), and runs that SQL. Then checks that only untouched shared templates changed, and that the rollback puts the text back.
+// Ends with the 27 shared templates of the repo's seed files and scripts/fit-meal-templates.ts: the sheet, a number of the coach, the SQL,
+// the checks of docs/review/meal-template-amounts-runbook.md as they are written there, and the way back.
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
@@ -9,6 +11,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import pg from 'pg';
+import { tsImport } from 'tsx/esm/api';
 
 const root = path.resolve(import.meta.dirname, '../..');
 const read = (file) => fs.readFileSync(path.join(root, file), 'utf8');
@@ -60,7 +63,8 @@ const file = (name) => path.join(dir, name);
 /** Every value in quotes, null as nothing: the same shape as the live export. */
 const exportCsv = async (table) => {
   const { rows: data, fields } = await q(`select * from public.${table}`);
-  const cell = (v) => (v === null ? '' : `"${String(v instanceof Date ? v.toISOString() : v).replace(/"/g, '""')}"`);
+  const text = (v) => (v instanceof Date ? v.toISOString() : typeof v === 'object' ? JSON.stringify(v) : String(v));
+  const cell = (v) => (v === null ? '' : `"${text(v).replace(/"/g, '""')}"`);
   fs.writeFileSync(file(`${table}.csv`), `${[fields.map((f) => f.name).join(','), ...data.map((r) => fields.map((f) => cell(r[f.name])).join(','))].join('\n')}\n`);
 };
 const run = (...args) => {
@@ -76,7 +80,6 @@ run('review', file('review.md'));   // the totals with the answer: what the owne
 run('sql', file('review.md'), file('convert.sql'));
 const sql = fs.readFileSync(file('convert.sql'), 'utf8');
 const rollback = fs.readFileSync(file('convert.rollback.sql'), 'utf8');
-fs.rmSync(dir, { recursive: true, force: true });
 
 /** Runs a file as the SQL editor does, and gives the rows of its last statement: template -> result. */
 const apply = async (text) => {
@@ -200,6 +203,123 @@ await step('the rollback puts the old text back, except where a converted templa
   for (const key of [id.edited, id.space, id.moved, id.taken, id.own, late]) assert.deepEqual(now[key], before[key]);
 });
 
+// ---------------------------------------------------------------- the 27 shared templates with the coach's amounts
+// The foods have the trial values of the plan, as test data only, rounded to what the columns keep.
+const { seedTemplates, trialFoodsCsv } = await tsImport('../fixtures/template-foods.ts', import.meta.url);
+const { parseCsvObjects, toCsv } = await tsImport('../food-list/csv.ts', import.meta.url);
+await q('delete from public.meal_templates');
+await q('delete from public.food_items');
+for (const f of parseCsvObjects(trialFoodsCsv())) {
+  await q(`insert into public.food_items (id, name, serving_size, serving_unit, calories, protein, carbs, fats, verified, diet_tag, portions, source) values ($1, $2, $3, $4, $5, $6, $7, $8, true, $9, $10, $11)`,
+    [f.id, f.name, f.serving_size, f.serving_unit, Math.round(Number(f.calories)), f.protein, f.carbs, f.fats, f.diet_tag, f.portions, f.source]);
+}
+for (const t of seedTemplates({ live: true })) await add(`${t.diet} Plan ${t.calories}`, t.calories, t.diet, t.content);
+const ownTemplate = await add('Vegetarian Plan 1200, my way', 1200, 'Vegetarian', written('Rice (100 g), Vegetables'), coach);
+const client = randomUUID();
+await q(`insert into public.users (id, role, coach_id) values ($1, 'client', $2)`, [client, coach]);
+await q(`insert into public.meal_plans (user_id, day_of_week, meal_type, description, calories) values ($1, 'Daily', 'Lunch', 'Rice (100 g)', 355)`, [client]);
+const plans = async () => (await q('select * from public.meal_plans order by id')).rows;
+const boxes = Object.fromEntries([...read('docs/review/meal-template-amounts-runbook.md').matchAll(/<!-- run: ([\w-]+) -->\s*```sql\n([\s\S]*?)```/g)].map((m) => [m[1], m[2]]));
+
+await exportCsv('meal_templates');
+await exportCsv('food_items');
+const [shared, plansBefore] = [await rows(), await plans()];
+const fit = (...args) => {
+  const done = spawnSync(process.execPath, ['--import', 'tsx', 'scripts/fit-meal-templates.ts', args[0], file('meal_templates.csv'), file('food_items.csv'), 'data/meal-templates/answers.md', ...args.slice(1)], { cwd: root, encoding: 'utf8' });
+  assert.equal(done.status, 0, done.stderr);
+};
+const sheet = () => parseCsvObjects(fs.readFileSync(file('amounts.csv'), 'utf8').replace(/^\ufeff/, ''));
+const EDITED = 'Non-Vegetarian 1800';
+const fill = (template, meal, food, column, text) => {
+  const lines = sheet();
+  lines.find((l) => l.template === template && l.meal === meal && (!food || l.food === food))[column] = text;
+  fs.writeFileSync(file('amounts.csv'), toCsv([Object.keys(lines[0]), ...lines.map((l) => Object.values(l))]));
+};
+fit('review', file('amounts.csv'));
+fill(EDITED, 'Breakfast', 'Whole wheat bread', 'coach_amount', '5');   // too many calories, and more than the day above it has: both need an “ok”
+fit('review', file('amounts.csv'));
+for (const template of [EDITED, 'Non-Vegetarian 2000']) fill(template, 'DAY TOTAL', '', 'note', 'ok');
+fit('sql', file('amounts.csv'), file('amounts.sql'));
+const [newAmounts, wayBack] = ['amounts.sql', 'amounts.rollback.sql'].map((name) => fs.readFileSync(file(name), 'utf8'));
+const approved = sheet().filter((l) => l.food && l.meal !== 'DAY TOTAL');
+const targets = Object.fromEntries(sheet().filter((l) => l.meal === 'DAY TOTAL').map((l) => [l.template, l.food]));
+
+const all = (result) => Object.fromEntries(Object.values(shared).filter((t) => !t.coach_id).map((t) => [t.name, result]));
+const MEAL = { Breakfast: 'breakfast', 'Mid-morning snack': 'mid_morning_snack', Lunch: 'lunch', 'Evening snack': 'evening_snack', Dinner: 'dinner' };
+let fitted;
+
+await step('27 templates get their new amounts', async () => {
+  assert.equal(Object.keys(all('')).length, 27);
+  assert.deepEqual(await apply(newAmounts), all('converted'));
+  fitted = await rows();
+  assert.deepEqual(Object.keys(fitted).sort(), Object.keys(shared).sort(), 'no row added or removed');
+  // Every line of the sheet is in the database, and nothing else is.
+  const inDatabase = Object.values(fitted).filter((t) => !t.coach_id).flatMap((t) => Object.entries(MEAL).flatMap(([meal, key]) =>
+    JSON.parse(t.content)[key].items.map((i) => [`${t.diet_type} ${t.calories_target}`, meal, i.food_name, i.quantity, i.unit].join('|'))));
+  assert.deepEqual(inDatabase.sort(), approved.map((l) => [l.template, l.meal, l.food, Number.parseFloat(l.coach_amount || l.new_amount), l.unit].join('|')).sort());
+  assert.ok(inDatabase.includes(`${EDITED}|Breakfast|Whole wheat bread|5|slice`), 'the coach’s own number');
+  for (const t of Object.values(fitted)) if (!t.coach_id) assert.match(targets[`${t.diet_type} ${t.calories_target}`], new RegExp(` and ${JSON.parse(t.content).targets.protein} g protein$`), 'the protein target of the sheet');
+  for (const [key, { content: _c, updated_at: _u, ...rest }] of Object.entries(fitted)) {
+    const { content: _o, updated_at: _w, ...old } = shared[key];
+    assert.deepEqual(rest, old, 'only the content and the time of the change are different');
+  }
+});
+
+await step('a coach\'s own template is never touched', async () => {
+  assert.deepEqual(fitted[ownTemplate], shared[ownTemplate]);
+  assert.ok(!newAmounts.includes(ownTemplate) && !wayBack.includes(ownTemplate));
+  assert.deepEqual(await plans(), plansBefore, 'and no client’s plan');
+});
+
+await step('the checks of the runbook, as they are written there', async () => {
+  assert.deepEqual((await q(boxes.count)).rows.map((r) => [Number(r.shared_templates), Number(r.client_meals)]), [[27, 1]]);
+  const check = async () => (await q(boxes.check)).rows.map((r) => [`${r.diet_type} ${r.calories_target}`, Number(r.meals_with_foods), Number(r.kcal), r.result]);
+  const days = await check();
+  assert.equal(days.length, 27);
+  assert.deepEqual(days.filter((d) => d[3] !== 'ok').map((d) => [d[0], d[1], d[3]]), [[EDITED, 5, 'LOOK']], 'only the day that the coach made larger');
+  for (const [label, , kcal] of days) assert.ok(Math.abs(kcal - approved.filter((l) => l.template === label).reduce((sum, l) => sum + Number(l.kcal), 0)) <= 6, `${label}: the total of its lines`);
+  // A meal that is still text.
+  await q('begin');
+  await q(`update public.meal_templates set content = $1 where name = 'Vegetarian Plan 1400'`, [written('Rice (100 g)')]);
+  assert.deepEqual((await check()).find((d) => d[0] === 'Vegetarian 1400'), ['Vegetarian 1400', 0, 0, 'LOOK']);
+  await q('rollback');
+});
+
+await step('running it twice changes nothing more', async () => {
+  assert.deepEqual(await apply(newAmounts), all('left alone: already converted'));
+  assert.deepEqual(await rows(), fitted);
+});
+
+await step('the way back restores the old text', async () => {
+  assert.deepEqual(await apply(wayBack), all('put back'));
+  const now = await rows();
+  for (const key of Object.keys(shared)) assert.equal(now[key].content, shared[key].content);
+  assert.deepEqual(await plans(), plansBefore);
+});
+
+await step('a template changed since the export stays as it is', async () => {
+  const text = Object.values(shared).find((t) => t.name === 'Eggetarian Plan 2800').content.replace('Oats (65 g)', 'Oats (50 g)');
+  assert.notEqual(text, shared[Object.keys(shared).find((key) => shared[key].name === 'Eggetarian Plan 2800')].content);
+  await q(`update public.meal_templates set content = $1 where name = 'Eggetarian Plan 2800'`, [text]);
+  const mine = (await rows());
+  assert.deepEqual(await apply(newAmounts), { ...all('converted'), 'Eggetarian Plan 2800': 'left alone: it was changed since the export' });
+  const now = await rows();
+  for (const [key, t] of Object.entries(mine)) if (t.name === 'Eggetarian Plan 2800' || t.coach_id) assert.deepEqual(now[key], t);
+  const look = (await q(boxes.check)).rows.filter((r) => r.result === 'LOOK').map((r) => [`${r.diet_type} ${r.calories_target}`, Number(r.meals_with_foods)]);
+  assert.deepEqual(look, [['Eggetarian 2800', 0], [EDITED, 5]], 'the check of the runbook shows it, and says nothing against the others');
+});
+
+await step('and it gets its amounts the way the runbook says: the way back, new exports, a new sheet of all 27', async () => {
+  assert.deepEqual(await apply(wayBack), { ...all('put back'), 'Eggetarian Plan 2800': 'left alone: it was changed since the export' });
+  await exportCsv('meal_templates');
+  await exportCsv('food_items');
+  fit('review', file('second.csv'));
+  fit('sql', file('second.csv'), file('second.sql'));
+  assert.deepEqual(await apply(fs.readFileSync(file('second.sql'), 'utf8')), all('converted'));
+  assert.deepEqual([...new Set((await q(boxes.check)).rows.map((r) => r.result))], ['ok']);
+});
+
+fs.rmSync(dir, { recursive: true, force: true });
 await db.end();
 console.log(failed ? `\n${failed} failed` : '\nall passed');
 process.exit(failed ? 1 : 0);

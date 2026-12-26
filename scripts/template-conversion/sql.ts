@@ -86,11 +86,14 @@ const changesOf = (result: Conversion): TemplateResult[] => {
 const dayLine = (t: TemplateResult) =>
   `${t.name}: ${formatKcal(t.before.calories)} -> ${formatKcal(t.after.calories)} kcal, ${t.meals.filter((m) => m.converted).length} of ${t.meals.length} meals${t.moved ? '  (moves by more than 2%)' : ''}`;
 
-export function conversionSql(result: Conversion): string {
+const FROM_REVIEW = 'Converts the shared meal templates from text to foods. Made by scripts/convert-meal-templates.ts from the filled-in review file.';
+
+/** `what`: the first line of the file, what it does and where it comes from. */
+export function conversionSql(result: Conversion, what = FROM_REVIEW): string {
   const templates = changesOf(result);
   const changes = templates.map((t) => ({ template: t, from: t.old, to: t.content! }));
   return `${comment([
-    'Converts the shared meal templates from text to foods. Made by scripts/convert-meal-templates.ts from the filled-in review file.',
+    what,
     '',
     'Run it once, after migration 18 and after the new dashboard is live. It changes only the content of these templates, and only of',
     'those that are still exactly as exported, with foods whose numbers are still those of the export. Name, calories, diet type and',

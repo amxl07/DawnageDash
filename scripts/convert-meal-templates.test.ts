@@ -7,6 +7,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { fromTemplateContent } from '../client/src/lib/nutrition/plan-io';
+import { seedTemplates, trialFoods, uuid as id } from './fixtures/template-foods';
 import { toCsv } from './food-list/csv';
 import { answerKey, convertTemplates, type Answers, type Conversion } from './template-conversion/convert';
 import { foodsFromCsv, templatesFromCsv } from './template-conversion/input';
@@ -588,4 +589,43 @@ test('the file says which version is the one to approve', () => {
   assert.match(writeReview(one(meals, { Vegetables: 'Gravy 100 g' })), /not this one/, 'an answer that could not be used is not in the totals');
   // Leaving a question empty is an answer too, as long as another one is filled in.
   assert.match(writeReview(one([...meals, ['Cashew (5 pcs)', 55]], { Vegetables: '100 g' })), /totals below include your answers.*1 question is open.*stay as they are written/is);
+});
+
+test('“80 g” and “80g” are the same text: one question, one answer', () => {
+  const meals: Written[] = [['Boiled Rice (80 g)', 284], ['Boiled Rice (80g)', 284], ['Boiled rice (80 G)', 284]];
+  assert.deepEqual(one(meals).questions.map((q) => [q.text, q.uses]), [['Boiled Rice (80 g)', 3]]);
+  const answered = one(meals, { 'Boiled Rice (80g)': 'Rice' });
+  assert.deepEqual(answered.templates[0].meals.slice(0, 3).map((m) => m.parts[0].food), Array(3).fill('Rice — 80 g'));
+  // Another amount is another question, and so is a space that isn't between a number and its unit.
+  assert.equal(new Set(['Rice (40 g)', 'Rice (400 g)', 'Vitamin B 12', 'Vitamin B12'].map(answerKey)).size, 4);
+});
+
+// ---------------------------------------------------------------- the 27 shared templates, with the foods of the small import
+const savedAnswers = () => readAnswers(readFileSync(join(import.meta.dirname, '../data/meal-templates/answers.md'), 'utf8'));
+
+test('the drinks of the live templates convert', () => {
+  const [breakfast, evening] = ['Wheat Bread (2 pcs), Green Tea (1 cup)', 'Low Fat Milk (200ml), Tea/Coffee (1 cup)'];
+  const live = JSON.stringify({ breakfast: { name: breakfast, calories: 140 }, mid_morning_snack: { name: 'Banana (100g)', calories: 89 }, lunch: { name: 'Rice (40g)', calories: 142 }, evening_snack: { name: evening, calories: 120 }, dinner: { name: 'Vegetables', calories: 0 } }, null, 2);
+  const { templates: [t] } = convertTemplates([{ id: id(1), name: 'Plan', calories: 1200, diet: 'Vegetarian', content: live, coachId: null }], trialFoods(), savedAnswers());
+  const foodsOf = (n: number) => t.meals[n].converted?.items.map((i) => [i.food_name, i.quantity, i.unit]);
+  assert.deepEqual(foodsOf(0), [['Whole wheat bread', 2, 'slice'], ['Green tea', 1, 'cup']]);
+  assert.deepEqual(foodsOf(3), [['Low fat milk', 200, 'ml'], ['Tea or coffee (no milk)', 1, 'cup']]);
+  assert.deepEqual(foodsOf(4), [['Mixed vegetables (cooked)', 150, 'g']]);
+});
+
+test('all 27 seed templates convert with the template foods', () => {
+  for (const live of [false, true]) {
+    const result = convertTemplates(seedTemplates({ live }), trialFoods(), savedAnswers());
+    assert.deepEqual([result.templates.length, result.leftAlone], [27, []]);
+    assert.deepEqual(result.questions.filter((q) => !q.becomes || q.problem).map((q) => q.text), [], 'no open question');
+    assert.deepEqual(result.templates.flatMap((t) => t.meals.filter((m) => !m.converted).map((m) => m.written.description)), [], 'no meal is left as text');
+    assert.ok(result.templates.every((t) => t.meals.length === 5));
+    // The amounts are those of the text: only the vegetables had none.
+    for (const m of result.templates.flatMap((t) => t.meals)) {
+      assert.equal(m.converted!.items.length, m.parts.length);
+      m.converted!.items.forEach((item, i) => assert.equal(item.quantity, Number(m.parts[i].text.match(/\d+/)?.[0] ?? 150), m.parts[i].text));
+    }
+    // Nothing in the answers is unused, so none of them is about a text that was misspelled.
+    if (live) assert.deepEqual(checkAnswers(result, savedAnswers(), true), []);
+  }
 });
