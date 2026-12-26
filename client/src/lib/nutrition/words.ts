@@ -21,3 +21,29 @@ export function foodNames(name: string, wordsIn: (text: string) => string[]): st
     return [head, ...either, ...rest.map((_, i) => [head, ...rest.slice(0, i + 1)].flat()), ...rest.map((part) => [...part, ...head])].map((words) => words.join(' '));
   })));
 }
+
+/** Units that measure a food out. "2 pcs" never means two of these. */
+export const MEASURES = ['katori', 'bowl', 'cup', 'glass', 'plate', 'tbsp', 'tsp', 'tablespoon', 'teaspoon', 'spoon', 'ladle', 'scoop', 'handful', 'serving', 'packet', 'bottle', 'can', 'oz'];
+
+/** What a plan has only a few grams of. */
+const SPARE = new Set([
+  'salt', 'peppercorn', 'turmeric', 'haldi', 'cumin', 'jeera', 'cinnamon', 'cardamom', 'elaichi', 'clove', 'nutmeg', 'mace', 'saffron', 'paprika', 'chilli', 'chili', 'chile', 'garlic', 'ginger',
+  'coriander', 'cilantro', 'mint', 'basil', 'parsley', 'oregano', 'thyme', 'rosemary', 'dill', 'sage', 'fennel', 'fenugreek', 'ajwain', 'asafoetida', 'hing', 'spice', 'seasoning',
+  'seed', 'husk', 'psyllium', 'isabgol', 'oil', 'ghee', 'butter', 'margarine', 'sugar', 'jaggery', 'honey', 'syrup', 'stevia', 'sweetener', 'splenda', 'vinegar', 'extract', 'yeast', 'cocoa', 'mustard',
+  'ketchup', 'tamarind', 'creatine', 'gelatin', 'sprinkle',
+]);
+/** How such a food is sold, which is not what it is: "Ground cloves", "Oregano dried", "Sugar brown". */
+const FORM = new Set(['ground', 'whole', 'raw', 'dried', 'dry', 'powder', 'powdered', 'granulated', 'crushed', 'smoked', 'fresh', 'minced', 'leaf', 'seed', 'flake', 'salted', 'unsalted', 'brown', 'white', 'cider', 'distilled', 'refined']);
+const SPARE_NAMES = /\b(?:curry|onion|coffee|tea|sambar|rasam|baking) powder\b|\b(?:garam|chaat|chat|tea|chai|sambar) masala\b|\b(?:lemon|lime) juice\b|\bbaking soda\b|\b(?:black|white|cayenne|crushed red) pepper\b|\b(?:curry|bay) lea(?:f|ves)\b|\bsoy sauce\b|\bsauce,? soy\b/i;
+/**
+ * Foods whose number is grams when nothing else is said: "5 ghee", "2 salt". It goes by what the name ends in, because a dish is
+ * often named after them: garlic naan, butter chicken, masala dosa.
+ */
+export function byTheGram(name: string): boolean {
+  if (/^spices\b/i.test(name) || SPARE_NAMES.test(name)) return true;
+  if (/\b(?:peanut|almond|cashew|nut) butter\b/i.test(name)) return false;
+  const words = (nameParts(name)[0] ?? '').toLowerCase().split(/[^a-z]+/).filter(Boolean).map(singular);
+  if (words[words.length - 1] === 'seed') return true;
+  while (words.length > 1 && FORM.has(words[words.length - 1])) words.pop();
+  return SPARE.has(words[words.length - 1] ?? '');
+}

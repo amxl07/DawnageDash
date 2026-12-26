@@ -424,7 +424,7 @@ test('ounces are used only when someone asks for them', () => {
   assert.deepEqual(top(searchFoods([plain], '4 oz quinoa', 'Vegetarian')), ['Quinoa, cooked', 'oz', 4]);
   assert.deepEqual(top(searchFoods([plain], 'quinoa 4oz', 'Vegetarian')), ['Quinoa, cooked', 'oz', 4]);
   assert.deepEqual(top(searchFoods([plain], '4 ounces quinoa', 'Vegetarian')), ['Quinoa, cooked', 'oz', 4]);
-  assert.deepEqual(top(searchFoods([plain], '2 quinoa', 'Vegetarian')), ['Quinoa, cooked', 'g', 2], 'as before: not 2 oz');
+  assert.deepEqual(top(searchFoods([plain], '2 quinoa', 'Vegetarian')), ['Quinoa, cooked', 'g', 100], 'not 2 oz, and not 2 g either');
 });
 test('foodFromRow reads source', () => {
   assert.equal(foodFromRow({ id: '1', name: 'Rice', source: 'usda-fdc:9' }).source, 'usda-fdc:9');
