@@ -6,6 +6,7 @@ import { VIEWS, type RosterEntry } from './coach-roster';
 export type View = typeof VIEWS[number];
 export const VIEW_LABELS: Record<View, string> = {
   all: 'All', attention: 'Needs attention', watch: 'Watch', to_review: 'To review', silent: 'Silent 3+ days', ending: 'Ending soon', new: 'New',
+  not_started: 'Not started', finished: 'Finished',
 };
 
 /** The view the URL's search asks for; anything that isn't one means all. */
@@ -51,8 +52,10 @@ const lastCheckIn = (e: RosterEntry) => e.lastCheckIn ?? '';
 const end = (e: RosterEntry) => e.pkg.endDate ?? '~';
 const byText = (a: string, b: string) => (a < b ? -1 : a > b ? 1 : 0);
 
+const current = (e: RosterEntry) => Number(e.stage === 'current');
+
 const ORDER: Record<Sort, (a: RosterEntry, b: RosterEntry) => number> = {
-  attention: (a, b) => b.score - a.score,
+  attention: (a, b) => current(b) - current(a) || b.score - a.score,
   name: () => 0,
   checkin: (a, b) => byText(lastCheckIn(a), lastCheckIn(b)),
   ending: (a, b) => byText(end(a), end(b)),
@@ -70,6 +73,7 @@ const weekday = (date: Date) => (date.getDay() + 6) % 7;
 
 /** One name for the seven marks: it counts the days since their start and up to today. */
 export function weekLabel(entry: RosterEntry, today: Date): string {
+  if (entry.stage !== 'current') return 'No check-ins expected this week';
   const days = entry.week.days.slice(0, weekday(today) + 1).filter((mark) => mark !== 'before_start');
   if (!days.length) return 'Not started yet this week';
   const done = days.filter((mark) => mark === 'done').length;
@@ -77,6 +81,7 @@ export function weekLabel(entry: RosterEntry, today: Date): string {
 }
 
 export function workoutLine(entry: RosterEntry, today: Date): string {
+  if (entry.stage !== 'current') return 'Nothing expected';
   const monday = format(startOfWeek(today, { weekStartsOn: 1 }), 'yyyy-MM-dd');
   if (entry.joined && entry.joined >= monday) return `Joined ${format(parseISO(entry.joined), 'EEEE')}`;
   const { workouts, workoutTarget } = entry.week;

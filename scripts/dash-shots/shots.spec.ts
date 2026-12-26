@@ -5,7 +5,7 @@ import { fakeSupabase } from './fake-supabase';
 import { ADMIN_ID, ASHA_ID, COACH_ID, FINISHED, ITEM_PLAN, NOW, PRIYA_ID, SANA_ID, authSession, clientId, recoveryPath, type Row } from './fixtures';
 import { draftKey } from './meal-page';
 import { pageErrors } from './page-errors';
-import { designClient, designRoster } from './today-data';
+import { addNotCurrent, designClient, designRoster, DHRUV, ISHAAN } from './today-data';
 import { addFoods } from './food-data';
 import { allReviewed, nothingYet, overviewDesign } from './overview-data';
 import { toTemplateContent } from '../../client/src/lib/nutrition/plan-io';
@@ -61,6 +61,9 @@ const clientsRoster = (tables: Record<string, Row[]>) => {
   designRoster(tables);
   tables.users = [...tables.users, ...[1, 2, 3].map((n): Row => ({ id: `waiting-${n}`, role: 'client', coach_id: null, full_name: `Waiting Client ${n}` }))];
 };
+
+/** The design's roster, with two people who never started and one who finished in August. */
+const withNotCurrent = (tables: Record<string, Row[]>) => { designRoster(tables); addNotCurrent(tables); };
 
 /** The first step of creating an account, filled in, then the second. */
 const signUpSecondStep = async (page: Page) => {
@@ -142,6 +145,19 @@ export const ROUTES: Route[] = [
   {
     name: '32-coach-today-on-track', path: '/coach/today', role: 'coach', waitFor: 'Everyone\'s on track. Nice work.',
     data: (tables) => { designRoster(tables); tables.users = tables.users.filter((u) => u.role !== 'client' || u.id === designClient('Priya').id); },
+  },
+  // The two lists of who isn't coached now, and the page of a client of each stage.
+  { name: '76-coach-clients-not-started', path: '/coach/clients?view=not_started', role: 'coach', waitFor: 'Ishaan Bhat', data: withNotCurrent },
+  { name: '77-coach-clients-finished', path: '/coach/clients?view=finished', role: 'coach', waitFor: 'Dhruv Pillai', data: withNotCurrent },
+  { name: '78-coach-clients-of-all', path: '/coach/clients', role: 'coach', waitFor: '8 active of 11', data: withNotCurrent },
+  { name: '79-client-current', path: `/clients/${designClient('Vikram').id}/overview`, role: 'coach', waitFor: 'Needs attention', data: withNotCurrent, settleMs: 1800 },
+  { name: '80-client-not-started', path: `/clients/${ISHAAN.id}/overview`, role: 'coach', waitFor: 'Not started', data: withNotCurrent, settleMs: 1800 },
+  { name: '81-client-finished', path: `/clients/${DHRUV.id}/overview`, role: 'coach', waitFor: 'Finished', data: withNotCurrent, settleMs: 1800 },
+  // Clients who never started or finished long ago are left out of Today, and it says how many: beside current ones, and alone.
+  { name: '74-coach-today-left-out', path: '/coach/today', role: 'coach', waitFor: '2 clients haven\'t started yet', data: withNotCurrent },
+  {
+    name: '75-coach-today-nobody-current', path: '/coach/today', role: 'coach', waitFor: 'No active clients right now.',
+    data: (tables) => { designRoster(tables); tables.users = tables.users.filter((u) => u.role !== 'client'); addNotCurrent(tables); tables.notifications = []; },
   },
   { name: '02-coach-templates', path: '/coach/templates', role: 'coach', waitFor: /templates/i },
   {

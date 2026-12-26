@@ -5,7 +5,7 @@ import { test } from 'node:test';
 process.env.TZ = 'Asia/Kolkata';
 
 const {
-  activityHref, activityTime, attentionCaption, endingCaption, packageEndsChip, reviewCaption, reviewChip, silentCaption, summaryLine,
+  activityHref, activityTime, attentionCaption, endingCaption, notOnToday, packageEndsChip, reviewCaption, reviewChip, silentCaption, summaryLine,
 } = await import('../client/src/lib/today-text');
 const { buildRosterEntry } = await import('../client/src/lib/coach-roster');
 const { rosterInputs } = await import('./fixtures/roster');
@@ -147,4 +147,12 @@ test('where an alert leads', () => {
   assert.equal(activityHref('packages_ending', { client_ids: ['a'] }), '/coach/clients?view=ending');
   assert.equal(activityHref('something_else', { url: '/coach/clients' }), null);
   assert.equal(activityHref(null, null), null);
+});
+
+test('who isn’t on Today: one line for each list with somebody on it', () => {
+  const said = (notStarted: number, finished: number) => notOnToday({ notStarted, finished }).map(({ view, text }) => `${view}: ${text}`);
+  assert.deepEqual(said(0, 0), []);
+  assert.deepEqual(said(1, 0), ["not_started: 1 client hasn't started yet"]);
+  assert.deepEqual(said(0, 1), ['finished: 1 client has finished']);
+  assert.deepEqual(said(12, 3), ["not_started: 12 clients haven't started yet", 'finished: 3 clients have finished']);
 });

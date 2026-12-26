@@ -5,8 +5,8 @@ import { test } from 'node:test';
 process.env.TZ = 'Asia/Kolkata';
 
 const {
-  VIEWS, attentionReasons, buildRosterEntry, filterView, greeting, lastCheckInLabel, needsYou, primaryAction,
-  rosterCounts, rosterWeek,
+  VIEWS, buildRosterEntry, filterView, greeting, lastCheckInLabel, needsYou, primaryAction,
+  rosterCounts, rosterWeek, stageOf, standingOf,
 } = await import('../client/src/lib/coach-roster');
 const { calculateAttentionScore, calculateCompliance, calculateOverallConsistency, calculateWorkoutActivity } =
   await import('../client/src/lib/coach-utils');
@@ -35,12 +35,15 @@ function input(over: Partial<Omit<Input, 'client'>> & { client?: Partial<Input['
     client: {
       id: 'c', full_name: 'Tara Bose', email: 'tara@example.invalid', phone_number: null, avatar_url: null,
       created_at: noon(100), package_type: 'standard', package_duration: null, package_start_date: null,
-      profile_data: null, active_meal_plan: null, active_workout_plan: null, ...client,
+      profile_data: null, active_meal_plan: null, active_workout_plan: null, taken_on: null, ...client,
     },
-    checkIns: [], weekly: [], measurements: [], photos: [], reviewedIds: new Set<string>(), note: null, today: TODAY, ...rest,
+    checkIns: [], weekly: [], measurements: [], photos: [], workouts: [], reviewedIds: new Set<string>(), note: null, today: TODAY, ...rest,
   };
 }
 const entry = (over: Parameters<typeof input>[0] = {}) => buildRosterEntry(input(over));
+/** What makes someone a current client without touching the rest: a package that runs, or a workout today. */
+const RUNNING = { package_start_date: ago(30), package_duration: 3 };
+const TRAINING = { workouts: daily(0) };
 
 // The design's clients
 
@@ -117,7 +120,7 @@ test("the rest of the design's rows", () => {
 });
 
 test('counts match the canvas', () => {
-  assert.deepEqual(rosterCounts(entries()), { all: 8, attention: 2, watch: 1, toReview: 4, silent: 3, ending: 1, isNew: 1 });
+  assert.deepEqual(rosterCounts(entries()), { all: 8, attention: 2, watch: 1, toReview: 4, silent: 3, ending: 1, isNew: 1, current: 8, notStarted: 0, finished: 0 });
 });
 
 test('needsYou order', () => {
@@ -132,10 +135,10 @@ test('needsYou breaks a tie on score by name', () => {
 
 test('filterView for every view', () => {
   const all = entries();
-  assert.deepEqual(VIEWS, ['all', 'attention', 'watch', 'to_review', 'silent', 'ending', 'new']);
+  assert.deepEqual(VIEWS, ['all', 'attention', 'watch', 'to_review', 'silent', 'ending', 'new', 'not_started', 'finished']);
   assert.deepEqual(VIEWS.map((v) => names(filterView(all, v))), [
     ['Vikram', 'Karan', 'Rahul', 'Sana', 'Asha', 'Neha', 'Priya', 'Arjun'],
-    ['Vikram', 'Karan'], ['Rahul'], ['Karan', 'Rahul', 'Sana', 'Asha'], ['Vikram', 'Karan', 'Sana'], ['Neha'], ['Arjun'],
+    ['Vikram', 'Karan'], ['Rahul'], ['Karan', 'Rahul', 'Sana', 'Asha'], ['Vikram', 'Karan', 'Sana'], ['Neha'], ['Arjun'], [], [],
   ]);
 });
 
@@ -188,18 +191,17 @@ test('entry for a client with no records', () => {
   assert.equal(e.lastCheckIn, null);
   assert.equal(e.daysSinceCheckIn, null);
   assert.equal(lastCheckInLabel(e), 'Never');
-  assert.deepEqual(e.reasons, ['No check-ins yet', 'No measurements yet', 'No progress photos yet']);
-  assert.deepEqual([e.status, e.score, e.silent], ['attention', 55, true]);
-  assert.deepEqual([e.review.state, e.review.label], ['overdue', 'Overdue · 40 days']);
+  assert.deepEqual([e.stage, e.status, e.score, e.reasons, e.silent], ['not_started', 'not_started', 0, [], false]);
+  assert.deepEqual([e.review.state, e.review.label], ['none', 'Not due']);
   assert.deepEqual(e.pkg, { progress: 0, startDate: null, months: null, endDate: null, endingSoon: false, ended: false, toRenew: false });
   assert.deepEqual(e.weight, { points: [], change30d: null });
-  assert.deepEqual(e.week, { days: ['missed', 'missed', 'missed', 'missed', 'missed', 'future', 'future'], checkIns: 0, workouts: 0, workoutTarget: 0 });
+  assert.deepEqual(e.week, { days: Array(7).fill('before_start'), checkIns: 0, workouts: 0, workoutTarget: 0 });
   assert.deepEqual([e.goal, e.hasPlan, e.note, e.packageName, e.isNew], [null, false, null, 'Standard', false]);
   assert.doesNotMatch(JSON.stringify(e), /NaN|Infinity|Invalid/);
 });
 
 test('counts for an empty roster', () => {
-  assert.deepEqual(rosterCounts([]), { all: 0, attention: 0, watch: 0, toReview: 0, silent: 0, ending: 0, isNew: 0 });
+  assert.deepEqual(rosterCounts([]), { all: 0, attention: 0, watch: 0, toReview: 0, silent: 0, ending: 0, isNew: 0, current: 0, notStarted: 0, finished: 0 });
   assert.deepEqual(needsYou([]), []);
 });
 
@@ -220,7 +222,7 @@ test('review state uses the newest check-in and reviews up to it', () => {
 
 test('review state by age', () => {
   const state = (gap: number, reviewed: boolean) => {
-    const e = entry({ weekly: [weeklyRow('a', gap)], reviewedIds: new Set(reviewed ? ['a'] : []) });
+    const e = entry({ ...TRAINING, weekly: [weeklyRow('a', gap)], reviewedIds: new Set(reviewed ? ['a'] : []) });
     return [e.review.state, e.review.label];
   };
   assert.deepEqual(state(14, false), ['to_review', 'To review']);
@@ -231,7 +233,7 @@ test('review state by age', () => {
 
 test('review state of a client who never sent one counts from the later of joining and the package start', () => {
   const state = (joined: number, start: string | null) => {
-    const e = entry({ client: { created_at: noon(joined), package_start_date: start } });
+    const e = entry({ ...TRAINING, client: { created_at: noon(joined), package_start_date: start } });
     return [e.review.state, e.review.label];
   };
   assert.deepEqual(state(14, null), ['none', 'None yet']);
@@ -250,7 +252,7 @@ test('week dots skip days before the start', () => {
   assert.deepEqual(later.week.days, ['before_start', 'before_start', 'before_start', 'done', 'missed', 'future', 'future']);
   assert.equal(later.week.checkIns, 1);
   // The package starts on Friday, after joining long ago.
-  assert.deepEqual(entry({ client: { package_start_date: ago(1) } }).week.days,
+  assert.deepEqual(entry({ client: { package_start_date: ago(1), package_duration: 3 } }).week.days,
     ['before_start', 'before_start', 'before_start', 'before_start', 'missed', 'future', 'future']);
 });
 
@@ -270,21 +272,21 @@ test('last check-in labels, with and without one', () => {
   assert.equal(label({ checkIns: daily(0, 5) }), 'Today');
   assert.equal(label({ checkIns: daily(1) }), 'Yesterday');
   assert.equal(label({ checkIns: daily(6) }), '6 days ago');
-  assert.equal(label({ client: { created_at: noon(60) } }), 'Never');
-  assert.equal(label({ client: { created_at: noon(61) } }), 'None in 60 days');
-  assert.equal(entry({ client: { created_at: noon(60) } }).reasons[0], 'No check-ins yet');
-  assert.equal(entry({ client: { created_at: noon(61) } }).reasons[0], 'No check-in in 60 days');
+  assert.equal(label({ client: { ...RUNNING, created_at: noon(60) } }), 'Never');
+  assert.equal(label({ client: { ...RUNNING, created_at: noon(61) } }), 'None in 60 days');
+  assert.equal(entry({ client: { ...RUNNING, created_at: noon(60) } }).reasons[0], 'No check-ins yet');
+  assert.equal(entry({ client: { ...RUNNING, created_at: noon(61) } }).reasons[0], 'No check-in in 60 days');
 });
 
 test('silent is 3 days without a check-in, or joined 3 or more days ago without any', () => {
   assert.equal(entry({ checkIns: daily(2) }).silent, false);
   assert.equal(entry({ checkIns: daily(3) }).silent, true);
-  assert.equal(entry({ client: { created_at: noon(2) } }).silent, false);
-  assert.equal(entry({ client: { created_at: noon(3) } }).silent, true);
-  assert.equal(entry({ client: { created_at: null } }).silent, true);
+  assert.equal(entry({ client: { ...RUNNING, created_at: noon(2) } }).silent, false);
+  assert.equal(entry({ client: { ...RUNNING, created_at: noon(3) } }).silent, true);
+  assert.equal(entry({ client: { ...RUNNING, created_at: null } }).silent, true);
   // A new or coming package doesn't make a long-quiet client any less quiet.
-  assert.equal(entry({ client: { package_start_date: ago(1) } }).silent, true);
-  assert.equal(entry({ client: { package_start_date: ago(-7) } }).silent, true);
+  assert.equal(entry({ client: { ...RUNNING, package_start_date: ago(1) } }).silent, true);
+  assert.equal(entry({ client: { ...RUNNING, package_start_date: ago(-7) } }).silent, true);
 });
 
 test('ending soon is 0 to 14 days left', () => {
@@ -461,11 +463,6 @@ test('the compliance line names its window when the last 10 days would read as p
   assert.deepEqual(line(0, 1, 2, 3, 4, 19, 45), ['Checked in on 6 of the last 20 days']);
 });
 
-test('attentionReasons gives the same words on their own', () => {
-  const i = rosterInputs(TODAY)[1];
-  assert.deepEqual(attentionReasons({ ...i, joined: i.client.created_at }), buildRosterEntry(i).reasons);
-});
-
 test('the score helpers can be given the clock', () => {
   const rows = daily(0, 1, 2);
   const later = new Date(2027, 5, 1);
@@ -517,4 +514,117 @@ test('a phone number that did not come as text is read as text, so a list of cli
   const odd = buildRosterEntry({ ...base, client: { ...base.client, phone_number: 9198000 as unknown as string } });
   assert.equal(odd.phone, '9198000');
   assert.equal(buildRosterEntry({ ...base, client: { ...base.client, phone_number: null } }).phone, null);
+});
+
+// Who is a current client: the plan's table, read on 26 December 2026
+
+type StageInput = Parameters<typeof stageOf>[0];
+const at = (day: string, hour = 12) => { const [y, m, d] = day.split('-').map(Number); return new Date(y, m - 1, d, hour, 30); };
+const on = (date: string) => [{ user_id: 'c', date }];
+/** Joined on 1 January and taken on on 1 February, without a package or a row, unless it says otherwise. */
+const stage = (client: Partial<StageInput['client']> = {}, { hour = 10, ...rows }: Partial<Omit<StageInput, 'client'>> & { hour?: number } = {}) =>
+  stageOf({
+    checkIns: [], weekly: [], workouts: [], today: at('2026-12-26', hour), ...rows,
+    client: { created_at: at('2026-01-01').toISOString(), taken_on: at('2026-02-01').toISOString(), package_start_date: null, package_duration: null, ...client },
+  });
+const pack = (package_start_date: string | null, package_duration: number | null = 3) => ({ package_start_date, package_duration });
+
+for (const zone of ['Asia/Kolkata', 'America/New_York']) {
+  const inZone = (name: string, body: () => void) => test(`${name} (${zone})`, () => {
+    const before = process.env.TZ;
+    process.env.TZ = zone;
+    try { body(); } finally { if (before === undefined) delete process.env.TZ; else process.env.TZ = before; }
+  });
+
+  inZone("the package's days", () => {
+    // Just after midnight and just before it: the hour doesn't move a day.
+    for (const hour of [0, 23]) {
+      assert.equal(stage(pack('2026-11-01'), { hour }), 'current', 'runs');
+      assert.equal(stage(pack('2026-09-12'), { hour }), 'current', 'ended 14 days ago');
+      assert.equal(stage(pack('2026-09-11'), { hour }), 'finished', 'ended 15 days ago');
+      assert.equal(stage(pack('2027-01-09'), { hour }), 'current', 'starts in 14 days');
+      assert.equal(stage(pack('2027-01-10'), { hour }), 'not_started', 'starts in 15 days');
+    }
+  });
+
+  inZone('who sent something lately is current', () => {
+    const over = pack('2026-03-01');
+    assert.equal(stage(over), 'finished', 'sent nothing');
+    assert.equal(stage(over, { checkIns: on('2026-12-12') }), 'current', 'a check-in 14 days ago');
+    assert.equal(stage(over, { checkIns: on('2026-12-11') }), 'finished', 'a check-in 15 days ago');
+    assert.equal(stage(over, { workouts: on('2026-12-25') }), 'current', 'a workout yesterday');
+    assert.equal(stage(over, { workouts: on('2026-12-11') }), 'finished', 'a workout 15 days ago');
+    const weekly = (day: string, hour: number) => [{ id: 'w', user_id: 'c', created_at: at(day, hour).toISOString() }];
+    assert.equal(stage(over, { weekly: weekly('2026-12-13', 12) }), 'current', 'a weekly check-in 13 days ago');
+    assert.equal(stage(over, { weekly: weekly('2026-12-12', 0) }), 'current', 'just after midnight 14 days ago');
+    assert.equal(stage(over, { weekly: weekly('2026-12-11', 23) }), 'finished', 'just before midnight 15 days ago');
+    // The newest counts, wherever it stands in the list, and so does a client who never had a package.
+    assert.equal(stage(over, { checkIns: [...on('2026-12-20'), ...on('2026-10-01')] }), 'current');
+    assert.equal(stage({}, { workouts: on('2026-12-25') }), 'current');
+  });
+
+  inZone('renewed early, then quiet: who checked in during the last 60 days stays, however far ahead the new start is', () => {
+    const renewed = pack('2027-01-15');   // in 20 days
+    const weekly = (day: string, hour: number) => [{ id: 'w', user_id: 'c', created_at: at(day, hour).toISOString() }];
+    assert.equal(stage(renewed, { checkIns: on('2026-12-11') }), 'current', 'a check-in 15 days ago');
+    assert.equal(stage(renewed, { checkIns: on('2026-10-27') }), 'current', 'a check-in 60 days ago');
+    assert.equal(stage(renewed, { checkIns: on('2026-10-26') }), 'not_started', 'a check-in 61 days ago');
+    assert.equal(stage(renewed, { weekly: weekly('2026-10-27', 0) }), 'current', 'a weekly check-in 60 days ago');
+    assert.equal(stage(renewed, { weekly: weekly('2026-10-26', 23) }), 'not_started', 'a weekly check-in 61 days ago');
+    assert.equal(stage(renewed), 'not_started', 'never checked in');
+    // Only a start that lies ahead does this: not a package that is over, and not one without dates or a length.
+    assert.equal(stage(pack('2026-08-01'), { checkIns: on('2026-12-11') }), 'finished', 'ended on 1 November');
+    assert.equal(stage({}, { checkIns: on('2026-12-11') }), 'not_started', 'no package dates');
+    assert.equal(stage(pack('2027-01-15', null), { checkIns: on('2026-12-11') }), 'not_started', 'a start without a length');
+  });
+
+  inZone('new to this coach', () => {
+    const taken = (day: string, hour: number) => stage({ taken_on: at(day, hour).toISOString() });
+    assert.equal(taken('2026-12-12', 0), 'current');
+    assert.equal(taken('2026-12-11', 23), 'not_started');
+    assert.equal(stage({ taken_on: null, created_at: at('2026-12-20').toISOString() }), 'current', 'no record: the day they joined counts');
+    assert.equal(stage({ taken_on: null }), 'not_started', 'no record, joined long ago');
+    assert.equal(stage({ taken_on: null, created_at: null }), 'not_started', 'neither');
+    assert.equal(stage({ created_at: at('2026-12-20').toISOString() }), 'not_started', 'the record counts before the day they joined');
+    // Someone who finished with another coach, and has just been taken on.
+    assert.equal(stage({ ...pack('2026-03-01'), taken_on: at('2026-12-20').toISOString() }), 'current');
+  });
+}
+
+test('no package dates', () => {
+  assert.equal(stage(pack(null)), 'not_started');
+  assert.equal(stage(pack(null, null)), 'not_started');
+  assert.equal(stage(pack('2026-11-01', null)), 'not_started', 'a start without a length');
+});
+
+test("a client who isn't current", () => {
+  const target = { active_workout_plan: JSON.stringify({ daysPerWeek: 4 }) };
+  // Everything that would flag a current client: 70 days of silence, a sore knee, nothing measured or photographed.
+  const flags = { weekly: [weeklyRow('w', 70, { joint_pain: 'Left knee' })], checkIns: [] };
+  const finished = entry({ ...flags, client: { ...target, package_start_date: ago(150), package_duration: 3 } });
+  const waiting = entry({ ...flags, client: target });
+  for (const [e, stage] of [[finished, 'finished'], [waiting, 'not_started']] as const) {
+    assert.deepEqual([e.stage, e.status, e.score, e.reasons], [stage, stage, 0, []]);
+    assert.deepEqual([e.silent, e.pkg.endingSoon, e.pkg.toRenew], [false, false, false]);
+    assert.deepEqual([e.review.state, e.review.label, e.review.latestId], ['none', 'Not due', 'w']);
+    assert.deepEqual([e.week.days, e.week.checkIns, e.week.workouts], [Array(7).fill('before_start'), 0, 0]);
+    assert.equal(primaryAction(e).kind, 'open');
+  }
+  const [vikram] = entries();
+  const all = [finished, waiting, vikram];
+  assert.deepEqual(needsYou(all), [vikram]);
+  assert.deepEqual(['attention', 'watch', 'to_review', 'silent', 'ending'].map((v) => filterView(all, v as typeof VIEWS[number]).filter((e) => e !== vikram)), [[], [], [], [], []]);
+  assert.deepEqual([filterView(all, 'not_started'), filterView(all, 'finished'), filterView(all, 'all').length], [[waiting], [finished], 3]);
+  const { all: everyone, current, notStarted, finished: done } = rosterCounts(all);
+  assert.deepEqual([everyone, current, notStarted, done], [3, 1, 1, 1]);
+});
+
+test('standingOf says what the roster says', () => {
+  const over = input({ client: { package_start_date: ago(150), package_duration: 3 } });
+  for (const i of [...rosterInputs(TODAY), over, { ...over, ...TRAINING }]) {
+    const { stage, status, score, reasons } = buildRosterEntry(i);
+    assert.deepEqual(standingOf(i), { stage, status, score, reasons }, i.client.full_name!);
+  }
+  assert.equal(standingOf(over).status, 'finished');
+  assert.equal(standingOf({ ...over, ...TRAINING }).status, 'attention');
 });

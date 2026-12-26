@@ -6,6 +6,7 @@ import { SORTS, VIEW_LABELS, type Sort, type View } from "@/lib/roster-view";
 
 const COUNT_OF: Record<View, keyof ReturnType<typeof rosterCounts>> = {
   all: "all", attention: "attention", watch: "watch", to_review: "toReview", silent: "silent", ending: "ending", new: "isNew",
+  not_started: "notStarted", finished: "finished",
 };
 
 interface Props {

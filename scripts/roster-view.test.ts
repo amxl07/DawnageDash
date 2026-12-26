@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { buildRosterEntry, type RosterEntry } from '../client/src/lib/coach-roster';
 import {
-  clientLine, packageLine, parseSort, parseView, searchEntries, sortEntries, viewPath, weekLabel, weightText, workoutLine,
+  clientLine, packageLine, parseSort, parseView, searchEntries, sortEntries, VIEW_LABELS, viewPath, weekLabel, weightText, workoutLine,
 } from '../client/src/lib/roster-view';
 import { EMPTY_CLIENT, rosterInputs, USERS } from './fixtures/roster';
 
@@ -21,6 +21,12 @@ test('the view is the URL’s, and anything else means all', () => {
   for (const search of ['', 'view=', 'view=nonsense', 'view=ALL', 'other=silent', 'view=toString']) assert.equal(parseView(search), 'all');
   assert.equal(viewPath('all'), '/coach/clients');
   assert.equal(viewPath('ending'), '/coach/clients?view=ending');
+});
+
+test('the two views of who isn’t current have an address and a name', () => {
+  assert.deepEqual([parseView('view=not_started'), parseView('view=finished')], ['not_started', 'finished']);
+  assert.deepEqual([VIEW_LABELS.not_started, VIEW_LABELS.finished], ['Not started', 'Finished']);
+  assert.equal(viewPath('not_started'), '/coach/clients?view=not_started');
 });
 
 test('the sort is in the address too; defaults are left out, and each keeps the other', () => {
@@ -57,6 +63,14 @@ test('sort by attention: the highest score first, ties by name', () => {
     const [a, b] = [list[i - 1], list[i]];
     assert.ok(a.score > b.score || (a.score === b.score && a.name.localeCompare(b.name) < 0), `${a.name} before ${b.name}`);
   }
+});
+
+test('sort by attention: current clients come before the others, whatever their score and name', () => {
+  const [priya, zoya] = [of('Priya'), of('Zoya')];
+  assert.deepEqual([priya.stage, priya.score, zoya.stage, zoya.score], ['current', 0, 'not_started', 0]);
+  const list = [{ ...zoya, name: 'Abe Bose' }, { ...zoya, stage: 'finished' as const, name: 'Zed Bose' }, of('Vikram'), priya];
+  assert.deepEqual(names(sortEntries(list, 'attention')), ['Vikram', 'Priya', 'Abe', 'Zed']);
+  assert.deepEqual(names(sortEntries(list, 'name')), ['Abe', 'Priya', 'Vikram', 'Zed'], 'the other orders stay');
 });
 
 test('sort by name', () => {
@@ -96,6 +110,15 @@ test('the week’s one accessible name counts the days since their start, up to 
   assert.equal(weekLabel(day as unknown as RosterEntry, new Date(2026, 11, 14)), 'Checked in on 1 of 1 day this week');
   const later = { ...of('Asha'), week: { ...of('Asha').week, days: Array(7).fill('before_start') as RosterEntry['week']['days'] } };
   assert.equal(weekLabel(later, TODAY), 'Not started yet this week');
+});
+
+test('nothing is expected this week of someone who isn’t current', () => {
+  const plan = { ...of('Zoya').week, workoutTarget: 5 };   // everybody who was claimed has a plan
+  for (const stage of ['not_started', 'finished'] as const) {
+    const entry = { ...of('Zoya'), stage, week: plan };
+    assert.equal(weekLabel(entry, TODAY), 'No check-ins expected this week');
+    assert.equal(workoutLine(entry, TODAY), 'Nothing expected');
+  }
 });
 
 test('the line under the week dots', () => {

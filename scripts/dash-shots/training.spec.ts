@@ -369,6 +369,22 @@ test('a coach logs a first workout: the header shows week 1', async ({ page }) =
   await expect(header).toContainText(/Week 1 of \d+/);
 });
 
+test('a coach logs a workout of a finished client: the header no longer says “Finished”', async ({ page }) => {
+  coach.allow('workout_logs');
+  coach.tables.users = coach.tables.users.map((u) => (u.id === ASHA_ID ? { ...u, created_at: '2026-01-10T09:00:00+05:30', package_start_date: '2026-01-12', package_duration: 3 } : u));
+  for (const table of ['daily_check_ins', 'weekly_check_ins', 'workout_logs', 'coach_client_history']) coach.tables[table] = coach.tables[table].filter((r) => ![r.user_id, r.client_id].includes(ASHA_ID));
+  await page.goto(tab);
+  const header = page.getByTestId('client-header');
+  await expect(header.getByText('Finished', { exact: true })).toBeVisible();
+  await logs(page).getByRole('button', { name: 'Log workout' }).click();
+  const dialog = page.getByRole('dialog');
+  await dialog.getByRole('spinbutton').first().fill('40');
+  await dialog.getByRole('button', { name: 'Save' }).click();
+  await expect(dialog).toBeHidden();
+  await expect(header.getByText('Needs attention', { exact: true })).toBeVisible();
+  await expect(header.getByText('Finished', { exact: true })).toHaveCount(0);
+});
+
 test('the workouts can’t be read: not “none”, and Retry brings them', async ({ page }) => {
   const mend = await breakReads(page, 'workout_logs');
   await page.goto(tab);
@@ -541,8 +557,8 @@ test('a template edited and not saved: “Confirm plan” keeps what was typed, 
   expect(rows.map(({ exercises, created_at, ...rest }) => rest)).toEqual(copied.map(({ exercises, created_at, ...rest }) => ({ ...rest, sub_category: null })));
   expect(names(rows)).toEqual(names(copied).map((list, d) => (d ? list : ['Box squat', ...list.slice(1)])));
   expect(rows[0]).toMatchObject({ user_id: ASHA_ID, level: 'Intermediate', workout_type: 'GYM_WORKOUT', days_per_week: 4 });
-  await page.waitForLoadState('networkidle');   // the saved days are read, and the day stays open
-  await expect(day(page, 1)).toContainText('Box squat');
+  await expect(page.getByTestId('button-edit-plan')).toBeEnabled();   // the saved days, which have new ids, have been read
+  await expect(day(page, 1)).toContainText('Box squat');   // and the day stays open
 });
 
 test('after “Save plan” the days read again are shown, and “Cancel” shows them too', async ({ page }) => {
@@ -550,8 +566,7 @@ test('after “Save plan” the days read again are shown, and “Cancel” show
   await page.goto(tab);
   await editFirstName(page, 'Box squat');
   await page.getByTestId('button-save-plan').click();
-  await expect(page.getByTestId('button-edit-plan')).toBeVisible();
-  await page.waitForLoadState('networkidle');
+  await expect(page.getByTestId('button-edit-plan')).toBeEnabled();   // the saved days have been read
   await expect(day(page, 1)).toContainText('Box squat');   // the day stays open
   await page.getByTestId('button-edit-plan').click();
   await exerciseName(page).fill('Front squat');

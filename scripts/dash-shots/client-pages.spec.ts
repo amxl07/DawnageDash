@@ -1,7 +1,8 @@
 /** A client's own pages around the meal plan: the list of clients after a publish, the private note, and the Profile tab. */
 import { expect, test, type Page } from '@playwright/test';
-import { ASHA_ID, PRIYA_ID, authSession } from './fixtures';
+import { ASHA_ID, OTHER_COACH_IDS, PRIYA_ID, authSession } from './fixtures';
 import { addFood, amount, coachPage, open, publishAnyway, startBlank, status } from './meal-page';
+import { addNotCurrent, designClient, designRoster, DHRUV, ISHAAN, takeOn } from './today-data';
 
 const coach = coachPage();
 const clientsLink = (page: Page) => page.getByRole('navigation').getByRole('link', { name: 'Clients', exact: true });
@@ -589,3 +590,80 @@ test('the client header: reasons in the words of Today and Clients, and the diet
   await expect(summary(page).getByTestId('attention-reasons')).toContainText(/No check-in in \d+ days/);
   await expect(summary(page)).not.toContainText('No check-in in 5+ days');
 });
+
+const listed = (page: Page, name: string) => page.getByRole('row').filter({ has: page.getByRole('link', { name, exact: true }) });
+/** The one chip of the header that names a status. */
+const STATUSES = /^(Needs attention|Watch|On track|Not started|Finished)$/;
+
+test('the header says what the list says', async ({ page }) => {
+  designRoster(coach.tables);
+  addNotCurrent(coach.tables);
+  // Another coach took Ishaan on last week: neither the list nor the page of this coach counts that.
+  takeOn(coach.tables, ISHAAN, '2026-12-12T10:00:00+05:30', OTHER_COACH_IDS[0]);
+  for (const [name, status, reason] of [
+    ['Vikram Shah', 'Needs attention', 'Joint pain: Left knee, sharp on squats · No check-in in 6 days'], ['Rahul Iyer', 'Watch', 'Missed sessions: 2 (travel) · No measurements in 18 days'],
+    ['Arjun Mehta', 'On track', null], ['Ishaan Bhat', 'Not started', null], ['Dhruv Pillai', 'Finished', null],
+  ] as const) {
+    await page.goto('/coach/clients');
+    await expect(listed(page, name).getByText(STATUSES)).toHaveText([status]);
+    await openFromList(page, name);
+    await expect(summary(page).getByRole('heading', { name })).toBeVisible();
+    await expect(summary(page).getByText(STATUSES)).toHaveText([status]);
+    if (reason) await expect(summary(page).getByTestId('attention-reasons')).toHaveText(reason);
+    else await expect(summary(page).getByTestId('attention-reasons')).toHaveCount(0);
+    await expect(summary(page).getByRole('button', { name: new RegExp(`^${status}`) })).toHaveCount(reason ? 1 : 0);
+  }
+});
+
+test('a finished client who logs a workout reads “Needs attention” in both places', async ({ page }) => {
+  designRoster(coach.tables);
+  addNotCurrent(coach.tables);
+  coach.tables.workout_logs = [...coach.tables.workout_logs, { id: 'back', user_id: DHRUV.id, date: '2026-12-18', title: 'Full body', content: '{}' }];
+  await page.goto('/coach/clients');
+  await expect(listed(page, 'Dhruv Pillai').getByText(STATUSES)).toHaveText(['Needs attention']);
+  await openFromList(page, 'Dhruv Pillai');
+  await expect(summary(page).getByText(STATUSES)).toHaveText(['Needs attention']);
+});
+
+test('a client renewed early who then goes quiet is on Today, in the list and on their page', async ({ page }) => {
+  designRoster(coach.tables);
+  const priya = designClient('Priya').id;
+  coach.tables.users = coach.tables.users.map((u) => (u.id === priya ? { ...u, package_start_date: '2027-01-10', package_duration: 6 } : u));   // in 22 days
+  coach.tables.daily_check_ins = coach.tables.daily_check_ins.filter((r) => r.user_id !== priya || String(r.date) <= '2026-12-04');
+  coach.tables.weekly_check_ins = coach.tables.weekly_check_ins.filter((r) => r.user_id !== priya);
+  coach.tables.workout_logs = coach.tables.workout_logs.filter((r) => r.user_id !== priya);
+  await page.goto('/coach/today');
+  await expect(page.getByRole('region', { name: 'Needs you' }).getByRole('button', { name: /^Show \d+ more/ })).toBeVisible();
+  await page.getByRole('button', { name: /^Show \d+ more/ }).click();
+  await expect(page.getByRole('article', { name: 'Priya Nair' })).toContainText('No check-in in 15 days');
+  await expect(page.getByRole('main')).not.toContainText('started yet');
+  await clientsLink(page).click();
+  await expect(listed(page, 'Priya Nair')).toContainText('15 days ago');
+  const status = await listed(page, 'Priya Nair').getByText(STATUSES).innerText();
+  expect(status).toMatch(/^(Needs attention|Watch)$/);
+  await openFromList(page, 'Priya Nair');
+  await expect(summary(page).getByText(STATUSES)).toHaveText([status]);
+  await expect(summary(page).getByTestId('attention-reasons')).toContainText('No check-in in 15 days');
+});
+
+test('a client this coach took on last week is current on their page too', async ({ page }) => {
+  designRoster(coach.tables);
+  addNotCurrent(coach.tables);
+  takeOn(coach.tables, ISHAAN, '2026-12-12T10:00:00+05:30');
+  await page.goto(`/clients/${ISHAAN.id}/overview`);
+  await expect(summary(page).getByText(STATUSES)).toHaveText(['Needs attention']);
+});
+
+for (const table of ['workout_logs', 'coach_client_history']) {
+  test(`the header gives no status while ${table} can’t be read`, async ({ page }) => {
+    designRoster(coach.tables);
+    addNotCurrent(coach.tables);
+    await page.route(`**/rest/v1/${table}*`, (route) => route.abort('failed'));
+    const failed = page.waitForEvent('requestfailed', (r) => r.url().includes(`/rest/v1/${table}`));
+    await page.goto(`/clients/${DHRUV.id}/profile`);
+    await failed;
+    await expect(summary(page).getByRole('heading', { name: 'Dhruv Pillai' })).toBeVisible();
+    await page.waitForTimeout(500);   // the other reads have come by now
+    await expect(summary(page).getByText(STATUSES)).toHaveCount(0);
+  });
+}

@@ -4,7 +4,7 @@ import { FAKE_SUPABASE, fakeSupabase } from './fake-supabase';
 import { ADMIN_ID, COACH_ID, NOW, authSession } from './fixtures';
 import { coachPage } from './meal-page';
 import { pageErrors } from './page-errors';
-import { designClient, designRoster } from './today-data';
+import { addNotCurrent, designClient, designRoster, DHRUV, ISHAAN, ZOYA } from './today-data';
 
 const queue = (page: Page) => page.getByRole('region', { name: 'Needs you' });
 const card = (page: Page, name: string) => queue(page).getByRole('article', { name, exact: true });
@@ -718,3 +718,82 @@ test.describe('the message of a failed mark on a phone', () => {
     await sent;
   });
 });
+
+for (const theme of ['light', 'dark'] as const) {
+  for (const [width, height] of [[1440, 900], [1024, 768], [390, 844]] as const) {
+    test.describe(`current clients only, ${width} ${theme}`, () => {
+      const coach = coachPage();
+      const others = (page: Page) => page.getByRole('region', { name: 'Not on Today' });
+      const COMING_BACK = 'They come back here when they check in, log a workout or renew.';
+      test.beforeEach(async ({ page }) => {
+        designRoster(coach.tables);
+        await page.setViewportSize({ width, height });
+        await page.addInitScript((t) => localStorage.setItem('dawnage-dash-theme', t), theme);
+      });
+      /** Nothing scrolls sideways, every link can be tapped, and the page is in the asked theme. */
+      const fits = async (page: Page) => {
+        expect(await page.evaluate(() => document.documentElement.classList.contains('dark'))).toBe(theme === 'dark');
+        expect(await page.getByRole('main').evaluate((el) => el.scrollWidth - el.clientWidth)).toBe(0);
+        for (const link of await others(page).getByRole('link').all()) expect((await link.boundingBox())!.height).toBeGreaterThanOrEqual(44);
+      };
+
+      test('who never started or finished long ago is not in the queue, the tiles or this week', async ({ page }) => {
+        addNotCurrent(coach.tables);
+        await open(page);
+        await expect(page.getByText('6 clients need you today · 4 weekly check-ins to review')).toBeVisible();
+        for (const [label, count] of [['Needs attention', 2], ['Check-ins to review', 4], ['Silent 3\\+ days', 3], ['Ending in 14 days', 1]] as const) {
+          await expect(tile(page, label)).toHaveText(new RegExp(`^${label}${count}\\D`));
+        }
+        await expect(week(page)).toContainText('Check-ins today2 of 8');
+        await expect(week(page)).toContainText('Workouts logged16 of 31 planned');
+        await page.getByRole('button', { name: 'Show 1 more' }).click();
+        await expect(names(page)).toHaveText(['Vikram Shah', 'Karan Malhotra', 'Rahul Iyer', 'Neha Kapoor', 'Asha Rao', 'Sana Qureshi']);
+        // Below the queue and its button, and quiet: it says how many, not who.
+        const last = (await card(page, 'Sana Qureshi').boundingBox())!;
+        expect((await others(page).boundingBox())!.y).toBeGreaterThanOrEqual(last.y + last.height);
+        await expect(others(page)).toContainText(COMING_BACK);
+        for (const { full_name } of [DHRUV, ISHAAN, ZOYA]) await expect(page.getByRole('main')).not.toContainText(String(full_name));
+        await fits(page);
+      });
+
+      test('the two lines lead to their lists, and the numbers are the lengths of those lists', async ({ page }) => {
+        addNotCurrent(coach.tables);
+        await open(page);
+        for (const [text, link, address, people] of [
+          ["2 clients haven't started yet", "See who hasn't started yet", 'not_started', [ISHAAN, ZOYA]],
+          ['1 client has finished', 'See who has finished', 'finished', [DHRUV]],
+        ] as const) {
+          const line = others(page).getByRole('listitem').filter({ hasText: text });
+          await expect(line.getByText('See who', { exact: true })).toBeVisible();
+          await line.getByRole('link', { name: link, exact: true }).click();
+          await expect(page).toHaveURL(new RegExp(`/coach/clients\\?view=${address}$`));
+          const listed = page.getByRole('main').getByRole('link', { name: /^(Dhruv|Ishaan|Zoya|Vikram|Asha) / });
+          await expect(listed).toHaveText(people.map((p) => String(p.full_name)));
+          await page.goBack();
+          await expect(others(page)).toBeVisible();
+        }
+      });
+
+      test('nobody is current', async ({ page }) => {
+        coach.tables.users = coach.tables.users.filter((u) => u.role !== 'client');
+        addNotCurrent(coach.tables);
+        await open(page);
+        await expect(queue(page)).toContainText('No active clients right now.');
+        await expect(queue(page)).toContainText('Nobody on your list is in a program at the moment.');
+        await expect(others(page)).toContainText("2 clients haven't started yet");
+        await expect(others(page)).toContainText('1 client has finished');
+        await expect(queue(page)).not.toContainText(/on track|Nice work|checked in for 3\+ days|No clients yet/);
+        await expect(page.getByText('Nothing is waiting for you today')).toBeVisible();
+        await expect(week(page)).toContainText('Check-ins today—');
+        await fits(page);
+      });
+
+      test('everyone is current: no card about others', async ({ page }) => {
+        await open(page);
+        await expect(queue(page).getByRole('link', { name: 'All clients' })).toBeVisible();
+        await expect(others(page)).toHaveCount(0);
+        await expect(page.getByRole('main')).not.toContainText(COMING_BACK);
+      });
+    });
+  }
+}

@@ -4,8 +4,9 @@ import { Link } from "wouter";
 import { Button } from "@/components/ui/button";
 import { PackageSelectDialog, type PackageType } from "@/components/PackageSelectDialog";
 import { useClientChanges } from "@/hooks/useClientChanges";
-import { needsYou, type RosterEntry } from "@/lib/coach-roster";
+import { needsYou, rosterCounts, type RosterEntry } from "@/lib/coach-roster";
 import { ClientCard } from "./ClientCard";
+import { NotOnToday } from "./NotOnToday";
 
 const SHOWN = 5;
 
@@ -23,7 +24,8 @@ export function NeedsYou({ entries, today }: { entries: RosterEntry[]; today: Da
   const [all, setAll] = useState(false);
   const shown = all ? queue : queue.slice(0, SHOWN);
   const more = queue.length - shown.length;
-  const silent = entries.filter((e) => e.silent).length;
+  const counts = useMemo(() => rosterCounts(entries), [entries]);
+  const { silent } = counts;
 
   const list = useRef<HTMLDivElement>(null);
   const heading = useRef<HTMLHeadingElement>(null);
@@ -111,6 +113,11 @@ export function NeedsYou({ entries, today }: { entries: RosterEntry[]; today: Da
           <p className="mt-1 text-muted-foreground">Claim a client and they show up here when they need you.</p>
           <Link href="/coach/claim" className={`mt-2 ${LINK}`}>Claim clients</Link>
         </div>
+      ) : !counts.current ? (
+        <div className={EMPTY}>
+          <p className="font-display text-base font-semibold">No active clients right now.</p>
+          <p className="mt-1 text-muted-foreground">Nobody on your list is in a program at the moment.</p>
+        </div>
       ) : !queue.length && silent ? (
         <div className={EMPTY}>
           <p className="font-display text-base font-semibold">Everyone's on track.</p>
@@ -143,6 +150,8 @@ export function NeedsYou({ entries, today }: { entries: RosterEntry[]; today: Da
           Show {more} more
         </Button>
       ) : null}
+
+      <NotOnToday counts={counts} />
 
       {renewing ? (
         <PackageSelectDialog

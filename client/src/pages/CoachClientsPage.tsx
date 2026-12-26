@@ -92,7 +92,7 @@ export default function CoachClientsPage() {
           <h1 ref={heading} tabIndex={-1} className="rounded-sm font-display text-[28px] font-medium leading-[34px] tracking-[-0.5px] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
             Clients
           </h1>
-          {isLoading || error ? null : <span className="text-sm tabular-nums text-muted-foreground">{entries.length} active</span>}
+          {isLoading || error ? null : <span className="text-sm tabular-nums text-muted-foreground">{counts.current}{counts.current < counts.all ? ` active of ${counts.all}` : " active"}</span>}
         </div>
         <div className="flex w-full flex-col gap-3 sm:w-auto sm:flex-row sm:items-center">
           <div className="relative min-w-0 sm:w-[280px]">

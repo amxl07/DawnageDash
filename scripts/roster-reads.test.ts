@@ -1,24 +1,32 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { rosterInputs, rosterState, withPending, type RosterRows } from '../client/src/lib/roster-reads';
+import { rosterInputs, rosterState, takenOn, withPending, type RosterRows } from '../client/src/lib/roster-reads';
 
 const client = (id: string, full_name: string, extra = {}) => ({
   id, full_name, email: null, phone_number: null, avatar_url: null, created_at: '2026-12-01T10:00:00Z', package_type: null,
-  package_duration: null, package_start_date: null, profile_data: null, active_meal_plan: null, active_workout_plan: null, coach_note: null, ...extra,
+  package_duration: null, package_start_date: null, profile_data: null, active_meal_plan: null, active_workout_plan: null, taken_on: null, coach_note: null, ...extra,
 });
-const rows = (extra: Partial<RosterRows> = {}): RosterRows => ({ clients: [], checkIns: [], weekly: [], measurements: [], photos: [], reviews: [], ...extra });
+const rows = (extra: Partial<RosterRows> = {}): RosterRows => ({ clients: [], checkIns: [], weekly: [], measurements: [], photos: [], workouts: [], reviews: [], ...extra });
 const read = (data: unknown, error: Error | null = null) => ({ data, error });
 const all = (value: RosterRows) => ({
   clients: read(value.clients), checkIns: read(value.checkIns), weekly: read(value.weekly),
-  measurements: read(value.measurements), photos: read(value.photos), reviews: read(value.reviews),
+  measurements: read(value.measurements), photos: read(value.photos), workouts: read(value.workouts), reviews: read(value.reviews),
 });
-const NAMES = ['clients', 'checkIns', 'weekly', 'measurements', 'photos', 'reviews'] as const;
+const NAMES = ['clients', 'checkIns', 'weekly', 'measurements', 'photos', 'workouts', 'reviews'] as const;
 
 test('while any read is missing, the roster is loading and nothing is shown', () => {
   for (const name of NAMES) {
     const state = rosterState('coach', { ...all(rows()), [name]: read(undefined) }, null);
     assert.deepEqual([state.isLoading, state.error, state.shown], [true, null, null], name);
   }
+});
+
+test('a roster without its workouts isn’t shown', () => {
+  // Who trained and didn't check in would read as finished.
+  const some = all(rows({ clients: [client('a', 'Asha')] }));
+  assert.deepEqual(rosterState('coach', { ...some, workouts: read(undefined) }, null), { shown: null, isLoading: true, error: null });
+  const failed = new Error('offline');
+  assert.deepEqual(rosterState('coach', { ...some, workouts: read(undefined, failed) }, null), { shown: null, isLoading: false, error: failed });
 });
 
 test('a coach with no clients isn’t loading', () => {
@@ -67,6 +75,25 @@ test('each client gets their own rows, the note and the reviews, in order of nam
     ['Zoya', null, ['2026-12-18'], 0, 1, 1],
   ]);
   assert.ok(inputs.every((i) => i.today === today && i.reviewedIds.has('w1')));
+});
+
+test('each client gets their workouts and the day they were taken on', () => {
+  const history = [
+    { client_id: '1', created_at: '2026-03-02T09:00:00+00:00' },
+    { client_id: '2', created_at: null },
+    { client_id: '1', created_at: '2026-12-10T23:30:00.5+05:30' },   // taken on again: the newest counts, wherever it stands
+    { client_id: '1', created_at: '2026-12-10T17:00:00+00:00' },
+  ];
+  const taken = takenOn(history);
+  assert.deepEqual([...taken], [['1', '2026-12-10T23:30:00.5+05:30']]);
+  const inputs = rosterInputs(rows({
+    clients: [client('1', 'Asha', { taken_on: taken.get('1') }), client('2', 'Zoya')],
+    workouts: [{ user_id: '2', date: '2026-12-18' }, { user_id: '1', date: '2026-12-19' }, { user_id: '2', date: '2026-12-16' }],
+  }), new Date(2026, 11, 19));
+  assert.deepEqual(inputs.map((i) => [i.client.full_name, i.client.taken_on, i.workouts.map((w) => w.date)]), [
+    ['Asha', '2026-12-10T23:30:00.5+05:30', ['2026-12-19']],
+    ['Zoya', null, ['2026-12-18', '2026-12-16']],
+  ]);
 });
 
 test('a mark on its way counts as made: that client’s check-ins up to it, and nothing once it is gone', () => {

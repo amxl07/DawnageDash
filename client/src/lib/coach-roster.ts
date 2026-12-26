@@ -8,8 +8,11 @@ import {
   calculateAttentionScore, calculateAverageNutrition, calculateOverallConsistency, calculateWorkoutActivity, mapLegacyPackage,
 } from './coach-utils';
 import { parsePointer } from './nutrition/plan-io';
+import { programState } from './program-state';
 
-export type ClientStatus = 'attention' | 'watch' | 'on_track';
+/** Is the coach coaching them now? Only a current client can need something; the others are on the Clients page. */
+export type Stage = 'current' | 'not_started' | 'finished';
+export type ClientStatus = 'attention' | 'watch' | 'on_track' | 'not_started' | 'finished';
 export type ReviewState = 'to_review' | 'reviewed' | 'overdue' | 'none';
 export type DayMark = 'done' | 'missed' | 'future' | 'before_start';
 
@@ -27,6 +30,8 @@ export interface ClientRow {
   profile_data: Record<string, unknown> | null;
   active_meal_plan: string | null;
   active_workout_plan: string | null;
+  /** When this coach took them on, from the coach's history; null when it isn't on it. */
+  taken_on: string | null;
 }
 export interface CheckInRow {
   user_id: string;
@@ -52,6 +57,8 @@ export interface RosterInput {
   weekly: WeeklyRow[];
   measurements: DatedRow[];
   photos: DatedRow[];
+  /** The last CURRENT_DAYS are enough. */
+  workouts: DatedRow[];
   reviewedIds: Set<string>;
   note: string | null;
   today: Date;
@@ -70,6 +77,7 @@ export interface RosterEntry {
   joinedDaysAgo: number | null;
   packageName: 'Elite' | 'Standard' | 'Beginner';
   goal: string | null;
+  stage: Stage;
   status: ClientStatus;
   score: number;
   reasons: string[];
@@ -90,6 +98,8 @@ const SILENT_DAYS = 3;
 const ENDING_DAYS = 14;
 /** A client stays on Today this long after their package ended: a renewal often comes late, and afterwards it is no longer news. */
 const LAPSED_DAYS = 14;
+/** Two weeks each way: a package about to start, and a sign of life or a new client, keep someone current. The 14th day counts. */
+export const CURRENT_DAYS = 14;
 const NEW_DAYS = 14;
 const REVIEW_DAYS = 14;
 const OVERDUE_AFTER_DAYS = 10;
@@ -167,10 +177,38 @@ function attention({ checkIns, weekly, measurements, photos, today, joined }: Sc
   return { score: result.score, level: result.level, reasons };
 }
 
-export const attentionReasons = (input: ScoreInput): string[] => attention(input).reasons;
-
 /** The status a score's level shows as. */
-export const STATUS_OF = { high: 'attention', medium: 'watch', low: 'on_track' } as const;
+const STATUS_OF = { high: 'attention', medium: 'watch', low: 'on_track' } as const;
+
+type StagedClient = Pick<ClientRow, 'created_at' | 'package_start_date' | 'package_duration' | 'taken_on'>;
+
+/**
+ * Current is who has a package that runs, starts within 14 days or ended 14 days ago or less; who sent something in the last
+ * 14 days, whatever their package says; and who this coach took on in the last 14 days. An early renewal moves the start date
+ * ahead while the client still trains, and a renewal often comes after the end. The package before it isn't kept, so whoever
+ * checked in during the last LOADED_DAYS counts as renewed, however far ahead the new start is: they are missed if they go quiet.
+ */
+export function stageOf({ client, checkIns, weekly, workouts, today }: Pick<RosterInput, 'checkIns' | 'weekly' | 'workouts' | 'today'> & { client: StagedClient }): Stage {
+  const lately = (iso: string | null, days = CURRENT_DAYS) => { const day = toDay(iso); return !!day && daysSince(day, today) <= days; };
+  const checkedIn = (days: number) => checkIns.some((c) => lately(c.date, days)) || weekly.some((w) => lately(w.created_at, days));
+  const start = toDay(client.package_start_date);
+  const end = packageEnd(client.package_start_date, client.package_duration);
+  const inPackage = !!start && !!end && (daysSince(start, today) >= -CURRENT_DAYS || checkedIn(LOADED_DAYS)) && daysSince(end, today) <= LAPSED_DAYS;
+  if (inPackage || checkedIn(CURRENT_DAYS) || workouts.some((w) => lately(w.date)) || lately(client.taken_on ?? client.created_at)) return 'current';
+  return programState(client, isoDay(today)) === 'completed' ? 'finished' : 'not_started';
+}
+
+/** Stage, status, score and reasons together: for the roster and for the client page's header. */
+export function standingOf(input: Pick<RosterInput, 'checkIns' | 'weekly' | 'measurements' | 'photos' | 'workouts' | 'today'> & { client: StagedClient }):
+  { stage: Stage; status: ClientStatus; score: number; reasons: string[] } {
+  const stage = stageOf(input);
+  if (stage !== 'current') return { stage, status: stage, score: 0, reasons: [] };
+  const { score, level, reasons } = attention({ ...input, joined: input.client.created_at });
+  return { stage, status: STATUS_OF[level], score, reasons };
+}
+
+/** Nothing is expected of someone who isn't a current client, so no day of theirs is missed. */
+const EMPTY_WEEK = { days: Array<DayMark>(7).fill('before_start'), checkIns: 0 };
 
 function weekOf(checkIns: CheckInRow[], start: Date | null, today: Date) {
   const monday = startOfWeek(today, { weekStartsOn: 1 });
@@ -208,7 +246,7 @@ export function startedOn(client: Pick<ClientRow, 'created_at' | 'package_start_
   return planned && first && first < planned ? first : planned;
 }
 
-function reviewOf(weekly: WeeklyRow[], reviewedIds: Set<string>, start: Date | null, today: Date): RosterEntry['review'] {
+function reviewOf(weekly: WeeklyRow[], reviewedIds: Set<string>, start: Date | null, today: Date, due: boolean): RosterEntry['review'] {
   const latest = newestWeekly(weekly);
   // Without any check-in, the wait is counted from the day they started.
   const from = latest ? toDay(latest.created_at) : start;
@@ -216,6 +254,7 @@ function reviewOf(weekly: WeeklyRow[], reviewedIds: Set<string>, start: Date | n
   const base = { daysSince: latest ? age : null, latestId: latest?.id ?? null, latestAt: latest?.created_at ?? null };
   const overdue = { ...base, daysSince: age, state: 'overdue' as const, label: `Overdue · ${age} days` };
 
+  if (!due) return { ...base, state: 'none', label: 'Not due' };
   if (!latest) return age !== null && age > REVIEW_DAYS ? overdue : { ...base, state: 'none', label: 'None yet' };
   if (checkInReview(latest.created_at, reviewedIds.has(latest.id), today) === 'to_review') return { ...base, state: 'to_review', label: 'To review' };
   if (age! > OVERDUE_AFTER_DAYS) return overdue;
@@ -256,7 +295,8 @@ export function buildRosterEntry(input: RosterInput): RosterEntry {
   const joined = toDay(client.created_at);
   const joinedDaysAgo = joined ? daysSince(joined, today) : null;
   const start = startedOn(client, checkIns);
-  const { score, level, reasons } = attention({ ...input, joined: client.created_at });
+  const { stage, status, score, reasons } = standingOf(input);
+  const current = stage === 'current';
   const lastCheckIn = newestDate(checkIns);
   const daysSinceCheckIn = lastCheckIn ? Math.max(0, daysSince(toDay(lastCheckIn)!, today)) : null;
   // Without any check-in, quiet since joining: a renewal or a later package start doesn't reset it.
@@ -277,19 +317,20 @@ export function buildRosterEntry(input: RosterInput): RosterEntry {
     joinedDaysAgo,
     packageName: packageNameOf(client.package_type),
     goal: factText(client.profile_data?.goal),
-    status: STATUS_OF[level],
+    stage,
+    status,
     score,
     reasons,
     lastCheckIn,
     daysSinceCheckIn,
-    silent: quietDays >= SILENT_DAYS,
+    silent: current && quietDays >= SILENT_DAYS,
     week: {
-      ...weekOf(checkIns, start, today),
+      ...(current ? weekOf(checkIns, start, today) : EMPTY_WEEK),
       workouts: calculateWorkoutActivity(checkIns, plan.target, today).completed,
       workoutTarget: plan.target,
     },
     weight: weightOf(checkIns, today),
-    review: reviewOf(weekly, reviewedIds, start, today),
+    review: reviewOf(weekly, reviewedIds, start, today, current),
     pkg: packageOf(client, today),
     isNew: joinedDaysAgo !== null && joinedDaysAgo <= NEW_DAYS,
     hasPlan: plan.own || parsePointer(client.active_meal_plan) !== null,
@@ -304,7 +345,7 @@ export function lastCheckInLabel(entry: RosterEntry): string {
   return days === 1 ? 'Yesterday' : `${days} days ago`;
 }
 
-export const VIEWS = ['all', 'attention', 'watch', 'to_review', 'silent', 'ending', 'new'] as const;
+export const VIEWS = ['all', 'attention', 'watch', 'to_review', 'silent', 'ending', 'new', 'not_started', 'finished'] as const;
 
 const IN_VIEW: Record<typeof VIEWS[number], (e: RosterEntry) => boolean> = {
   all: () => true,
@@ -314,6 +355,8 @@ const IN_VIEW: Record<typeof VIEWS[number], (e: RosterEntry) => boolean> = {
   silent: (e) => e.silent,
   ending: (e) => e.pkg.endingSoon,
   new: (e) => e.isNew,
+  not_started: (e) => e.stage === 'not_started',
+  finished: (e) => e.stage === 'finished',
 };
 
 export function filterView(entries: RosterEntry[], view: typeof VIEWS[number]): RosterEntry[] {
@@ -325,12 +368,13 @@ export function rosterCounts(entries: RosterEntry[]) {
   return {
     all: count('all'), attention: count('attention'), watch: count('watch'), toReview: count('to_review'),
     silent: count('silent'), ending: count('ending'), isNew: count('new'),
+    current: entries.filter((e) => e.stage === 'current').length, notStarted: count('not_started'), finished: count('finished'),
   };
 }
 
 export function needsYou(entries: RosterEntry[]): RosterEntry[] {
   return entries
-    .filter((e) => e.status !== 'on_track' || e.review.state === 'to_review' || e.pkg.toRenew)
+    .filter((e) => e.status === 'attention' || e.status === 'watch' || e.review.state === 'to_review' || e.pkg.toRenew)
     .sort((a, b) => b.score - a.score || a.name.localeCompare(b.name));
 }
 
@@ -347,7 +391,7 @@ export function greeting(now: Date, firstName: string): string {
   return `Good ${part}, ${firstName}`;
 }
 
-/** The Today page's "This week", over the whole roster. null where there is nothing to average. */
+/** The Today page's "This week", over the clients it is given: the current ones. null where there is nothing to average. */
 export function rosterWeek(inputs: RosterInput[]): {
   clients: number; checkedInToday: number; workouts: number; workoutTarget: number;
   nutrition: number | null; consistency: number | null;
