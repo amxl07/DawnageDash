@@ -5,7 +5,8 @@
 import { expect, test, type Page } from '@playwright/test';
 import { mealNutrients, roundNutrients } from '../../client/src/lib/nutrition/compute';
 import type { MealItem } from '../../client/src/lib/nutrition/types';
-import { ASHA_ID, PRIYA_ID } from './fixtures';
+import { ASHA_ID, COACH_ID, FINISHED, PRIYA_ID, authSession, type Row } from './fixtures';
+import { FAKE_SUPABASE } from './fake-supabase';
 import { RPC, addField, addFood, amount, coachPage, day, meal, open, row, status } from './meal-page';
 
 const coach = coachPage();
@@ -15,10 +16,12 @@ const question = (page: Page) => page.getByRole('dialog', { name: 'Check before 
 const toCheck = (page: Page) => page.getByRole('region', { name: 'To check' });
 const published = () => coach.writes.filter((w) => w.table.includes('save_meal_plan')).length;
 const plain = (name: string, extra: object = {}) => ({ id: `f-${name}`, name, serving_size: 100, serving_unit: 'g', calories: 146, protein: 4, carbs: 30, fats: 1, verified: false, diet_tag: 'veg', aliases: [], portions: [], coach_id: null, hidden: false, ...extra });
+/** The tables are shared with the tests that run after this one: a new list, never a change in the old one. */
+const addToList = (...foods: Row[]) => { coach.tables.food_items = [...coach.tables.food_items, ...foods]; };
 const mark = 'Check the amount';
 
 test('"2 uttapam" adds the usual amount, never 2 g, and says why', async ({ page }) => {
-  coach.tables.food_items.push(plain('Uttapam'));
+  addToList(plain('Uttapam'));
   await openPlan(page);
   await addField(page, 'Breakfast').fill('2 uttapam');
   const first = meal(page, 'breakfast').getByRole('option').first();
@@ -111,8 +114,7 @@ test('a retry after a failure does not ask again', async ({ page }) => {
 });
 
 test('a food against an allergy, and a day far from its target, are asked about too', async ({ page }) => {
-  const priya = coach.tables.users.find((u) => u.id === PRIYA_ID)!;
-  priya.profile_data = { ...(priya.profile_data as object), allergies: 'Peanuts' };
+  coach.tables.users = coach.tables.users.map((u) => (u.id === PRIYA_ID ? { ...u, profile_data: { ...(u.profile_data as object), allergies: 'Peanuts' } } : u));
   await openPlan(page);
   await addFood(page, 'Evening snack', 'peanut butter 300 g');
   await publish(page).click();
@@ -148,7 +150,7 @@ test('targets nobody can mean are said while they are typed, and can still be sa
 });
 
 test("a food whose values don't add up says so in the search and in the plan", async ({ page }) => {
-  coach.tables.food_items.push(plain('Rava upma', { calories: 130, carbs: 164 }), plain('Rava kesari'));
+  addToList(plain('Rava upma', { calories: 130, carbs: 164 }), plain('Rava kesari'));
   await openPlan(page);
   await addField(page, 'Breakfast').fill('rava');
   const options = meal(page, 'breakfast').getByRole('option');
@@ -160,7 +162,7 @@ test("a food whose values don't add up says so in the search and in the plan", a
 });
 
 test('scaling and replacing show an amount that would be wrong', async ({ page }) => {
-  coach.tables.food_items.push(plain('Cucumber', { calories: 15, protein: 0.7, carbs: 3, fats: 0.1 }));
+  addToList(plain('Cucumber', { calories: 15, protein: 0.7, carbs: 3, fats: 0.1 }));
   await openPlan(page);
   await row(page, 'Rice, raw').getByRole('button', { name: 'More options for Rice, raw' }).click();
   await page.getByRole('menuitem', { name: /Replace/ }).click();
@@ -197,7 +199,7 @@ test('a custom food that the list already has is pointed out', async ({ page }) 
 });
 
 test('on a phone the note under the amount stays inside the screen', async ({ page }) => {
-  coach.tables.food_items.push(plain('Uttapam'));
+  addToList(plain('Uttapam'));
   await page.setViewportSize({ width: 375, height: 740 });
   await openPlan(page);
   await addFood(page, 'Breakfast', '2 uttapam');
@@ -217,14 +219,25 @@ test('a written meal is checked as well', async ({ page }) => {
   await expect(toCheck(page)).toContainText('The target is 7,500 kcal, which is very high for a whole day.');
 });
 
+/** Gives a client Priya's published plan with 2 g of rice in it. */
+function giveWrongPlan(id: string) {
+  const { users, meal_plans } = coach.tables;
+  const rows = meal_plans.filter((r) => r.user_id === PRIYA_ID).map((r) => {
+    if (r.meal_type !== 'Lunch') return { ...r, id: `${r.id}-${id}`, user_id: id };
+    const items = (r.items as MealItem[]).map((i) => (i.food_name === 'Rice, raw' ? { ...i, quantity: 2 } : i));
+    return { ...r, id: `${r.id}-${id}`, user_id: id, items, ...roundNutrients(mealNutrients({ key: 'lunch', title: '', items })) };
+  });
+  coach.tables.meal_plans = [...meal_plans.filter((r) => r.user_id !== id), ...rows];
+  const plan = users.find((u) => u.id === PRIYA_ID)!.active_meal_plan;
+  coach.tables.users = users.map((u) => (u.id === id ? { ...u, active_meal_plan: plan } : u));
+}
+
 test("the templates page lists clients' plans that already have such an amount", async ({ page }) => {
   await page.goto('/coach/templates');
   await page.getByRole('tab', { name: 'Meal Plan' }).click();
   await expect(page.getByRole('button', { name: /New template/ }).first()).toBeVisible();
   await expect(page.getByText(/Client plans to check/)).toHaveCount(0);
-  const lunch = coach.tables.meal_plans.find((r) => r.user_id === PRIYA_ID && r.meal_type === 'Lunch')!;
-  const items = (lunch.items as MealItem[]).map((i) => (i.food_name === 'Rice, raw' ? { ...i, quantity: 2 } : i));
-  Object.assign(lunch, { items }, roundNutrients(mealNutrients({ key: 'lunch', title: '', items })));
+  giveWrongPlan(PRIYA_ID);
   await page.reload();
   await page.getByRole('tab', { name: 'Meal Plan' }).click();
   const list = page.getByRole('region', { name: 'Client plans to check (1)' });
@@ -242,3 +255,20 @@ test('and says so when it could not look', async ({ page }) => {
   await page.getByRole('button', { name: 'Retry' }).click();
   await expect(page.getByRole('alert')).toHaveCount(0);
 });
+
+for (const [who, viewed, names] of [['every coach’s clients', null, ['Priya Nair', 'Tara Bose']], ['the clients of the coach they are viewing', COACH_ID, ['Priya Nair']]] as const) {
+  test(`an admin sees ${who} there, and no completed client`, async ({ page }) => {
+    coach.tables.users = [...coach.tables.users, ...FINISHED];
+    const idOf = (name: string) => coach.tables.users.find((u) => u.full_name === name)!.id as string;
+    [PRIYA_ID, idOf('Tara Bose'), idOf('Imran Sheikh')].forEach(giveWrongPlan);      // Riya's, another coach's, and one without a coach
+    const session = JSON.stringify(authSession('admin'));
+    await page.addInitScript(([token, id]) => {
+      localStorage.setItem('sb-preview-auth-token', token!);
+      if (id) sessionStorage.setItem('dawnage_viewed_coach_id', id);
+    }, [session, viewed]);
+    await page.route(`${FAKE_SUPABASE}/auth/v1/user`, (route) => route.fulfill({ status: 200, contentType: 'application/json', headers: { 'access-control-allow-origin': '*' }, body: JSON.stringify(authSession('admin').user) }));
+    await page.goto(viewed ? '/coach/templates' : '/admin/templates');
+    await page.getByRole('tab', { name: 'Meal Plan' }).click();
+    await expect(page.getByRole('region', { name: `Client plans to check (${names.length})` }).getByRole('link')).toHaveText([...names]);
+  });
+}
