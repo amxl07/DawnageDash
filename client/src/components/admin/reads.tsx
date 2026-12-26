@@ -19,6 +19,12 @@ export function readState(reads: Read[]) {
   };
 }
 
+/**
+ * The app keeps what it read for good, and these pages say who needs attention now: every visit reads it again, and so does
+ * coming back to the tab, at most once a minute. What was read before stays on the page until the answer.
+ */
+export const FRESH = { staleTime: 60_000, refetchOnMount: "always", refetchOnWindowFocus: true } as const;
+
 /** A number or word still being read. */
 export function Pending({ className }: { className?: string }) {
   return <span role="status" aria-label="Loading" className={cn("inline-block h-4 w-10 animate-pulse rounded-md bg-secondary align-middle", className)} />;

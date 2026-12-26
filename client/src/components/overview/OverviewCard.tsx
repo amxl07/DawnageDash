@@ -56,7 +56,7 @@ export function PartError({ what, onRetry }: { what: string; onRetry: () => void
   return (
     <div role="alert" className="flex flex-wrap items-center gap-x-3 gap-y-1 text-sm">
       <span className="text-danger">Couldn't load {what}</span>
-      <Button type="button" size="sm" variant="secondary" onClick={onRetry}>Retry</Button>
+      <Button type="button" size="sm" variant="secondary" className="min-h-11 sm:min-h-9" onClick={onRetry}>Retry</Button>
     </div>
   );
 }

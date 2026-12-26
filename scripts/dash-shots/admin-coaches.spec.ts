@@ -1,7 +1,8 @@
 /** The admin's Coaches page: the writes that give people rights, its numbers, sorting, and what fails or has not arrived. */
 import { expect, test, type Page, type Route } from '@playwright/test';
+import { EMPTY_CLIENT } from '../fixtures/roster';
 import { fakeSupabase, type FakeWrite } from './fake-supabase';
-import { COACH_ID, FINISHED, NOW, authSession, type Row } from './fixtures';
+import { COACH_ID, FINISHED, NOT_CURRENT, NOW, authSession, type Row } from './fixtures';
 import { pageErrors } from './page-errors';
 
 const PATH = '/admin/coaches';
@@ -117,6 +118,31 @@ for (const [how, open] of [
   });
 }
 
+/** Signed up 200 days ago, and nobody has coached them yet: only the day they are taken on makes them a current client. */
+const LATE_CLAIM: Row = { ...EMPTY_CLIENT, id: 'late-claim', coach_id: null, full_name: 'Farhan Qadri', email: 'farhan.qadri@example.invalid', created_at: '2026-06-02T09:00:00+05:30' };
+
+test('a claim is known on the admin pages at once', async ({ page }) => {
+  tables.users = [...tables.users, LATE_CLAIM];
+  const asked: string[] = [];
+  page.on('request', (r) => { if (r.method() === 'GET' && r.url().includes('/rest/v1/coach_client_history')) asked.push(r.url()); });
+  await page.goto(PATH);
+  await expect(row(page, 'Riya Menon').getByRole('cell').first()).toContainText('8 current');
+  await row(page, 'Riya Menon').getByRole('button', { name: 'View as coach Riya Menon' }).click();
+  await page.getByRole('navigation', { name: 'Main' }).getByRole('link', { name: /^Clients/ }).click();
+  await main(page).getByRole('link', { name: /^Claim clients/ }).click();
+  await main(page).getByRole('button', { name: 'Claim Farhan Qadri' }).click();
+  await page.getByRole('dialog').getByRole('button', { name: 'Confirm & Claim' }).click();
+  await expect(page.getByRole('dialog')).toHaveCount(0);
+  expect(writes.map((w) => w.table)).toEqual(['users', 'coach_client_history']);
+  // The coach's own pages read the rows of one coach; the admin's read them all.
+  const ofEveryone = () => asked.filter((url) => !url.includes('coach_id=eq.')).length;
+  const before = ofEveryone();
+  await page.getByRole('button', { name: 'Back to admin' }).click();
+  await expect(page).toHaveURL(new RegExp(`${PATH}$`));
+  await expect(row(page, 'Riya Menon').getByRole('cell').first()).toContainText('9 current');
+  await expect.poll(() => ofEveryone() - before).toBe(1);
+});
+
 test('sorting from the headers, and search', async ({ page }) => {
   await page.goto(PATH);
   await expect(names(page)).toHaveText('Riya Menon');
@@ -154,6 +180,140 @@ test('a coach without clients or history has “–”, not 0', async ({ page })
   await expect(cells.nth(2)).toHaveText('–No history yet');
   await expect(cells.nth(3)).toHaveText('–');
   await expect(value(page, 'Compliance')).toHaveText('72%Fair');
+});
+
+const addNotCurrent = () => { tables.users = [...tables.users, ...NOT_CURRENT]; };
+const LINE = 'Compliance and attention are about current clients: in a program now, new to their coach, or heard from in the last 14 days.';
+
+test('clients who aren’t current change nothing but the number of clients', async ({ page }) => {
+  addNotCurrent();
+  await page.goto(PATH);
+  for (const [label, number] of NUMBERS) await expect(value(page, label)).toHaveText(label === 'Clients' ? '16' : number);
+  await expect(row(page, 'Riya Menon').getByRole('cell').first()).toHaveText(/^108 current/);
+  await expect(row(page, 'Riya Menon')).toContainText('3 clients');
+  await expect(row(page, 'Dev Patel').getByRole('cell').first()).toHaveText(/^33 current/);
+  await expect(main(page).getByRole('group', { name: 'Compliance', exact: true })).toContainText('Average by coach, current clients, last 30 days');
+  await expect(main(page).getByRole('group', { name: 'Needs attention', exact: true })).toContainText('Current clients with high attention');
+  await expect(main(page)).toContainText(LINE);
+  await expect(main(page)).toContainText('Compliance is of current clients, over 30 days. Retention is the clients kept of those ever assigned.');
+  await expect(main(page)).toContainText('Coaches with current clients, by their average');
+});
+
+test('the admin’s number is the coach’s own', async ({ page }) => {
+  addNotCurrent();
+  await page.goto(PATH);
+  const said = row(page, 'Riya Menon').getByRole('cell').nth(5);
+  await expect(said).toHaveText(/^\d+ clients?/);
+  const number = parseInt((await said.textContent())!, 10);
+  await row(page, 'Riya Menon').getByRole('button', { name: 'View as coach Riya Menon' }).click();
+  await expect(page).toHaveURL(/\/coach\/today$/);
+  await expect(main(page).getByRole('link', { name: /^Needs attention/ })).toHaveText(new RegExp(`^Needs attention${number}\\D`));
+});
+
+/** Imran Sheikh, who had finished, trains again: from now on he is current, and needs attention. */
+const imranTrains = () => { tables.workout_logs = [...tables.workout_logs, { ...tables.workout_logs[0], id: 'again', user_id: NOT_CURRENT[0].id, date: '2026-12-19' }]; };
+
+/** The tables read from now on. */
+const readsOf = (page: Page) => {
+  const read = new Set<string>();
+  page.on('request', (request) => {
+    const table = new URL(request.url()).pathname.match(/\/rest\/v1\/(\w+)$/)?.[1];
+    if (table && request.method() === 'GET') read.add(table);
+  });
+  return read;
+};
+
+test('what came in since is there on the way back from the coach’s Today, and both say the same', async ({ page }) => {
+  addNotCurrent();
+  await page.goto(PATH);
+  const said = row(page, 'Riya Menon').getByRole('cell').nth(5);
+  await expect(said).toHaveText(/^3 clients/);
+  imranTrains();
+  await row(page, 'Riya Menon').getByRole('button', { name: 'View as coach Riya Menon' }).click();
+  await expect(main(page).getByRole('link', { name: /^Needs attention/ })).toHaveText(/^Needs attention4\D/);
+  await page.goBack();
+  await expect(said).toHaveText(/^4 clients/);
+});
+
+test('coming back to the tab reads everything the numbers rest on again, at most once a minute', async ({ page }) => {
+  addNotCurrent();
+  await page.goto(PATH);
+  const said = row(page, 'Riya Menon').getByRole('cell').nth(5);
+  await expect(said).toHaveText(/^3 clients/);
+  await page.waitForLoadState('networkidle');
+  imranTrains();
+  tables.users = [...tables.users, { id: 'new', role: 'coach', coach_id: null, full_name: 'Omar Sheikh', email: 'omar.sheikh@example.invalid' }];
+  const read = readsOf(page);
+  const comeBack = () => page.evaluate(() => window.dispatchEvent(new Event('visibilitychange')));
+  await comeBack();
+  await page.waitForTimeout(300);
+  expect([...read]).toEqual([]);
+  await page.clock.setFixedTime(new Date(NOW.getTime() + 2 * 60_000));
+  await comeBack();
+  await expect(said).toHaveText(/^4 clients/);
+  await expect(value(page, 'Coaches')).toHaveText('4');
+  await expect.poll(() => [...read].sort()).toEqual(['body_measurements', 'coach_client_history', 'daily_check_ins', 'users', 'weekly_check_ins', 'weekly_progress_photos', 'workout_logs']);
+});
+
+test('past midnight everything the attention rests on is read again, not only who is current', async ({ page }) => {
+  await page.goto(PATH);
+  await expect(row(page, 'Riya Menon').getByRole('cell').nth(5)).toHaveText(/^\d+ clients/);
+  await page.waitForLoadState('networkidle');
+  const read = readsOf(page);
+  await page.clock.setFixedTime(new Date('2026-12-19T20:00:00Z'));   // 20 December, 1:30 in India
+  await page.evaluate(() => document.dispatchEvent(new Event('visibilitychange')));
+  await expect.poll(() => [...read].sort()).toEqual(['body_measurements', 'daily_check_ins', 'weekly_check_ins', 'weekly_progress_photos', 'workout_logs']);
+});
+
+test('a coach without current clients', async ({ page }) => {
+  tables.users = [...tables.users, { id: 'new', role: 'coach', coach_id: null, full_name: 'Omar Sheikh', email: 'omar.sheikh@example.invalid' }, { ...NOT_CURRENT[0], coach_id: 'new' }];
+  await page.goto(PATH);
+  const cells = row(page, 'Omar Sheikh').getByRole('cell');
+  await expect(cells.first()).toHaveText('10 currentElite 1');
+  await expect(cells.nth(1)).toHaveText('–No current clients');
+  await expect(cells.nth(5)).toHaveText('–No current clients');
+  await expect(row(page, 'Omar Sheikh')).not.toContainText(/0%|All good|Low/);
+  for (const [label, number] of NUMBERS) {
+    if (label !== 'Coaches' && label !== 'Clients' && label !== 'Retention') await expect(value(page, label)).toHaveText(number);
+  }
+  await expect(main(page).getByRole('region', { name: 'Attention levels' }).getByRole('listitem')).toHaveText(['Low (good) 2 · 67%', 'Medium 1 · 33%']);
+  await expect(main(page).getByRole('img', { name: /^Compliance and retention by coach/ })).toHaveAccessibleName(/Omar Sheikh\. Compliance: –, Retention: –$/);
+  // From high to low those without a number are last, whatever the order they were read in.
+  for (const column of ['Compliance', 'Score']) {
+    await table(page).getByRole('button', { name: column, exact: true }).click();
+    expect((await order(page)).at(-1), column).toBe('Omar Sheikh');
+  }
+});
+
+test('nobody has a current client: “–” with the reason, not 0', async ({ page }) => {
+  tables.users = [...tables.users.filter((u) => u.role !== 'client'), ...NOT_CURRENT];
+  await page.goto(PATH);
+  await expect(value(page, 'Compliance')).toHaveText('–');
+  await expect(main(page).getByRole('group', { name: 'Compliance', exact: true })).toContainText('No current clients');
+  await expect(value(page, 'Needs attention')).toHaveText('0');
+  await expect(main(page).getByRole('region', { name: 'Attention levels' })).toContainText('No current clients');
+});
+
+test('workouts that can’t be read: nobody is called finished, compliance and attention are “–”, the rest stands, and Retry brings them', async ({ page }) => {
+  const mend = await failing(page, /\/rest\/v1\/workout_logs/);
+  await page.goto(PATH);
+  for (const label of ['Compliance', 'Needs attention']) {
+    await expect(value(page, label)).toContainText('–');
+    await expect(value(page, label)).not.toContainText(/\d/);
+    await expect(value(page, label).getByRole('button', { name: /^Retry/ })).toBeVisible();
+  }
+  for (const [label, number] of NUMBERS) if (['Retention', 'Satisfaction', 'Workout rate'].includes(label)) await expect(value(page, label)).toHaveText(number);
+  const cells = row(page, 'Riya Menon').getByRole('cell');
+  await expect(cells.first()).toHaveText(/^8Elite/);
+  await expect(cells.nth(1)).toHaveText('–');
+  await expect(cells.nth(5)).toHaveText('–');
+  await expect(main(page)).not.toContainText(/\d current|No current clients/);
+  await expect(main(page)).toContainText('Couldn\'t load some of the coaches’ numbers');
+  await mend();
+  await main(page).getByRole('button', { name: 'Retry the coaches’ numbers' }).click();
+  await expectNumbers(page);
+  await expect(cells.first()).toHaveText(/^88 current/);
+  await expect(main(page)).not.toContainText('Couldn\'t load');
 });
 
 test('no history at all: retention is “–” with the reason', async ({ page }) => {
@@ -207,7 +367,9 @@ test('history that alone can’t be read: retention is “–”, the rest stand
   await page.goto(PATH);
   await expect(value(page, 'Retention')).toContainText('–');
   await expect(value(page, 'Retention')).not.toContainText(/\d/);
-  await expect(value(page, 'Compliance')).toHaveText('72%Fair');
+  // Who is current is only known with the history.
+  await expect(value(page, 'Compliance')).toContainText('–');
+  await expect(value(page, 'Compliance')).not.toContainText(/\d/);
   await expect(value(page, 'Satisfaction')).toHaveText('90%Good');
   await expect(row(page, 'Riya Menon').getByRole('cell').nth(2)).toHaveText('–');
   await mend();
@@ -222,7 +384,9 @@ test('weekly reviews that alone can’t be read: satisfaction is “–”, the 
   await expect(value(page, 'Satisfaction')).toContainText('–');
   await expect(value(page, 'Satisfaction')).not.toContainText(/\d/);
   await expect(value(page, 'Retention')).toHaveText('100%Good');
-  await expect(value(page, 'Compliance')).toHaveText('72%Fair');
+  // Who is current is only known with the weekly check-ins.
+  await expect(value(page, 'Compliance')).toContainText('–');
+  await expect(value(page, 'Compliance')).not.toContainText(/\d/);
   await mend();
   await main(page).getByRole('button', { name: 'Retry the coaches’ numbers' }).click();
   await expectNumbers(page);

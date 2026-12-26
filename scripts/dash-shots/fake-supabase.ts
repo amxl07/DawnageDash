@@ -207,7 +207,7 @@ export async function fakeSupabase(page: Page, role: 'coach' | 'admin' | 'client
           const over = (request.headers().prefer ?? '').includes('resolution=merge-duplicates') ? url.searchParams.get('on_conflict') ?? 'id' : null;
           const there = (row: Row) => (over && row[over] != null ? all.find((r) => r[over] === row[over]) : undefined);
           echoed = sent.map((row, n) => ({
-            ...(there(row) ?? { id: `00000000-0000-4000-9000-${String(writes.length * 100 + n).padStart(12, '0')}`, hidden: false }),
+            ...(there(row) ?? { id: `00000000-0000-4000-9000-${String(writes.length * 100 + n).padStart(12, '0')}`, hidden: false, ...(table === 'coach_client_history' ? { created_at: now } : {}) }),
             ...Object.fromEntries(Object.entries(row).map(([column, value]) => [column, value === 'now' && column.endsWith('_at') ? now : value])),
           }));
           tables[table] = [...all.filter((row) => !over || !echoed.some((r) => r[over] === row[over])), ...echoed];

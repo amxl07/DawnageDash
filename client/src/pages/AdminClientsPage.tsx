@@ -4,8 +4,9 @@ import { useMemo, useState, useCallback, type ReactNode } from "react";
 import { format } from "date-fns";
 import { useLocation } from "wouter";
 import { useAuth } from "@/contexts/AuthContext";
-import { DASH, Rate, readState, whenRead, type Read } from "@/components/admin/reads";
+import { DASH, FRESH, Rate, readState, whenRead, type Read } from "@/components/admin/reads";
 import { CELL, HEAD, ROW, SearchBox, SortHead, SortSelect, TABLE_BOX, type Sorting } from "@/components/admin/table";
+import { STATUS } from "@/components/coach/status";
 import { isRowClick } from "@/components/coach/useRowClick";
 import { PageHeader } from "@/components/dash/PageHeader";
 import { StatusChip } from "@/components/dash/StatusChip";
@@ -18,15 +19,12 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
+import { useClientStandings } from "@/hooks/useClientStandings";
 import { useMediaQuery } from "@/hooks/useMediaQuery";
 import { useToday } from "@/hooks/useToday";
-import {
-  fetchAllCoaches,
-  fetchAllClients,
-  fetchCheckInsForClients,
-  groupByField,
-} from "@/lib/admin-utils";
 import { clientStatus, lastCheckInWords, packageWords, splitByCoach, withoutCoachWords } from "@/lib/admin-clients";
+import type { Standing } from "@/lib/admin-standings";
+import { fetchAllCoaches, fetchAllClients, groupByField } from "@/lib/admin-utils";
 import {
   calculateCompliance,
   mapLegacyPackage,
@@ -41,18 +39,20 @@ const SORTS: [SortField, string][] = [["name", "Client"], ["coach", "Coach"], ["
 
 interface ClientRow {
   client: any;
+  /** Of a client with a coach, once every read it rests on has arrived. */
+  standing: Standing | undefined;
   compliance: number;
   lastCheckIn: string | null;
   coachName: string | null;
   packageName: string;
 }
 
-interface Reads { coaches: Read; checkIns: Read }
+interface Reads { coaches: Read; checkIns: Read; standings: Read[] }
 
 /** Each fact of one client, the same in the table and on the cards. */
-function facts({ client, compliance, lastCheckIn, coachName }: ClientRow, reads: Reads, today: Date) {
+function facts({ client, standing, compliance, lastCheckIn, coachName }: ClientRow, reads: Reads, today: Date) {
   const status = () => {
-    const { tone, label } = clientStatus(client, lastCheckIn, today);
+    const { tone, label } = clientStatus(client, standing, today);
     return <StatusChip tone={tone} label={label} />;
   };
   return {
@@ -62,8 +62,8 @@ function facts({ client, compliance, lastCheckIn, coachName }: ClientRow, reads:
       ? <Rate percent={compliance} />
       : <span className="text-muted-foreground">No check-ins in 60 days</span>)),
     lastCheckIn: whenRead([reads.checkIns], () => lastCheckInWords(lastCheckIn)),
-    // Having no coach is known without the check-ins.
-    status: client.coach_id ? whenRead([reads.checkIns], status) : status(),
+    // Having no coach is known without what they sent.
+    status: client.coach_id ? whenRead(reads.standings, status) : status(),
   };
 }
 
@@ -176,6 +176,7 @@ export default function AdminClientsPage() {
   const [search, setSearch] = useState("");
   const [filterCoach, setFilterCoach] = useState<string>("all");
   const [filterPackage, setFilterPackage] = useState<string>("all");
+  const [chosenStatus, setChosenStatus] = useState<string>("all");
   const [sortField, setSortField] = useState<SortField>("name");
   const [sortDirection, setSortDirection] = useState<SortDirection>("asc");
   const { setViewedCoachId } = useAuth();
@@ -191,11 +192,13 @@ export default function AdminClientsPage() {
   }, [setViewedCoachId, setLocation]);
 
   const coachesRead = useQuery({
+    ...FRESH,
     queryKey: ["admin-coaches"],
     queryFn: fetchAllCoaches,
   });
 
   const clientsRead = useQuery({
+    ...FRESH,
     queryKey: ["admin-all-clients"],
     queryFn: fetchAllClients,
   });
@@ -203,13 +206,10 @@ export default function AdminClientsPage() {
   const coaches = coachesRead.data;
   const clients = clientsRead.data;
 
-  const clientIds = useMemo(() => (clients || []).map((c: any) => c.id), [clients]);
-
-  const checkInsRead = useQuery({
-    queryKey: ["admin-all-checkins", clientIds],
-    queryFn: () => fetchCheckInsForClients(clientIds),
-    enabled: clientIds.length > 0,
-  });
+  const { standings, reads: standingReads, checkIns: checkInsRead } = useClientStandings(clients, today);
+  const standingsKnown = readState(standingReads).status === "ready";
+  // Until it is known who is current everyone is listed, and the filter says so.
+  const filterStatus = standingsKnown ? chosenStatus : "all";
 
   const checkInsByClient = useMemo(() => groupByField(checkInsRead.data || [], "user_id"), [checkInsRead.data]);
 
@@ -231,9 +231,9 @@ export default function AdminClientsPage() {
       const coachName = client.coach_id ? coachNameMap[client.coach_id] || "Unknown" : null;
       const packageName = mapLegacyPackage(client.package_type);
 
-      return { client, compliance, lastCheckIn, coachName, packageName };
+      return { client, standing: standings.get(client.id), compliance, lastCheckIn, coachName, packageName };
     });
-  }, [clients, checkInsByClient, coachNameMap]);
+  }, [clients, standings, checkInsByClient, coachNameMap]);
 
   const day = format(today, "yyyy-MM-dd");
 
@@ -252,9 +252,10 @@ export default function AdminClientsPage() {
       }
       if (!["all", "waiting", "completed"].includes(filterCoach) && row.client.coach_id !== filterCoach) return false;
       if (filterPackage !== "all" && row.packageName !== filterPackage) return false;
+      if (filterStatus !== "all" && row.standing?.stage !== filterStatus) return false;
       return true;
     });
-  }, [clientRows, day, search, filterCoach, filterPackage]);
+  }, [clientRows, day, search, filterCoach, filterPackage, filterStatus]);
 
   // Sort
   const sorted = useMemo(() => {
@@ -291,9 +292,11 @@ export default function AdminClientsPage() {
 
   const sorting: Sorting<SortField> = { field: sortField, direction: sortDirection, onSort: handleSort };
   const list = readState([clientsRead]);
-  const reads: Reads = { coaches: coachesRead, checkIns: checkInsRead };
+  const reads: Reads = { coaches: coachesRead, checkIns: checkInsRead, standings: standingReads };
   const failed = [
     { what: "check-ins", ...readState([checkInsRead]) },
+    // The check-ins have their own line.
+    { what: "the statuses", ...readState(standingReads.filter((read) => read !== checkInsRead)) },
     { what: "coach names", ...readState([coachesRead]) },
   ].filter((read) => read.status === "failed");
   const { waiting, finished, withCoach } = splitByCoach(sorted, day);
@@ -340,6 +343,17 @@ export default function AdminClientsPage() {
             <SelectItem value="beginner">Beginner</SelectItem>
           </SelectContent>
         </Select>
+        <Select value={filterStatus} onValueChange={setChosenStatus} disabled={!standingsKnown}>
+          <SelectTrigger aria-label="Status" className="rounded-full sm:w-44">
+            <SelectValue />
+          </SelectTrigger>
+          <SelectContent>
+            <SelectItem value="all">All statuses</SelectItem>
+            <SelectItem value="current">Current</SelectItem>
+            <SelectItem value="not_started">{STATUS.not_started.label}</SelectItem>
+            <SelectItem value="finished">{STATUS.finished.label}</SelectItem>
+          </SelectContent>
+        </Select>
       </div>
 
       {list.status === "failed" ? <CardError what="the clients" onRetry={list.retry} />
@@ -349,7 +363,7 @@ export default function AdminClientsPage() {
             {failed.map((read) => <ReadError key={read.what} what={read.what} onRetry={read.retry} />)}
             {sections.length === 0 ? (
               <p className={cn(CARD, "text-sm")}>
-                {search || filterCoach !== "all" || filterPackage !== "all" ? "No clients match your filters" : "No clients yet"}
+                {search || [filterCoach, filterPackage, filterStatus].some((filter) => filter !== "all") ? "No clients match your filters" : "No clients yet"}
               </p>
             ) : (
               <>

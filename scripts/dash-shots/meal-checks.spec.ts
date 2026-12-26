@@ -138,6 +138,8 @@ test('targets nobody can mean are said while they are typed, and can still be sa
   await page.getByRole('button', { name: 'Edit targets' }).click();
   const dialog = page.getByRole('dialog', { name: 'Daily targets' });
   const save = dialog.getByRole('button', { name: 'Save targets' });
+  // The dialog grows a little as it opens: where the button is counts once it stands still.
+  await dialog.evaluate((el) => Promise.all(el.getAnimations().map((a) => a.finished)));
   const at = await save.boundingBox();
   await dialog.getByLabel('Calories').fill('175');
   await expect(dialog.getByText('175 kcal is very low for a whole day.')).toBeVisible();

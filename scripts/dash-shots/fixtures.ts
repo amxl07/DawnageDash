@@ -125,6 +125,12 @@ export const FINISHED: Row[] = [
   { id: 'done-3', role: 'client', coach_id: null, full_name: 'Meenakshisundaram Venkataraghavan', email: 'meenakshisundaram.venkataraghavan@example.invalid', phone_number: null, avatar_url: null, created_at: '2026-06-10T09:00:00Z', package_type: 'beginner', package_start_date: '2026-06-12', package_duration: 6, profile_data: {}, active_workout_plan: null, active_meal_plan: null },
 ];
 
+/** Still on Riya's list and not coached now, for a test to add to the users: one finished in September, and one joined 100 days ago and never began. */
+export const NOT_CURRENT: Row[] = [
+  { ...FINISHED[0], coach_id: COACH_ID },
+  { id: 'never-began', role: 'client', coach_id: COACH_ID, full_name: 'Leela Varma', email: 'leela.varma@example.invalid', phone_number: null, avatar_url: null, created_at: stamp(100), package_type: 'beginner', package_start_date: null, package_duration: null, profile_data: {}, active_workout_plan: null, active_meal_plan: null },
+];
+
 // ---------------------------------------------------------------------------------------------------------
 // Per-client history
 // ---------------------------------------------------------------------------------------------------------
