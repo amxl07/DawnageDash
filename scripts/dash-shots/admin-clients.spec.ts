@@ -1,7 +1,7 @@
 /** The admin's Clients page: who has no coach, sorting and filters, opening a client, and what fails or has not arrived. */
 import { expect, test, type Page, type Route } from '@playwright/test';
 import { fakeSupabase, type FakeWrite } from './fake-supabase';
-import { ASHA_ID, COACH_ID, FINISHED, NOW, authSession, type Row } from './fixtures';
+import { ASHA_ID, COACH_ID, FINISHED, NOT_CURRENT, NOW, authSession, type Row } from './fixtures';
 import { pageErrors } from './page-errors';
 
 const PATH = '/admin/clients';
@@ -41,6 +41,14 @@ const addWaiting = () => {
 /** Two who finished the program and one who stopped early, all without a coach. */
 const addFinished = () => { tables.users = [...tables.users, ...FINISHED]; };
 
+/** Two on Riya's list who aren't coached now: Imran Sheikh finished, Leela Varma never began. */
+const addNotCurrent = () => { tables.users = [...tables.users, ...NOT_CURRENT]; };
+
+const choose = async (page: Page, filter: string, option: string) => {
+  await main(page).getByRole('combobox', { name: filter }).click();
+  await page.getByRole('option', { name: option, exact: true }).click();
+};
+
 test('clients without a coach come first, each with their facts in words', async ({ page }) => {
   addWaiting();
   await page.goto(PATH);
@@ -49,6 +57,7 @@ test('clients without a coach come first, each with their facts in words', async
   await expect(row(page, 'Waiting Client').getByRole('cell')).toHaveText(['–', 'No package', 'No check-ins in 60 days', 'None in 60 days', 'Unassigned', 'Open']);
   await expect(row(page, 'Asha Rao').getByRole('cell')).toHaveText(['Riya Menon', 'Elite', '93%Good', 'Sat 19 Dec', 'Active', 'Open']);
   tables.daily_check_ins = tables.daily_check_ins.filter((c) => String(c.date) < '2026-12-05' || c.user_id !== ASHA_ID);
+  for (const table of ['weekly_check_ins', 'workout_logs']) tables[table] = tables[table].filter((r) => r.user_id !== ASHA_ID);
   await page.reload();
   await expect(row(page, 'Asha Rao')).toContainText('Quiet for 14 days');
 });
@@ -79,20 +88,16 @@ test('sorting applies inside each section', async ({ page }) => {
 test('search and the two filters, each section only when it has rows', async ({ page }) => {
   addWaiting();
   await page.goto(PATH);
-  const choose = async (filter: string, option: string) => {
-    await main(page).getByRole('combobox', { name: filter }).click();
-    await page.getByRole('option', { name: option, exact: true }).click();
-  };
-  await choose('Coach', 'Dev Patel');
+  await choose(page, 'Coach', 'Dev Patel');
   await expect(main(page).getByRole('heading', { level: 2 })).toHaveText(['With a coach (3)']);
-  await choose('Coach', 'Waiting for a coach');
+  await choose(page, 'Coach', 'Waiting for a coach');
   await expect(main(page).getByRole('heading', { level: 2 })).toHaveText(['Waiting for a coach (1)']);
-  await choose('Coach', 'Completed');
+  await choose(page, 'Coach', 'Completed');
   await expect(main(page)).toContainText('No clients match your filters');
-  await choose('Coach', 'All coaches');
-  await choose('Package', 'Elite');
+  await choose(page, 'Coach', 'All coaches');
+  await choose(page, 'Package', 'Elite');
   await expect(main(page).getByRole('heading', { level: 2 })).toHaveText(['With a coach (5)']);
-  await choose('Package', 'All packages');
+  await choose(page, 'Package', 'All packages');
   await main(page).getByRole('searchbox', { name: 'Search by name or email' }).fill('asha.rao@');
   expect(await names(page)).toEqual(['Asha Rao']);
   await main(page).getByRole('searchbox').fill('nobody');
@@ -125,6 +130,85 @@ test('a client whose package ended stays with the coach they have', async ({ pag
   await expect(main(page)).not.toContainText(/waiting|completed/i);
 });
 
+test('who isn’t current says so', async ({ page }) => {
+  addNotCurrent();
+  await page.goto(PATH);
+  await expect(main(page).getByRole('heading', { level: 2 })).toHaveText(['With a coach (16)']);
+  await expect(row(page, 'Imran Sheikh').getByRole('cell').nth(4)).toHaveText('Finished');
+  await expect(row(page, 'Leela Varma').getByRole('cell').nth(4)).toHaveText('Not started');
+  await expect(row(page, 'Asha Rao').getByRole('cell').nth(4)).toHaveText('Active');
+});
+
+test('who trains without checking in is active, and not “quiet”', async ({ page }) => {
+  tables.daily_check_ins = tables.daily_check_ins.filter((c) => c.user_id !== ASHA_ID);
+  tables.weekly_check_ins = tables.weekly_check_ins.filter((c) => c.user_id !== ASHA_ID);
+  await page.goto(PATH);
+  await expect(row(page, 'Asha Rao').getByRole('cell')).toHaveText(['Riya Menon', 'Elite', 'No check-ins in 60 days', 'None in 60 days', 'Active', 'Open']);
+});
+
+test('the filter by status, which works together with the others', async ({ page }) => {
+  addNotCurrent();
+  addWaiting();
+  tables.users = [...tables.users, { ...FINISHED[1] }];
+  await page.goto(PATH);
+  const headings = main(page).getByRole('heading', { level: 2 });
+  await expect(headings).toHaveText(['Waiting for a coach (1)', 'With a coach (16)', 'Completed (1)']);
+  await main(page).getByRole('combobox', { name: 'Status' }).click();
+  await expect(page.getByRole('option')).toHaveText(['All statuses', 'Current', 'Not started', 'Finished']);
+  await page.getByRole('option', { name: 'Finished' }).click();
+  await expect(headings).toHaveText(['With a coach (1)']);
+  expect(await names(page)).toEqual(['Imran Sheikh']);
+  await choose(page, 'Status', 'Not started');
+  expect(await names(page)).toEqual(['Leela Varma']);
+  await choose(page, 'Status', 'Current');
+  await expect(headings).toHaveText(['With a coach (14)']);
+  await choose(page, 'Coach', 'Dev Patel');
+  await expect(headings).toHaveText(['With a coach (3)']);
+  await choose(page, 'Coach', 'Waiting for a coach');
+  await expect(main(page)).toContainText('No clients match your filters');
+  await choose(page, 'Status', 'All statuses');
+  await expect(headings).toHaveText(['Waiting for a coach (1)']);
+});
+
+test('workouts that can’t be read: no status with a coach, the rest stands, and Retry brings them', async ({ page }) => {
+  addNotCurrent();
+  addWaiting();
+  const mend = await failing(page, /\/rest\/v1\/workout_logs/);
+  await page.goto(PATH);
+  await expect(main(page)).toContainText('Couldn\'t load the statuses');
+  await expect(main(page)).not.toContainText('Couldn\'t load check-ins');
+  await expect(row(page, 'Asha Rao').getByRole('cell')).toHaveText(['Riya Menon', 'Elite', '93%Good', 'Sat 19 Dec', '–', 'Open']);
+  await expect(row(page, 'Imran Sheikh').getByRole('cell').nth(4)).toHaveText('–');
+  await expect(row(page, 'Waiting Client')).toContainText('Unassigned');
+  await expect(table(page)).not.toContainText(/Active|Quiet|Finished|Not started|No check-ins yet/);
+  await expect(main(page).getByRole('combobox', { name: 'Status' })).toBeDisabled();
+  await mend();
+  await main(page).getByRole('button', { name: 'Retry the statuses' }).click();
+  await expect(row(page, 'Asha Rao')).toContainText('Active');
+  await expect(row(page, 'Imran Sheikh')).toContainText('Finished');
+  await expect(main(page).getByRole('combobox', { name: 'Status' })).toBeEnabled();
+  await expect(main(page)).not.toContainText('Couldn\'t load');
+});
+
+test('a new day reads who is current again: until then everyone is listed, and the choice comes back', async ({ page }) => {
+  addNotCurrent();
+  await page.goto(PATH);
+  await choose(page, 'Status', 'Finished');
+  await expect(main(page).getByRole('heading', { level: 2 })).toHaveText(['With a coach (1)']);
+  let release = () => {};
+  const held = new Promise<void>((resolve) => { release = resolve; });
+  await page.route((url) => url.pathname.endsWith('/workout_logs'), async (route) => { await held; await route.fallback(); });
+  await page.clock.setFixedTime(new Date('2026-12-19T20:00:00Z'));   // 20 December, 1:30 in India
+  await page.evaluate(() => document.dispatchEvent(new Event('visibilitychange')));
+  const status = main(page).getByRole('combobox', { name: 'Status' });
+  await expect(status).toBeDisabled();
+  await expect(status).toHaveText('All statuses');
+  await expect(main(page).getByRole('heading', { level: 2 })).toHaveText(['With a coach (16)']);
+  release();
+  await expect(status).toHaveText('Finished');
+  await expect(main(page).getByRole('heading', { level: 2 })).toHaveText(['With a coach (1)']);
+});
+
 for (const [how, open] of [
   ['the Open button, by keyboard', (page: Page) => main(page).getByRole('button', { name: 'Open Asha Rao' }).press('Enter')],
   ['the row', (page: Page) => row(page, 'Asha Rao').getByRole('cell').first().click()],
@@ -149,6 +233,7 @@ test('check-ins that can’t be read are not 0 % or “quiet”, and come back w
   const mend = await failing(page, /\/rest\/v1\/daily_check_ins/);
   await page.goto(PATH);
   await expect(main(page)).toContainText('Couldn\'t load check-ins');
+  await expect(main(page)).not.toContainText('Couldn\'t load the statuses');
   await expect(row(page, 'Asha Rao').getByRole('cell')).toHaveText(['Riya Menon', 'Elite', '–', '–', '–', 'Open']);
   await expect(main(page)).not.toContainText(/0%|Quiet|No check-ins|None in/);
   await mend();
@@ -190,9 +275,11 @@ test('check-ins still being read show no status and no 0 %', async ({ page }) =>
 test('every table fits its box at 1024', async ({ page }) => {
   addWaiting();
   addFinished();
+  tables.users = [...tables.users, NOT_CURRENT[1]];
   await page.setViewportSize({ width: 1024, height: 768 });
   await page.goto(PATH);
   await expect(row(page, 'Asha Rao')).toContainText('Active');
+  await expect(row(page, 'Leela Varma')).toContainText('Not started');
   for (const name of ['Waiting for a coach', 'With a coach', 'Completed']) {
     expect(await table(page, name).evaluate((t) => t.parentElement!.scrollWidth - t.parentElement!.clientWidth)).toBe(0);
   }
@@ -200,6 +287,7 @@ test('every table fits its box at 1024', async ({ page }) => {
 
 test('a phone: cards with the package, last check-in and status, sorting, nothing scrolls sideways', async ({ page }) => {
   addWaiting();
+  addNotCurrent();
   await page.setViewportSize({ width: 390, height: 844 });
   await page.goto(PATH);
   const asha = main(page).getByRole('article', { name: 'Asha Rao' });
@@ -207,7 +295,7 @@ test('a phone: cards with the package, last check-in and status, sorting, nothin
   await expect(main(page).getByRole('article').first()).toHaveAttribute('aria-label', 'Waiting Client');
   await main(page).getByRole('button', { name: 'Ascending order. Turn it round' }).click();
   await expect(main(page).getByRole('article').nth(1)).toHaveAttribute('aria-label', 'Zoya Ansari');
-  for (const control of [main(page).getByRole('searchbox'), main(page).getByRole('combobox', { name: 'Coach' }), main(page).getByRole('combobox', { name: 'Package' }), asha.getByRole('button', { name: 'Open Asha Rao' })]) {
+  for (const control of [main(page).getByRole('searchbox'), main(page).getByRole('combobox', { name: 'Coach' }), main(page).getByRole('combobox', { name: 'Package' }), main(page).getByRole('combobox', { name: 'Status' }), asha.getByRole('button', { name: 'Open Asha Rao' })]) {
     expect((await control.boundingBox())!.height).toBeGreaterThanOrEqual(44);
   }
   expect(await page.evaluate(() => document.querySelector('main')!.scrollWidth - document.querySelector('main')!.clientWidth)).toBe(0);
