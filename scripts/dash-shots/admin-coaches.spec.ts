@@ -1,5 +1,6 @@
 /** The admin's Coaches page: the writes that give people rights, its numbers, sorting, and what fails or has not arrived. */
 import { expect, test, type Page, type Route } from '@playwright/test';
+import { EMPTY_CLIENT } from '../fixtures/roster';
 import { fakeSupabase, type FakeWrite } from './fake-supabase';
 import { COACH_ID, FINISHED, NOW, authSession, type Row } from './fixtures';
 import { pageErrors } from './page-errors';
@@ -116,6 +117,30 @@ for (const [how, open] of [
     expect(writes).toEqual([]);
   });
 }
+
+/** Signed up 200 days ago, and nobody has coached them yet: only the day they are taken on makes them a current client. */
+const LATE_CLAIM: Row = { ...EMPTY_CLIENT, id: 'late-claim', coach_id: null, full_name: 'Farhan Qadri', email: 'farhan.qadri@example.invalid', created_at: '2026-06-02T09:00:00+05:30' };
+
+test('a claim is known on the admin pages at once', async ({ page }) => {
+  tables.users = [...tables.users, LATE_CLAIM];
+  const asked: string[] = [];
+  page.on('request', (r) => { if (r.method() === 'GET' && r.url().includes('/rest/v1/coach_client_history')) asked.push(r.url()); });
+  await page.goto(PATH);
+  await row(page, 'Riya Menon').getByRole('button', { name: 'View as coach Riya Menon' }).click();
+  await page.getByRole('navigation', { name: 'Main' }).getByRole('link', { name: /^Clients/ }).click();
+  await main(page).getByRole('link', { name: /^Claim clients/ }).click();
+  await main(page).getByRole('button', { name: 'Claim Farhan Qadri' }).click();
+  await page.getByRole('dialog').getByRole('button', { name: 'Confirm & Claim' }).click();
+  await expect(page.getByRole('dialog')).toHaveCount(0);
+  expect(writes.map((w) => w.table)).toEqual(['users', 'coach_client_history']);
+  // The coach's own pages read the rows of one coach; the admin's read them all.
+  const ofEveryone = () => asked.filter((url) => !url.includes('coach_id=eq.')).length;
+  const before = ofEveryone();
+  await page.getByRole('button', { name: 'Back to admin' }).click();
+  await expect(page).toHaveURL(new RegExp(`${PATH}$`));
+  await expect(row(page, 'Riya Menon').getByRole('cell').first()).toContainText('9');
+  await expect.poll(() => ofEveryone() - before).toBe(1);
+});
 
 test('sorting from the headers, and search', async ({ page }) => {
   await page.goto(PATH);

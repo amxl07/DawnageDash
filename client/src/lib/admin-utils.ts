@@ -1,5 +1,7 @@
 import { supabase } from "@/lib/supabase";
 import { readAll } from "@/lib/read-all";
+import { format, startOfDay, subDays } from "date-fns";
+import { CURRENT_DAYS, LOADED_DAYS } from "@/lib/coach-roster";
 import { calculateCompliance, calculateAttentionScore, getLatestDate } from "@/lib/coach-utils";
 import { isRestDay, isWorkoutDay } from "@/lib/checkin-utils";
 
@@ -53,28 +55,55 @@ export async function fetchWeeklyCheckInsForClients(clientIds: string[]) {
     .range(from, to)) as any[];
 }
 
+// The weekly check-ins that say who is a current client: when each came, and nothing of what it says
+export async function fetchRecentWeeklyForClients(clientIds: string[]) {
+  if (clientIds.length === 0) return [];
+  // From the start of that day here. A bare date would be midnight in London, and leave out that day's first hours in India.
+  const since = startOfDay(subDays(new Date(), LOADED_DAYS)).toISOString();
+  return await readAll((from, to) => supabase
+    .from("weekly_check_ins")
+    .select("id, user_id, created_at")
+    .in("user_id", clientIds)
+    .gte("created_at", since)
+    .order("id")
+    .range(from, to)) as any[];
+}
+
+// The workouts that say who is a current client
+export async function fetchRecentWorkoutsForClients(clientIds: string[]) {
+  if (clientIds.length === 0) return [];
+  const since = format(subDays(new Date(), CURRENT_DAYS), "yyyy-MM-dd");
+  return await readAll((from, to) => supabase
+    .from("workout_logs")
+    .select("id, user_id, date")
+    .in("user_id", clientIds)
+    .gte("date", since)
+    .order("id")
+    .range(from, to)) as any[];
+}
+
 // Fetch body measurements for a set of client IDs
 export async function fetchMeasurementsForClients(clientIds: string[]) {
   if (clientIds.length === 0) return [];
-  const { data, error } = await supabase
+  return await readAll((from, to) => supabase
     .from("body_measurements")
     .select("id, user_id, date")
     .in("user_id", clientIds)
-    .order("date", { ascending: false });
-  if (error) throw error;
-  return data || [];
+    .order("date", { ascending: false })
+    .order("id")
+    .range(from, to)) as any[];
 }
 
 // Fetch progress photos for a set of client IDs
 export async function fetchPhotosForClients(clientIds: string[]) {
   if (clientIds.length === 0) return [];
-  const { data, error } = await supabase
+  return await readAll((from, to) => supabase
     .from("weekly_progress_photos")
     .select("id, user_id, date")
     .in("user_id", clientIds)
-    .order("date", { ascending: false });
-  if (error) throw error;
-  return data || [];
+    .order("date", { ascending: false })
+    .order("id")
+    .range(from, to)) as any[];
 }
 
 // Group array records by a key field
@@ -257,12 +286,12 @@ export function countExpiringPackages(clients: any[], withinDays: number = 30): 
 
 // Fetch all coach_client_history records
 export async function fetchCoachClientHistory() {
-  const { data, error } = await supabase
+  return await readAll((from, to) => supabase
     .from("coach_client_history")
     .select("*")
-    .order("created_at", { ascending: false });
-  if (error) throw error;
-  return data || [];
+    .order("created_at", { ascending: false })
+    .order("id")
+    .range(from, to)) as any[];
 }
 
 // Calculate retention from history data for a specific coach

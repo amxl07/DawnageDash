@@ -31,6 +31,7 @@ export function useClaimClient() {
     queryClient.invalidateQueries({ queryKey: ["coachClients"] });   // the assign and copy lists
     queryClient.invalidateQueries({ queryKey: ["shell-clients"] });
     queryClient.invalidateQueries({ queryKey: ["admin-all-clients"] });
+    queryClient.invalidateQueries({ queryKey: ["admin-coach-client-history"] });   // the day they were taken on makes them current
   };
 
   const claim = async (client: { id: string; name: string }, { packageType, duration, startDate, again }: ClaimChoice): Promise<ClaimResult> => {

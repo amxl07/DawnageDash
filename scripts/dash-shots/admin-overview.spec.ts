@@ -239,11 +239,18 @@ test('the weekly check-ins, which nothing here shows, aren’t read', async ({ p
   expect(asked).toEqual([]);
 });
 
-test('more than 1000 weekly check-ins are read in pages, newest first', async ({ page }) => {
-  const one = tables.weekly_check_ins[0];
-  tables.weekly_check_ins = [...tables.weekly_check_ins, ...Array.from({ length: 1100 }, (_, n) => ({ ...one, id: `00000000-0000-4000-7100-${String(n).padStart(12, '0')}`, created_at: '2026-09-01T09:00:00+00:00' }))];
-  const asked: string[] = [];
-  page.on('request', (r) => { const url = new URL(r.url()); if (r.method() === 'GET' && url.pathname === '/rest/v1/weekly_check_ins' && url.searchParams.has('order')) asked.push(`${url.searchParams.get('order')} ${url.searchParams.get('offset')}`); });
-  await page.goto('/admin/coaches');
-  await expect.poll(() => asked).toEqual(expect.arrayContaining(['created_at.desc,id.asc 0', 'created_at.desc,id.asc 1000']));
-});
+for (const [what, name, column, filler] of [
+  ['weekly check-ins', 'weekly_check_ins', 'created_at', { created_at: '2026-09-01T09:00:00+00:00' }],
+  ['measurements', 'body_measurements', 'date', { date: '2026-09-01' }],
+  ['progress photos', 'weekly_progress_photos', 'date', { date: '2026-09-01' }],
+  ['rows of the coaches’ history', 'coach_client_history', 'created_at', { created_at: '2026-09-01T09:00:00+00:00' }],
+] as const) {
+  test(`more than 1000 ${what} are read in pages, newest first`, async ({ page }) => {
+    const one = tables[name][0];
+    tables[name] = [...tables[name], ...Array.from({ length: 1100 }, (_, n) => ({ ...one, ...filler, id: `00000000-0000-4000-7100-${String(n).padStart(12, '0')}` }))];
+    const asked: string[] = [];
+    page.on('request', (r) => { const url = new URL(r.url()); if (r.method() === 'GET' && url.pathname === `/rest/v1/${name}` && url.searchParams.has('order')) asked.push(`${url.searchParams.get('order')} ${url.searchParams.get('offset')}`); });
+    await page.goto('/admin/coaches');
+    await expect.poll(() => asked).toEqual(expect.arrayContaining([`${column}.desc,id.asc 0`, `${column}.desc,id.asc 1000`]));
+  });
+}
