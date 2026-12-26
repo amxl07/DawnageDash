@@ -192,6 +192,59 @@ await test('running it twice is harmless, and the way back removes it', async ()
   assert.equal((await q(`select to_regprocedure('public.start_program_on_first_workout()') as f`)).rows[0].f, null);
 });
 
+// ---------------------------------------------------------------- docs/review/2026-12-26-migration-20-runbook.md, step by step
+await test('the runbook: every query of it, in order', async () => {
+  const boxes = Object.fromEntries([...read('docs/review/2026-12-26-migration-20-runbook.md').matchAll(/<!-- run: ([\w-]+) -->\s*```sql\n([\s\S]*?)```/g)].map((m) => [m[1], m[2]]));
+  assert.deepEqual(Object.keys(boxes), ['backup', 'look', 'dates-before', 'is-on', 'dates-after', 'look-again', 'is-off']);
+  /** Runs a box or a file as the SQL editor does and gives the rows of its last statement. */
+  const run = async (sql) => { const out = await db.query(sql); return (Array.isArray(out) ? out.at(-1) : out).rows; };
+  const [, part1, part2] = read('docs/review/start-dates.sql').split(/^-- ===== Part \d.*$/m);
+  const fix = part2.match(/^\/\*$([\s\S]*?)^\*\/$/m)[1];
+
+  // The migration isn't there yet (the test above removed it): two trained with a coach, one without, and one has a date.
+  await q(`delete from public.users where role = 'client'`);
+  const [early, longAgo, alone, dated, idle] = [await client({ assigned: [[coach, -9]] }), await client(), await client({ by: null, assigned: [] }), await client({ start: day(-20) }), await client()];
+  for (const [user, offset] of [[early, -8], [early, -2], [longAgo, -25], [alone, -4], [dated, -30]]) await workout(user, offset);
+
+  // 1 Backup and 2 Look first
+  const backup = await run(boxes.backup);
+  assert.deepEqual(Object.keys(backup[0]), ['id', 'package_start_date', 'all_rows']);
+  assert.equal(Number(backup[0].all_rows), backup.length);
+  assert.deepEqual(backup.filter((r) => r.package_start_date), [{ id: dated, package_start_date: day(-20), all_rows: String(backup.length) }]);
+  assert.deepEqual(await run(boxes.look), [{ trained_without_a_start_date: '2' }]);
+  const before = await run(boxes['dates-before']);
+  assert.equal(before[0].with_a_start_date, '1');
+  assert.deepEqual(await run(boxes['is-on']), [], 'not there yet');
+
+  // 3 Apply and 4 Check
+  await run(migration);
+  assert.deepEqual(await run(boxes['is-on']), [{ trigger: 'workout_logs_start_program', is_on: true, closed_to_the_apps: true }]);
+  assert.deepEqual(await run(boxes['dates-after']), before);
+  await q('alter table public.workout_logs disable trigger workout_logs_start_program');
+  assert.equal((await run(boxes['is-on']))[0].is_on, false, 'it notices a trigger that is off');
+  await q('alter table public.workout_logs enable trigger workout_logs_start_program');
+  await q('grant execute on function public.start_program_on_first_workout() to authenticated');
+  assert.equal((await run(boxes['is-on']))[0].closed_to_the_apps, false, 'and a function that the apps can call');
+  await run(migration);
+  assert.equal((await run(boxes['is-on']))[0].closed_to_the_apps, true);
+
+  // 5 Those who trained before
+  const [look] = await run(part1);
+  assert.deepEqual([look.clients, look.with_a_coach, look.over_with_a_coach], ['3', '2', '0']);
+  assert.deepEqual(await run(fix), [{ rows_changed: 3 }]);
+  assert.deepEqual(await run(boxes['look-again']), [{ trained_without_a_start_date: '0' }]);
+  assert.deepEqual([await start(early), await start(longAgo), await start(alone), await start(dated), await start(idle)], [day(-8), day(-25), day(-4), day(-20), null]);
+  await workout(idle, 0);
+  assert.equal(await start(idle), day(0), 'and from now on the first workout does it');
+
+  // 6 The way back
+  const dates = async () => (await q('select id, package_start_date from public.users order by id')).rows;
+  const kept = await dates();
+  await run(rollback);
+  assert.deepEqual(await run(boxes['is-off']), [{ removed: true }]);
+  assert.deepEqual(await dates(), kept, 'dates that were set stay');
+});
+
 await db.end();
 if (failed > 0) { console.log(`${failed} failed`); process.exit(1); }
 console.log('all passed');

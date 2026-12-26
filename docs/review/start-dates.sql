@@ -1,7 +1,10 @@
 -- Start dates for clients who train but never sent a daily check-in.
 --
--- Only a daily check-in sets a client's start date. Someone who logged workouts and never checked in has none, so they are
--- listed on "Claim clients" as if they never started. This gives them the day of their first workout.
+-- Until migration 20 only a daily check-in set a client's start date. Someone who logged workouts and never checked in has none, so
+-- they are listed on "Claim clients" as if they never started. This gives them the day of their first workout.
+--
+-- From migration 20 on, a first workout sets the date itself, for a client with a coach and a package. So this file is only for those
+-- who trained before it. Run it after the migration: it is step 5 of docs/review/2026-12-26-migration-20-runbook.md.
 --
 -- Run it in Supabase, SQL editor, one part at a time, after a backup. Running the whole file only looks: parts 2 and 3 are
 -- comments until you copy them out.

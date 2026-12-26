@@ -19,7 +19,7 @@
 --
 -- HOW TO APPLY: docs/review/2026-12-26-migration-20-runbook.md. One run = one transaction, in the Supabase SQL editor or with
 -- `psql -1 -f`. Running it a second time is harmless. The file has no begin/commit on purpose, so a dry run can roll it back. It blocks
--- the saving of workouts for a moment, not reading them, and gives up after waiting 5 s for a lock.
+-- the saving of workouts for a moment (a second run also blocks reading them), and gives up after waiting 5 s for a lock.
 -- Tested on a throwaway local Postgres only: scripts/db-tests/first-workout-start.mjs.
 -- Rollback: sqlmigrationfiles/rollback/2026-12-26_20_first_workout_starts_program.rollback.sql.
 
