@@ -369,6 +369,22 @@ test('a coach logs a first workout: the header shows week 1', async ({ page }) =
   await expect(header).toContainText(/Week 1 of \d+/);
 });
 
+test('a coach logs a workout of a finished client: the header no longer says “Finished”', async ({ page }) => {
+  coach.allow('workout_logs');
+  coach.tables.users = coach.tables.users.map((u) => (u.id === ASHA_ID ? { ...u, created_at: '2026-01-10T09:00:00+05:30', package_start_date: '2026-01-12', package_duration: 3 } : u));
+  for (const table of ['daily_check_ins', 'weekly_check_ins', 'workout_logs', 'coach_client_history']) coach.tables[table] = coach.tables[table].filter((r) => ![r.user_id, r.client_id].includes(ASHA_ID));
+  await page.goto(tab);
+  const header = page.getByTestId('client-header');
+  await expect(header.getByText('Finished', { exact: true })).toBeVisible();
+  await logs(page).getByRole('button', { name: 'Log workout' }).click();
+  const dialog = page.getByRole('dialog');
+  await dialog.getByRole('spinbutton').first().fill('40');
+  await dialog.getByRole('button', { name: 'Save' }).click();
+  await expect(dialog).toBeHidden();
+  await expect(header.getByText('Needs attention', { exact: true })).toBeVisible();
+  await expect(header.getByText('Finished', { exact: true })).toHaveCount(0);
+});
+
 test('the workouts can’t be read: not “none”, and Retry brings them', async ({ page }) => {
   const mend = await breakReads(page, 'workout_logs');
   await page.goto(tab);

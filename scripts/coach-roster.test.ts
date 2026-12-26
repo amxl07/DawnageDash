@@ -5,7 +5,7 @@ import { test } from 'node:test';
 process.env.TZ = 'Asia/Kolkata';
 
 const {
-  VIEWS, attentionReasons, buildRosterEntry, filterView, greeting, lastCheckInLabel, needsYou, primaryAction,
+  VIEWS, buildRosterEntry, filterView, greeting, lastCheckInLabel, needsYou, primaryAction,
   rosterCounts, rosterWeek, stageOf, standingOf,
 } = await import('../client/src/lib/coach-roster');
 const { calculateAttentionScore, calculateCompliance, calculateOverallConsistency, calculateWorkoutActivity } =
@@ -461,11 +461,6 @@ test('the compliance line names its window when the last 10 days would read as p
   assert.deepEqual(line(0, 1, 2, 3, 4, 29), ['Checked in on 6 of the last 30 days']);
   // The window is as long as the history, up to 30 days; check-ins before it don't stretch it.
   assert.deepEqual(line(0, 1, 2, 3, 4, 19, 45), ['Checked in on 6 of the last 20 days']);
-});
-
-test('attentionReasons gives the same words on their own', () => {
-  const i = rosterInputs(TODAY)[1];
-  assert.deepEqual(attentionReasons({ ...i, joined: i.client.created_at }), buildRosterEntry(i).reasons);
 });
 
 test('the score helpers can be given the clock', () => {

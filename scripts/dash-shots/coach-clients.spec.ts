@@ -4,7 +4,7 @@ import { FAKE_SUPABASE, fakeSupabase } from './fake-supabase';
 import { ADMIN_ID, COACH_ID, NOW, authSession, type Row } from './fixtures';
 import { coachPage } from './meal-page';
 import { pageErrors } from './page-errors';
-import { designClient, designRoster } from './today-data';
+import { addNotCurrent, designClient, designRoster } from './today-data';
 
 const main = (page: Page) => page.getByRole('main');
 const table = (page: Page) => page.getByRole('table', { name: 'Clients' });
@@ -99,6 +99,51 @@ test.describe('as the coach', () => {
     await vikram.getByRole('button', { name: /^Needs attention/ }).focus();
     await expect(page.getByRole('tooltip')).toHaveText('Joint pain: Left knee, sharp on squats');
   });
+
+  test('who isn’t current: last in the list, a view for each, and how many of all are active', async ({ page }) => {
+    addNotCurrent(coach.tables);
+    await open(page);
+    await expect(main(page).getByText('8 active of 11', { exact: true })).toBeVisible();
+    await expect(names(page)).toHaveText([...ALL, 'Dhruv Pillai', 'Ishaan Bhat', 'Zoya Ansari']);
+    await expect(page.getByRole('tab')).toHaveText(['All11', 'Needs attention2', 'Watch1', 'To review4', 'Silent 3+ days3', 'Ending soon1', 'New1', 'Not started2', 'Finished1']);
+    for (const [name, label, rows] of [...VIEWS, ['not_started', 'Not started', ['Ishaan Bhat', 'Zoya Ansari']], ['finished', 'Finished', ['Dhruv Pillai']]] as typeof VIEWS) {
+      await view(page, label).click();
+      await expect(page).toHaveURL(new RegExp(`/coach/clients\\?view=${name}$`));
+      await expect(names(page)).toHaveText(rows);
+    }
+    const dhruv = row(page, 'Dhruv Pillai');
+    await expect(dhruv).toContainText('Finished');
+    await expect(dhruv).toContainText('Not due');
+    await expect(dhruv).toContainText('Nothing expected');
+    await expect(dhruv.getByRole('button', { name: /^Finished/ })).toHaveCount(0);   // no reason to open
+    const week = dhruv.getByRole('img', { name: 'No check-ins expected this week' });
+    await expect(week).toBeVisible();
+    await expect(week.locator('[data-mark="missed"]')).toHaveCount(0);
+  });
+
+  for (const width of [1440, 1024, 390]) {
+    test(`the row of views at ${width}: it scrolls by itself, and the last view can be chosen`, async ({ page }) => {
+      addNotCurrent(coach.tables);
+      await page.setViewportSize({ width, height: 844 });
+      await open(page);
+      const strip = page.getByRole('tablist', { name: 'Views' });
+      await view(page, 'All').focus();
+      await page.keyboard.press('End');
+      await expect(view(page, 'Finished')).toHaveAttribute('aria-selected', 'true');
+      await expect(view(page, 'Finished')).toBeFocused();
+      await expect(view(page, 'Finished')).toBeInViewport({ ratio: 1 });
+      if (width < 1440) expect(await strip.evaluate((el) => el.scrollWidth - el.clientWidth)).toBeGreaterThan(0);
+      expect(await main(page).evaluate((el) => el.scrollWidth - el.clientWidth)).toBe(0);
+      expect(await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth)).toBeLessThanOrEqual(0);
+      const box = (await strip.boundingBox())!;
+      expect(box.x + box.width).toBeLessThanOrEqual(width);
+      for (const tab of width < 1440 ? await page.getByRole('tab').all() : []) expect((await tab.boundingBox())!.height).toBeGreaterThanOrEqual(width < 1024 ? 44 : 36);
+      const client = width < 1024 ? page.getByRole('article', { name: 'Dhruv Pillai', exact: true }) : row(page, 'Dhruv Pillai');
+      await expect(client).toContainText('Finished');
+      await page.goBack();
+      await expect(view(page, 'All')).toBeInViewport({ ratio: 1 });
+    });
+  }
 
   test('a photo where there is one, initials otherwise or when it can’t be loaded', async ({ page }) => {
     await page.route('**/broken.png', (route) => route.fulfill({ status: 404, body: '' }));

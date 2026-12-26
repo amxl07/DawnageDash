@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
-import { format, parseISO } from "date-fns";
+import { format, parseISO, subDays } from "date-fns";
 import { Link } from "wouter";
 import { MessageCircle, Pencil, Save, Loader2 } from "lucide-react";
 import { supabase } from "@/lib/supabase";
@@ -15,8 +15,9 @@ import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip
 import { STATUS } from "@/components/coach/status";
 import { StatusChip } from "@/components/dash/StatusChip";
 import { PackageSelectDialog, type PackageType } from "@/components/PackageSelectDialog";
-import { calculateAttentionScore, mapLegacyPackage } from "@/lib/coach-utils";
-import { attentionReasons, STATUS_OF } from "@/lib/coach-roster";
+import { mapLegacyPackage } from "@/lib/coach-utils";
+import { CURRENT_DAYS, standingOf } from "@/lib/coach-roster";
+import { takenOn } from "@/lib/roster-reads";
 import { useClientChanges } from "@/hooks/useClientChanges";
 import { DIET_LABELS } from "@/lib/nutrition/summary";
 import { weightText } from "@/lib/roster-view";
@@ -52,9 +53,9 @@ export function useClientRow(clientId: string) {
 }
 
 /**
- * The client's recent activity: the same inputs the coach clients page gives calculateAttentionScore
- * (60 days of check-ins, weekly check-ins, measurements, photos). Shared with the meal plan builder and the Overview's
- * Adherence card through the query cache. All four are read or none: half of them would give a status that isn't true.
+ * What the coach's pages judge a client by: 60 days of check-ins, weekly check-ins, measurements, photos, the last workouts and
+ * when each coach took them on. Shared with the meal plan builder and the Overview's Adherence card through the query cache.
+ * All of it is read or none: a part would give a status that isn't true.
  */
 export function useClientActivity(clientId: string) {
   return useQuery({
@@ -64,17 +65,24 @@ export function useClientActivity(clientId: string) {
     queryFn: async () => {
       const since = new Date();
       since.setDate(since.getDate() - 60);
-      const [checkIns, weekly, measurements, photos] = await Promise.all([
+      const [checkIns, weekly, measurements, photos, workouts, assigned] = await Promise.all([
         supabase.from("daily_check_ins").select("id, user_id, date, nutrition_score, morning_weight, workout_status").eq("user_id", clientId).gte("date", format(since, "yyyy-MM-dd")),
         supabase.from("weekly_check_ins").select("id, user_id, created_at, joint_pain, missed_sessions, recovery_issues, training_progress").eq("user_id", clientId).order("created_at", { ascending: false }),
         supabase.from("body_measurements").select("id, user_id, date").eq("user_id", clientId).order("date", { ascending: false }),
         supabase.from("weekly_progress_photos").select("id, user_id, date").eq("user_id", clientId).order("date", { ascending: false }),
+        supabase.from("workout_logs").select("id, user_id, date").eq("user_id", clientId).gte("date", format(subDays(new Date(), CURRENT_DAYS), "yyyy-MM-dd")),
+        supabase.from("coach_client_history").select("client_id, coach_id, created_at").eq("client_id", clientId).eq("event_type", "assigned"),
       ]);
       if (checkIns.error) throw checkIns.error;
       if (weekly.error) throw weekly.error;
       if (measurements.error) throw measurements.error;
       if (photos.error) throw photos.error;
-      return { checkIns: checkIns.data ?? [], weekly: weekly.data ?? [], measurements: measurements.data ?? [], photos: photos.data ?? [] };
+      if (workouts.error) throw workouts.error;
+      if (assigned.error) throw assigned.error;
+      return {
+        checkIns: checkIns.data ?? [], weekly: weekly.data ?? [], measurements: measurements.data ?? [], photos: photos.data ?? [],
+        workouts: workouts.data ?? [], assigned: assigned.data ?? [],
+      };
     },
   });
 }
@@ -163,13 +171,11 @@ export function ClientHeader({ clientId }: { clientId: string }) {
   const pkgLabel = pkg.charAt(0).toUpperCase() + pkg.slice(1);
   const week = packageWeek(client.package_start_date, client.package_duration, today);
   const startsLater = packageStartWords(client.package_start_date, today);
-  const attentionResult = activity ? calculateAttentionScore(activity.checkIns, activity.weekly, activity.measurements, activity.photos) : null;
-  const attention = attentionResult?.level ?? null;
-  const chip = attention ? STATUS[STATUS_OF[attention]] : null;
-  // The same words as on Today and Clients.
-  const reasons = attention && attention !== "low" && activity
-    ? attentionReasons({ ...activity, today: new Date(), joined: client.created_at })
-    : [];
+  // The same rule and words as on Today and Clients. The day counts on which their coach took them on, whoever looks.
+  const taken_on = takenOn((activity?.assigned ?? []).filter((row) => row.coach_id === client.coach_id)).get(clientId) ?? null;
+  const standing = activity ? standingOf({ ...activity, today: now, client: { ...client, taken_on } }) : null;
+  const chip = standing ? STATUS[standing.status] : null;
+  const reasons = standing && standing.status !== "on_track" ? standing.reasons : [];
   const profile = (client.profile_data ?? {}) as Record<string, unknown>;
   const a = answers ?? {};
   const goal = answerText(a, "q14", profile.goal as string | undefined);

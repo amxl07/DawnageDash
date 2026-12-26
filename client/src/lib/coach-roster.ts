@@ -177,10 +177,8 @@ function attention({ checkIns, weekly, measurements, photos, today, joined }: Sc
   return { score: result.score, level: result.level, reasons };
 }
 
-export const attentionReasons = (input: ScoreInput): string[] => attention(input).reasons;
-
 /** The status a score's level shows as. */
-export const STATUS_OF = { high: 'attention', medium: 'watch', low: 'on_track' } as const;
+const STATUS_OF = { high: 'attention', medium: 'watch', low: 'on_track' } as const;
 
 type StagedClient = Pick<ClientRow, 'created_at' | 'package_start_date' | 'package_duration' | 'taken_on'>;
 

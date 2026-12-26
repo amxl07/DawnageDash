@@ -65,6 +65,14 @@ test('sort by attention: the highest score first, ties by name', () => {
   }
 });
 
+test('sort by attention: current clients come before the others, whatever their score and name', () => {
+  const [priya, zoya] = [of('Priya'), of('Zoya')];
+  assert.deepEqual([priya.stage, priya.score, zoya.stage, zoya.score], ['current', 0, 'not_started', 0]);
+  const list = [{ ...zoya, name: 'Abe Bose' }, { ...zoya, stage: 'finished' as const, name: 'Zed Bose' }, of('Vikram'), priya];
+  assert.deepEqual(names(sortEntries(list, 'attention')), ['Vikram', 'Priya', 'Abe', 'Zed']);
+  assert.deepEqual(names(sortEntries(list, 'name')), ['Abe', 'Priya', 'Vikram', 'Zed'], 'the other orders stay');
+});
+
 test('sort by name', () => {
   assert.deepEqual(names(sortEntries(ENTRIES, 'name')), ['Arjun', 'Asha', 'Karan', 'Neha', 'Priya', 'Rahul', 'Sana', 'Vikram', 'Zoya']);
 });
@@ -102,6 +110,15 @@ test('the week’s one accessible name counts the days since their start, up to 
   assert.equal(weekLabel(day as unknown as RosterEntry, new Date(2026, 11, 14)), 'Checked in on 1 of 1 day this week');
   const later = { ...of('Asha'), week: { ...of('Asha').week, days: Array(7).fill('before_start') as RosterEntry['week']['days'] } };
   assert.equal(weekLabel(later, TODAY), 'Not started yet this week');
+});
+
+test('nothing is expected this week of someone who isn’t current', () => {
+  const plan = { ...of('Zoya').week, workoutTarget: 5 };   // everybody who was claimed has a plan
+  for (const stage of ['not_started', 'finished'] as const) {
+    const entry = { ...of('Zoya'), stage, week: plan };
+    assert.equal(weekLabel(entry, TODAY), 'No check-ins expected this week');
+    assert.equal(workoutLine(entry, TODAY), 'Nothing expected');
+  }
 });
 
 test('the line under the week dots', () => {
