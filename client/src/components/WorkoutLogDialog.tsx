@@ -441,6 +441,8 @@ export function WorkoutLogDialog({ open, onOpenChange, initialDate, initialLogId
     },
     onSuccess: ({ prepared, restoredDraftSource }) => {
       void queryClient.invalidateQueries({ queryKey: ["workoutLogs"] });
+      // A first workout starts the program: the client page's header shows the week at once.
+      void queryClient.invalidateQueries({ queryKey: ["client-header", prepared.snapshot.active.userId] });
       const active = activeRef.current;
       const current = stateRef.current;
       if (active && workoutSaveSnapshotMatches(prepared.snapshot, { active, context: current.context, revision: current.revision })) {

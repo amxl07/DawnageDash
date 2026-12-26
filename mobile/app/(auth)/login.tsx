@@ -139,7 +139,7 @@ function LoginScreen() {
                 <View style={{ flex: 1, gap: spacing.xs }}>
                   <Text variant="label">Your pace, your start</Text>
                   <Text variant="bodySm" tone="muted">
-                    Your coach can connect after you join. Day 1 begins with your first submitted daily check-in—start before assignment or wait for your coach.
+                    Your coach can connect after you join. Day 1 begins with your first daily check-in, or with your first workout once you have a coach.
                   </Text>
                 </View>
               </Card>

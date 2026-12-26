@@ -327,7 +327,7 @@ export function CheckInJourney() {
           <DailyRecordHeader editor={editor} onHistory={openHistory} />
           {user?.id ? <HealthImport key={`${user.id}:${editor.date}`} editor={editor} accountId={user.id} beforeOpen={commitNumbers} onApplied={() => { setStepErrors({}); setFocusField(null); }} disabled={editor.isSubmitting || isDiscarding || !!dateProblem} /> : null}
           {firstCheckIn && (editor.step === 0 || isReview) ? <FirstCheckInNotice date={editor.date} review={isReview} /> : null}
-          {program.kind === 'unknown' && isReview && !editor.existing && !editor.receipt ? <Text variant="bodySm" tone="muted">If this is your first check-in, submitting it starts Day 1 on the reporting date above. Saving a draft does not start your program.</Text> : null}
+          {program.kind === 'unknown' && isReview && !editor.existing && !editor.receipt ? <Text variant="bodySm" tone="muted">If your program hasn’t started yet, submitting this starts Day 1 on the reporting date above. Saving a draft does not start your program.</Text> : null}
           {!isToday ? <Text variant="bodySm" tone="muted">{editor.existing ? 'Editing a historical record.' : 'Recording a past day.'} This date stays selected until you change it.</Text> : null}
           {editor.historyIsStale ? <Text variant="bodySm" tone="muted">Showing saved history. Recent updates are unavailable.</Text> : null}
           {Object.keys(visibleErrors).length ? <Text accessibilityRole="alert" accessibilityLiveRegion="polite">Please complete the highlighted fields.</Text> : null}

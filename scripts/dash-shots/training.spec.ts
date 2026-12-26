@@ -346,6 +346,29 @@ test('the log cards line up with the headings, and a fact doesn’t break inside
   expect(facts).toMatch(/[\d,.]+\u00a0kg/);
 });
 
+test('a coach logs a first workout: the header shows week 1', async ({ page }) => {
+  coach.allow('workout_logs');
+  const start = (date: string | null) => { coach.tables.users = coach.tables.users.map((u) => (u.id === ASHA_ID ? { ...u, package_start_date: date } : u)); };
+  start(null);
+  coach.tables.workout_logs = [];
+  // The database starts the program with the first workout (migration 20). The fake has no triggers, so the test does it.
+  await page.route(`${FAKE_SUPABASE}/rest/v1/workout_logs**`, (route) => {
+    if (route.request().method() === 'POST') start((route.request().postDataJSON() as { date: string }).date);
+    return route.fallback();
+  });
+  await page.goto(tab);
+  const header = page.getByTestId('client-header');
+  await expect(header).toContainText('Asha');
+  await expect(header).not.toContainText(/Week \d/);
+  await logs(page).getByRole('button', { name: 'Log workout' }).click();
+  const dialog = page.getByRole('dialog');
+  await dialog.getByRole('spinbutton').first().fill('40');
+  await dialog.getByRole('button', { name: 'Save' }).click();
+  await expect(dialog).toBeHidden();
+  expect(written()).toEqual(['POST workout_logs']);
+  await expect(header).toContainText(/Week 1 of \d+/);
+});
+
 test('the workouts can’t be read: not “none”, and Retry brings them', async ({ page }) => {
   const mend = await breakReads(page, 'workout_logs');
   await page.goto(tab);

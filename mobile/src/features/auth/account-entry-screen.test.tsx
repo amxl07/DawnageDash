@@ -65,6 +65,12 @@ beforeEach(() => {
   mockResetPassword.mockResolvedValue({ data: {}, error: null });
 });
 
+it('says on sign-up what starts the program', async () => {
+  const view = await render(<LoginScreen />);
+  await fireEvent.press(view.getByRole('button', { name: 'New to Dawnage? Create an account' }));
+  expect(view.getByText('Your coach can connect after you join. Day 1 begins with your first daily check-in, or with your first workout once you have a coach.')).toBeTruthy();
+});
+
 async function openCompletedSignup() {
   const view = await render(<LoginScreen />);
   await fireEvent.press(view.getByRole('button', { name: 'New to Dawnage? Create an account' }));

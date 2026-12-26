@@ -6,7 +6,10 @@ export type ProgramStatus =
   | { kind: 'pending'; date: string }
   | { kind: 'active'; startDate: string; day: number };
 
-/** Coach assignment and drafts deliberately do not contribute to program start. */
+/**
+ * Coach assignment and drafts deliberately do not contribute to program start. Workouts aren't asked for either: a first workout may
+ * start the program, but only the server knows if it did (it takes a coach and a package), and then `startDate` has the day.
+ */
 export function resolveProgramStatus({ today, startDate, checkInDates, pendingDates, ready }: {
   today: string;
   startDate: string | null | undefined;

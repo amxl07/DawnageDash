@@ -8,7 +8,7 @@ import { GOAL_LABELS, type PrimaryGoal, type StartPreference } from '../setup-mo
 export const SETUP_COPY = [
   ['Make this\nyour beginning.', 'Choose a focus. Your coach will help shape the plan.'],
   ['A little each day.\nA clearer way forward.', 'Two simple habits, with your coach alongside you.'],
-  ['Your Day 1.\nWhen you’re ready.', 'Your first submitted check-in starts your program. You choose when to begin.'],
+  ['Your Day 1.\nWhen you’re ready.', 'Your program starts with your first check-in, or with your first workout once you have a coach.'],
 ] as const;
 
 const GOALS: { value: PrimaryGoal; icon: IconName; detail: string }[] = [
@@ -24,7 +24,7 @@ const RHYTHM = [
 ] as const;
 const STARTS: { value: StartPreference; title: string; detail: string }[] = [
   { value: 'start_now', title: 'Start with a check-in', detail: 'Your first submission starts Day 1 on the check-in date, even before your coach connects. Drafts do not start your program.' },
-  { value: 'wait_for_coach', title: 'Wait for my coach', detail: 'Explore your Home and learn how check-ins work. Your program stays unstarted until your first submission.' },
+  { value: 'wait_for_coach', title: 'Wait for my coach', detail: 'Explore your Home and learn how check-ins work. Your program starts with your first check-in, or your first workout with your coach.' },
 ];
 
 function Check() {

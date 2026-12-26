@@ -55,7 +55,7 @@ export function SetupStage({ stage, values, disabled, onGoal, onTimezone, onEdit
     <View accessibilityRole="radiogroup" accessibilityLabel="When would you like to begin?" style={{ gap: spacing.md }}>
       {([
         ['start_now', 'Start with a check-in', 'Your first submission starts Day 1 on the check-in date, even before your coach connects. Drafts do not start your program.'],
-        ['wait_for_coach', 'Wait for my coach', 'Explore your Home and learn how check-ins work. Your program stays unstarted until your first submission.'],
+        ['wait_for_coach', 'Wait for my coach', 'Explore your Home and learn how check-ins work. Your program starts with your first check-in, or your first workout with your coach.'],
       ] as const).map(([value, title, detail]) => {
         const selected = values.startPreference === value;
         return <Pressable key={value} testID={'setup-start-' + value} accessibilityRole="radio" accessibilityState={{ selected, checked: selected, disabled }} accessibilityLabel={title + '. ' + detail} disabled={disabled} onPress={() => onStartPreference(value)}

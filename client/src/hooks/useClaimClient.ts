@@ -12,7 +12,7 @@ export type ClaimResult = "saved" | "taken" | "failed";
 export interface ClaimChoice {
   packageType: PackageType;
   duration: number;
-  /** Saved only when given: a first check-in sets it otherwise. */
+  /** Saved only when given: a first check-in or workout sets it otherwise. */
   startDate?: string;
   /** They were in the program before: what is said names the day their package starts, or began. */
   again?: boolean;
