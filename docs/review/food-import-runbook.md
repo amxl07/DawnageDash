@@ -1,8 +1,10 @@
 # Food import: how to apply it
 
-**Status:** not applied. Nothing in this repository applies it by itself. The owner does, by following these steps in order.
+**Status:** the full import in this guide is not applied. Nothing in this repository applies it by itself. The owner does, by following these steps in order.
 
-It adds about 5,000 foods to the food list and hides the old hand-typed foods that a new one replaces. It deletes nothing and changes no saved plan: a plan keeps its own copy of every food's name and numbers.
+**A small import is applied**, since 25 December 2026: only the foods that the [shared meal templates](meal-template-amounts-runbook.md) use, from `scripts/food-import/template-foods.ts`. It also hid the old foods they replace. A read-only check on 26 December 2026 found all of it in place. The full import can still follow: it skips the foods that are there already, and they keep their short names.
+
+The full import adds about 5,000 foods to the food list and hides the old hand-typed foods that a new one replaces. It deletes nothing and changes no saved plan: a plan keeps its own copy of every food's name and numbers.
 
 Never commit anything from `data/food-import/out/`, and never paste a password or client details into this repository. It is public.
 
@@ -17,7 +19,7 @@ All of these have to be true. If one isn't, stop.
 
 ## 1. Export the old foods and make the files
 
-1. In the Supabase SQL editor, run the two queries in [food-import-exports.sql](food-import-exports.sql), one at a time. They only read. Set the editor's row limit to **No limit** first: a short export would leave foods out, so the scripts refuse one. Save the results as `data/food-import/out/old-foods.csv` and `data/food-import/out/food-usage.csv`.
+1. In the Supabase SQL editor, run the two queries in [food-import-exports.sql](food-import-exports.sql), one at a time. They only read. Set the editor's row limit to **No limit** first: a short export would leave foods out, so the scripts refuse one. Save the results as `data/food-import/out/old-foods.csv` and `data/food-import/out/food-usage.csv`. Don't use exports made before the small import: they don't know what it hid.
 2. On a computer with this repository and the USDA files in `data/usda/raw/`:
 
    ```sh
@@ -76,7 +78,7 @@ Run `out/hide-old.sql` the same way. Old foods without a new one, such as "5 sta
    |---|---|
    | rice cooked | Rice, cooked |
    | chicken breast | Chicken, breast, boneless, skinless, raw |
-   | egg | Egg, whole, raw |
+   | whole egg | Whole egg (raw), from the small import |
    | paneer | Cheese, paneer |
    | brinjal | Eggplant, raw |
    | yogurt | Yogurt |
@@ -92,7 +94,7 @@ Run `out/hide-old.sql` the same way. Old foods without a new one, such as "5 sta
 
 **To bring the old foods back**, run `out/unhide-old.sql`. It shows again exactly what `hide-old.sql` hid. This is always safe. If you made the files more than once, the newest one brings back everything the earlier ones hid.
 
-**To take the new foods out as well**, first check that no plan or template uses them. If you ran the small import for the meal templates before this one, its USDA foods are among them, so the shared templates count as well. It only reads:
+**To take the new foods out as well**, first check that no plan or template uses them. The small import's USDA foods are among them, and the shared templates use those, so it won't say 0 while the templates are as they are now. It only reads:
 
 <!-- run: new-foods-in-plans -->
 ```sql
@@ -119,7 +121,7 @@ where (f.source like 'usda-fdc:%' or f.source like 'indb:%' or f.source like 'da
   where source like 'usda-fdc:%' or source like 'indb:%' or source like 'dawnage-recipe:%';
   ```
 
-  Then run `out/unhide-old.sql`. Coaches who have the builder open need to reload the page.
+  Then run `out/unhide-old.sql`. The query above also hides the small import's USDA foods, so run `out/template-foods/unhide-old.sql` too: it shows the old foods again that the small import hid. Coaches who have the builder open need to reload the page.
 
 ## Changing a food later
 
