@@ -1,7 +1,7 @@
 import { dietWarning } from './guards';
 import { MAX_QUANTITY, readNumber } from './numbers';
 import type { ClientDiet, Food } from './types';
-import { isMassUnit, roundToStep, unitOptions, type UnitOption } from './units';
+import { isMassUnit, oneServing, roundToStep, unitOptions, usualQuantity, type UnitOption } from './units';
 import { byTheGram, foodNames, MADE, MEASURES, nameParts, singular, withoutGroup } from './words';
 
 export interface FoodMatch {
@@ -190,21 +190,19 @@ const FEW = 20;
 const FEW_MEASURES = 5;
 
 const inWhat = (unit: string) => (unit === 'g' ? 'grams' : unit === 'ml' ? 'ml' : 'amount');
-/** One whole serving of a food that is counted: 1 piece, or the 72 g its cone weighs. */
-const serving = (food: Food) => (food.serving_size > 0 ? food.serving_size : 1);
-
 /**
- * The unit and amount a food starts with: the typed number, else 100 g or one serving. A small number counts pieces or cups. When
+ * The unit and amount a food starts with: the typed number, else the usual amount. A small number counts pieces or cups. When
  * nobody has noted what one weighs, it is not taken for that many grams: "2 idli" are not 2 g of idli.
  */
 export function startingAmount(food: Food, typed: number | null): StartingAmount {
   const [base, ...portions] = unitOptions(food);
-  if (!isMassUnit(base.id)) return { unit: base, quantity: Math.min((typed ?? 1) * serving(food), MAX_QUANTITY), note: null };
-  if (typed === null) return { unit: base, quantity: 100, note: null };
+  if (!isMassUnit(base.id)) return { unit: base, quantity: Math.min((typed ?? 1) * oneServing(food), MAX_QUANTITY), note: null };
+  const usual = usualQuantity(food, base);
+  if (typed === null) return { unit: base, quantity: usual, note: null };
   const household = portions.find((p) => p.id !== 'oz');   // "2 rice" is 2 cups, never 2 ounces
   if (household && typed < (isMeasure(household.label) ? FEW_MEASURES : FEW)) return { unit: household, quantity: typed, note: null };
   if (typed >= FEW || household || byTheGram(food.name)) return { unit: base, quantity: typed, note: null };
-  return { unit: base, quantity: 100, note: `You typed ${typed}, but the weight of one isn't known. Check the ${inWhat(base.id)}.` };
+  return { unit: base, quantity: usual, note: `You typed ${typed}, but the weight of one isn't known. Check the ${inWhat(base.id)}.` };
 }
 
 /** A weight typed for a food that is counted, and that nobody has weighed. */
@@ -221,7 +219,7 @@ export function customFromQuery(text: string): { name: string; amountOf: (food: 
       if (q.refused) return { ...startingAmount(food, null), note: q.refused };
       if (!q.unitWord) return startingAmount(food, q.quantity);
       const [base] = unitOptions(food);
-      return isMassUnit(base.id) ? { unit: base, quantity: q.quantity ?? 100, note: null } : unweighed(food, q);
+      return isMassUnit(base.id) ? { unit: base, quantity: q.quantity ?? usualQuantity(food, base), note: null } : unweighed(food, q);
     },
   };
 }
@@ -236,7 +234,7 @@ function amountOf(food: Food, entry: Entry, q: FoodQuery, unit: UnitOption | und
   if (unit) return { unit, quantity: q.quantity ?? 1, note: null };
   if (otherMeasure) return usual(`You typed ${q.quantity} ${otherMeasure}, but the weight of that isn't known for this food. Check the ${inWhat(entry.base.id)}.`);
   if (!q.unitWord) return startingAmount(food, isName(q, entry) ? null : q.quantity);
-  if (isMassUnit(entry.base.id)) return { unit: entry.base, quantity: q.quantity ?? 100, note: null };
+  if (isMassUnit(entry.base.id)) return { unit: entry.base, quantity: q.quantity ?? usualQuantity(food, entry.base), note: null };
   // Typed grams on a per-piece food: convert through a portion that knows its grams, else the number can't be used.
   const weighed = entry.units.map((u) => u.unit).find((o) => o.grams && o.grams > 0);
   if (!weighed || q.quantity === null) return unweighed(food, q);

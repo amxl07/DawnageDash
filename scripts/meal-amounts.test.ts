@@ -1,7 +1,10 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import { itemNutrients } from '../client/src/lib/nutrition/compute';
+import { replaceFood, scaleMeal, scalePlan } from '../client/src/lib/nutrition/scale';
 import { customFromQuery, parseFoodQuery, searchFoods, startingAmount } from '../client/src/lib/nutrition/search';
-import type { Food } from '../client/src/lib/nutrition/types';
+import type { Food, Meal, MealItem } from '../client/src/lib/nutrition/types';
+import { convertQuantity, itemFromFood, unitOptions } from '../client/src/lib/nutrition/units';
 import { foods } from './fixtures/meal-plan-asha';
 
 // Amounts that were silently wrong. Most foods of the older list are measured in grams and nobody has noted what one of them weighs,
@@ -78,7 +81,7 @@ test('"pcs", "nos" and "x" after a number say how many', () => {
 test('a measure that this food has no weight for is not a reason to find nothing, and it is said', () => {
   const honey = plain('Honey');
   for (const measure of ['cup', 'cups', 'tbsp', 'tsp', 'tablespoons', 'teaspoon', 'katori', 'glass']) {
-    assert.deepEqual(first([honey], `2 ${measure} honey`), ['Honey', 100, 'g', false], measure);
+    assert.deepEqual(first([honey], `2 ${measure} honey`), ['Honey', 5, 'g', false], measure);
     assert.match(note([honey], `2 ${measure} honey`)!, /^You typed 2 [a-z]+, but the weight of that isn't known for this food\. Check the grams\.$/, measure);
   }
   // The food whose cup is known comes first.
@@ -117,4 +120,47 @@ test('cups and spoons are counted up to five: "15 oats" is grams', () => {
   assert.deepEqual(first([oats], '15 oats'), ['Oats', 15, 'g', true]);
   assert.deepEqual(first([foods.egg], '6 eggs'), ['Whole egg', 6, 'egg', true]);
   assert.deepEqual(first([foods.almonds], '15 almonds'), ['Almonds', 15, 'almond', true]);
+});
+
+// ---- another unit, scaling and replacing: an amount below one step used to jump up to a whole one
+const unitOf = (f: Food, id: string) => unitOptions(f).find((u) => u.id === id)!;
+const item = (f: Food, id: string, quantity: number): MealItem => itemFromFood(f, unitOf(f, id), quantity);
+const lunch = (...items: MealItem[]): Meal => ({ key: 'lunch', title: '', items });
+const kcal = (i: MealItem) => Math.round(itemNutrients(i).calories);
+
+test('another unit never adds food', () => {
+  const little = item(foods.bread, 'g', 2);
+  const slices = convertQuantity(little, unitOf(foods.bread, 'slice'));
+  assert.deepEqual([slices.quantity, slices.unit, kcal(slices)], [0.07, 'slice', kcal(little)]);
+  assert.equal(convertQuantity(item(foods.almonds, 'almond', 1), unitOf(foods.almonds, 'g')).quantity, 1.2);
+  assert.equal(convertQuantity(item(foods.bread, 'g', 45), unitOf(foods.bread, 'slice')).quantity, 2, 'whole steps as before');
+  assert.equal(convertQuantity(item(foods.milk, 'glass', 100), unitOf(foods.milk, 'ml')).quantity, 9999, 'and never above the limit');
+});
+
+test('scaling down never makes a small amount larger', () => {
+  const salt = item(plain('Fine Salt', { calories: 0, protein: 0, carbs: 0, fats: 0 }), 'g', 2);
+  const { meal } = scaleMeal(lunch(item(foods.rice, 'g', 200), item(foods.almonds, 'g', 4), salt, item(foods.dal, 'katori', 0.25)), 400);
+  assert.deepEqual(meal.items.map((i) => i.quantity), [95, 2, 1, 0.25]);
+});
+
+test('scaling up leaves a pinch a pinch and stops at the limit', () => {
+  const up = scaleMeal(lunch(item(foods.rice, 'g', 100), item(plain('Fine Salt', { calories: 0, protein: 0, carbs: 0, fats: 0 }), 'g', 0.5)), 710).meal.items;
+  assert.deepEqual(up.map((i) => i.quantity), [200, 1]);
+  const water = plain('Cucumber, raw', { calories: 1, protein: 0, carbs: 0.2, fats: 0 });
+  assert.equal(scalePlan([lunch(item(water, 'g', 100))], 2000).meals[0].items[0].quantity, 9999);
+});
+
+test('replacing keeps the calories for a small amount too, and starts as usual when they say nothing', () => {
+  const ghee = plain('Ghee', { calories: 900, protein: 0, carbs: 0, fats: 100 });
+  const cucumber = item(plain('Cucumber', { calories: 15, protein: 0.7, carbs: 3.6, fats: 0.1 }), 'g', 100);
+  assert.deepEqual([replaceFood(cucumber, ghee, unitOf(ghee, 'g')).quantity, kcal(replaceFood(cucumber, ghee, unitOf(ghee, 'g')))], [1.7, 15]);
+  const tea = plain('Green tea', { calories: 0, protein: 0, carbs: 0, fats: 0 });
+  assert.equal(replaceFood(cucumber, tea, unitOf(tea, 'g')).quantity, 100);
+  assert.equal(replaceFood(item(tea, 'g', 200), foods.egg, unitOf(foods.egg, 'egg')).quantity, 1);
+});
+
+test('what is used by the gram starts with 5 g, not with 100', () => {
+  for (const name of ['Fine Salt', 'Ghee', 'Turmeric Powder', 'Honey']) assert.deepEqual(first([plain(name)], name)?.slice(1), [5, 'g', false], name);
+  assert.deepEqual(first([plain('Coconut Oil', { serving_unit: 'ml' })], 'coconut oil')?.slice(1), [5, 'ml', false]);
+  assert.deepEqual(first([plain('Rice')], 'rice')?.slice(1), [100, 'g', false]);
 });

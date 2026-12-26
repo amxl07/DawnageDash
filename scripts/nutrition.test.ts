@@ -39,7 +39,7 @@ test('stepFor boundaries', () => {
   assert.equal(stepFor('mass', 201, -1), 25);
 });
 test('roundToStep never returns zero and avoids float noise', () => {
-  assert.equal(roundToStep(0.2, 5), 5);
+  assert.equal(roundToStep(0.2, 5), 0.2);   // less than a step stays what it is
   assert.equal(roundToStep(0, 0.5), 0.5);
   assert.equal(roundToStep(0.3, 0.1), 0.3);
   assert.equal(roundToStep(0.1 + 0.2, 0.1), 0.3);
