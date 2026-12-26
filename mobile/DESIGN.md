@@ -716,7 +716,7 @@ This gives 16 fields, or 15 when workout performance does not apply. The payload
 
 ### Program day
 - A client's program starts with their **first submitted check-in or first saved workout**, whichever is saved first. A workout starts it only once they have a coach and a package.
-- The database sets the date, normally the check-in's or the workout's own (migration 20 for workouts). It is stored in `users.package_start_date` and never changed by a later record. The app only reads it, and reads it again after a check-in or a workout has been delivered. Home shows "Day N of your program".
+- The database sets the date, normally the check-in's or the workout's own (migration 20 for workouts). It is stored in `users.package_start_date` and never changed by a later record. For workouts the app only reads it. It reads it again after a check-in or a workout has been delivered. Home shows "Day N of your program".
 - Drafts, the practice check-in and coach assignment never start the program.
 
 ### Planned improvements

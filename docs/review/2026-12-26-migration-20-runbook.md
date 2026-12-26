@@ -11,10 +11,13 @@ Never paste a password, a connection string or a result with client details into
 Until now only a client's first daily check-in set their start date. From this migration on, their first saved workout does it too, whichever is saved first. It counts for clients with a coach and a package who have no start date yet.
 
 - **The start date** is the workout's own date. An old workout can't start the program earlier than the day before the coach took the client on, and a workout dated ahead can't start it later than tomorrow.
+- **One exception:** when an admin claimed the client for a coach, the day of the claim isn't saved today. Then an old workout counts from its own date. A coach can correct the date with "Edit package".
 - **A start date that is there** is never changed.
-- **The migration changes no client by itself.** Those who trained before it get their date in step 5.
+- **The migration changes no client by itself.** Those who trained before it get their date in step 3.
 
-**Order with the pull request:** the code can be merged before or after the migration. Today's dashboard and phone app keep working, and the dates are set for workouts from today's phone app too.
+**Order with the pull request and the phone app:** the code can be merged before or after the migration. Today's dashboard and phone app keep working, and the dates are set for workouts from today's phone app too. Apply the migration before a new version of the phone app goes out, because its new texts already say that a first workout starts the program.
+
+**Take steps 3 and 4 in one sitting.** Once the migration is on, the next workout of a client without a start date starts them on that day. Someone who has trained for weeks would then get "Day 1" today, and a later run of step 3 wouldn't find them any more.
 
 ## 1. Make a backup
 
@@ -34,39 +37,65 @@ Only one column can change, so a copy of that column is enough here. It isn't a 
 
 ## 2. Look first
 
-These only read.
-
-**How many clients this is about:** they have a coach and a package, they have trained, and they have no start date. Any number is fine.
+This only reads. It counts the clients this is about: they have a coach and a package, they have trained with that coach, and they have no start date. Any number is fine.
 
 <!-- run: look -->
 ```sql
 select count(*) as trained_without_a_start_date
 from public.users u
 where u.role = 'client' and u.coach_id is not null and u.package_duration > 0 and u.package_start_date is null
-  and exists (select 1 from public.workout_logs l where l.user_id = u.id);
+  and exists (
+    select 1 from public.workout_logs l
+    where l.user_id = u.id and l.date >= coalesce((
+      select (max(h.created_at) at time zone 'UTC')::date - 1 from public.coach_client_history h
+      where h.client_id = u.id and h.coach_id = u.coach_id and h.event_type = 'assigned'), l.date));
 ```
 
-**The start dates as they are now.** Write both values down for step 4.
+## 3. Fill in those who trained before
 
-<!-- run: dates-before -->
-```sql
-select count(*) as with_a_start_date,
-       md5(coalesce(string_agg(id::text || ' ' || package_start_date::text, ',' order by id), '')) as fingerprint
-from public.users
-where package_start_date is not null;
-```
+[`start-dates.sql`](start-dates.sql) gives them the day of their first workout with their coach. Take it one part at a time.
 
-## 3. Apply
+1. **Part 1** only reads. Write down `clients`.
+   - **`clients` is 0:** there is nobody to fill in. Go on with point 4.
+   - **`over_with_a_coach` isn't 0:** the package of that many clients would be over at once. Stop and think first, for example because it was extended without a new start date. Their coach can set the right start date with "Edit package" in the dashboard. Then run part 1 again. Don't go on with step 4 before this is settled.
+2. **Part 2** sets the dates. It must end with `rows_changed` equal to `clients` of part 1.
+3. Run this, the query of step 2, again. Expected: **0**.
 
-1. Pick a quiet time. Saving a workout may wait for a moment, and the phone app tries again by itself.
+   <!-- run: look-again -->
+   ```sql
+   select count(*) as trained_without_a_start_date
+   from public.users u
+   where u.role = 'client' and u.coach_id is not null and u.package_duration > 0 and u.package_start_date is null
+     and exists (
+       select 1 from public.workout_logs l
+       where l.user_id = u.id and l.date >= coalesce((
+         select (max(h.created_at) at time zone 'UTC')::date - 1 from public.coach_client_history h
+         where h.client_id = u.id and h.coach_id = u.coach_id and h.event_type = 'assigned'), l.date));
+   ```
+
+4. Run this and write both values down for step 5. It only reads.
+
+   <!-- run: dates-before -->
+   ```sql
+   select count(*) as with_a_start_date,
+          md5(coalesce(string_agg(id::text || ' ' || package_start_date::text, ',' order by id), '')) as fingerprint
+   from public.users
+   where package_start_date is not null;
+   ```
+
+Part 2 also gives a date to people without a coach who have a package. If that package is over, they move to "Completed clients". `start-dates.sql` has its own way back, in part 3.
+
+## 4. Apply
+
+1. Do this right after step 3. Saving a workout may wait for a moment, and the phone app tries again by itself.
 2. Open [`sqlmigrationfiles/2026-12-26_20_first_workout_starts_program.sql`](../../sqlmigrationfiles/2026-12-26_20_first_workout_starts_program.sql) and copy **the whole file** into a new query.
 3. Click **Run** once. The editor may warn about a **destructive operation**, because the file has a "drop trigger if exists" line. That line only makes a second run harmless, so confirm.
 4. Expected: "Success. No rows returned", or similar.
 
 - **It stops with an error:** nothing changed. For "canceling statement due to lock timeout", try again at a quieter time. For any other message, stop and send it.
-- **You aren't sure whether it ran:** do the first query of step 4. Running the file a second time is harmless.
+- **You aren't sure whether it ran:** do the first query of step 5. Running the file a second time is harmless.
 
-## 4. Check
+## 5. Check
 
 These only read.
 
@@ -83,7 +112,7 @@ where t.tgrelid = 'public.workout_logs'::regclass and t.tgname = 'workout_logs_s
 
 Expected: one row, `workout_logs_start_program`, with **true** and **true**. No row means that the migration isn't applied.
 
-**No start date changed.** Both values must be the same as in step 2:
+**No start date changed.** Both values must be the same as at the end of step 3:
 
 <!-- run: dates-after -->
 ```sql
@@ -95,29 +124,19 @@ where package_start_date is not null;
 
 If they differ, a client may have sent a first check-in or workout in the meantime, or a coach may have changed a package. Run the query of step 1 again and compare it with your file. A line that had no date and has one now is normal. If a date changed or disappeared and no coach did that, stop and send the difference, without names or ids.
 
-## 5. Fill in those who trained before
+**Nobody trained in between.** Expected: **0**. If it isn't, run part 2 of `start-dates.sql` once more, now, and then this again.
 
-The migration only looks at new workouts. [`start-dates.sql`](start-dates.sql) gives a date to those who trained before it. Take it one part at a time.
-
-1. **Part 1** only reads. Write down `clients` and look at `over_with_a_coach`: clients of a coach whose package would be over at once.
-   - **It is 0:** go on with part 2.
-   - **It isn't 0:** stop and think first. They probably trained before their coach took them on. Their coach can give them the right start date with "Edit package" in the dashboard. Then run part 1 again.
-2. **Part 2** sets the dates. It must end with `rows_changed` equal to `clients` of part 1.
-3. Run this, the first query of step 2, again. Expected: **0**.
-
-   <!-- run: look-again -->
-   ```sql
-   select count(*) as trained_without_a_start_date
-   from public.users u
-   where u.role = 'client' and u.coach_id is not null and u.package_duration > 0 and u.package_start_date is null
-     and exists (select 1 from public.workout_logs l where l.user_id = u.id);
-   ```
-
-Two things to know about part 2:
-- It takes the day of the first workout as it is, also when that is before the coach took the client on. Part 1 shows the earliest of these days as `oldest_day`. A coach can correct a date that is too early with "Edit package".
-- It also gives a date to people without a coach who have a package. If that package is over, they move to "Completed clients".
-
-`start-dates.sql` has its own way back, in part 3.
+<!-- run: look-after -->
+```sql
+select count(*) as trained_without_a_start_date
+from public.users u
+where u.role = 'client' and u.coach_id is not null and u.package_duration > 0 and u.package_start_date is null
+  and exists (
+    select 1 from public.workout_logs l
+    where l.user_id = u.id and l.date >= coalesce((
+      select (max(h.created_at) at time zone 'UTC')::date - 1 from public.coach_client_history h
+      where h.client_id = u.id and h.coach_id = u.coach_id and h.event_type = 'assigned'), l.date));
+```
 
 ## 6. The way back
 

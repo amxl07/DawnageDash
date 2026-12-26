@@ -28,7 +28,8 @@ const last = async (sql) => { const res = await db.query(sql); return (Array.isA
 
 await q(read('scripts/db-tests/local-supabase-stub.sql'));
 await q('alter table public.users add column package_duration integer, add column package_start_date date');
-const id = Object.fromEntries(['coach', 'due', 'dueWithCoach', 'overWithCoach', 'hasStart', 'noPackage', 'zero', 'noLogs', 'aCoach'].map((name) => [name, randomUUID()]));
+await q('create table public.coach_client_history (id uuid primary key default gen_random_uuid(), coach_id uuid not null, client_id uuid not null, event_type varchar(20) not null, created_at timestamptz default now())');
+const id = Object.fromEntries(['coach', 'due', 'dueWithCoach', 'overWithCoach', 'hasStart', 'noPackage', 'zero', 'noLogs', 'aCoach', 'otherCoach', 'aloneFirst', 'dayBefore', 'onlyAlone', 'overAlone', 'ahead'].map((name) => [name, randomUUID()]));
 const user = (name, role, months, start, coach = null) => q('insert into public.users (id, role, coach_id, package_duration, package_start_date) values ($1, $2, $3, $4, $5)', [id[name], role, coach, months, start]);
 await user('coach', 'coach', null, null);
 await user('due', 'client', 3, null);
@@ -39,7 +40,21 @@ await user('noPackage', 'client', null, null);
 await user('zero', 'client', 0, null);
 await user('noLogs', 'client', 3, null);
 await user('aCoach', 'coach', 3, null);
-const logs = { due: ['2026-03-09', '2026-03-02', '2026-04-01'], dueWithCoach: ['2026-10-05'], overWithCoach: ['2026-04-10'], hasStart: ['2026-04-01'], noPackage: ['2026-02-01'], zero: ['2026-02-01'], aCoach: ['2026-01-01'] };
+// Those who trained alone before their coach took them on. Days near today are counted from it, in UTC as the file does.
+await user('otherCoach', 'coach', null, null);
+await user('aloneFirst', 'client', 1200, null, id.coach);
+await user('dayBefore', 'client', 1200, null, id.coach);
+await user('onlyAlone', 'client', 1200, null, id.coach);
+await user('overAlone', 'client', 1, null, id.coach);
+await user('ahead', 'client', 1200, null, id.coach);
+const near = (offset) => new Date(Date.now() + offset * 864e5).toISOString().slice(0, 10);
+const assigned = (name, day, who = 'coach', event = 'assigned') => q('insert into public.coach_client_history (coach_id, client_id, event_type, created_at) values ($1, $2, $3, $4)', [id[who], id[name], event, `${day}T12:00:00Z`]);
+for (const name of ['aloneFirst', 'dayBefore', 'onlyAlone']) await assigned(name, '2026-06-10');
+await assigned('overAlone', near(-5));
+await assigned('dueWithCoach', '2026-12-01', 'otherCoach');         // another coach's row doesn't count
+await assigned('dueWithCoach', '2026-12-01', 'coach', 'unassigned');   // and neither does the end of the coaching
+const logs = { due: ['2026-03-09', '2026-03-02', '2026-04-01'], dueWithCoach: ['2026-10-05'], overWithCoach: ['2026-04-10'], hasStart: ['2026-04-01'], noPackage: ['2026-02-01'], zero: ['2026-02-01'], aCoach: ['2026-01-01'],
+  aloneFirst: ['2026-03-01', '2026-06-20'], dayBefore: ['2026-06-09'], onlyAlone: ['2026-03-01'], overAlone: ['2026-03-01', near(-2)], ahead: ['2999-01-01'] };
 for (const [name, days] of Object.entries(logs)) for (const day of days) await q(`insert into public.workout_logs (user_id, date, title) values ($1, $2, 'Workout')`, [id[name], day]);
 
 const starts = async () => Object.fromEntries((await q('select id, package_start_date from public.users')).rows.map((r) => [Object.keys(id).find((name) => id[name] === r.id), r.package_start_date]));
@@ -53,11 +68,19 @@ await test('the file run as it is only looks', async () => {
 });
 await test('looking: how many, how many have a coach, whose package would be over at once, and the oldest and newest day, without a name or an id', async () => {
   const rows = await last(look);
-  assert.deepEqual(rows, [{ clients: '3', with_a_coach: '2', over_with_a_coach: '1', over_without_a_coach: '1', oldest_day: '2026-03-02', newest_day: '2026-10-05' }]);
+  assert.deepEqual(rows, [{ clients: '7', with_a_coach: '6', over_with_a_coach: '1', over_without_a_coach: '1', oldest_day: '2026-03-02', newest_day: near(1) }]);
 });
 await test('the fix changes only those clients, to the day of their first workout', async () => {
-  assert.deepEqual(await last(inside(fix)), [{ rows_changed: 3 }]);
-  assert.deepEqual(await starts(), { ...before, due: '2026-03-02', dueWithCoach: '2026-10-05', overWithCoach: '2026-04-10' });
+  assert.deepEqual(await last(inside(fix)), [{ rows_changed: 7 }]);
+  const now = await starts();
+  assert.deepEqual([now.due, now.dueWithCoach, now.overWithCoach], ['2026-03-02', '2026-10-05', '2026-04-10']);
+  assert.deepEqual(Object.keys(now).filter((name) => now[name] !== before[name]).sort(), ['ahead', 'aloneFirst', 'dayBefore', 'due', 'dueWithCoach', 'overAlone', 'overWithCoach']);
+});
+await test('a client with a coach: only workouts from the day before that coach took them on count, as with migration 20', async () => {
+  const now = await starts();
+  assert.deepEqual([now.aloneFirst, now.dayBefore, now.overAlone], ['2026-06-20', '2026-06-09', near(-2)]);
+  assert.equal(now.onlyAlone, null, 'who trained only before that starts with their next workout');
+  assert.equal(now.ahead, near(1), 'a workout dated ahead: tomorrow at the latest');
 });
 await test('a second run changes nothing more, and says 0', async () => {
   const now = await starts();
@@ -75,13 +98,13 @@ await test('nobody can read the kept ids through the API', async () => {
 });
 await test('the way back leaves someone alone whose start date has changed since', async () => {
   await q(`update public.users set package_start_date = '2026-12-20' where id = $1`, [id.dueWithCoach]);
-  assert.deepEqual(await last(inside(back)), [{ rows_put_back: 2 }]);
+  assert.deepEqual(await last(inside(back)), [{ rows_put_back: 6 }]);
   assert.deepEqual(await starts(), { ...before, dueWithCoach: '2026-12-20' });
 });
 await test('after the way back the fix can run again', async () => {
-  assert.deepEqual(await last(inside(fix)), [{ rows_changed: 2 }]);
+  assert.deepEqual(await last(inside(fix)), [{ rows_changed: 6 }]);
   assert.equal((await starts()).due, '2026-03-02');
-  assert.deepEqual(await last(inside(back)), [{ rows_put_back: 2 }]);
+  assert.deepEqual(await last(inside(back)), [{ rows_put_back: 6 }]);
   assert.deepEqual(await starts(), { ...before, dueWithCoach: '2026-12-20' });
 });
 await test('a table that is in use is waited for 5 seconds, not longer', async () => {

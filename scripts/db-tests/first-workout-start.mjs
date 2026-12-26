@@ -195,16 +195,17 @@ await test('running it twice is harmless, and the way back removes it', async ()
 // ---------------------------------------------------------------- docs/review/2026-12-26-migration-20-runbook.md, step by step
 await test('the runbook: every query of it, in order', async () => {
   const boxes = Object.fromEntries([...read('docs/review/2026-12-26-migration-20-runbook.md').matchAll(/<!-- run: ([\w-]+) -->\s*```sql\n([\s\S]*?)```/g)].map((m) => [m[1], m[2]]));
-  assert.deepEqual(Object.keys(boxes), ['backup', 'look', 'dates-before', 'is-on', 'dates-after', 'look-again', 'is-off']);
+  assert.deepEqual(Object.keys(boxes), ['backup', 'look', 'look-again', 'dates-before', 'is-on', 'dates-after', 'look-after', 'is-off']);
   /** Runs a box or a file as the SQL editor does and gives the rows of its last statement. */
   const run = async (sql) => { const out = await db.query(sql); return (Array.isArray(out) ? out.at(-1) : out).rows; };
   const [, part1, part2] = read('docs/review/start-dates.sql').split(/^-- ===== Part \d.*$/m);
   const fix = part2.match(/^\/\*$([\s\S]*?)^\*\/$/m)[1];
 
-  // The migration isn't there yet (the test above removed it): two trained with a coach, one without, and one has a date.
+  // The migration isn't there yet (the test above removed it). `alone` has no coach, and `aloneFirst` trained long before they had one.
   await q(`delete from public.users where role = 'client'`);
-  const [early, longAgo, alone, dated, idle] = [await client({ assigned: [[coach, -9]] }), await client(), await client({ by: null, assigned: [] }), await client({ start: day(-20) }), await client()];
-  for (const [user, offset] of [[early, -8], [early, -2], [longAgo, -25], [alone, -4], [dated, -30]]) await workout(user, offset);
+  const [early, aloneFirst, onlyAlone, alone, dated, idle, between] = [await client({ assigned: [[coach, -9]] }), await client({ assigned: [[coach, -5]] }), await client({ assigned: [[coach, -5]] }),
+    await client({ by: null, assigned: [] }), await client({ start: day(-20) }), await client(), await client()];
+  for (const [user, offset] of [[early, -8], [early, -2], [aloneFirst, -60], [aloneFirst, -3], [onlyAlone, -60], [alone, -4], [dated, -30]]) await workout(user, offset);
 
   // 1 Backup and 2 Look first
   const backup = await run(boxes.backup);
@@ -212,14 +213,28 @@ await test('the runbook: every query of it, in order', async () => {
   assert.equal(Number(backup[0].all_rows), backup.length);
   assert.deepEqual(backup.filter((r) => r.package_start_date), [{ id: dated, package_start_date: day(-20), all_rows: String(backup.length) }]);
   assert.deepEqual(await run(boxes.look), [{ trained_without_a_start_date: '2' }]);
-  const before = await run(boxes['dates-before']);
-  assert.equal(before[0].with_a_start_date, '1');
-  assert.deepEqual(await run(boxes['is-on']), [], 'not there yet');
 
-  // 3 Apply and 4 Check
+  // 3 Those who trained before, while the migration isn't there: after it, their next workout would start them on that day
+  const [look] = await run(part1);
+  assert.deepEqual([look.clients, look.with_a_coach, look.over_with_a_coach], ['3', '2', '0']);
+  assert.deepEqual(await run(fix), [{ rows_changed: 3 }]);
+  assert.deepEqual(await run(boxes['look-again']), [{ trained_without_a_start_date: '0' }]);
+  const filled = [day(-8), day(-3), null, day(-4), day(-20)];
+  const five = async () => { const out = []; for (const user of [early, aloneFirst, onlyAlone, alone, dated]) out.push(await start(user)); return out; };
+  assert.deepEqual(await five(), filled);
+  const before = await run(boxes['dates-before']);
+  assert.equal(before[0].with_a_start_date, '4');
+  assert.deepEqual(await run(boxes['is-on']), [], 'not there yet');
+  await workout(between, -1);   // someone trains just before the migration
+
+  // 4 Apply and 5 Check
   await run(migration);
   assert.deepEqual(await run(boxes['is-on']), [{ trigger: 'workout_logs_start_program', is_on: true, closed_to_the_apps: true }]);
   assert.deepEqual(await run(boxes['dates-after']), before);
+  assert.deepEqual(await run(boxes['look-after']), [{ trained_without_a_start_date: '1' }], 'it notices who trained in between');
+  assert.deepEqual(await run(fix), [{ rows_changed: 1 }]);
+  assert.deepEqual(await run(boxes['look-after']), [{ trained_without_a_start_date: '0' }]);
+  assert.equal(await start(between), day(-1));
   await q('alter table public.workout_logs disable trigger workout_logs_start_program');
   assert.equal((await run(boxes['is-on']))[0].is_on, false, 'it notices a trigger that is off');
   await q('alter table public.workout_logs enable trigger workout_logs_start_program');
@@ -228,14 +243,10 @@ await test('the runbook: every query of it, in order', async () => {
   await run(migration);
   assert.equal((await run(boxes['is-on']))[0].closed_to_the_apps, true);
 
-  // 5 Those who trained before
-  const [look] = await run(part1);
-  assert.deepEqual([look.clients, look.with_a_coach, look.over_with_a_coach], ['3', '2', '0']);
-  assert.deepEqual(await run(fix), [{ rows_changed: 3 }]);
-  assert.deepEqual(await run(boxes['look-again']), [{ trained_without_a_start_date: '0' }]);
-  assert.deepEqual([await start(early), await start(longAgo), await start(alone), await start(dated), await start(idle)], [day(-8), day(-25), day(-4), day(-20), null]);
-  await workout(idle, 0);
-  assert.equal(await start(idle), day(0), 'and from now on the first workout does it');
+  // From now on: who had trained keeps their day, and a first workout starts the others
+  for (const user of [early, aloneFirst, onlyAlone, alone, dated, idle]) await workout(user, 0);
+  assert.deepEqual(await five(), [day(-8), day(-3), day(0), day(-4), day(-20)]);
+  assert.equal(await start(idle), day(0));
 
   // 6 The way back
   const dates = async () => (await q('select id, package_start_date from public.users order by id')).rows;

@@ -9,11 +9,12 @@
 -- and has a package:
 --   * normally to the workout's own date, not the day it was saved: an offline workout can arrive days later;
 --   * for a workout from before the current coach took them on, to the day before that coach's latest "assigned" row in
---     coach_client_history, so a package never loses weeks they didn't have with this coach;
+--     coach_client_history, so a package never loses weeks they didn't have with this coach. Without such a row the workout's own
+--     date counts. That is so for clients whom an admin claimed for a coach: today the dashboard can't save the row for them;
 --   * at most to tomorrow. Days are counted in UTC, and the extra day is for clients whose own day is ahead of it or behind it.
 -- A start date that is there is never changed, and a workout is never refused because of this. Editing or deleting a workout changes
 -- nothing. The trigger on daily_check_ins stays as it is.
--- It changes no rows itself: docs/review/start-dates.sql gives a date to those who trained before it.
+-- It changes no rows itself. docs/review/start-dates.sql gives a date to those who trained before it, and has to run first.
 --
 -- The apps work without it and with it.
 --
