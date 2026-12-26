@@ -326,6 +326,25 @@ test.describe('Start again', () => {
     expect(user(IMRAN)).toMatchObject({ coach_id: COACH_ID, package_type: 'elite', package_start_date: '2027-01-04' });
   });
 
+  test('the day they started again isn’t saved: it says so, and pressing again saves it', async ({ page }) => {
+    coach.allow('users', 'coach_client_history');
+    let first = true;
+    await page.route('**/rest/v1/coach_client_history*', (route) => {
+      if (route.request().method() !== 'POST' || !first) return route.fallback();
+      first = false;
+      return route.fulfill({ status: 403, contentType: 'application/json', headers: CORS, body: JSON.stringify({ code: '42501', message: 'no' }) });
+    });
+    await start(page, IMRAN);
+    await date(page).fill('04-01-2027');
+    await confirm(page);
+    await expect(page.getByText('Imran Sheikh is on your list now, but the day you took them on wasn’t saved. Press the button again.', { exact: true })).toBeVisible();
+    await expect(page.getByText('Started again', { exact: true })).toHaveCount(0);
+    await confirm(page);
+    await expect(toasts(page)).toContainText('Imran Sheikh is on your list again. Their new package starts 4 Jan 2027.');
+    await expect(dialog(page)).toHaveCount(0);
+    expect(coach.writes.filter((w) => w.table === 'coach_client_history')).toEqual([claimOf(IMRAN, 'elite', 3, '')[1]]);
+  });
+
   test('a refused save keeps the dialog', async ({ page }) => {
     await page.route(`**/rest/v1/users?id=eq.${IMRAN.id}&coach_id=is.null`, (route) => (route.request().method() !== 'PATCH' ? route.fallback()
       : route.fulfill({ status: 403, contentType: 'application/json', headers: CORS, body: JSON.stringify({ code: '42501', message: 'no' }) })));
