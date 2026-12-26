@@ -1,6 +1,6 @@
 # New amounts for the shared meal templates: how to apply them
 
-**Status:** not applied. Nothing in this repository applies them by itself. The owner does, by following these steps in order.
+**Status:** applied on 26 December 2026, with the owner's go-ahead. All 27 templates were converted, and both checks of step 4 are right. Still to do: the look at the dashboard and the phone (step 4, points 3 and 4). The steps stay here for the way back and for a next sheet.
 
 The 27 shared meal templates keep their foods and their meals. Only the amounts change, so that each day really adds up to its calories. The foods also become foods from the food list, so the new builder can work with them.
 
