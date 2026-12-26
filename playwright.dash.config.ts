@@ -24,7 +24,7 @@ export default defineConfig({
     baseURL: `http://127.0.0.1:${port}`,
     trace: 'off',
     video: 'off',
-    screenshot: 'off',
+    screenshot: process.env.CI ? 'only-on-failure' : 'off',   // GitHub keeps the picture of a test that failed
     deviceScaleFactor: 1,
     timezoneId: 'Asia/Kolkata',
     locale: 'en-IN',

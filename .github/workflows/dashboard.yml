@@ -1,0 +1,79 @@
+name: Dashboard quality
+# The coach and admin dashboard: types, colours, unit tests and every browser test, against a fictional Supabase (no real
+# backend and no secrets). It runs on every pull request, also one with only documents: a required check that is skipped
+# would keep that pull request waiting for ever.
+on:
+  pull_request:
+  push:
+    branches: [main]
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: dashboard-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  checks:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22.16.0'
+          cache: npm
+      - run: npm ci --no-audit --no-fund
+      # Each of these runs even when the one before it failed, so that one run shows everything that is wrong.
+      - name: Types
+        run: npm run check
+      - name: Colours
+        if: ${{ !cancelled() }}
+        run: npm run dash:colors
+      - name: Unit tests
+        if: ${{ !cancelled() }}
+        run: npx tsx --test scripts/*.test.ts
+      - name: Build
+        if: ${{ !cancelled() }}
+        run: npm run build
+        env:
+          VITE_SUPABASE_URL: https://ci.invalid
+          VITE_SUPABASE_ANON_KEY: ci-placeholder-not-a-secret
+  pages:
+    # The browser tests in four equal parts, side by side. One part that fails doesn't stop the others.
+    name: pages (${{ matrix.part }} of 4)
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        part: [1, 2, 3, 4]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22.16.0'
+          cache: npm
+      - run: npm ci --no-audit --no-fund
+      - run: npm run dash:build:shots
+      - run: npx playwright install --with-deps chromium
+      - run: npx playwright test -c playwright.dash.config.ts --reporter=dot,github --fully-parallel --shard=${{ matrix.part }}/4
+      - uses: actions/upload-artifact@v4
+        if: failure()
+        with:
+          name: dashboard-failures-${{ matrix.part }}
+          path: test-results/dash-shots/.run
+          include-hidden-files: true   # the folder's name starts with a dot
+          retention-days: 7
+  dashboard:
+    # One name for all of the above, for the rule that protects main: the number of parts can change without changing the rule.
+    needs: [checks, pages]
+    if: always()
+    runs-on: ubuntu-latest
+    timeout-minutes: 2
+    steps:
+      - env:
+          CHECKS: ${{ needs.checks.result }}
+          PAGES: ${{ needs.pages.result }}
+        run: |
+          echo "checks: $CHECKS, pages: $PAGES"
+          test "$CHECKS" = success && test "$PAGES" = success
