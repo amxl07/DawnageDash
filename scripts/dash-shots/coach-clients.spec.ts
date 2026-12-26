@@ -122,7 +122,7 @@ test.describe('as the coach', () => {
   });
 
   for (const width of [1440, 1024, 390]) {
-    test(`the row of views at ${width}: it scrolls by itself, and the last view can be chosen`, async ({ page }) => {
+    test(`the views and lists at ${width}: the last view can be chosen, and only the row of views scrolls sideways`, async ({ page }) => {
       addNotCurrent(coach.tables);
       await page.setViewportSize({ width, height: 844 });
       await open(page);
@@ -140,8 +140,12 @@ test.describe('as the coach', () => {
       for (const tab of width < 1440 ? await page.getByRole('tab').all() : []) expect((await tab.boundingBox())!.height).toBeGreaterThanOrEqual(width < 1024 ? 44 : 36);
       const client = width < 1024 ? page.getByRole('article', { name: 'Dhruv Pillai', exact: true }) : row(page, 'Dhruv Pillai');
       await expect(client).toContainText('Finished');
+      const inTable = () => page.getByTestId('roster-table').evaluate((el) => el.scrollWidth - el.clientWidth);
+      if (width >= 1024) expect(await inTable()).toBe(0);
       await page.goBack();
       await expect(view(page, 'All')).toBeInViewport({ ratio: 1 });
+      await expect(client).toContainText('None in 60 days');
+      if (width >= 1024) expect(await inTable()).toBe(0);
     });
   }
 
@@ -426,7 +430,7 @@ test.describe('as the coach', () => {
       await page.getByRole('button', { name: 'Assign to clients' }).click();
       await expect(list.getByRole('listitem').first()).toBeVisible();
     };
-    await open(page, '/coach/templates').catch(() => {});
+    await page.goto('/coach/templates');
     await assignList();
     await expect(list).toContainText('Karan Malhotra');
     await page.keyboard.press('Escape');

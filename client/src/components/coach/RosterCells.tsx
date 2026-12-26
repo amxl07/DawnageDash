@@ -33,7 +33,8 @@ export function StatusCell({ entry }: { entry: RosterEntry }) {
 }
 
 export function LastCheckIn({ entry }: { entry: RosterEntry }) {
-  return <span className={cn("whitespace-nowrap text-sm tabular-nums", entry.silent && "font-semibold text-warning")}>{lastCheckInLabel(entry)}</span>;
+  // "4 days ago" stays on one line; "None in 60 days" may take two, so that the table keeps its last column in sight.
+  return <span className={cn("text-sm tabular-nums", entry.daysSinceCheckIn !== null && "whitespace-nowrap", entry.silent && "font-semibold text-warning")}>{lastCheckInLabel(entry)}</span>;
 }
 
 export function ReviewCell({ review }: { review: RosterEntry["review"] }) {
