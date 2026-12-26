@@ -1,4 +1,5 @@
 // The numbers and sentences the builder shows, so components never calculate. Pure; relative imports only.
+import { amountDoubt, amountWords } from './amount-check';
 import { dayNutrients, itemNutrients, roundNutrients } from './compute';
 import { amountLabel } from './describe';
 import { scalePlan } from './scale';
@@ -111,7 +112,11 @@ export interface ScalePreviewResult {
   meals: Meal[];
   summary: string;
   /** Every amount that changes, as text: "200 ml" to "215 ml". */
-  changes: { id: string; name: string; /** Set only when the same food changes twice, to tell the lines apart. */ meal: string | null; from: string; to: string }[];
+  changes: {
+    id: string; name: string; /** Set only when the same food changes twice, to tell the lines apart. */ meal: string | null; from: string; to: string;
+    /** The new amount looks like a mistake, and the old one didn't. */
+    check: boolean;
+  }[];
   blocked: string | null;
   miss: string | null;
   protein: string | null;
@@ -129,7 +134,7 @@ export function scalePreview(meals: Meal[], target: number, proteinTarget: numbe
     changes: scaled.changes.map((c) => {
       const item = scaled.meals.find((m) => m.key === c.key)!.items[c.index];
       const twice = scaled.changes.filter((other) => other.food_name === c.food_name).length > 1;
-      return { id: `${c.key}-${c.index}`, name: c.food_name, meal: twice ? MEAL_LABELS[c.key] : null, from: amountLabel(item, c.from), to: amountLabel(item, c.to) };
+      return { id: `${c.key}-${c.index}`, name: c.food_name, meal: twice ? MEAL_LABELS[c.key] : null, from: amountLabel(item, c.from), to: amountLabel(item, c.to), check: !!amountDoubt(item, target) && !amountDoubt({ ...item, quantity: c.from }, target) };
     }),
     blocked,
     miss: blocked ? null : scaleMiss(after.calories, target),
@@ -138,14 +143,16 @@ export function scalePreview(meals: Meal[], target: number, proteinTarget: numbe
 }
 
 /** What replacing a food does, for the coach to check first. The difference is between the two rounded numbers shown. */
-export function replaceSummary(before: MealItem, after: MealItem): { from: string; to: string; calories: string; protein: string } {
+export function replaceSummary(before: MealItem, after: MealItem): { from: string; to: string; calories: string; protein: string; check: string | null } {
   const [a, b] = [roundNutrients(itemNutrients(before)), roundNutrients(itemNutrients(after))];
   const change = Math.round((b.protein - a.protein) * 10) / 10;
+  const doubt = amountDoubt(after);
   return {
     from: `${before.food_name}, ${amountLabel(before)}`,
     to: `${after.food_name}, ${amountLabel(after)}`,
     calories: `${formatKcal(a.calories)} → ${formatKcal(b.calories)} kcal`,
     protein: `Protein ${formatAmount(a.protein)} → ${formatAmount(b.protein)} g (${change === 0 ? 'no change' : `${signedAmount(change)} g`})`,
+    check: doubt && `Check the amount: ${amountWords(after, doubt)}.`,
   };
 }
 

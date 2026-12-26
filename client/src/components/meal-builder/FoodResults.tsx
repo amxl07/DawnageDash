@@ -7,7 +7,7 @@ import type { FoodMatch } from "@/lib/nutrition/search";
 import { formatKcal } from "@/lib/nutrition/summary";
 import type { UsualFood } from "@/lib/nutrition/usage";
 import { itemFromFood } from "@/lib/nutrition/units";
-import { FoodWarnings } from "./FoodMarks";
+import { FoodWarnings, UnverifiedMark } from "./FoodMarks";
 
 /** What a line in the open list does when picked. */
 export type FoodOption =
@@ -84,7 +84,7 @@ function OptionBody({ option, hint }: { option: FoodOption; hint: string | null 
     const { food, unit, quantity } = option.usual;
     return <>{food.name}<span className="text-xs font-normal text-muted-foreground">{amountLabel(itemFromFood(food, unit, quantity))}</span><FoodWarnings food={food} /></>;
   }
-  const { food, unit, quantity } = option.match;
+  const { food, unit, quantity, note } = option.match;
   const item = itemFromFood(food, unit, quantity);
   const n = roundNutrients(itemNutrients(item));
   const source = sourceLabel(food);
@@ -96,10 +96,13 @@ function OptionBody({ option, hint }: { option: FoodOption; hint: string | null 
           {source ? <span className="text-xs font-medium text-muted-foreground"><span className="sr-only">Source: </span>{source}</span> : null}
           {food.verified
             ? <span className="text-xs font-medium text-success">verified</span>
-            : <span className="text-xs font-medium text-muted-foreground">unverified</span>}
+            : <UnverifiedMark food={food} />}
           <FoodWarnings food={food} />
         </span>
-        <span className="text-xs text-muted-foreground">{amountLabel(item)} · {formatKcal(n.calories)} kcal · P {n.protein.toFixed(1)} g</span>
+        <span className="text-xs text-muted-foreground">
+          {amountLabel(item)} · {formatKcal(n.calories)} kcal · P {n.protein.toFixed(1)} g
+          {note ? <> · <span className="rounded-full bg-warning-soft px-1.5 font-medium text-warning">typed amount not used</span></> : null}
+        </span>
       </span>
       {hint ? <span className="text-xs text-muted-foreground">{hint}</span> : null}
     </>

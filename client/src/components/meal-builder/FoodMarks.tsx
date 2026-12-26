@@ -1,4 +1,5 @@
 import { CircleCheck } from "lucide-react";
+import { doubtfulValues } from "@/lib/nutrition/food-checks";
 import { allergyWarning, dietWarning, partWarnings, writtenWarnings } from "@/lib/nutrition/guards";
 import type { LegacyPart } from "@/lib/nutrition/legacy";
 import type { Food } from "@/lib/nutrition/types";
@@ -33,11 +34,18 @@ export function PartWarnings({ part, food }: { part: LegacyPart; food: Food | nu
   return <>{partWarnings(part, food, diet, allergies).map((w) => <WarningChip key={w}>{w}</WarningChip>)}</>;
 }
 
-/** The green tick on a checked food, or a small "unverified". */
-export function VerifiedMark({ verified }: { verified: boolean }) {
-  return verified ? (
+/** Nobody has checked this food: "unverified", or that its calories don't fit its protein, carbs and fat. */
+export function UnverifiedMark({ food }: { food: Food }) {
+  return doubtfulValues(food)
+    ? <span className="rounded-full bg-warning-soft px-1.5 text-xs font-medium text-warning">values look wrong</span>
+    : <span className="text-xs font-medium text-muted-foreground">unverified</span>;
+}
+
+/** The green tick on a checked food, or why it has none. */
+export function VerifiedMark({ food }: { food: Food }) {
+  return food.verified ? (
     <CircleCheck className="h-3.5 w-3.5 shrink-0 text-success" strokeWidth={2.6} role="img" aria-label="Verified food" />
   ) : (
-    <span className="text-xs font-medium text-muted-foreground">unverified</span>
+    <UnverifiedMark food={food} />
   );
 }

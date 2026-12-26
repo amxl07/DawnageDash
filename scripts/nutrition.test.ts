@@ -39,7 +39,7 @@ test('stepFor boundaries', () => {
   assert.equal(stepFor('mass', 201, -1), 25);
 });
 test('roundToStep never returns zero and avoids float noise', () => {
-  assert.equal(roundToStep(0.2, 5), 5);
+  assert.equal(roundToStep(0.2, 5), 0.2);   // less than a step stays what it is
   assert.equal(roundToStep(0, 0.5), 0.5);
   assert.equal(roundToStep(0.3, 0.1), 0.3);
   assert.equal(roundToStep(0.1 + 0.2, 0.1), 0.3);
@@ -424,7 +424,7 @@ test('ounces are used only when someone asks for them', () => {
   assert.deepEqual(top(searchFoods([plain], '4 oz quinoa', 'Vegetarian')), ['Quinoa, cooked', 'oz', 4]);
   assert.deepEqual(top(searchFoods([plain], 'quinoa 4oz', 'Vegetarian')), ['Quinoa, cooked', 'oz', 4]);
   assert.deepEqual(top(searchFoods([plain], '4 ounces quinoa', 'Vegetarian')), ['Quinoa, cooked', 'oz', 4]);
-  assert.deepEqual(top(searchFoods([plain], '2 quinoa', 'Vegetarian')), ['Quinoa, cooked', 'g', 2], 'as before: not 2 oz');
+  assert.deepEqual(top(searchFoods([plain], '2 quinoa', 'Vegetarian')), ['Quinoa, cooked', 'g', 100], 'not 2 oz, and not 2 g either');
 });
 test('foodFromRow reads source', () => {
   assert.equal(foodFromRow({ id: '1', name: 'Rice', source: 'usda-fdc:9' }).source, 'usda-fdc:9');

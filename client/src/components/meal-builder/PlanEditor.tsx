@@ -8,6 +8,7 @@ import { useRowKeysHint } from "./RowKeysHint";
 import { ScalePreview } from "./ScalePreview";
 import { TargetsDialog } from "./TargetsDialog";
 import { TargetsPanel } from "./TargetsPanel";
+import { ToCheck } from "./ToCheck";
 import { UndoBar } from "./UndoBar";
 import type { DraftEdits } from "./useDraftEdits";
 
@@ -39,7 +40,7 @@ export function PlanEditor({ draft, edits, weightKg, context, legacyAction }: Pl
         <FoodListNotice />
         <UncheckedDietNotice meals={draft.meals} />
         {draft.meals.map((meal) => (
-          <MealCard key={meal.key} meal={meal} meals={draft.meals} dayKcal={day.calories} edits={edits} legacyAction={legacyAction?.(meal)} />
+          <MealCard key={meal.key} meal={meal} meals={draft.meals} dayKcal={day.calories} dayTarget={draft.targets.calories} edits={edits} legacyAction={legacyAction?.(meal)} />
         ))}
         {hint.bottom}
       </div>
@@ -74,6 +75,7 @@ export function PlanEditor({ draft, edits, weightKg, context, legacyAction }: Pl
             }}
           />
         ) : null}
+        <ToCheck draft={draft} />
         {context}
       </aside>
 

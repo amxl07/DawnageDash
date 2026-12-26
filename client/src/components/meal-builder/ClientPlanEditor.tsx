@@ -19,6 +19,7 @@ import { LegacyMealConvert } from "./LegacyMealConvert";
 import type { ClientPlanProps } from "./MealPlanBuilder";
 import { NewerPlanNotice, newerNote } from "./NewerPlanNotice";
 import { PlanEditor } from "./PlanEditor";
+import { PublishCheck } from "./PublishCheck";
 import { StartOverDialog, StartPlanCard, type StartedPlan } from "./StartPlan";
 import { UndoBar } from "./UndoBar";
 import { useDraftEdits } from "./useDraftEdits";
@@ -108,57 +109,63 @@ export function ClientPlanEditor({ clientId, plan, name, onSaveAsTemplate, onCop
   const hasFoods = draft.meals.some((m) => m.legacy || m.items.length > 0 || m.title);
   return (
     <BuilderFoodsProvider diet={draft.dietType} allergies={plan.profile.allergies} allergiesUnknown={plan.profile.allergiesUnknown}>
-      <div className="flex flex-col gap-4">
-        <BuilderHeader
-          name={name}
-          goal={plan.profile.goal}
-          mealCount={draft.meals.length}
-          diet={draft.dietType}
-          onDietChange={(dietType) => {
-            borrowedDiets.current.clear();   // now the coach has chosen
-            edits.edit((d) => ({ ...d, dietType }));
-          }}
-          status={planStatus({ dirty, storedLocally, justPublished, publishedOn: plan.publishedAt ? shortDate(plan.publishedAt) : null, name })}
-          canPublish={dirty && !newer}
-          publishing={publishing}
-          onPublish={() => void publish()}
-          failure={failure}
-          onSaveAsTemplate={onSaveAsTemplate && (() => onSaveAsTemplate(draft))}
-          onCopyToClients={onCopyToClients && (() => onCopyToClients(draft, dirty))}
-          onDiscard={dirty ? discardChanges : undefined}
-          onStartOver={() => setStartingOver(true)}
-          onClear={hasFoods ? () => edits.editWithUndo("plan", "Plan cleared.", () => edits.edit(clearMeals)) : undefined}
-          menuRef={menuButton}
-          titleRef={title}
-        />
-        {othersNote}
-        {newer ? <NewerPlanNotice {...newer} onKeep={() => { work.keep(); title.current?.focus(); }} onTakePublished={discardChanges} /> : null}
-        {undoBar}
-        <PlanEditor
-          draft={draft}
-          edits={edits}
-          weightKg={plan.profile.weightKg}
-          context={<ClientContextPanel name={name} profile={plan.profile} publishedDiet={plan.pointer?.dietType ?? null} weightChange={change} />}
-          legacyAction={(meal) => (
-            <LegacyMealConvert
-              meal={meal}
-              onConvert={(converted) => edits.editWithUndo(meal.key, `${MEAL_LABELS[meal.key]} converted to foods.`, () => edits.edit((d) => replaceMeal(d, converted)))}
-            />
-          )}
-        />
-      </div>
-      {startingOver ? (
-        <StartOverDialog
-          {...client}
-          onClose={(started) => {
-            setStartingOver(false);
-            if (!started) { menuButton.current?.focus(); return; }
-            remember(started);
-            edits.editWithUndo("plan", `Started over ${started.how}.`, () => edits.edit(() => started.plan));
-          }}
-        />
-      ) : null}
-      <LeavePrompt words={clientWords(name)} dirty={dirty} publishing={publishing} sending={sending} kept={storedLocally} failure={failure} newer={newer?.note ?? null} onPublish={publish} onDiscard={discard} />
+      <PublishCheck draft={draft} clientId={clientId} coachId={coachId} name={name} publish={publish}>
+        {(checked) => (
+          <>
+            <div className="flex flex-col gap-4">
+              <BuilderHeader
+                name={name}
+                goal={plan.profile.goal}
+                mealCount={draft.meals.length}
+                diet={draft.dietType}
+                onDietChange={(dietType) => {
+                  borrowedDiets.current.clear();   // now the coach has chosen
+                  edits.edit((d) => ({ ...d, dietType }));
+                }}
+                status={planStatus({ dirty, storedLocally, justPublished, publishedOn: plan.publishedAt ? shortDate(plan.publishedAt) : null, name })}
+                canPublish={dirty && !newer}
+                publishing={publishing}
+                onPublish={checked.onPublish}
+                failure={failure}
+                onSaveAsTemplate={onSaveAsTemplate && (() => onSaveAsTemplate(draft))}
+                onCopyToClients={onCopyToClients && (() => onCopyToClients(draft, dirty))}
+                onDiscard={dirty ? discardChanges : undefined}
+                onStartOver={() => setStartingOver(true)}
+                onClear={hasFoods ? () => edits.editWithUndo("plan", "Plan cleared.", () => edits.edit(clearMeals)) : undefined}
+                menuRef={menuButton}
+                titleRef={title}
+              />
+              {othersNote}
+              {newer ? <NewerPlanNotice {...newer} onKeep={() => { work.keep(); title.current?.focus(); }} onTakePublished={discardChanges} /> : null}
+              {undoBar}
+              <PlanEditor
+                draft={draft}
+                edits={edits}
+                weightKg={plan.profile.weightKg}
+                context={<ClientContextPanel name={name} profile={plan.profile} publishedDiet={plan.pointer?.dietType ?? null} weightChange={change} />}
+                legacyAction={(meal) => (
+                  <LegacyMealConvert
+                    meal={meal}
+                    onConvert={(converted) => edits.editWithUndo(meal.key, `${MEAL_LABELS[meal.key]} converted to foods.`, () => edits.edit((d) => replaceMeal(d, converted)))}
+                  />
+                )}
+              />
+            </div>
+            {startingOver ? (
+              <StartOverDialog
+                {...client}
+                onClose={(started) => {
+                  setStartingOver(false);
+                  if (!started) { menuButton.current?.focus(); return; }
+                  remember(started);
+                  edits.editWithUndo("plan", `Started over ${started.how}.`, () => edits.edit(() => started.plan));
+                }}
+              />
+            ) : null}
+            <LeavePrompt words={clientWords(name)} dirty={dirty} publishing={publishing} sending={sending} kept={storedLocally} failure={failure} newer={newer?.note ?? null} doubts={checked.doubts} onPublish={checked.publishAnyway} onDiscard={discard} />
+          </>
+        )}
+      </PublishCheck>
     </BuilderFoodsProvider>
   );
 }

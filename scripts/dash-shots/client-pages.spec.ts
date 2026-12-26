@@ -1,7 +1,7 @@
 /** A client's own pages around the meal plan: the list of clients after a publish, the private note, and the Profile tab. */
 import { expect, test, type Page } from '@playwright/test';
 import { ASHA_ID, PRIYA_ID, authSession } from './fixtures';
-import { addFood, amount, coachPage, open, startBlank, status } from './meal-page';
+import { addFood, amount, coachPage, open, publishAnyway, startBlank, status } from './meal-page';
 
 const coach = coachPage();
 const clientsLink = (page: Page) => page.getByRole('navigation').getByRole('link', { name: 'Clients', exact: true });
@@ -23,6 +23,7 @@ test('M1: the list of clients shows the plan that was just published', async ({ 
   await startBlank(page, '1400', 'Vegetarian');
   await addFood(page, 'Lunch', 'rice');
   await page.getByRole('button', { name: 'Publish to Neha' }).click();
+  await publishAnyway(page);
   await expect(status(page)).toContainText('Published');
   await clientsLink(page).click();
   await expect(neha).toContainText('Standard · Tone up');

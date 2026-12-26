@@ -66,6 +66,8 @@ export const planMenu = async (page: Page, item: string) => {
   await page.getByRole('button', { name: 'More plan options' }).click();
   await page.getByRole('menuitem', { name: item }).click();
 };
+/** The answer to "Check before you publish": the made-up plan is far from its target, or against an allergy. */
+export const publishAnyway = (page: Page) => page.getByRole('dialog', { name: 'Check before you publish' }).getByRole('button', { name: 'Publish anyway' }).click();
 /** Types a food and adds the first result, once the list has it (a new plan loads the food list only then). */
 export const addFood = async (page: Page, label: string, text: string) => {
   await addField(page, label).fill(text);

@@ -3,6 +3,7 @@ import { dayNutrients } from './compute';
 import { allergenCheck, isPlainNo } from './allergens';
 import { dietWarning, inWords, partFoods, type Named } from './guards';
 import { splitLegacyDescription, suggestFood } from './legacy';
+import { amountDoubts, listNames } from './plan-checks';
 import { planFromSource } from './start-plan';
 import { DIET_LABELS, MEAL_LABELS } from './summary';
 import { pairLabel } from './template-library';
@@ -11,7 +12,6 @@ import type { ClientDiet, Food, Meal, MealPlanDraft } from './types';
 /** What each client gets: the meals, the targets and the diet type (T12-7), without locks. null when the plan has no calorie target. */
 export const planForOthers = (source: MealPlanDraft): MealPlanDraft | null => planFromSource(source, { targets: null, diet: null });
 
-const list = (names: string[]) => (names.length < 2 ? names.join('') : `${names.slice(0, -1).join(', ')} and ${names[names.length - 1]}`);
 const isEmpty = (m: Meal) => (m.legacy ? !m.legacy.description.trim() : m.items.length === 0);
 
 /** What is missing in the plan itself. Allowed, but nobody looks at each client's plan afterwards. */
@@ -20,7 +20,8 @@ export function planNotes(plan: MealPlanDraft): string[] {
   if (empty.length === plan.meals.length) return ['This plan has no foods at all.'];
   return [
     ...(dayNutrients(plan.meals).calories > 0 ? [] : ['This plan lists no calories.']),
-    ...(empty.length > 0 ? [`${list(empty)} ${empty.length === 1 ? 'has' : 'have'} no foods.`] : []),
+    ...amountDoubts(plan.meals, plan.targets.calories).map((d) => `Check the amount. ${d.text}`),
+    ...(empty.length > 0 ? [`${listNames(empty)} ${empty.length === 1 ? 'has' : 'have'} no foods.`] : []),
   ];
 }
 
@@ -73,7 +74,7 @@ const offDiet = (foods: ReturnType<typeof planFoods>, diet: ClientDiet) => foods
 /** "Labelled Vegetarian, but has Chicken breast.": the foods that break the plan's own label. null when none does. */
 export function labelNote(plan: MealPlanDraft, foods: Food[]): string | null {
   const off = Array.from(new Set(offDiet(planFoods(plan, foods), plan.dietType)));
-  return off.length === 0 ? null : `Labelled ${DIET_LABELS[plan.dietType]}, but has ${list(off.length > FEW ? [...off.slice(0, FEW), `${off.length - FEW} more`] : off)}.`;
+  return off.length === 0 ? null : `Labelled ${DIET_LABELS[plan.dietType]}, but has ${listNames(off)}.`;
 }
 
 /**
@@ -85,7 +86,7 @@ export function ownFoodsNote(plan: MealPlanDraft, foods: Food[]): string | null 
   const names = Array.from(new Set(plan.meals.flatMap((m) => m.items).filter((i) => own.has(i.food_id)).map((i) => i.food_name)));
   if (names.length === 0) return null;
   const [are, their, them] = names.length === 1 ? ["is a coach's own food", 'its name', 'it'] : ["are a coach's own foods", 'their names', 'them'];
-  return `${list(names.length > FEW ? [...names.slice(0, FEW), `${names.length - FEW} more`] : names)} ${are}. Other coaches' diet and allergy checks see only ${their}, so they can miss what is in ${them}.`;
+  return `${listNames(names)} ${are}. Other coaches' diet and allergy checks see only ${their}, so they can miss what is in ${them}.`;
 }
 
 /** What the plan does to each client. Those with a warning come first, then the other groups in order; each by name. */

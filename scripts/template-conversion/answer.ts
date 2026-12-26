@@ -1,7 +1,8 @@
 // What the owner's answer to a question makes of the text it is about. Read generously, because it is typed on a phone, but never guessed:
 // an answer is a food and an amount that are both clear, or it says what is wrong with it.
 import { itemNutrients } from '../../client/src/lib/nutrition/compute';
-import { chooseFood, doubtfulValues, partItem, type ConvertPart } from '../../client/src/lib/nutrition/convert';
+import { chooseFood, partItem, type ConvertPart } from '../../client/src/lib/nutrition/convert';
+import { doubtfulValues } from '../../client/src/lib/nutrition/food-checks';
 import { partWarnings } from '../../client/src/lib/nutrition/guards';
 import { foodsNamed, searchWords, suggestFood } from '../../client/src/lib/nutrition/legacy';
 import { readNumber } from '../../client/src/lib/nutrition/numbers';

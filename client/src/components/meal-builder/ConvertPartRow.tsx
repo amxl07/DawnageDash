@@ -5,7 +5,8 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { itemNutrients } from "@/lib/nutrition/compute";
-import { changeAmount, changeUnit, chooseFood, doubtfulValues, partItem, setPartState, type ConvertPart } from "@/lib/nutrition/convert";
+import { doubtfulValues } from "@/lib/nutrition/food-checks";
+import { changeAmount, changeUnit, chooseFood, partItem, setPartState, type ConvertPart } from "@/lib/nutrition/convert";
 import { amountLabel, weightLabel } from "@/lib/nutrition/describe";
 import { searchWords } from "@/lib/nutrition/legacy";
 import { formatKcal } from "@/lib/nutrition/summary";
@@ -80,7 +81,7 @@ export function ConvertPartRow({ part, mealKey, onChange, onSettled }: ConvertPa
         <>
           <span className="flex flex-wrap items-center gap-x-1.5 gap-y-1 text-foreground">
             {food.name}
-            <VerifiedMark verified={food.verified} />
+            <VerifiedMark food={food} />
           </span>
           {doubtfulValues(food) ? <p className="text-xs font-medium text-warning">This food's values look wrong. Check them before you confirm.</p> : null}
           <div className="flex flex-wrap items-start justify-between gap-x-4 gap-y-2.5">

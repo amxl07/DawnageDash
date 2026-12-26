@@ -5,7 +5,9 @@ import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, D
 import { useToast } from "@/hooks/use-toast";
 import { useLeaveGuard } from "@/hooks/useLeaveGuard";
 import { leavingNow, onBack } from "@/lib/leave-guard";
+import type { Doubt } from "@/lib/nutrition/plan-checks";
 import type { Failure } from "./FailureBar";
+import { DoubtList } from "./ToCheck";
 import { useSettled } from "./useSettled";
 
 /** What the question says. `kept`: the browser holds the changes. */
@@ -47,13 +49,15 @@ export interface LeavePromptProps {
   failure: Failure | null;
   /** What has to be known before publishing: it replaces a plan these changes didn't start from. */
   newer?: string | null;
+  /** What in the plan is probably a mistake, read when the question comes up. */
+  doubts?: () => Doubt[];
   /** True once the plan is out. `over`: also in the place of that newer plan. */
   onPublish: (over: boolean) => Promise<boolean>;
   onDiscard: () => void;
 }
 
 /** "Publish now, keep for later, or discard?" (spec §10.9). Closing it stays on the page, and so does a publish that fails. */
-export function LeavePrompt({ words, dirty, publishing, sending, kept, failure, newer = null, onPublish, onDiscard }: LeavePromptProps) {
+export function LeavePrompt({ words, dirty, publishing, sending, kept, failure, newer = null, doubts, onPublish, onDiscard }: LeavePromptProps) {
   const { toast } = useToast();
   const [open, setOpen] = useState(false);
   const [waiting, setWaiting] = useState(false);
@@ -63,8 +67,9 @@ export function LeavePrompt({ words, dirty, publishing, sending, kept, failure, 
   const from = useRef<Element | null>(null);       // what they clicked, which takes the focus back when they stay
   const body = useRef<HTMLDivElement>(null);
   const onItsWay = sending || waiting;   // nothing is left to decide but whether to wait for it
+  const toCheck = open && !onItsWay ? doubts?.() ?? [] : [];
 
-  const settled = useSettled(open && !onItsWay, `${failure?.message} ${newer}`);
+  const settled = useSettled(open && !onItsWay, `${failure?.message} ${newer} ${toCheck.length}`);
 
   useLeaveGuard(dirty, (where) => {
     go.current = where;
@@ -133,6 +138,7 @@ export function LeavePrompt({ words, dirty, publishing, sending, kept, failure, 
             {onItsWay ? words.busyQuestion(kept) : `${newer ? `${newer} Publishing yours replaces it. ` : ""}${words.question(kept)}`}
           </DialogDescription>
         </DialogHeader>
+        {toCheck.length > 0 ? <DoubtList doubts={toCheck} /> : null}
         <DialogFooter className="gap-2 sm:space-x-0">
           {onItsWay ? (
             <>
@@ -145,7 +151,7 @@ export function LeavePrompt({ words, dirty, publishing, sending, kept, failure, 
                   turning one button into another while it is being pressed. */}
               <Button key="discard" variant="ghost" className="text-danger" disabled={publishing || !settled} onClick={() => { onDiscard(); leave(); }}>Discard</Button>
               {kept ? <Button key="keep" variant="secondary" onClick={leave}>Keep for later</Button> : null}
-              <Button key="publish" disabled={!settled} onClick={() => void publish()}>{newer ? "Publish mine anyway" : words.publish}</Button>
+              <Button key="publish" disabled={!settled} onClick={() => void publish()}>{newer ? "Publish mine anyway" : toCheck.length > 0 ? "Publish anyway" : words.publish}</Button>
             </>
           )}
         </DialogFooter>

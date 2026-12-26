@@ -1,7 +1,8 @@
 // Turns the shared text templates into foods, with the convert dialog's own functions. Nothing is guessed: a part that the dialog's
 // "Confirm matches" button would not confirm becomes a question for the owner, and its meal stays as written until it is answered.
 import { dayNutrients, itemNutrients, mealNutrients, roundNutrients } from '../../client/src/lib/nutrition/compute';
-import { convertedMeal, doubtfulValues, matchingParts, partItem, setPartState, startConvert, type ConvertPart } from '../../client/src/lib/nutrition/convert';
+import { convertedMeal, matchingParts, partItem, setPartState, startConvert, type ConvertPart } from '../../client/src/lib/nutrition/convert';
+import { doubtfulValues } from '../../client/src/lib/nutrition/food-checks';
 import { itemLine } from '../../client/src/lib/nutrition/describe';
 import { partWarnings } from '../../client/src/lib/nutrition/guards';
 import { splitLegacyDescription } from '../../client/src/lib/nutrition/legacy';

@@ -1,5 +1,6 @@
 import { MAX_QUANTITY, readNumber } from './numbers';
 import type { Food, MealItem } from './types';
+import { byTheGram } from './words';
 
 export interface UnitOption { id: string; label: string; plural: string; base_amount: number; grams?: number; step: number | 'mass' }
 
@@ -29,15 +30,24 @@ export function unitOptions(food: Food): UnitOption[] {
   return ounces ? [base, ...portions, OUNCE] : [base, ...portions];
 }
 
+/** One whole serving of a food that is counted: 1 piece, or the 72 g its cone weighs. */
+export const oneServing = (food: Food): number => (food.serving_size > 0 ? food.serving_size : 1);
+/** How much of a food to start with when nothing says how much: 100 g, 5 g of what is used by the gram, else one. */
+export const usualQuantity = (food: Food, unit: UnitOption): number =>
+  (unit.step === 'mass' ? (byTheGram(food.name) ? 5 : 100) : unit.id === food.serving_unit ? oneServing(food) : 1);
+
 export function stepFor(step: number | 'mass', quantity: number, direction: 1 | -1): number {
   if (step !== 'mass') return step;
   if (direction < 0) return quantity <= 50 ? 5 : quantity <= 200 ? 10 : 25;
   return quantity < 50 ? 5 : quantity < 200 ? 10 : 25;
 }
 
+/** To the nearest step. Below half a step the amount stays what it is: 2 g is 0.07 slice, not a whole one. Never 0, never above the limit. */
 export function roundToStep(q: number, step: number): number {
   if (!(step > 0)) return q;
-  return fixTo(Math.max(step, Math.round(q / step) * step), step);
+  const steps = Math.round(q / step);
+  if (steps > 0) return Math.min(MAX_QUANTITY, fixTo(steps * step, step));
+  return q > 0 ? Math.max(0.01, Number(q.toFixed(q >= 1 ? 1 : 2))) : step;
 }
 
 const stepNumber = (u: UnitOption): number => (u.step === 'mass' ? 5 : u.step);

@@ -1,8 +1,9 @@
 // Which foods a coach uses most in each meal, counted from their clients' saved plans. Pure; relative imports only.
+import { amountDoubt } from './amount-check';
 import { dietWarning } from './guards';
 import { startingAmount } from './search';
 import { MEAL_TYPES, type ClientDiet, type Food, type MealKey } from './types';
-import { unitOptions, type UnitOption } from './units';
+import { itemFromFood, unitOptions, type UnitOption } from './units';
 
 /** One meal_plans row: `items` may be a list, JSON text or null. */
 export interface UsageRow { meal_type: string; items: unknown }
@@ -41,13 +42,13 @@ export function mostUsedFoods(rows: UsageRow[], key: MealKey, foods: Food[], die
     .map((food) => ({ food, ...usualAmount(items.filter((i) => i.food_id === food.id), food) }));
 }
 
-/** The amount used most often, in a unit the food still has. */
+/** The amount used most often, in a unit the food still has. One that looks like a mistake is not offered again. */
 function usualAmount(items: Used[], food: Food): { unit: UnitOption; quantity: number } {
   const options = unitOptions(food);
   const tally = new Map<string, { n: number; unit: UnitOption; quantity: number }>();
   for (const { quantity, unit: label } of items) {
     const unit = options.find((o) => o.label === label);
-    if (!unit || typeof quantity !== 'number' || !(quantity > 0)) continue;
+    if (!unit || typeof quantity !== 'number' || !(quantity > 0) || amountDoubt(itemFromFood(food, unit, quantity))) continue;
     const id = `${quantity} ${unit.id}`;
     const seen = tally.get(id);
     if (seen) seen.n += 1; else tally.set(id, { n: 1, unit, quantity });

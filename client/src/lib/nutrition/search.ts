@@ -1,48 +1,88 @@
 import { dietWarning } from './guards';
 import { MAX_QUANTITY, readNumber } from './numbers';
 import type { ClientDiet, Food } from './types';
-import { isMassUnit, roundToStep, unitOptions, type UnitOption } from './units';
-import { foodNames, MADE, nameParts, singular, withoutGroup } from './words';
+import { isMassUnit, oneServing, roundToStep, unitOptions, usualQuantity, type UnitOption } from './units';
+import { byTheGram, foodNames, MADE, MEASURES, nameParts, singular, withoutGroup } from './words';
 
 export interface FoodMatch {
   food: Food; unit: UnitOption; quantity: number; dietWarning: string | null;
   /** The quantity comes from what was typed. Otherwise it is only the usual amount to start with. */
   amountTyped: boolean;
+  /** Why the amount that was typed isn't the quantity, for the coach to read. null when it is, or when none was typed. */
+  note: string | null;
 }
 
 const MASS_WORDS = new Set(['g', 'gm', 'gms', 'gram', 'grams', 'ml', 'mls']);
+/** Larger units, in the g or ml a food is measured in. */
+const LARGER: Record<string, readonly [number, 'g' | 'ml']> = Object.fromEntries([
+  ...['kg', 'kgs', 'kilo', 'kilos', 'kilogram', 'kilograms'].map((w) => [w, [1000, 'g']]),
+  ...['l', 'ltr', 'ltrs', 'litre', 'litres', 'liter', 'liters'].map((w) => [w, [1000, 'ml']]),
+  ...['lb', 'lbs', 'pound', 'pounds'].map((w) => [w, [453.6, 'g']]),
+]);
+/** "2 pcs egg", "2 nos egg". Only right after a number: "no" is a word too. */
+const PIECES = new Set(['pc', 'pcs', 'no', 'nos']);
+const NUMBER_WORDS = ['half', 'one', 'two', 'three', 'four', 'five', 'six', 'seven', 'eight', 'nine', 'ten'];
 const NUM = /^(?:\d+(?:\.\d+)?|\d+\/[1-9]\d*)$/;
 /** Kept to the 2 decimals the quantity field shows, so "1/3 katori" adds exactly what is on screen. */
 const toNum = (s: string): number => Math.round((readNumber(s) ?? 0) * 100) / 100;
 /** "1,000 g rice" and "1,5 roti": a comma inside a number belongs to the number. Every other comma only separates words. */
 const plainNumbers = (text: string) => text.replace(/\d+(?:,\d+)+(?:\.\d+)?/g, (m) => String(readNumber(m) ?? m));
+/** "Two eggs", "an apple", "half a roti". Not "half and half", and not a word on its own. */
+const numbersInWords = (text: string) => text
+  .replace(new RegExp(`^\\s*(${NUMBER_WORDS.join('|')})(?:\\s+an?)?\\s+(?!and\\b)(?=\\S)`), (_, w: string) => `${w === 'half' ? 0.5 : NUMBER_WORDS.indexOf(w)} `)
+  .replace(/^\s*an?\s+(?=\S)/, '1 ');
 const norm = (w: string) => singular(w.toLowerCase());
 /** A dot counts only inside a number: "1.5", ".5". The one that ends "2 roti." does not. */
 const plainDots = (text: string) => text.replace(/(^|\s)\.(?=\d)/g, '$10.').replace(/\.(?!\d)/g, ' ').replace(/([a-z])\.(?=\d)/g, '$1 ');
 const tokens = (s: string) => plainDots(s.toLowerCase()).split(/[^a-z0-9.]+/).filter(Boolean);
+const isNumber = (word: string) => /^\d+(?:\.\d+)?$/.test(word);
 
-export function parseFoodQuery(text: string): { quantity: number | null; unitWord: string | null; words: string[] } {
-  // "Fl oz" is one unit. An ounce alone is a weight.
-  const said = text.toLowerCase().replace(/\bfl(?:uid|\.)?\s*(?:oz|ounces?)\b/g, ' fl_oz ');
-  const parts = plainDots(plainNumbers(said)).replace(/[^a-z0-9./_\s]/g, ' ').trim().split(/\s+/).filter(Boolean).map((p) => (p === 'fl_oz' ? 'fl oz' : p));
-  let quantity: number | null = null;
-  let unitWord: string | null = null;
-  const words: string[] = [];
-  for (let i = 0; i < parts.length; i++) {
-    const p = parts[i];
-    const glued = p.match(/^(\d+(?:\.\d+)?|\d+\/[1-9]\d*)([a-z]+)$/);
-    if (quantity === null && glued) {
-      quantity = toNum(glued[1]);
-      if (MASS_WORDS.has(glued[2])) unitWord = glued[2]; else words.push(glued[2]);
-    } else if (quantity === null && NUM.test(p)) {
-      quantity = toNum(p);
-      if (i + 1 < parts.length && MASS_WORDS.has(parts[i + 1])) { unitWord = parts[i + 1]; i++; }
-    } else {
-      words.push(/^ounces?$/.test(p) ? 'oz' : p);
-    }
+export interface FoodQuery {
+  quantity: number | null; unitWord: string | null; words: string[];
+  /** Set when an amount was typed that can't be used: the reason. */
+  refused?: string;
+}
+
+/** An amount among the words: how much, in g or ml or by count, and which words it takes up. */
+interface Amount { at: number; words: number; quantity: number; unitWord: string | null; piece: boolean }
+
+function amountAt(parts: string[], at: number): Amount | null {
+  const glued = parts[at].match(/^(\d+(?:\.\d+)?|\d+\/[1-9]\d*)([a-z]+)$/);
+  if (!glued && !NUM.test(parts[at])) return null;
+  const [number, unit] = glued ? [glued[1], glued[2]] : [parts[at], parts[at + 1] ?? ''];
+  const amount = { at, words: glued ? 1 : 2, quantity: toNum(number), unitWord: null, piece: false };
+  if (MASS_WORDS.has(unit)) return { ...amount, unitWord: unit };
+  if (Object.hasOwn(LARGER, unit)) return { ...amount, quantity: Math.round(readNumber(number)! * LARGER[unit][0] * 100) / 100, unitWord: LARGER[unit][1] };
+  if (PIECES.has(unit)) return { ...amount, piece: true };
+  if (unit === 'x') return amount;
+  if (!glued) return { ...amount, words: 1 };
+  parts.splice(at, 1, number, unit);   // "2roti"
+  return { ...amount, words: 1 };
+}
+
+export function parseFoodQuery(text: string): FoodQuery {
+  // "Fl oz" is one unit. An ounce alone is a weight. "2%" is part of a name.
+  const said = numbersInWords(text.toLowerCase()).replace(/\bfl(?:uid|\.)?\s*(?:oz|ounces?)\b/g, ' fl_oz ').replace(/(\d)\s*%/g, '$1_pct ');
+  const range = plainNumbers(said).match(/(\d+(?:\.\d+)?)\s*(?:-|–|—|\bto\b)\s*(\d+(?:\.\d+)?)(?![\d_/.])/);
+  const twoAmounts = range !== null && Number(range[1]) < Number(range[2]);
+  const parts = plainDots(plainNumbers(twoAmounts ? plainNumbers(said).replace(range[0], ' ') : said)).replace(/[^a-z0-9./_\s]/g, ' ').trim().split(/\s+/).filter(Boolean);
+  // "7 up 200 ml": the amount is the one with a unit. Otherwise it is the first number.
+  let amount: Amount | null = null;
+  for (let i = 0; i < parts.length && !twoAmounts && !amount?.unitWord; i++) {
+    const found = amountAt(parts, i);
+    if (found && (!amount || found.unitWord)) amount = found;
   }
-  if (quantity !== null && !(quantity > 0 && quantity <= MAX_QUANTITY)) quantity = null;   // the same limits as the quantity field
-  return { quantity, unitWord, words };
+  const words = parts.flatMap((p, i) => {
+    if (amount && i >= amount.at && i < amount.at + amount.words) return i === amount.at && amount.piece ? ['piece'] : [];
+    return [p === 'fl_oz' ? 'fl oz' : /^ounces?$/.test(p) ? 'oz' : p.replace('_pct', '')];
+  });
+  if (twoAmounts) return { quantity: null, unitWord: null, words, refused: `You typed ${range[1]}-${range[2]}. Choose one amount.` };
+  const unitWord = amount?.unitWord ?? null;
+  if (amount?.quantity === 0) return { quantity: null, unitWord, words, refused: "An amount can't be 0, so what you typed isn't used." };
+  if (!amount || !(amount.quantity > 0)) return { quantity: null, unitWord, words };
+  // The same limit as the quantity field.
+  if (amount.quantity > MAX_QUANTITY) return { quantity: null, unitWord, words, refused: `The most is ${MAX_QUANTITY.toLocaleString('en-US')}, so what you typed isn't used.` };
+  return { quantity: amount.quantity, unitWord, words };
 }
 
 /** Words that say a food is as it comes. "Rice, white, cooked" is plainer than "Rice, fried". The white of an egg is another food. */
@@ -84,7 +124,7 @@ function entryOf(food: Food): Entry {
       extra: wordsIn(withoutGroup(food.name).replace(NOTE, '')).filter((w, _, [first]) => !isPlain(w, first)),
       made: nameParts(food.name).slice(1).filter((part) => MADE.test(part)).flatMap(wordsIn),
       names: [food.name, withoutWhole(food.name)].flatMap((name) => foodNames(name, wordsIn)), parts: nameParts(food.name).map((part) => wordsIn(part).join(' ')), aliases: food.aliases.map((a) => wordsIn(a).join(' ')),
-      units: units.map((unit) => ({ unit, names: [norm(unit.label), norm(unit.plural)], heads: [head(unit.label), head(unit.plural)] })),
+      units: units.map((unit) => ({ unit, names: [unitWord(unit.label), unitWord(unit.plural)], heads: [unitWord(head(unit.label)), unitWord(head(unit.plural))] })),
     };
     entries.set(food, entry);
   }
@@ -125,32 +165,81 @@ export function matchesName(food: Food, text: string): boolean {
   return match(entryOf(food), words) !== null;
 }
 
+const isMeasure = (label: string) => MEASURES.includes(head(label));
+/** One word for each measure, however it is written. */
+const SAME: Record<string, string> = { tablespoon: 'tbsp', tbsps: 'tbsp', teaspoon: 'tsp', tsps: 'tsp' };
+const unitWord = (word: string) => SAME[norm(word)] ?? norm(word);
+
 /** The unit a typed word names: its whole name, else what it starts with. */
 function unitNamed(word: string, { units }: Entry): UnitOption | undefined {
-  const w = norm(word);
+  const w = unitWord(word);
+  const named = units.find((u) => u.names.includes(w)) ?? units.find((u) => u.heads.includes(w));
   // USDA counts pizza in pieces. Not the other way round: "2 pieces" of apple are no 2 slices.
-  return (units.find((u) => u.names.includes(w)) ?? units.find((u) => u.heads.includes(w)) ?? (w === 'slice' ? units.find((u) => u.heads.includes('piece')) : undefined))?.unit;
+  if (named || w !== 'piece') return (named ?? (w === 'slice' ? units.find((u) => u.heads.includes('piece')) : undefined))?.unit;
+  const whole = units.filter((u) => !isMeasure(u.unit.label));
+  return whole.length === 1 ? whole[0].unit : undefined;   // "2 pcs egg", for an egg that is only counted in eggs
 }
 
 /** How food is served in a plan. A food without a weight for it is still the food that was asked for. */
-const SERVED = new Set(['katori', 'bowl', 'glass', 'plate', 'ladle', 'handful', 'serving', 'packet', 'bottle', 'spoon', 'scoop', 'slice', 'piece']);
+const SERVED = new Set(['katori', 'bowl', 'glass', 'plate', 'ladle', 'handful', 'serving', 'packet', 'bottle', 'spoon', 'scoop', 'slice', 'piece', 'cup', 'tbsp', 'tsp']);
 
-/** The unit and amount a food starts with: the typed number (household unit when it is small), else 100 g or 1. */
-export function startingAmount(food: Food, typed: number | null): { unit: UnitOption; quantity: number } {
+/** An amount to start with, and why it isn't the one that was typed. */
+export interface StartingAmount { unit: UnitOption; quantity: number; note: string | null }
+
+/** Above these, a number without a unit is a weight: 150 chicken. Nobody serves 15 cups of oats either. */
+const FEW = 20;
+const FEW_MEASURES = 5;
+
+const inWhat = (unit: string) => (unit === 'g' ? 'grams' : unit === 'ml' ? 'ml' : 'amount');
+/**
+ * The unit and amount a food starts with: the typed number, else the usual amount. A small number counts pieces or cups. When
+ * nobody has noted what one weighs, it is not taken for that many grams: "2 idli" are not 2 g of idli.
+ */
+export function startingAmount(food: Food, typed: number | null): StartingAmount {
   const [base, ...portions] = unitOptions(food);
+  if (!isMassUnit(base.id)) return { unit: base, quantity: Math.min((typed ?? 1) * oneServing(food), MAX_QUANTITY), note: null };
+  const usual = usualQuantity(food, base);
+  if (typed === null) return { unit: base, quantity: usual, note: null };
   const household = portions.find((p) => p.id !== 'oz');   // "2 rice" is 2 cups, never 2 ounces
-  const unit = isMassUnit(base.id) && typed !== null && typed < 20 && household ? household : base;
-  return { unit, quantity: typed ?? (unit.step === 'mass' ? 100 : 1) };
+  if (household && typed < (isMeasure(household.label) ? FEW_MEASURES : FEW)) return { unit: household, quantity: typed, note: null };
+  if (typed >= FEW || household || byTheGram(food.name)) return { unit: base, quantity: typed, note: null };
+  return { unit: base, quantity: usual, note: `You typed ${typed}, but the weight of one isn't known. Check the ${inWhat(base.id)}.` };
 }
 
+/** A weight typed for a food that is counted, and that nobody has weighed. */
+const unweighed = (food: Food, q: FoodQuery): StartingAmount =>
+  ({ ...startingAmount(food, null), note: q.quantity === null ? null : `You typed ${q.quantity} ${q.unitWord!.startsWith('m') ? 'ml' : 'g'}, but the weight of one isn't known. Check the amount.` });
+
 /** "2 besan chilla" as a new food: its name ("Besan chilla"), and the amount to start with once the food exists. */
-export function customFromQuery(text: string): { name: string; amountOf: (food: Food) => { unit: UnitOption; quantity: number } } {
+export function customFromQuery(text: string): { name: string; amountOf: (food: Food) => StartingAmount } {
   const q = parseFoodQuery(text);
   const name = q.words.join(' ');
   return {
     name: name.charAt(0).toUpperCase() + name.slice(1),
-    amountOf: (food) => startingAmount(food, q.unitWord && !isMassUnit(food.serving_unit) ? null : q.quantity),
+    amountOf: (food) => {
+      if (q.refused) return { ...startingAmount(food, null), note: q.refused };
+      if (!q.unitWord) return startingAmount(food, q.quantity);
+      const [base] = unitOptions(food);
+      return isMassUnit(base.id) ? { unit: base, quantity: q.quantity ?? usualQuantity(food, base), note: null } : unweighed(food, q);
+    },
   };
+}
+
+/** The number is part of what the food is called: "5 star", "7 up". */
+const isName = (q: FoodQuery, { words }: Entry) => q.quantity !== null && !q.unitWord && words.one.includes(String(q.quantity));
+
+/** How much of this food the text asks for. `unit`: one of the food's own, named in the text. `otherMeasure`: one it doesn't have. */
+function amountOf(food: Food, entry: Entry, q: FoodQuery, unit: UnitOption | undefined, otherMeasure: string | null): StartingAmount {
+  const usual = (note: string | null) => ({ ...startingAmount(food, null), note });
+  if (q.refused) return usual(q.refused);
+  if (unit) return { unit, quantity: q.quantity ?? 1, note: null };
+  if (otherMeasure) return usual(`You typed ${q.quantity} ${otherMeasure}, but the weight of that isn't known for this food. Check the ${inWhat(entry.base.id)}.`);
+  if (!q.unitWord) return startingAmount(food, isName(q, entry) ? null : q.quantity);
+  if (isMassUnit(entry.base.id)) return { unit: entry.base, quantity: q.quantity ?? usualQuantity(food, entry.base), note: null };
+  // Typed grams on a per-piece food: convert through a portion that knows its grams, else the number can't be used.
+  const weighed = entry.units.map((u) => u.unit).find((o) => o.grams && o.grams > 0);
+  if (!weighed || q.quantity === null) return unweighed(food, q);
+  return { unit: weighed, quantity: roundToStep(q.quantity / weighed.grams!, weighed.step === 'mass' ? 5 : weighed.step), note: null };
 }
 
 export function searchFoods(
@@ -159,6 +248,14 @@ export function searchFoods(
 ): FoodMatch[] {
   const q = parseFoodQuery(text);
   if (q.words.length === 0) return [];
+  const found = findFoods(foods, q, diet, opts);
+  if (found.length > 0 || !q.words.some(isNumber)) return found;
+  // "2% milk" where no milk says 2%, or a second amount: the food is what the other words say.
+  const words = q.words.filter((w) => !isNumber(w));
+  return words.length === 0 ? [] : findFoods(foods, { ...q, words }, diet, opts);
+}
+
+function findFoods(foods: Food[], q: FoodQuery, diet: ClientDiet, opts: { showAll?: boolean; limit?: number; usage?: Record<string, number> }): FoodMatch[] {
   const rows: (Found & { m: FoodMatch; otherMeasure: boolean; ok: boolean })[] = [];
 
   for (const food of foods) {
@@ -182,35 +279,17 @@ export function searchFoods(
     }
     let found = match(entry, foodWords);
     // "1 glass milk" for milk that has only cups: the number is of glasses, so it can't be used.
-    let otherMeasure = false;
+    let otherMeasure: string | null = null;
     if (!found && !unit && !q.unitWord && q.quantity !== null) {
-      const idx = q.words.findIndex((w) => SERVED.has(norm(w)));
+      const idx = q.words.findIndex((w) => SERVED.has(unitWord(w)));
       if (idx >= 0 && q.words.length > 1) found = match(entry, q.words.filter((_, i) => i !== idx));
-      otherMeasure = found !== null;
+      if (found) otherMeasure = q.words[idx];
     }
     if (!found) continue;
     const tier = ownUnitOnly && found.extra === 0 ? Math.min(found.tier, THE_FOOD) : found.tier;   // "2 eggs": "Whole egg", before "Egg white"
-
-    const { base } = entry;
-    const massBase = isMassUnit(base.id);
-    let quantity: number | null = null;
-    if (!unit) {
-      if (q.unitWord) {
-        if (massBase) unit = base;
-        else {
-          // Typed grams on a per-piece food: convert through a portion that knows its grams, else ignore the number.
-          const p = entry.units.map((u) => u.unit).find((o) => o.grams && o.grams > 0);
-          if (p && q.quantity !== null) {
-            unit = p;
-            quantity = roundToStep(q.quantity / p.grams!, p.step === 'mass' ? 5 : p.step);
-          } else unit = base;
-        }
-      } else unit = startingAmount(food, otherMeasure ? null : q.quantity).unit;
-    }
-    const ignoreNumber = otherMeasure || (q.unitWord && !massBase && unit === base);
-    const amountTyped = q.quantity !== null && !ignoreNumber;
-    quantity ??= amountTyped ? q.quantity! : unit.step === 'mass' ? 100 : 1;
-    rows.push({ m: { food, unit, quantity, dietWarning: warning, amountTyped }, ...found, tier, otherMeasure, ok: !warning });
+    const amount = amountOf(food, entry, q, unit, otherMeasure);
+    const amountTyped = q.quantity !== null && amount.note === null && !isName(q, entry);
+    rows.push({ m: { food, ...amount, dietWarning: warning, amountTyped }, ...found, tier, otherMeasure: otherMeasure !== null, ok: !warning });
   }
 
   const usage = opts.usage ?? {};

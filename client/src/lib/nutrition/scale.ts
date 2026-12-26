@@ -1,10 +1,17 @@
 import { itemNutrients, dayNutrients } from './compute';
 import type { Food, Meal, MealItem, MealKey } from './types';
-import { fixTo, isMassUnit, roundToStep, itemFromFood, unitOptions, type UnitOption } from './units';
+import { fixTo, isMassUnit, roundToStep, itemFromFood, unitOptions, usualQuantity, type UnitOption } from './units';
 
 export interface ScaleChange { key: MealKey; index: number; food_name: string; unit: string; from: number; to: number }
 
 const stepOf = (item: MealItem): number => (isMassUnit(item.unit) ? 5 : item.unit_step && item.unit_step > 0 ? item.unit_step : 0.5);
+/** One item's amount times the factor. What is less than a step then stays small: 4 g goes to 2 g, and a piece is never cut into crumbs. */
+function scaled(item: MealItem, factor: number): number {
+  const step = stepOf(item);
+  const exact = item.quantity * factor;
+  if (Math.round(exact / step) > 0) return roundToStep(exact, step);
+  return isMassUnit(item.unit) ? (exact >= 1 ? Math.round(exact) : item.quantity) : Math.min(item.quantity, step);
+}
 const scalable = (meal: Meal, item: MealItem) => !meal.legacy && !item.locked;
 
 function scaleMeals(meals: Meal[], targetCalories: number): { meals: Meal[]; changes: ScaleChange[] } {
@@ -22,7 +29,7 @@ function scaleMeals(meals: Meal[], targetCalories: number): { meals: Meal[]; cha
   // Pass 1: every unlocked item, to its own step.
   let next = meals.map((meal) => ({
     ...meal,
-    items: meal.items.map((it) => (scalable(meal, it) ? { ...it, quantity: roundToStep(it.quantity * factor, stepOf(it)) } : it)),
+    items: meal.items.map((it) => (scalable(meal, it) ? { ...it, quantity: scaled(it, factor) } : it)),
   }));
 
   // Pass 2: close a remaining gap with the unlocked mass items.
@@ -35,7 +42,7 @@ function scaleMeals(meals: Meal[], targetCalories: number): { meals: Meal[]; cha
     const f2 = 1 + gap / massKcal;
     next = next.map((meal) => ({
       ...meal,
-      items: meal.items.map((it) => (scalable(meal, it) && isMassUnit(it.unit) ? { ...it, quantity: roundToStep(it.quantity * f2, 5) } : it)),
+      items: meal.items.map((it) => (scalable(meal, it) && isMassUnit(it.unit) ? { ...it, quantity: scaled(it, f2) } : it)),
     }));
   }
 
@@ -57,9 +64,9 @@ export function scaleMeal(meal: Meal, targetCalories: number): { meal: Meal; cha
 export function replaceFood(item: MealItem, food: Food, unit: UnitOption): MealItem {
   const kcal = itemNutrients(item).calories;
   const step = unit.step === 'mass' ? 5 : unit.step;
-  // serving_size 0 (bad data) has no per-amount calories: fall back to one step instead of Infinity.
+  // Without calories on both sides there is nothing to match (tea, or serving_size 0, which is bad data): the usual amount.
   const perBaseUnit = food.serving_size > 0 ? food.calories / food.serving_size : 0;
-  const quantity = perBaseUnit > 0 && unit.base_amount > 0 ? roundToStep(kcal / perBaseUnit / unit.base_amount, step) : step;
+  const quantity = perBaseUnit > 0 && unit.base_amount > 0 && kcal > 0 ? roundToStep(kcal / perBaseUnit / unit.base_amount, step) : usualQuantity(food, unit);
   const next = itemFromFood(food, unit, quantity);
   return item.locked ? { ...next, locked: true } : next;
 }

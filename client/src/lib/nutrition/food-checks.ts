@@ -45,6 +45,11 @@ export function checkFood(row: FoodRow, all?: FoodRow[]): FoodFlag[] {
   return flags;
 }
 
+/**
+ * The food list has rows with impossible numbers (673 kcal for one pine nut). The coach is told, until someone has verified the food.
+ */
+export const doubtfulValues = (food: FoodRow & { verified: boolean }): boolean => !food.verified && checkFood(food).length > 0;
+
 // One form of each word: a plural "s" is taken off before looking it up.
 const NON_VEG = new Set([
   'chicken', 'murgh', 'mutton', 'lamb', 'gosht', 'beef', 'veal', 'pork', 'ham', 'bacon', 'gammon', 'salami', 'pepperoni', 'sausage', 'turkey', 'duck',
