@@ -98,6 +98,25 @@ test('a measure the food has no weight for: the food is found, and the number is
   assert.deepEqual([own.food.id, own.quantity, own.unit.label, own.amountTyped], ['own', 1, 'glass', true]);
 });
 
+// The import for the meal templates calls USDA's "Egg, whole, raw" by a short name. The old list also has an "Eggs" that nobody checked.
+const usdaEgg = foods.find((f) => f.name === 'Egg, whole, raw')!;
+const old = (name: string): Food => ({ ...usdaEgg, id: `old ${name}`, name, aliases: [], portions: [], verified: false });
+const shortNames = [
+  ...foods.filter((f) => f !== usdaEgg), old('Eggs'),
+  { ...usdaEgg, name: 'Whole egg (raw)', aliases: ['Egg, whole, raw'], portions: [{ label: 'piece', plural: 'pieces', base_amount: 50 }], verified: true },
+];
+for (const [typed, quantity, unit] of [['egg', 100, 'g'], ['eggs', 100, 'g'], ['2 eggs', 2, 'piece'], ['1 egg', 1, 'piece'], ['raw egg', 100, 'g'], ['egg raw', 100, 'g']] as const) {
+  test(`"${typed}" finds the whole egg under its short name`, () => {
+    const [first] = searchFoods(shortNames, typed, 'Non-Vegetarian');
+    assert.deepEqual([first.food.name, first.quantity, first.unit.label], ['Whole egg (raw)', quantity, unit]);
+  });
+}
+test('only an egg is plain when it is whole: whole flour is another flour', () => {
+  const flours = [old('Whole Flour'), { ...old('Whole wheat flour (chapati)'), verified: true }];
+  assert.equal(searchFoods(flours, 'flour', 'Non-Vegetarian')[0].food.name, 'Whole wheat flour (chapati)');
+  assert.match(searchFoods(shortNames, '3 egg whites', 'Non-Vegetarian')[0].food.name, /^Egg, white/);
+});
+
 // USDA's other names also say what a dish is made with: "rice" for a burrito, "brown sugar" for an oatmeal.
 const WRITTEN = ['Rice', 'Banana', 'Garlic', 'Strawberry', 'Strawberries', 'Brown Sugar', 'Cinnamon', 'Mushroom', 'Mushrooms', 'Tomato', 'Onion', 'Potato',
   'Corn', 'Cheese', 'Chicken', 'Beef', 'Beans', 'Peanuts', 'Coconut', 'Honey', 'Milk', 'Egg', 'Butter', 'Spinach', 'Pineapple', 'Prawns', 'Cilantro', 'Tuna', 'Oats', 'Lemon', 'Carrot'];

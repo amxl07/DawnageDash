@@ -48,6 +48,8 @@ export function parseFoodQuery(text: string): { quantity: number | null; unitWor
 /** Words that say a food is as it comes. "Rice, white, cooked" is plainer than "Rice, fried". The white of an egg is another food. */
 const PLAIN = new Set(['raw', 'cooked', 'boiled', 'brewed', 'plain', 'whole', 'white', 'fresh', 'dry', 'boneless', 'skinless']);
 const isPlain = (word: string, first: string) => PLAIN.has(word) && !(word === 'white' && first === 'egg');
+/** "Whole egg (raw)" is called "egg" too: whole only says that it isn't just the white. Whole milk and whole wheat are another kind. */
+const withoutWhole = (name: string): string => name.replace(/^whole\s+(?=eggs?\b)/i, '');
 /** The end of a USDA name that only says how the food was measured. */
 const NOTE = /, no added fat$/i;
 /** Up to here the name starts with exactly what was asked for. Such a food comes first, even unverified. */
@@ -81,7 +83,7 @@ function entryOf(food: Food): Entry {
       name: food.name.toLowerCase(), words, aliasWords: readWords(food.aliases.join(' ')), base,
       extra: wordsIn(withoutGroup(food.name).replace(NOTE, '')).filter((w, _, [first]) => !isPlain(w, first)),
       made: nameParts(food.name).slice(1).filter((part) => MADE.test(part)).flatMap(wordsIn),
-      names: foodNames(food.name, wordsIn), parts: nameParts(food.name).map((part) => wordsIn(part).join(' ')), aliases: food.aliases.map((a) => wordsIn(a).join(' ')),
+      names: [food.name, withoutWhole(food.name)].flatMap((name) => foodNames(name, wordsIn)), parts: nameParts(food.name).map((part) => wordsIn(part).join(' ')), aliases: food.aliases.map((a) => wordsIn(a).join(' ')),
       units: units.map((unit) => ({ unit, names: [norm(unit.label), norm(unit.plural)], heads: [head(unit.label), head(unit.plural)] })),
     };
     entries.set(food, entry);
