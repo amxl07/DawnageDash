@@ -59,6 +59,6 @@ export function rosterInputs(rows: RosterRows, today: Date): RosterInput[] {
     .sort((a, b) => nameOf(a).localeCompare(nameOf(b)) || a.id.localeCompare(b.id))
     .map((client) => ({
       client, today, reviewedIds, note: client.coach_note,
-      checkIns: checkIns(client.id), weekly: weekly(client.id), measurements: measurements(client.id), photos: photos(client.id),
+      checkIns: checkIns(client.id), weekly: weekly(client.id), measurements: measurements(client.id), photos: photos(client.id), workouts: [],
     }));
 }

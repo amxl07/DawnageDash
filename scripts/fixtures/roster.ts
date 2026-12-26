@@ -5,7 +5,8 @@
 import type { CheckInRow, ClientRow, DatedRow, RosterInput, WeeklyRow } from '../../client/src/lib/coach-roster';
 import { COACH_ID } from '../dash-shots/fixtures';
 
-type UserRow = ClientRow & { role: 'client'; coach_id: string };
+/** As the users table has it: when their coach took them on is read from another one. */
+type UserRow = Omit<ClientRow, 'taken_on'> & { role: 'client'; coach_id: string };
 type NoteRow = { client_id: string; note: string; updated_at: string };
 type ReviewRow = { weekly_check_in_id: string; client_id: string; reviewed_by: string; reviewed_at: string };
 
@@ -143,14 +144,15 @@ export const EMPTY_CLIENT: UserRow = {
 };
 
 /** The tables grouped by client, the way buildRosterEntry takes them. */
-export function rosterInputs(today: Date, users: ClientRow[] = USERS): RosterInput[] {
+export function rosterInputs(today: Date, users: UserRow[] = USERS): RosterInput[] {
   const of = <T extends { user_id: string }>(rows: T[], id: string) => rows.filter((r) => r.user_id === id);
   return users.map((client) => ({
-    client,
+    client: { ...client, taken_on: null },
     checkIns: of(DAILY_CHECK_INS, client.id),
     weekly: of(WEEKLY_CHECK_INS, client.id),
     measurements: of(BODY_MEASUREMENTS, client.id),
     photos: of(PROGRESS_PHOTOS, client.id),
+    workouts: [],
     reviewedIds: new Set(WEEKLY_REVIEWS.filter((r) => r.client_id === client.id).map((r) => r.weekly_check_in_id)),
     note: COACH_NOTES.find((n) => n.client_id === client.id)?.note ?? null,
     today,
