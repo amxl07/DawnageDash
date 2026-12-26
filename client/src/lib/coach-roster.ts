@@ -185,15 +185,16 @@ type StagedClient = Pick<ClientRow, 'created_at' | 'package_start_date' | 'packa
 /**
  * Current is who has a package that runs, starts within 14 days or ended 14 days ago or less; who sent something in the last
  * 14 days, whatever their package says; and who this coach took on in the last 14 days. An early renewal moves the start date
- * ahead while the client still trains, and a renewal often comes after the end.
+ * ahead while the client still trains, and a renewal often comes after the end. The package before it isn't kept, so whoever
+ * checked in during the last LOADED_DAYS counts as renewed, however far ahead the new start is: they are missed if they go quiet.
  */
 export function stageOf({ client, checkIns, weekly, workouts, today }: Pick<RosterInput, 'checkIns' | 'weekly' | 'workouts' | 'today'> & { client: StagedClient }): Stage {
-  const lately = (iso: string | null) => { const day = toDay(iso); return !!day && daysSince(day, today) <= CURRENT_DAYS; };
+  const lately = (iso: string | null, days = CURRENT_DAYS) => { const day = toDay(iso); return !!day && daysSince(day, today) <= days; };
+  const checkedIn = (days: number) => checkIns.some((c) => lately(c.date, days)) || weekly.some((w) => lately(w.created_at, days));
   const start = toDay(client.package_start_date);
   const end = packageEnd(client.package_start_date, client.package_duration);
-  const inPackage = !!start && !!end && daysSince(start, today) >= -CURRENT_DAYS && daysSince(end, today) <= LAPSED_DAYS;
-  if (inPackage || checkIns.some((c) => lately(c.date)) || workouts.some((w) => lately(w.date)) || weekly.some((w) => lately(w.created_at))
-    || lately(client.taken_on ?? client.created_at)) return 'current';
+  const inPackage = !!start && !!end && (daysSince(start, today) >= -CURRENT_DAYS || checkedIn(LOADED_DAYS)) && daysSince(end, today) <= LAPSED_DAYS;
+  if (inPackage || checkedIn(CURRENT_DAYS) || workouts.some((w) => lately(w.date)) || lately(client.taken_on ?? client.created_at)) return 'current';
   return programState(client, isoDay(today)) === 'completed' ? 'finished' : 'not_started';
 }
 

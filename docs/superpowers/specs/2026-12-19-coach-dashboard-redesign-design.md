@@ -170,10 +170,11 @@ What a coach sees first:
 
 **Who is on Today (26 December 2026):** the queue, the tiles and "This week" are about **current clients**. A client is current when at least one of these is true:
 - their package runs, starts within 14 days, or ended 14 days ago or less;
+- their package starts later than that, and they checked in, daily or weekly, during the last 60 days: they were renewed early, and must not be missed if they go quiet;
 - they sent a daily or weekly check-in or logged a workout in the last 14 days, whatever their package says;
 - this coach took them on in the last 14 days.
 
-Everyone else is **Finished** (their last package is over) or **Not started** (they have no package dates, or a start more than 14 days ahead). They stay on the coach's list and in search, get no status, no score and no reasons, and nothing is expected of them. Under the queue a quiet card says how many there are, with a link to each list: "2 clients haven't started yet", "1 client has finished", and "They come back here when they check in, log a workout or renew." When nobody is current, the queue says "No active clients right now." instead of praising. The rule is `stageOf` in `client/src/lib/coach-roster.ts`, for Today, Clients and the client page alike.
+Everyone else is **Finished** (their last package is over) or **Not started** (they have no package dates, or a start more than 14 days ahead and no check-in in the last 60 days). They stay on the coach's list and in search, get no status, no score and no reasons, and nothing is expected of them. Under the queue a quiet card says how many there are, with a link to each list: "2 clients haven't started yet", "1 client has finished", and "They come back here when they check in, log a workout or renew." When nobody is current, the queue says "No active clients right now." instead of praising. The rule is `stageOf` in `client/src/lib/coach-roster.ts`, for Today, Clients and the client page alike.
 
 The rules for "Needs attention" and "Silent" are today's (`coach-utils.ts`), so nothing changes in meaning. "To review" means a weekly check-in from the last 14 days with no review (section 12).
 

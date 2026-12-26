@@ -563,6 +563,21 @@ for (const zone of ['Asia/Kolkata', 'America/New_York']) {
     assert.equal(stage({}, { workouts: on('2026-12-25') }), 'current');
   });
 
+  inZone('renewed early, then quiet: who checked in during the last 60 days stays, however far ahead the new start is', () => {
+    const renewed = pack('2027-01-15');   // in 20 days
+    const weekly = (day: string, hour: number) => [{ id: 'w', user_id: 'c', created_at: at(day, hour).toISOString() }];
+    assert.equal(stage(renewed, { checkIns: on('2026-12-11') }), 'current', 'a check-in 15 days ago');
+    assert.equal(stage(renewed, { checkIns: on('2026-10-27') }), 'current', 'a check-in 60 days ago');
+    assert.equal(stage(renewed, { checkIns: on('2026-10-26') }), 'not_started', 'a check-in 61 days ago');
+    assert.equal(stage(renewed, { weekly: weekly('2026-10-27', 0) }), 'current', 'a weekly check-in 60 days ago');
+    assert.equal(stage(renewed, { weekly: weekly('2026-10-26', 23) }), 'not_started', 'a weekly check-in 61 days ago');
+    assert.equal(stage(renewed), 'not_started', 'never checked in');
+    // Only a start that lies ahead does this: not a package that is over, and not one without dates or a length.
+    assert.equal(stage(pack('2026-08-01'), { checkIns: on('2026-12-11') }), 'finished', 'ended on 1 November');
+    assert.equal(stage({}, { checkIns: on('2026-12-11') }), 'not_started', 'no package dates');
+    assert.equal(stage(pack('2027-01-15', null), { checkIns: on('2026-12-11') }), 'not_started', 'a start without a length');
+  });
+
   inZone('new to this coach', () => {
     const taken = (day: string, hour: number) => stage({ taken_on: at(day, hour).toISOString() });
     assert.equal(taken('2026-12-12', 0), 'current');

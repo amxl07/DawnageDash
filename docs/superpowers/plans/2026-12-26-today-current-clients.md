@@ -36,6 +36,7 @@ A client is **current** when any of these is true. Days are the coach's own cale
 Everyone else is **finished** when `programState` says `completed`, and **not started** otherwise.
 
 - Why "starts within 14 days": an early renewal moves the start date ahead while the client still trains.
+- **Added after the review:** someone whose package starts later than that is also current when they checked in, daily or weekly, during the last 60 days. Without it, a client who is renewed early and then goes quiet would read "Not started" and leave Today. Someone who finished some weeks ago and starts again later shows up early; that is the smaller harm.
 - Why 14 days after the end: that is how long Today asks for a renewal already (`LAPSED_DAYS`).
 
 What a client who isn't current looks like:

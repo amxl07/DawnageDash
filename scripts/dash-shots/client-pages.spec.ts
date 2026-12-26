@@ -2,7 +2,7 @@
 import { expect, test, type Page } from '@playwright/test';
 import { ASHA_ID, OTHER_COACH_IDS, PRIYA_ID, authSession } from './fixtures';
 import { addFood, amount, coachPage, open, publishAnyway, startBlank, status } from './meal-page';
-import { addNotCurrent, designRoster, DHRUV, ISHAAN, takeOn } from './today-data';
+import { addNotCurrent, designClient, designRoster, DHRUV, ISHAAN, takeOn } from './today-data';
 
 const coach = coachPage();
 const clientsLink = (page: Page) => page.getByRole('navigation').getByRole('link', { name: 'Clients', exact: true });
@@ -623,6 +623,27 @@ test('a finished client who logs a workout reads “Needs attention” in both p
   await expect(listed(page, 'Dhruv Pillai').getByText(STATUSES)).toHaveText(['Needs attention']);
   await openFromList(page, 'Dhruv Pillai');
   await expect(summary(page).getByText(STATUSES)).toHaveText(['Needs attention']);
+});
+
+test('a client renewed early who then goes quiet is on Today, in the list and on their page', async ({ page }) => {
+  designRoster(coach.tables);
+  const priya = designClient('Priya').id;
+  coach.tables.users = coach.tables.users.map((u) => (u.id === priya ? { ...u, package_start_date: '2027-01-10', package_duration: 6 } : u));   // in 22 days
+  coach.tables.daily_check_ins = coach.tables.daily_check_ins.filter((r) => r.user_id !== priya || String(r.date) <= '2026-12-04');
+  coach.tables.weekly_check_ins = coach.tables.weekly_check_ins.filter((r) => r.user_id !== priya);
+  coach.tables.workout_logs = coach.tables.workout_logs.filter((r) => r.user_id !== priya);
+  await page.goto('/coach/today');
+  await expect(page.getByRole('region', { name: 'Needs you' }).getByRole('button', { name: /^Show \d+ more/ })).toBeVisible();
+  await page.getByRole('button', { name: /^Show \d+ more/ }).click();
+  await expect(page.getByRole('article', { name: 'Priya Nair' })).toContainText('No check-in in 15 days');
+  await expect(page.getByRole('main')).not.toContainText('started yet');
+  await clientsLink(page).click();
+  await expect(listed(page, 'Priya Nair')).toContainText('15 days ago');
+  const status = await listed(page, 'Priya Nair').getByText(STATUSES).innerText();
+  expect(status).toMatch(/^(Needs attention|Watch)$/);
+  await openFromList(page, 'Priya Nair');
+  await expect(summary(page).getByText(STATUSES)).toHaveText([status]);
+  await expect(summary(page).getByTestId('attention-reasons')).toContainText('No check-in in 15 days');
 });
 
 test('a client this coach took on last week is current on their page too', async ({ page }) => {
