@@ -391,7 +391,7 @@ export function greeting(now: Date, firstName: string): string {
   return `Good ${part}, ${firstName}`;
 }
 
-/** The Today page's "This week", over the whole roster. null where there is nothing to average. */
+/** The Today page's "This week", over the clients it is given: the current ones. null where there is nothing to average. */
 export function rosterWeek(inputs: RosterInput[]): {
   clients: number; checkedInToday: number; workouts: number; workoutTarget: number;
   nutrition: number | null; consistency: number | null;

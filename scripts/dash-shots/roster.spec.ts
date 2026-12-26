@@ -1,8 +1,9 @@
 /** What the coach's roster reads and listens to: whole lists, however long, and changes on every visit. */
 import { expect, test, type Page } from '@playwright/test';
 import { FAKE_SUPABASE } from './fake-supabase';
-import { ASHA_ID, COACH_ID, authSession, clientId, daysAgo, type Row } from './fixtures';
+import { ASHA_ID, COACH_ID, OTHER_COACH_IDS, authSession, clientId, daysAgo, type Row } from './fixtures';
 import { coachPage } from './meal-page';
+import { addNotCurrent, designRoster, DHRUV, ISHAAN, takeOn, ZOYA } from './today-data';
 
 const coach = coachPage();
 const nav = (page: Page, name: string) => page.getByRole('navigation').getByRole('link', { name, exact: true });
@@ -35,9 +36,10 @@ test('a roster with more than 1000 check-ins shows every client’s last check-i
 
 type Join = { topic: string; tables: string[] };
 
-/** Records each join, and answers it, a leave and a heartbeat as the server does. */
+/** Records each join, and answers it, a leave and a heartbeat as the server does. `changed` tells every listener of a table that a row was added. */
 async function listen(page: Page) {
   const joins: Join[] = [];
+  const listeners: { table: string; tell: () => void }[] = [];
   await page.routeWebSocket(/preview\.invalid/, (socket) => socket.onMessage((raw) => {
     const message = JSON.parse(String(raw));
     const answer = (response: unknown) => socket.send(JSON.stringify({ ...message, event: 'phx_reply', payload: { status: 'ok', response } }));
@@ -45,17 +47,21 @@ async function listen(page: Page) {
     if (message.event !== 'phx_join') return;
     const changes: { table: string }[] = message.payload.config?.postgres_changes ?? [];
     joins.push({ topic: message.topic, tables: changes.map((c) => c.table).sort() });
+    changes.forEach(({ table }, id) => listeners.push({ table, tell: () => socket.send(JSON.stringify({
+      topic: message.topic, event: 'postgres_changes', ref: null,
+      payload: { ids: [id + 1], data: { schema: 'public', table, type: 'INSERT', commit_timestamp: '2026-12-19T04:45:00Z', columns: [], record: {}, errors: null } },
+    })) }));
     answer({ postgres_changes: changes.map((c, id) => ({ ...c, id: id + 1 })) });
   }));
-  return joins;
+  return { joins, changed: (table: string) => listeners.filter((l) => l.table === table).forEach((l) => l.tell()) };
 }
 
 test('coming back to the page listens again, and no channel asks for the reviews', async ({ page }) => {
-  const joins = await listen(page);
-  const five = ['body_measurements', 'daily_check_ins', 'users', 'weekly_check_ins', 'weekly_progress_photos'];
+  const { joins } = await listen(page);
+  const six = ['body_measurements', 'daily_check_ins', 'users', 'weekly_check_ins', 'weekly_progress_photos', 'workout_logs'];
   const roster = () => joins.filter((j) => j.tables.includes('daily_check_ins') || j.tables.includes('weekly_check_in_reviews'));
   const tables = () => roster().map((j) => j.tables.join()).sort();
-  const once = [five.join()];
+  const once = [six.join()];
 
   await page.goto('/coach/clients');
   await expect.poll(tables).toEqual(once);
@@ -119,3 +125,58 @@ test('a coach’s changes from the list: the package, the note, and unassigning 
   expect(vikram().coach_id).toBeNull();
   expect(coach.writes.at(-1)).toMatchObject({ table: 'coach_client_history', body: { coach_id: COACH_ID, client_id: clientId(1), event_type: 'unassigned', package_type: 'standard', package_duration: 3 } });
 });
+
+const rowOf = (page: Page, name: string) => page.getByRole('row').filter({ has: page.getByRole('link', { name, exact: true }) });
+const thisWeek = (page: Page) => page.getByRole('region', { name: 'This week' });
+
+test('a workout that arrives brings a finished client back', async ({ page }) => {
+  designRoster(coach.tables);
+  addNotCurrent(coach.tables);
+  const { joins, changed } = await listen(page);
+  await page.goto('/coach/clients');
+  await expect(rowOf(page, 'Dhruv Pillai')).toContainText('Finished');
+  await expect.poll(() => joins.length).toBeGreaterThan(0);
+  // Saved 14 days ago while offline, and sent today: the last day that counts.
+  coach.tables.workout_logs = [...coach.tables.workout_logs, { id: 'late', user_id: DHRUV.id, date: '2026-12-05', title: 'Full body', content: '{}' }];
+  changed('workout_logs');
+  await expect(rowOf(page, 'Dhruv Pillai')).toContainText('Needs attention');
+  await expect(rowOf(page, 'Ishaan Bhat')).toContainText('Not started');
+});
+
+test('“This week” is about current clients: a workout today adds its client', async ({ page }) => {
+  designRoster(coach.tables);
+  addNotCurrent(coach.tables);
+  const { joins, changed } = await listen(page);
+  await page.goto('/coach/today');
+  await expect(thisWeek(page)).toContainText('Check-ins today2 of 8');
+  await expect(thisWeek(page)).toContainText('Roster consistency57 %');
+  await expect.poll(() => joins.length).toBeGreaterThan(0);
+  coach.tables.workout_logs = [...coach.tables.workout_logs, { id: 'today', user_id: DHRUV.id, date: '2026-12-19', title: 'Full body', content: '{}' }];
+  changed('workout_logs');
+  await expect(thisWeek(page)).toContainText('Check-ins today2 of 9');
+});
+
+test('only this coach’s own record counts', async ({ page }) => {
+  designRoster(coach.tables);
+  addNotCurrent(coach.tables);
+  // Another coach took Ishaan on last week; this one took Zoya on again, and Dhruv has just left somebody's list.
+  takeOn(coach.tables, ISHAAN, '2026-12-12T10:00:00+05:30', OTHER_COACH_IDS[0]);
+  takeOn(coach.tables, ZOYA, '2026-12-12T10:00:00+05:30');
+  coach.tables.coach_client_history = [...coach.tables.coach_client_history, { id: 'left', coach_id: COACH_ID, client_id: DHRUV.id, event_type: 'unassigned', created_at: '2026-12-12T10:00:00+05:30' }];
+  await page.goto('/coach/clients');
+  await expect(rowOf(page, 'Zoya Ansari')).toContainText('Needs attention');
+  await expect(rowOf(page, 'Ishaan Bhat')).toContainText('Not started');
+  await expect(rowOf(page, 'Dhruv Pillai')).toContainText('Finished');
+});
+
+for (const table of ['workout_logs', 'coach_client_history']) {
+  test(`while ${table} can’t be read nobody is judged`, async ({ page }) => {
+    designRoster(coach.tables);
+    addNotCurrent(coach.tables);
+    await page.route(new RegExp(`/rest/v1/${table}\\b`), (route) => route.abort('failed'));
+    await page.goto('/coach/clients');
+    await expect(page.getByRole('main').getByRole('button', { name: /Try again|Retry/ })).toBeVisible({ timeout: 20_000 });
+    await expect(page.getByRole('row')).toHaveCount(0);
+    await page.unroute(new RegExp(`/rest/v1/${table}\\b`));
+  });
+}

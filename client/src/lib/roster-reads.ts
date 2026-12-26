@@ -3,12 +3,13 @@ import type { CheckInRow, ClientRow, DatedRow, RosterInput, WeeklyRow } from './
 import { sentBy } from './client-overview';
 
 export interface RosterRows {
-  /** Each with its private note, which is read along with the list. */
+  /** Each with its private note and the day it was taken on, which are read along with the list. */
   clients: (ClientRow & { coach_note: string | null })[];
   checkIns: (CheckInRow & { user_id: string })[];
   weekly: WeeklyRow[];
   measurements: DatedRow[];
   photos: DatedRow[];
+  workouts: DatedRow[];
   reviews: { weekly_check_in_id: string; client_id: string }[];
 }
 
@@ -37,6 +38,16 @@ export function withPending(rows: RosterRows, marks: { clientId: string; upTo: s
   return { ...rows, reviews: [...rows.reviews, ...covered] };
 }
 
+/** When each client was taken on, from the 'assigned' rows of the coach's history: the newest counts, as they can come back. */
+export function takenOn(rows: { client_id: string; created_at: string | null }[]): Map<string, string> {
+  const newest = new Map<string, string>();
+  for (const { client_id, created_at } of rows) {
+    const known = newest.get(client_id);
+    if (created_at && (!known || Date.parse(created_at) > Date.parse(known))) newest.set(client_id, created_at);
+  }
+  return newest;
+}
+
 const byClient = <T extends { user_id: string }>(rows: T[]) => {
   const map = new Map<string, T[]>();
   for (const row of rows) {
@@ -53,12 +64,13 @@ export function rosterInputs(rows: RosterRows, today: Date): RosterInput[] {
   const weekly = byClient(rows.weekly);
   const measurements = byClient(rows.measurements);
   const photos = byClient(rows.photos);
+  const workouts = byClient(rows.workouts);
   const reviewedIds = new Set(rows.reviews.map((r) => r.weekly_check_in_id));
   const nameOf = (c: ClientRow) => c.full_name?.trim() || c.email || "";
   return [...rows.clients]
     .sort((a, b) => nameOf(a).localeCompare(nameOf(b)) || a.id.localeCompare(b.id))
     .map((client) => ({
       client, today, reviewedIds, note: client.coach_note,
-      checkIns: checkIns(client.id), weekly: weekly(client.id), measurements: measurements(client.id), photos: photos(client.id), workouts: [],
+      checkIns: checkIns(client.id), weekly: weekly(client.id), measurements: measurements(client.id), photos: photos(client.id), workouts: workouts(client.id),
     }));
 }

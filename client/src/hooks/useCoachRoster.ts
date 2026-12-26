@@ -4,8 +4,8 @@ import { useQuery, useQueryClient, type QueryClient } from "@tanstack/react-quer
 import { format, subDays } from "date-fns";
 import { supabase } from "@/lib/supabase";
 import { readAll } from "@/lib/read-all";
-import { buildRosterEntry, rosterCounts, rosterWeek, type RosterEntry } from "@/lib/coach-roster";
-import { rosterInputs, rosterState, withPending, type RosterRows, type Shown } from "@/lib/roster-reads";
+import { buildRosterEntry, CURRENT_DAYS, rosterCounts, rosterWeek, type RosterEntry } from "@/lib/coach-roster";
+import { rosterInputs, rosterState, takenOn, withPending, type RosterRows, type Shown } from "@/lib/roster-reads";
 import { useToday } from "@/hooks/useToday";
 import { useAllPendingMarks } from "@/hooks/useWeeklyReviews";
 
@@ -15,6 +15,7 @@ const TABLES = [
   ["weekly_check_ins", "coach-client-weekly"],
   ["body_measurements", "coach-client-measurements"],
   ["weekly_progress_photos", "coach-client-photos"],
+  ["workout_logs", "coach-client-workouts"],
 ] as const;
 const REVIEWS = "coach-client-reviews";
 
@@ -67,13 +68,17 @@ function useCoachRosterData(coachId: string | null) {
     enabled: !!coachId,
     queryFn: async () => {
       const users = await readAll((from, to) => supabase.from("users").select("*").eq("role", "client").eq("coach_id", coachId!).order("id").range(from, to));
-      // The private note lives in coach_notes (clients cannot read it); attach it to the client.
+      // The private note lives in coach_notes (clients cannot read it), and the day this coach took them on in the coach's
+      // history; attach both to the client.
       const ids = users.map((c) => c.id as string);
-      const notes = ids.length
-        ? await readAll((from, to) => supabase.from("coach_notes").select("client_id, note").in("client_id", ids).order("client_id").range(from, to))
-        : [];
+      const [notes, assigned] = ids.length ? await Promise.all([
+        readAll((from, to) => supabase.from("coach_notes").select("client_id, note").in("client_id", ids).order("client_id").range(from, to)),
+        readAll((from, to) => supabase.from("coach_client_history").select("client_id, created_at")
+          .in("client_id", ids).eq("coach_id", coachId!).eq("event_type", "assigned").order("id").range(from, to)),
+      ]) : [[], []];
       const noteFor = new Map(notes.map((n) => [n.client_id, n.note]));
-      return users.map((c) => ({ ...c, coach_note: noteFor.get(c.id) || null })) as unknown as RosterRows["clients"];
+      const taken = takenOn(assigned as { client_id: string; created_at: string | null }[]);
+      return users.map((c) => ({ ...c, coach_note: noteFor.get(c.id) || null, taken_on: taken.get(c.id as string) ?? null })) as unknown as RosterRows["clients"];
     },
   });
 
@@ -99,14 +104,17 @@ function useCoachRosterData(coachId: string | null) {
     supabase.from("body_measurements").select("id, user_id, date").in("user_id", ids).order("date", { ascending: false }).order("id").range(from, to));
   const photos = useList<"photos">("coach-client-photos", (from, to) =>
     supabase.from("weekly_progress_photos").select("id, user_id, date").in("user_id", ids).order("date", { ascending: false }).order("id").range(from, to));
+  const workouts = useList<"workouts">("coach-client-workouts", (from, to) =>
+    supabase.from("workout_logs").select("id, user_id, date")
+      .in("user_id", ids).gte("date", format(subDays(new Date(), CURRENT_DAYS), "yyyy-MM-dd")).order("id").range(from, to));
   const reviews = useList<"reviews">(REVIEWS, (from, to) =>
     supabase.from("weekly_check_in_reviews").select("weekly_check_in_id, client_id").in("client_id", ids).order("weekly_check_in_id").range(from, to),
     { staleTime: 60_000, refetchOnWindowFocus: true });
 
-  return { clients, checkIns, weekly, measurements, photos, reviews };
+  return { clients, checkIns, weekly, measurements, photos, workouts, reviews };
 }
 
-const NOTHING: RosterRows = { clients: [], checkIns: [], weekly: [], measurements: [], photos: [], reviews: [] };
+const NOTHING: RosterRows = { clients: [], checkIns: [], weekly: [], measurements: [], photos: [], workouts: [], reviews: [] };
 
 export function useCoachRoster(
   coachId: string | null,
@@ -123,7 +131,7 @@ export function useCoachRoster(
 } {
   const reads = useCoachRosterData(coachId);
   const today = useToday();
-  const { clients, checkIns, weekly, measurements, photos, reviews } = reads;
+  const { clients, checkIns, weekly, measurements, photos, workouts, reviews } = reads;
 
   const last = useRef<Shown | null>(null);
   const state = rosterState(coachId, reads, last.current);
@@ -135,15 +143,15 @@ export function useCoachRoster(
   const built = useMemo(() => {
     const inputs = rosterInputs(rows, today);
     const entries = inputs.map(buildRosterEntry);
-    return { entries, counts: rosterCounts(entries), week: rosterWeek(inputs) };
-  }, [rows.clients, rows.checkIns, rows.weekly, rows.measurements, rows.photos, rows.reviews, today]);
+    return { entries, counts: rosterCounts(entries), week: rosterWeek(inputs.filter((_, i) => entries[i].stage === "current")) };
+  }, [rows.clients, rows.checkIns, rows.weekly, rows.measurements, rows.photos, rows.workouts, rows.reviews, today]);
 
   const refetch = () => {
     // Without a coach there is nobody's roster to read: refetch() would run even a disabled query.
     if (!coachId) return;
     void clients.refetch();
     // The other lists are asked for by client, so there is nothing to ask before the clients are read.
-    if (clients.data) [checkIns, weekly, measurements, photos, reviews].forEach((list) => void list.refetch());
+    if (clients.data) [checkIns, weekly, measurements, photos, workouts, reviews].forEach((list) => void list.refetch());
   };
 
   return { ...built, today, isLoading: state.isLoading, error: state.error, refetch };
