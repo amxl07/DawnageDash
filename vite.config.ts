@@ -1,9 +1,10 @@
 import { defineConfig } from "vite";
 import react from "@vitejs/plugin-react";
 import path from "path";
+import { pagePolicyPlugin } from "./scripts/page-policy";
 
 export default defineConfig({
-  plugins: [react()],
+  plugins: [react(), pagePolicyPlugin()],
   resolve: {
     alias: {
       "@": path.resolve(import.meta.dirname, "client", "src"),

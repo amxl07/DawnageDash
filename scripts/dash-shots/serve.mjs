@@ -1,5 +1,5 @@
-/** Serves the screenshot build like vercel.json does: real files first, then index.html for app routes. */
-import { createReadStream, existsSync, statSync } from 'node:fs';
+/** Serves the screenshot build like vercel.json does: real files first, then index.html for app routes, with its headers. */
+import { createReadStream, existsSync, readFileSync, statSync } from 'node:fs';
 import { createServer } from 'node:http';
 import { extname, join, normalize, resolve } from 'node:path';
 
@@ -10,6 +10,9 @@ const types = {
   '.png': 'image/png', '.svg': 'image/svg+xml', '.ico': 'image/x-icon', '.woff2': 'font/woff2', '.map': 'application/json',
 };
 
+const headers = Object.fromEntries(JSON.parse(readFileSync(new URL('../../vercel.json', import.meta.url), 'utf8')).headers
+  .filter(({ source }) => source === '/(.*)').flatMap((rule) => rule.headers).map(({ key, value }) => [key, value]));
+
 createServer((request, response) => {
   const path = normalize(decodeURIComponent(new URL(request.url ?? '/', 'http://local').pathname)).replace(/^(\.\.[/\\])+/, '');
   let file = join(root, path);
@@ -18,6 +21,6 @@ createServer((request, response) => {
     if (/^\/assets\//.test(path)) { response.writeHead(404).end(); return; }
     file = join(root, 'index.html');
   }
-  response.writeHead(200, { 'content-type': types[extname(file)] ?? 'application/octet-stream' });
+  response.writeHead(200, { ...headers, 'content-type': types[extname(file)] ?? 'application/octet-stream' });
   createReadStream(file).pipe(response);
 }).listen(port, '127.0.0.1', () => console.log(`Serving ${root} on http://127.0.0.1:${port}`));
