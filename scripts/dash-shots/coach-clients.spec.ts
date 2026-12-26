@@ -24,6 +24,12 @@ const choose = async (page: Page, client: string, item: string) => {
   await actions(page, client).click();
   await menuItem(page, item).click();
 };
+/** A click beside what has just opened. The library behind it takes such a click only from a moment after it opens. */
+const clickBeside = async (page: Page, opened: Locator) => {
+  await expect(opened).toBeVisible();
+  await page.evaluate(() => new Promise((done) => setTimeout(done, 50)));
+  await page.mouse.click(400, 500);
+};
 const open = async (page: Page, path = '/coach/clients') => {
   await page.goto(path);
   await expect(page.getByRole('heading', { level: 1, name: 'Clients' })).toBeVisible();
@@ -296,10 +302,10 @@ test.describe('as the coach', () => {
     await onList(page);
     // A click outside, on another row, only closes what was open.
     await noteIcon(vikram, 'Vikram Shah').click();
-    await page.mouse.click(400, 500);
+    await clickBeside(page, notePanel(page, 'Vikram Shah'));
     await expect(notePanel(page, 'Vikram Shah')).toHaveCount(0);
     await actions(page, 'Vikram Shah').click();
-    await page.mouse.click(400, 500);
+    await clickBeside(page, page.getByRole('menu'));
     await expect(page.getByRole('menu')).toHaveCount(0);
     await page.waitForTimeout(300);
     await onList(page);
