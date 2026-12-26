@@ -1,6 +1,6 @@
 # Migration 21 (an admin's claim for a coach is written down): how to apply it
 
-**Status:** not applied yet.
+**Status:** applied on 26 December 2026. The checks of steps 2 and 3 were run read-only that day: the new rule is there, and there are no older claims to correct. The steps stay here for the way back.
 
 This is the one place with the steps. Follow them in order. Every query is in its own box: run them **one at a time** in the Supabase SQL editor, with the role **postgres** and no text selected, and compare each result with the one shown.
 

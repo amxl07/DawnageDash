@@ -1,6 +1,6 @@
 # Migration 20 (a first workout starts the program): how to apply it
 
-**Status:** not applied yet.
+**Status:** applied on 26 December 2026. Two checks of [step 5](#5-check) were run read-only that day, the first and the last: the rule is there, it is on, the apps can't call it, and nobody who trained with their coach is without a start date. The steps stay here for the way back.
 
 This is the one place with the steps. Follow them in order. Every query is in its own box: run them **one at a time** in the Supabase SQL editor, with the role **postgres** and no text selected, and compare each result with the one shown.
 
@@ -11,7 +11,7 @@ Never paste a password, a connection string or a result with client details into
 Until now only a client's first daily check-in set their start date. From this migration on, their first saved workout does it too, whichever is saved first. It counts for clients with a coach and a package who have no start date yet.
 
 - **The start date** is the workout's own date. An old workout can't start the program earlier than the day before the coach took the client on, and a workout dated ahead can't start it later than tomorrow.
-- **One exception:** when an admin claimed the client for a coach, the day of the claim isn't saved today. Then an old workout counts from its own date. A coach can correct the date with "Edit package".
+- **One exception:** when an admin claimed the client for a coach before migration 21, the day of the claim wasn't saved. Then an old workout counts from its own date. A coach can correct the date with "Edit package".
 - **A start date that is there** is never changed.
 - **The migration changes no client by itself.** Those who trained before it get their date in step 3.
 
