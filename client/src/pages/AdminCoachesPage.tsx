@@ -14,21 +14,18 @@ import { StatusChip, type StatusTone } from "@/components/dash/StatusChip";
 import { CARD, CardError, CardSkeleton } from "@/components/overview/OverviewCard";
 import { Button } from "@/components/ui/button";
 import { useMediaQuery } from "@/hooks/useMediaQuery";
+import { useClientStandings } from "@/hooks/useClientStandings";
 import { useToday } from "@/hooks/useToday";
 import {
   fetchAllCoaches,
   fetchAllClients,
-  fetchCheckInsForClients,
   fetchWeeklyCheckInsForClients,
   fetchMeasurementsForClients,
   fetchPhotosForClients,
-  fetchCoachClientHistory,
   groupByField,
-  calculateCoachMetrics,
-  calculateRetentionFromHistory,
 } from "@/lib/admin-utils";
 import { withoutCoachWords } from "@/lib/admin-clients";
-import { coachTotals } from "@/lib/admin-coaches";
+import { calculateCoachMetrics, calculateRetentionFromHistory, coachTotals } from "@/lib/admin-coaches";
 import { coachName, hasWorkoutDays, wholeShares } from "@/lib/admin-overview";
 import { cn } from "@/lib/utils";
 
@@ -55,10 +52,11 @@ interface CoachRow {
 }
 
 /** The reads a coach's numbers come from, beyond the coaches and clients themselves. */
-interface Parts { checkIns: Read; attention: Read[]; weekly: Read; history: Read }
+interface Parts { checkIns: Read; /** Who is a current client, and what they sent. */ current: Read[]; attention: Read[]; weekly: Read; history: Read }
 
 const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
 const small = "block text-xs text-muted-foreground";
+const NO_CURRENT = <>{DASH}<span className={small}>No current clients</span></>;
 
 /** Each fact of one coach, the same in the table and on the cards. */
 function facts({ metrics, retention, hasWorkouts }: CoachRow, parts: Parts) {
@@ -70,15 +68,16 @@ function facts({ metrics, retention, hasWorkouts }: CoachRow, parts: Parts) {
     clients: (
       <>
         <span className="font-display text-lg font-medium">{metrics.totalClients}</span>
+        {readState(parts.current).status === "ready" ? <span className={small}>{metrics.currentClients} current</span> : null}
         {packageWords ? <span className={small}>{packageWords}</span> : null}
       </>
     ),
-    compliance: has ? whenRead([parts.checkIns], () => (
+    compliance: has ? whenRead(parts.current, () => (metrics.avgCompliance === null ? NO_CURRENT : (
       <>
         <Rate stacked percent={metrics.avgCompliance} />
         <span className={small}>{metrics.lastClientCheckIn ? `Last ${format(parseISO(metrics.lastClientCheckIn), "EEE d MMM")}` : "No check-ins in 60 days"}</span>
       </>
-    )) : DASH,
+    ))) : DASH,
     retention: whenRead([parts.history], () => (retention.hasData ? (
       <>
         <Rate stacked percent={retention.rate} />
@@ -89,7 +88,7 @@ function facts({ metrics, retention, hasWorkouts }: CoachRow, parts: Parts) {
     ) : <><span className="text-muted-foreground">–</span><span className={small}>No history yet</span></>)),
     workoutRate: has ? whenRead([parts.checkIns], () => <Rate stacked percent={hasWorkouts ? metrics.avgWorkoutRate : null} />) : DASH,
     satisfaction: whenRead([parts.weekly], () => <Rate stacked percent={metrics.avgSatisfaction} />),
-    attention: has ? whenRead(parts.attention, () => (
+    attention: has ? whenRead(parts.attention, () => (metrics.avgAttentionLevel === null ? NO_CURRENT : (
       <span className="flex flex-col items-start gap-1">
         {metrics.clientsNeedingAttention > 0
           ? <StatusChip tone="danger" label={plural(metrics.clientsNeedingAttention, "client")} />
@@ -97,7 +96,7 @@ function facts({ metrics, retention, hasWorkouts }: CoachRow, parts: Parts) {
         <StatusChip tone={LEVEL[metrics.avgAttentionLevel].tone} label={LEVEL[metrics.avgAttentionLevel].label} />
         <span className="w-[92px] text-xs text-muted-foreground">Score {metrics.avgAttentionScore}, lower is better</span>
       </span>
-    )) : DASH,
+    ))) : DASH,
     expiring: !has ? DASH : metrics.expiringPackages > 0
       ? <StatusChip tone="warning" label={`${metrics.expiringPackages} ending`} />
       : <span className="text-muted-foreground">None</span>,
@@ -264,14 +263,9 @@ export default function AdminCoachesPage() {
     queryFn: fetchAllClients,
   });
 
-  // Fetch coach_client_history for retention calculation
-  const historyRead = useQuery({
-    queryKey: ["admin-coach-client-history"],
-    queryFn: fetchCoachClientHistory,
-  });
-
   const coaches = coachesRead.data;
   const clients = clientsRead.data;
+  const { standings, reads: current, checkIns: checkInsRead, history: historyRead } = useClientStandings(clients, today);
   const historyData = historyRead.data;
 
   const clientIds = useMemo(
@@ -279,41 +273,29 @@ export default function AdminCoachesPage() {
     [clients]
   );
 
-  const checkInsQuery = useQuery({
-    queryKey: ["admin-all-checkins", clientIds],
-    queryFn: () => fetchCheckInsForClients(clientIds),
-    enabled: clientIds.length > 0,
-  });
-
-  const weeklyQuery = useQuery({
+  // With no clients there is nothing of theirs to ask for, and each is [].
+  const weeklyRead = useQuery({
     queryKey: ["admin-all-weekly", clientIds],
     queryFn: () => fetchWeeklyCheckInsForClients(clientIds),
-    enabled: clientIds.length > 0,
+    enabled: !!clients,
   });
 
-  const measurementsQuery = useQuery({
+  const measurementsRead = useQuery({
     queryKey: ["admin-all-measurements", clientIds],
     queryFn: () => fetchMeasurementsForClients(clientIds),
-    enabled: clientIds.length > 0,
+    enabled: !!clients,
   });
 
-  const photosQuery = useQuery({
+  const photosRead = useQuery({
     queryKey: ["admin-all-photos", clientIds],
     queryFn: () => fetchPhotosForClients(clientIds),
-    enabled: clientIds.length > 0,
+    enabled: !!clients,
   });
 
-  // With no clients there is nothing of theirs to ask for.
-  const ofClients = (query: Read): Read => (clients?.length === 0 ? { data: [], isError: false, refetch: query.refetch } : query);
-  const checkInsRead = ofClients(checkInsQuery);
-  const weeklyRead = ofClients(weeklyQuery);
-  const measurementsRead = ofClients(measurementsQuery);
-  const photosRead = ofClients(photosQuery);
-
-  const checkInsByClient = useMemo(() => groupByField(checkInsQuery.data || [], "user_id"), [checkInsQuery.data]);
-  const weeklyByClient = useMemo(() => groupByField(weeklyQuery.data || [], "user_id"), [weeklyQuery.data]);
-  const measurementsByClient = useMemo(() => groupByField(measurementsQuery.data || [], "user_id"), [measurementsQuery.data]);
-  const photosByClient = useMemo(() => groupByField(photosQuery.data || [], "user_id"), [photosQuery.data]);
+  const checkInsByClient = useMemo(() => groupByField(checkInsRead.data || [], "user_id"), [checkInsRead.data]);
+  const weeklyByClient = useMemo(() => groupByField(weeklyRead.data || [], "user_id"), [weeklyRead.data]);
+  const measurementsByClient = useMemo(() => groupByField(measurementsRead.data || [], "user_id"), [measurementsRead.data]);
+  const photosByClient = useMemo(() => groupByField(photosRead.data || [], "user_id"), [photosRead.data]);
 
   // Calculate metrics per coach (including retention from history)
   const coachMetrics: CoachRow[] = useMemo(() => {
@@ -325,7 +307,8 @@ export default function AdminCoachesPage() {
         checkInsByClient,
         weeklyByClient,
         measurementsByClient,
-        photosByClient
+        photosByClient,
+        standings
       );
       const retention = calculateRetentionFromHistory(
         coach.id,
@@ -335,7 +318,7 @@ export default function AdminCoachesPage() {
       const theirs = clients.filter((c: any) => c.coach_id === coach.id).flatMap((c: any) => checkInsByClient[c.id] || []);
       return { coach, name: coachName(coach), metrics, retention, hasWorkouts: hasWorkoutDays(theirs) };
     });
-  }, [coaches, clients, checkInsByClient, weeklyByClient, measurementsByClient, photosByClient, historyData]);
+  }, [coaches, clients, checkInsByClient, weeklyByClient, measurementsByClient, photosByClient, historyData, standings]);
 
   // Filter
   const filtered = useMemo(() => {
@@ -365,16 +348,16 @@ export default function AdminCoachesPage() {
           bVal = b.metrics.totalClients;
           break;
         case "compliance":
-          aVal = a.metrics.totalClients > 0 ? a.metrics.avgCompliance : -1;
-          bVal = b.metrics.totalClients > 0 ? b.metrics.avgCompliance : -1;
+          aVal = a.metrics.avgCompliance ?? -1;
+          bVal = b.metrics.avgCompliance ?? -1;
           break;
         case "retention":
           aVal = a.retention.hasData ? a.retention.rate : -1;
           bVal = b.retention.hasData ? b.retention.rate : -1;
           break;
         case "attention":
-          aVal = a.metrics.avgAttentionScore;
-          bVal = b.metrics.avgAttentionScore;
+          aVal = a.metrics.avgAttentionScore ?? -1;
+          bVal = b.metrics.avgAttentionScore ?? -1;
           break;
         case "needsAttention":
           aVal = a.metrics.clientsNeedingAttention;
@@ -415,10 +398,10 @@ export default function AdminCoachesPage() {
 
   const people = [coachesRead, clientsRead];
   const activity = [...people, checkInsRead];
-  const attention = [checkInsRead, weeklyRead, measurementsRead, photosRead];
+  const attention = [...current, weeklyRead, measurementsRead, photosRead];
   const list = readState(people);
-  const extra = readState([...attention, historyRead]);
-  const parts: Parts = { checkIns: checkInsRead, attention, weekly: weeklyRead, history: historyRead };
+  const extra = readState(attention);
+  const parts: Parts = { checkIns: checkInsRead, current, attention, weekly: weeklyRead, history: historyRead };
 
   // Chart data: Compliance and retention per coach
   const chartRows = () => coachMetrics
@@ -429,12 +412,12 @@ export default function AdminCoachesPage() {
       compliance: cm.metrics.avgCompliance,
       retention: cm.retention.hasData ? cm.retention.rate : null,
     }))
-    .sort((a, b) => b.compliance - a.compliance);
+    .sort((a, b) => (b.compliance ?? -1) - (a.compliance ?? -1));
 
-  // Chart data: the coaches with clients by their attention level
+  // Chart data: the coaches with current clients by their attention level
   const attentionParts = () => {
     const levels = [["low", "Low (good)", "bg-success"], ["medium", "Medium", "bg-warning"], ["high", "High (urgent)", "bg-danger"]] as const;
-    const counts = levels.map(([level]) => coachMetrics.filter((cm) => cm.metrics.totalClients > 0 && cm.metrics.avgAttentionLevel === level).length);
+    const counts = levels.map(([level]) => coachMetrics.filter((cm) => cm.metrics.avgAttentionLevel === level).length);
     const shares = wholeShares(counts);
     return levels.map(([, name, fill], i) => ({ name, fill, count: counts[i], share: shares[i] })).filter((p) => p.count > 0);
   };
@@ -472,15 +455,15 @@ export default function AdminCoachesPage() {
         <Tile label="Coaches" reads={[coachesRead]} value={() => coaches!.length} />
         <Tile label="Clients" reads={[clientsRead]} value={() => clients!.length} caption={() => withoutCoachWords(clients!, format(today, "yyyy-MM-dd")) ?? undefined} />
         <Tile
-          label="Compliance" reads={activity} value={() => <Rate percent={totals().compliance} />}
-          caption={() => (totals().compliance === null ? "No coaches with clients yet" : "Average by coach, last 30 days")}
+          label="Compliance" reads={[...people, ...current]} value={() => <Rate percent={totals().compliance} />}
+          caption={() => (totals().compliance === null ? "No current clients" : "Average by coach, current clients, last 30 days")}
         />
         <Tile
           label="Retention" reads={[...people, historyRead]} value={() => <Rate percent={totals().retention} />}
           caption={() => (totals().retention === null ? "No history yet" : "Clients kept, average by coach")}
         />
         <Tile
-          label="Needs attention" reads={[...people, ...attention]} value={() => totals().needingAttention} caption="Clients with high attention"
+          label="Needs attention" reads={[...people, ...attention]} value={() => totals().needingAttention} caption="Current clients with high attention"
           tone={() => (totals().needingAttention > 0 ? "danger" : undefined)}
         />
         <Tile
@@ -499,8 +482,8 @@ export default function AdminCoachesPage() {
 
       <div className="grid gap-5 xl:grid-cols-3">
         <Panel
-          title="Compliance and retention by coach" note="Compliance is over 30 days. Retention is the clients kept of those ever assigned."
-          what="the coaches’ rates" reads={[...activity, historyRead]} className="xl:col-span-2"
+          title="Compliance and retention by coach" note="Compliance is of current clients, over 30 days. Retention is the clients kept of those ever assigned."
+          what="the coaches’ rates" reads={[...people, ...current]} className="xl:col-span-2"
         >
           {() => (chartRows().length ? (
             <CoachBars
@@ -513,8 +496,8 @@ export default function AdminCoachesPage() {
             />
           ) : <Empty>No coaches with clients yet</Empty>)}
         </Panel>
-        <Panel title="Attention levels" note="Coaches with clients, by their clients’ average" what="the attention levels" reads={[...people, ...attention]}>
-          {() => (attentionParts().length ? <StackedBar parts={attentionParts()} /> : <Empty>No coaches with clients yet</Empty>)}
+        <Panel title="Attention levels" note="Coaches with current clients, by their average" what="the attention levels" reads={[...people, ...attention]}>
+          {() => (attentionParts().length ? <StackedBar parts={attentionParts()} /> : <Empty>No current clients</Empty>)}
         </Panel>
       </div>
 
@@ -523,6 +506,9 @@ export default function AdminCoachesPage() {
         : (
           <div className="space-y-3">
             <SearchBox value={search} onChange={setSearch} label="Search coaches by name or email" className="max-w-sm" />
+            <p className="text-sm text-muted-foreground">
+              Compliance and attention are about current clients: in a program now, new to their coach, or heard from in the last 14 days.
+            </p>
             {extra.status === "failed" ? (
               <div role="alert" className="flex flex-wrap items-center gap-x-3 gap-y-1 text-sm">
                 <span className="text-danger">Couldn't load some of the coaches’ numbers</span>

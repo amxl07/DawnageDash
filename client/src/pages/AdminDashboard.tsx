@@ -28,11 +28,14 @@ import {
   fetchPhotosForClients,
   fetchCoachClientHistory,
   groupByField,
+} from "@/lib/admin-utils";
+import {
   calculateCoachMetrics,
   calculateRetentionFromHistory,
-  countExpiringPackages,
   calculateWorkoutCompletionRate,
-} from "@/lib/admin-utils";
+  countExpiringPackages,
+} from "@/lib/admin-coaches";
+import type { Standing } from "@/lib/admin-standings";
 import {
   checkInsOn,
   checkInsPerDay,
@@ -261,15 +264,17 @@ export default function AdminDashboard() {
 
   const expiring = () => countExpiringPackages(clients);
 
+  // Everyone counts as current here until the page reads who is.
+  const everyone = new Map<string, Standing>(clients.map((c) => [c.id, { stage: "current", takenOn: null, lastSign: null }]));
   const coachRates = (): CoachRates[] => coaches
     .map((coach) => {
-      const metrics = calculateCoachMetrics(coach.id, clients, checkInsByClient, {}, measurementsByClient, photosByClient);
+      const metrics = calculateCoachMetrics(coach.id, clients, checkInsByClient, {}, measurementsByClient, photosByClient, everyone);
       const theirs = clients.filter((c) => c.coach_id === coach.id).flatMap((c) => checkInsByClient[c.id] || []);
       return {
         coachId: coach.id,
         name: coachName(coach),
         clients: metrics.totalClients,
-        compliance: metrics.avgCompliance,
+        compliance: metrics.avgCompliance ?? 0,
         workoutRate: hasWorkoutDays(theirs) ? metrics.avgWorkoutRate : null,
       };
     })
