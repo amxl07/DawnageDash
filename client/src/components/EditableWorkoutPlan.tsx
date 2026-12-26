@@ -400,9 +400,10 @@ export function EditableWorkoutPlan({
 
       <Accordion type="single" collapsible className="space-y-3">
         {workoutPlan.map((day) => (
+          // By its number: the days of a template get new ids when they are saved, and an open day stays open.
           <AccordionItem
-            key={day.id}
-            value={day.id}
+            key={day.dayNumber}
+            value={String(day.dayNumber)}
             className="border-0"
             data-testid={`accordion-day-${day.dayNumber}`}
           >

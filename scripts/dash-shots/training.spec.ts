@@ -557,8 +557,8 @@ test('a template edited and not saved: “Confirm plan” keeps what was typed, 
   expect(rows.map(({ exercises, created_at, ...rest }) => rest)).toEqual(copied.map(({ exercises, created_at, ...rest }) => ({ ...rest, sub_category: null })));
   expect(names(rows)).toEqual(names(copied).map((list, d) => (d ? list : ['Box squat', ...list.slice(1)])));
   expect(rows[0]).toMatchObject({ user_id: ASHA_ID, level: 'Intermediate', workout_type: 'GYM_WORKOUT', days_per_week: 4 });
-  await page.waitForLoadState('networkidle');   // the saved days are read, and the day stays open
-  await expect(day(page, 1)).toContainText('Box squat');
+  await expect(page.getByTestId('button-edit-plan')).toBeEnabled();   // the saved days, which have new ids, have been read
+  await expect(day(page, 1)).toContainText('Box squat');   // and the day stays open
 });
 
 test('after “Save plan” the days read again are shown, and “Cancel” shows them too', async ({ page }) => {
@@ -566,8 +566,7 @@ test('after “Save plan” the days read again are shown, and “Cancel” show
   await page.goto(tab);
   await editFirstName(page, 'Box squat');
   await page.getByTestId('button-save-plan').click();
-  await expect(page.getByTestId('button-edit-plan')).toBeVisible();
-  await page.waitForLoadState('networkidle');
+  await expect(page.getByTestId('button-edit-plan')).toBeEnabled();   // the saved days have been read
   await expect(day(page, 1)).toContainText('Box squat');   // the day stays open
   await page.getByTestId('button-edit-plan').click();
   await exerciseName(page).fill('Front squat');
