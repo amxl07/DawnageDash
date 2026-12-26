@@ -3,8 +3,9 @@ import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { useLasted } from "@/hooks/useLasted";
 import { DIET_LABELS, formatAmount, suggestProtein } from "@/lib/nutrition/summary";
-import { readTargets, type TargetsForm } from "@/lib/nutrition/targets";
+import { readTargets, targetsWarning, type TargetsForm } from "@/lib/nutrition/targets";
 import type { ClientDiet, Targets } from "@/lib/nutrition/types";
 import { focusFirstError, NumberField } from "./NumberField";
 
@@ -34,6 +35,7 @@ export function TargetsDialog({ targets, weightKg, onSave, onClose, diet }: Targ
   const errors = checked && !result.ok ? result.errors : {};
   const noDiet = diet?.value === null;
   const suggested = suggestProtein(weightKg);
+  const said = useLasted(result.ok ? targetsWarning(result.targets) : null);
   const set = (patch: Partial<TargetsForm>) => setForm((f) => ({ ...f, ...patch }));
 
   const submit = (e: FormEvent<HTMLFormElement>) => {
@@ -82,6 +84,8 @@ export function TargetsDialog({ targets, weightKg, onSave, onClose, diet }: Targ
             <NumberField label="Carbs (optional)" suffix="g" step={5} value={form.carbs} onChange={(carbs) => set({ carbs })} error={errors.carbs} placeholder="No target" />
             <NumberField label="Fat (optional)" suffix="g" step={5} value={form.fats} onChange={(fats) => set({ fats })} error={errors.fats} placeholder="No target" />
           </div>
+          {/* Its place is kept, so Save doesn't move while the coach types. */}
+          <p role="status" className="min-h-[2.5rem] text-sm font-medium text-warning">{said}</p>
           <DialogFooter className="gap-2 sm:space-x-0">
             <Button type="button" variant="secondary" onClick={() => setOpen(false)}>Cancel</Button>
             <Button type="submit">Save targets</Button>

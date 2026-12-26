@@ -15,7 +15,7 @@ export interface AddFoodFieldProps {
   label: string;
   placeholder?: string;
   /** Nothing is picked until Enter or a click. `amountTyped` says whether the coach typed the amount, or it is only the usual one. */
-  onPick: (pick: Pick<FoodMatch, "food" | "unit" | "quantity"> & Partial<Pick<FoodMatch, "amountTyped">>) => void;
+  onPick: (pick: Pick<FoodMatch, "food" | "unit" | "quantity"> & Partial<Pick<FoodMatch, "amountTyped" | "note">>) => void;
   /** Offers "Add … as a custom food" when given. */
   onCustom?: (text: string) => void;
   /** Shows the foods used most in this meal while the field is empty. */

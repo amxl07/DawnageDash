@@ -26,6 +26,7 @@ export interface MealCardProps {
   /** All five meals, for "Duplicate to another meal". */
   meals: Meal[];
   dayKcal: number;
+  dayTarget: number;
   edits: DraftEdits;
   /** Shown on a written meal, under its text. */
   legacyAction?: ReactNode;
@@ -34,9 +35,9 @@ export interface MealCardProps {
 type Focus = { row: number; part: "quantity" | "remove" };
 
 /** One meal of the day: title, totals, food rows and the field to add more. */
-export function MealCard({ meal, meals, dayKcal, edits, legacyAction }: MealCardProps) {
+export function MealCard({ meal, meals, dayKcal, dayTarget, edits, legacyAction }: MealCardProps) {
   const label = MEAL_LABELS[meal.key];
-  const { addCustomFood } = useBuilderFoods();
+  const { foods, addCustomFood } = useBuilderFoods();
   const nutrients = mealNutrients(meal);
   const written = meal.legacy ? legacyNumbers(meal.legacy) : null;
   const share = written && written.kcal === null ? null : shareOfDay(nutrients.calories, dayKcal);   // no share of an unknown amount
@@ -46,6 +47,7 @@ export function MealCard({ meal, meals, dayKcal, edits, legacyAction }: MealCard
   const addField = useRef<HTMLInputElement>(null);
   const menuButton = useRef<HTMLButtonElement>(null);
   const nextFocus = useRef<Focus | null>(null);
+  const added = useRef<{ row: number; note: string | null } | null>(null);   // what the row that was just added has to say
   const card = useRef<HTMLElement>(null);
   const undone = useRef(false);
   const menu = useAfterMenu();
@@ -60,6 +62,7 @@ export function MealCard({ meal, meals, dayKcal, edits, legacyAction }: MealCard
     const row = wanted && rows.current[wanted.row];
     if (!wanted || !row) return;
     nextFocus.current = null;
+    added.current = null;
     row.querySelector<HTMLElement>(`[data-part="${wanted.part}"]`)?.focus();
   });
 
@@ -71,7 +74,8 @@ export function MealCard({ meal, meals, dayKcal, edits, legacyAction }: MealCard
 
   const otherMeals: MealTarget[] = meals.filter((m) => m.key !== meal.key).map((m) => ({ key: m.key, label: MEAL_LABELS[m.key], disabled: !!m.legacy }));
 
-  const add = ({ food, unit, quantity }: Pick<FoodMatch, "food" | "unit" | "quantity">) => {
+  const add = ({ food, unit, quantity, note = null }: Pick<FoodMatch, "food" | "unit" | "quantity"> & Partial<Pick<FoodMatch, "note">>) => {
+    added.current = { row: meal.items.length, note };
     nextFocus.current = { row: meal.items.length, part: "quantity" };
     edits.edit((d) => addItem(d, meal.key, itemFromFood(food, unit, quantity)));
   };
@@ -135,6 +139,8 @@ export function MealCard({ meal, meals, dayKcal, edits, legacyAction }: MealCard
               ref={(el) => { rows.current[index] = el; }}
               item={item}
               mealKey={meal.key}
+              dayTarget={dayTarget}
+              startNote={added.current?.row === index ? added.current.note : null}
               otherMeals={otherMeals}
               onChange={(fn) => edits.edit((d) => changeItem(d, meal.key, index, fn))}
               onRemove={(by) => remove(index, by)}
@@ -165,6 +171,7 @@ export function MealCard({ meal, meals, dayKcal, edits, legacyAction }: MealCard
       {custom ? (
         <CustomFoodDialog
           addCustomFood={addCustomFood}
+          foods={foods}
           initialName={custom.name}
           onSaved={(food) => { add({ food, ...custom.amountOf(food) }); setFieldKey((k) => k + 1); }}
           onClose={(saved) => {

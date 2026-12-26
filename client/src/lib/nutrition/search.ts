@@ -78,6 +78,7 @@ export function parseFoodQuery(text: string): FoodQuery {
   });
   if (twoAmounts) return { quantity: null, unitWord: null, words, refused: `You typed ${range[1]}-${range[2]}. Choose one amount.` };
   const unitWord = amount?.unitWord ?? null;
+  if (amount?.quantity === 0) return { quantity: null, unitWord, words, refused: "An amount can't be 0, so what you typed isn't used." };
   if (!amount || !(amount.quantity > 0)) return { quantity: null, unitWord, words };
   // The same limit as the quantity field.
   if (amount.quantity > MAX_QUANTITY) return { quantity: null, unitWord, words, refused: `The most is ${MAX_QUANTITY.toLocaleString('en-US')}, so what you typed isn't used.` };

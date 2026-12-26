@@ -180,7 +180,7 @@ export default function FoodListPage() {
       )}
 
       {opened?.action === "add" ? (
-        <CustomFoodDialog key={opened.n} addCustomFood={addCustomFood} initialName={opened.name}
+        <CustomFoodDialog key={opened.n} addCustomFood={addCustomFood} foods={foods} initialName={opened.name}
           onSaved={(food) => { setRefusal(null); toast({ title: `${food.name} added to your foods` }); }}
           onClose={() => { setOpened(null); addButton.current?.focus(); }} />
       ) : null}

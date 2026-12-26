@@ -9,7 +9,7 @@ import { itemFromFood, unitOptions } from '../../client/src/lib/nutrition/units'
 import { foods } from '../fixtures/meal-plan-asha';
 import { FAKE_SUPABASE } from './fake-supabase';
 import { ASHA_ID, ITEM_PLAN, PRIYA_ID, SANA_ID, type Row } from './fixtures';
-import { NO_PLAN_ID, RPC, addField, addFood, amount, coachPage, day, draftWrites, holdPageCode, meal, open, planMenu, row, startBlank, status, storedDraft } from './meal-page';
+import { NO_PLAN_ID, RPC, addField, addFood, amount, coachPage, day, draftWrites, holdPageCode, meal, open, planMenu, publishAnyway, row, startBlank, status, storedDraft } from './meal-page';
 
 const coach = coachPage();
 const openItemPlan = (page: Page) => open(page, PRIYA_ID, '124 kcal under');
@@ -146,6 +146,7 @@ test('copy from another client: shown first, without locks, checked against this
   await expect(status(page)).toHaveText(UNPUBLISHED);
   expect(coach.writes).toEqual([]);
   await page.getByRole('button', { name: 'Publish to Neha' }).click();
+  await publishAnyway(page);                                          // Neha's allergy
   await expect(status(page)).toHaveText('Published just now · Neha will see it in the app');
   expect(coach.writes).toEqual([payload(NO_PLAN_ID, ITEM_PLAN)]);
 });
@@ -411,6 +412,7 @@ for (const how of ['template', 'client', 'blank'] as const) {
     await addFood(page, 'Breakfast', '2 roti');
     const release = await holdPublish(page);
     await page.getByRole('button', { name: 'Publish to Neha' }).click();
+    await publishAnyway(page);
     await planMenu(page, 'Discard unpublished changes');
     if (how === 'template') await page.getByRole('button', { name: 'Use Option 1: ~1200 Kcals' }).first().click();
     else if (how === 'client') {
@@ -513,7 +515,7 @@ test('leaving a client’s first plan: discard, and publish', async ({ page }) =
   await addFood(page, 'Breakfast', '2 roti');
   await expect(amount(page, 'Roti (wheat flour)')).toHaveValue('2');
   await tab(page, 'Overview').click();
-  await prompt(page).getByRole('button', { name: 'Publish now' }).click();
+  await prompt(page).getByRole('button', { name: 'Publish anyway' }).click();
   await expect(page).toHaveURL(/\/overview$/);
   expect(coach.writes).toHaveLength(1);
   expect(await storedDraft(page, NO_PLAN_ID)).toBeNull();
@@ -1221,6 +1223,7 @@ test('N5: the targets of a blank start stay open when a discarded first plan lan
   await addFood(page, 'Breakfast', '2 roti');
   const release = await holdPublish(page);
   await page.getByRole('button', { name: 'Publish to Neha' }).click();
+  await publishAnyway(page);
   await planMenu(page, 'Discard unpublished changes');
   await page.getByRole('button', { name: 'Start blank' }).click();
   const dialog = page.getByRole('dialog', { name: 'Daily targets' });

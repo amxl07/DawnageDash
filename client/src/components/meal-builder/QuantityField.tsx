@@ -15,6 +15,8 @@ export interface QuantityFieldProps {
   valueText: string;
   /** The id of the text that explains the keys. */
   describedBy?: string;
+  /** Why the food didn't start with the amount that was typed for it. It stays until the coach has looked at the amount. */
+  startNote?: string | null;
 }
 
 /** How long "Still 60 g. The most is 9,999." stays after leaving the field. */
@@ -24,10 +26,12 @@ const NOTE_MS = 6000;
  * [− 2 +]. Typing changes the plan as you go. An emptied field holds the amount it had when typing began, so clearing it
  * and leaving changes nothing. The − and + buttons are for the mouse: on the keyboard, ↑ and ↓ do the same.
  */
-export function QuantityField({ item, onChange, onEnter, onDeleteEmpty, valueText, describedBy }: QuantityFieldProps) {
+export function QuantityField({ item, onChange, onEnter, onDeleteEmpty, valueText, describedBy, startNote = null }: QuantityFieldProps) {
   // What is being typed, and the amount to go back to when it is emptied. null shows the plan's amount.
   const [typing, setTyping] = useState<{ text: string; from: number } | null>(null);
   const [note, setNote] = useState<string | null>(null);
+  const [first] = useState(startNote);
+  const [start, setStart] = useState(first);
   const input = useRef<HTMLInputElement>(null);
   const justFocused = useRef(false);
 
@@ -47,6 +51,7 @@ export function QuantityField({ item, onChange, onEnter, onDeleteEmpty, valueTex
     const next = stepQuantity(item, direction);
     setTyping(null);
     setNote(null);
+    setStart(null);
     if (next !== item.quantity) onChange(next);
   };
 
@@ -54,6 +59,7 @@ export function QuantityField({ item, onChange, onEnter, onDeleteEmpty, valueTex
     const from = typing?.from ?? item.quantity;
     setTyping({ text, from });
     setNote(null);
+    setStart(null);
     const next = parseQuantity(text) ?? from;
     if (next !== item.quantity) onChange(next);
   };
@@ -62,6 +68,8 @@ export function QuantityField({ item, onChange, onEnter, onDeleteEmpty, valueTex
   const settle = () => {
     const refused = typing && refusedQuantity(typing.text);
     if (refused) setNote(`Still ${valueText}. ${refused}`);
+    else if (start) setNote(start);
+    setStart(null);
     setTyping(null);
   };
 
@@ -83,7 +91,8 @@ export function QuantityField({ item, onChange, onEnter, onDeleteEmpty, valueTex
     }
   };
 
-  const message = (typing && refusedQuantity(typing.text, true)) || note;
+  const message = (typing && refusedQuantity(typing.text, true)) || note || start;
+  const soft = message !== null && message === first;   // a warning, not a refusal
   return (
     <div className="relative flex h-10 items-center rounded-full bg-card shadow-raised focus-within:ring-2 focus-within:ring-ring dark:bg-sunken">
       <StepButton label={`Less ${item.food_name}`} side="left" onClick={() => step(-1)}>−</StepButton>
@@ -119,7 +128,9 @@ export function QuantityField({ item, onChange, onEnter, onDeleteEmpty, valueTex
       {/* Floats under the field, so the row never moves while the coach is typing or clicking. */}
       <span
         role="status"
-        className={message ? "absolute left-0 top-full z-10 mt-1 whitespace-nowrap rounded-full bg-danger-soft px-2.5 text-xs font-medium leading-6 text-danger" : "sr-only"}
+        className={!message ? "sr-only" : soft
+          ? "absolute left-0 top-full z-10 mt-1 w-max max-w-[min(24rem,calc(100vw-5rem))] rounded-md bg-warning-soft px-2.5 py-1 text-xs font-medium text-warning shadow-float"
+          : "absolute left-0 top-full z-10 mt-1 whitespace-nowrap rounded-full bg-danger-soft px-2.5 text-xs font-medium leading-6 text-danger"}
       >
         {message}
       </span>

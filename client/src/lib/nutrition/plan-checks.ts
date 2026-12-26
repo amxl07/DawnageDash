@@ -5,6 +5,7 @@ import { dayNutrients, foodChanged } from './compute';
 import { checkFood } from './food-checks';
 import { allergyWarning, dietWarning, inWords, partWarnings } from './guards';
 import { splitLegacyDescription, suggestFood } from './legacy';
+import { fromRows, parsePointer, type MealPlanRow } from './plan-io';
 import { formatKcal, MEAL_LABELS, missingCalories } from './summary';
 import { caloriesWarning } from './targets';
 import type { Food, Meal, MealItem, MealKey, MealPlanDraft } from './types';
@@ -81,19 +82,39 @@ function valueDoubts(meals: Meal[], byId: Map<string, Food>): Doubt[] {
   return [{ text: `${names} ${new Set(wrong).size === 1 ? 'has' : 'have'} values that don't add up, so the totals may be wrong.`, ask: false, key: `values ${names}` }];
 }
 
+const targetDoubt = (calories: number): Doubt[] => {
+  const words = caloriesWarning(calories);
+  return words ? [{ text: `The target is ${words}`, ask: true, key: `target ${calories}` }] : [];
+};
+
 /** Everything to check, in the order of the plan. */
 export function planDoubts(plan: MealPlanDraft, context: CheckContext): Doubt[] {
   const { meals, targets } = plan;
-  const target = caloriesWarning(targets.calories);
-  const targetDoubt: Doubt[] = target ? [{ text: `The target is ${target}`, ask: true, key: `target ${targets.calories}` }] : [];
-  if (!meals.some((m) => isWritten(m) || (!m.legacy && m.items.length > 0))) return [...targetDoubt, { text: 'There are no foods in this plan.', ask: true, key: 'empty' }];
+  const target = targetDoubt(targets.calories);
+  if (!meals.some((m) => isWritten(m) || (!m.legacy && m.items.length > 0))) return [...target, { text: 'There are no foods in this plan.', ask: true, key: 'empty' }];
   const foods = Array.from(context.byId.values());
   return [
-    ...targetDoubt,
+    ...target,
     ...meals.flatMap((m) => mealDoubts(m, plan, context, foods)),
-    ...(target ? [] : dayDoubt(plan)),
+    ...(target.length > 0 ? [] : dayDoubt(plan)),
     ...valueDoubts(meals, context.byId),
   ];
+}
+
+export interface PlanToCheck { id: string; name: string; doubts: string[] }
+type PlanOwner = { id: string; full_name: string | null; email: string | null; active_meal_plan: unknown };
+
+/** The clients whose published plan, the one their app shows, has an amount or a target that can't be right. By name. */
+export function plansToCheck(clients: PlanOwner[], rows: (MealPlanRow & { user_id: string })[]): PlanToCheck[] {
+  const own = new Map<string, MealPlanRow[]>();
+  for (const row of rows) own.set(row.user_id, [...(own.get(row.user_id) ?? []), row]);
+  return clients.flatMap((c): PlanToCheck[] => {
+    const pointer = parsePointer(c.active_meal_plan);
+    const plan = pointer && fromRows(own.get(c.id) ?? [], pointer);
+    if (!plan) return [];
+    const doubts = [...targetDoubt(plan.targets.calories), ...amountDoubts(plan.meals, plan.targets.calories)].map((d) => d.text);
+    return doubts.length > 0 ? [{ id: c.id, name: c.full_name || c.email || 'Client', doubts }] : [];
+  }).sort((a, b) => a.name.localeCompare(b.name));
 }
 
 /** Kept in the browser once the coach has said "publish anyway", so it is a number: the doubt itself can name an allergy. */

@@ -3,11 +3,11 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { allFoods, ashaMeals, foods } from './fixtures/meal-plan-asha';
 import {
-  changeAmount, changeUnit, chooseFood, convertedMeal, convertSummary, doubtfulValues, matchingParts, partItem, setPartState, startConvert, type ConvertPart,
+  changeAmount, changeUnit, chooseFood, convertedMeal, convertSummary, matchingParts, partItem, setPartState, startConvert, type ConvertPart,
 } from '../client/src/lib/nutrition/convert';
 import { samePlan } from '../client/src/lib/nutrition/draft';
 import { blankDraft } from '../client/src/lib/nutrition/edit';
-import { guessDietTag } from '../client/src/lib/nutrition/food-checks';
+import { doubtfulValues, guessDietTag } from '../client/src/lib/nutrition/food-checks';
 import { dietWarning, uncheckedDiets, writtenWarnings } from '../client/src/lib/nutrition/guards';
 import { searchWords, splitLegacyDescription, suggestFood } from '../client/src/lib/nutrition/legacy';
 import { toSaveMeals } from '../client/src/lib/nutrition/plan-io';

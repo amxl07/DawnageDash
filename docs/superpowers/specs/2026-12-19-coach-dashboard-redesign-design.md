@@ -248,6 +248,7 @@ One component, used in two places: the client's Nutrition tab and Templates → 
   - Each result shows its name, a short unit hint ("per katori 150 g · 174 kcal") and diet and verified marks.
   - Foods that don't fit the client's diet type are hidden, with a "Show all foods" link.
 - **If the text includes a quantity** ("2 roti", "paneer 100g", "1.5 scoop whey"), the top result is pre-filled with that quantity and unit. **Nothing is added until the coach presses Enter or clicks.**
+- **A number is only grams when the coach says grams.** "2 idli" is two idlis when the food has a weight for one. When it hasn't, the food starts with its usual amount, and the row says "You typed 2, but the weight of one isn't known. Check the grams." The same goes for a measure the food doesn't have ("1 cup rice"), two amounts ("1-2 eggs"), 0 and anything above 9,999. From 20 up ("rice 60"), a bare number is grams.
 - After adding, the row appears with its quantity selected, so the coach can type over it at once.
 - **Not found:** "Add '<text>' as a custom food" opens a small form: name, per-100 g or per-piece values, diet type and an optional unit. The food is saved to the coach's own list and marked "unverified" until an admin verifies it (section 11).
 - **Recent and frequent:** with the field empty, show the coach's 8 most used foods for that meal type as one-click chips.
@@ -279,6 +280,11 @@ One component, used in two places: the client's Nutrition tab and Templates → 
 - **Allergy:** an item whose name or aliases contain a word from the client's allergy answer gets the chip "Check allergy: peanuts".
 - **Unverified or custom food:** a small "unverified" mark.
 - **Empty meal:** "No foods yet". The meal is allowed and is published as empty.
+- **An amount that's probably a mistake:** the row says "Check the amount" in place of its macros. *Too little* is under 10 g or ml, or under a quarter of a piece, with under 20 kcal. *Too much* is one food with more than 1,000 kcal (or half of a larger day), more than 1,500 g of it, or 100 g of something that's used by the gram. Salt, spices, oil, sugar, seeds, tea and coffee may be small.
+- **Values that can't be right:** a food nobody has verified whose calories don't fit its protein, carbs and fat says "values look wrong" instead of "unverified".
+- **To check:** a card beside the meals lists all of this, with diet and allergy marks, a day more than 20% from its target, and a target that is very low or very high for a whole day. A click goes to the row.
+- **Before publishing**, the same list is asked about once: "Check before you publish", with **Go back** and **Publish anyway**. What the coach confirms isn't asked again for that client in that browser. Values that look wrong are only listed, because the coach can't always change them.
+- **Client plans to check:** Templates → Meal Plan lists clients whose published plan has such an amount or target, so that a mistake made earlier is found. It shows only when there is one.
 
 ### 10.8 Starting a plan
 When a client has no meal plan, Nutrition shows three choices:

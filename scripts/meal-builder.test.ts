@@ -284,7 +284,7 @@ test('replaceSummary shows calories and the protein difference before the coach 
   const before = item(foods.lowFatPaneer, 'g', 100);
   const after = replaceFood(before, foods.tofu, unitOptions(foods.tofu)[0]);
   assert.deepEqual(replaceSummary(before, after), {
-    from: 'Low fat paneer, 100 g', to: 'Tofu, 110 g', calories: '170 → 168 kcal', protein: 'Protein 21 → 18.3 g (−2.7 g)',
+    from: 'Low fat paneer, 100 g', to: 'Tofu, 110 g', calories: '170 → 168 kcal', protein: 'Protein 21 → 18.3 g (−2.7 g)', check: null,
   });
   assert.equal(replaceSummary(before, before).protein, 'Protein 21 → 21 g (no change)');
 });

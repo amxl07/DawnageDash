@@ -51,6 +51,7 @@ export function ReplaceFoodDialog({ item, mealKey, onReplace, onClose }: Replace
             <p><span className="text-muted-foreground">{summary.from}</span> → <span className="font-semibold">{summary.to}</span></p>
             <p className="tabular-nums">{summary.calories}</p>
             <p className="font-semibold tabular-nums">{summary.protein}</p>
+            {summary.check ? <p className="font-semibold text-warning">{summary.check}</p> : null}
             <p className="flex flex-wrap gap-1.5"><FoodWarnings food={picked.food} /></p>
           </div>
         ) : null}

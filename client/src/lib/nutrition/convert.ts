@@ -1,7 +1,7 @@
 // Turning a written meal ("Wheat Bread (2 pcs), Vegetables") into foods, one part at a time. Pure; relative imports only.
 // Nothing is guessed into the plan: a part counts only once the coach has confirmed its food, unit and amount.
 import { mealNutrients, roundNutrients } from './compute';
-import { checkFood } from './food-checks';
+import { doubtfulValues } from './food-checks';
 import { partWarnings } from './guards';
 import { foodsNamed, splitLegacyDescription, suggestFood, type LegacyPart } from './legacy';
 import { formatAmount, formatKcal, legacyNumbers, signedAmount } from './summary';
@@ -89,12 +89,6 @@ export function chooseFood(part: ConvertPart, food: Food, typed: { unit: UnitOpt
   if (!typed) return withFood(part.written, food, false);
   return { written: part.written, food, amount: formatAmount(typed.quantity), unitId: typed.unit.id, note: null, state: 'open', untouched: false };
 }
-
-/**
- * The food list has rows with impossible numbers (673 kcal for one pine nut). A matching name says nothing about those, so the
- * coach is told, until someone has verified the food.
- */
-export const doubtfulValues = (food: Food): boolean => !food.verified && checkFood(food).length > 0;
 
 const unitOf = (part: ConvertPart): UnitOption | undefined => part.food ? unitOptions(part.food).find((o) => o.id === part.unitId) : undefined;
 

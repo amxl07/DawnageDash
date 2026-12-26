@@ -8,7 +8,9 @@ import { blankDraft } from "@/lib/nutrition/edit";
 import { pairLabel } from "@/lib/nutrition/template-library";
 import type { ClientDiet, MealPlanDraft } from "@/lib/nutrition/types";
 import { writeKept } from "@/lib/template-draft-store";
+import { userRole } from "@/lib/utils";
 import { PermissionNotice } from "./PermissionNotice";
+import { PlansToCheck } from "./PlansToCheck";
 import { TemplateLibrary, type TemplateScope } from "./TemplateLibrary";
 
 export interface MealTemplatesTabProps {
@@ -55,6 +57,8 @@ export function MealTemplatesTab({ scope, onScope, coachId }: MealTemplatesTabPr
   }
   return (
     <>
+      {/* An admin who isn't looking at one coach sees every client's plan. */}
+      <PlansToCheck coachId={userRole(user) === "admin" && coachId === user?.id ? null : coachId} />
       {scope === "global" && isUnknown ? <div className="mb-4"><PermissionNotice answer="unknown" kept={false} onRetry={() => void refetch()} /></div> : null}
       <TemplateLibrary scope={scope} onScope={onScope} coachId={coachId} canCreate={canCreate} onNew={() => setAsking({ diet: null })} onOpen={show} returnTo={last} />
       {asking ? (

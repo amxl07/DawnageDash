@@ -3,7 +3,8 @@ import assert from 'node:assert/strict';
 import { amountDoubt } from '../client/src/lib/nutrition/amount-check';
 import { dayNutrients } from '../client/src/lib/nutrition/compute';
 import { planNotes } from '../client/src/lib/nutrition/assign';
-import { doubtId, planDoubts, toAsk } from '../client/src/lib/nutrition/plan-checks';
+import { doubtId, planDoubts, plansToCheck, toAsk } from '../client/src/lib/nutrition/plan-checks';
+import { toPointer, toSaveMeals } from '../client/src/lib/nutrition/plan-io';
 import { replaceSummary, scalePreview } from '../client/src/lib/nutrition/summary';
 import { targetsWarning } from '../client/src/lib/nutrition/targets';
 import type { Food, Meal, MealItem, MealPlanDraft, Targets } from '../client/src/lib/nutrition/types';
@@ -132,4 +133,18 @@ test('scaling and replacing point at an amount that they make doubtful', () => {
   assert.deepEqual(scalePreview(meals, 1400, null).changes.map((c) => [c.name, c.check]), [['Rice, raw', false], ['Cucumber', true]]);
   assert.equal(replaceSummary(item(foods.rice, 150), item(plain('Cucumber', { calories: 15 }), 3550)).check, 'Check the amount: 3550 g is a lot.');
   assert.equal(replaceSummary(item(foods.rice, 100), item(foods.dal, 225)).check, null);
+});
+
+test("clients' plans with an amount that looks wrong are listed, from the plan their app shows", () => {
+  const row = (user_id: string, meals: Meal[], calories = 1750, extra: object = {}) => toSaveMeals(plan(meals, { targets: targets(calories) })).map((m) => ({
+    user_id, meal_type: m.meal_type, day_of_week: 'Daily', description: m.description, calories: m.calories, protein: m.protein, carbs: m.carbs, fats: m.fats,
+    items: m.items, calories_target: calories, diet_type: 'Eggetarian', updated_at: '2026-12-01T00:00:00Z', ...extra,
+  }));
+  const user = (id: string, name: string | null, calories = 1750) => ({ id, full_name: name, email: `${id}@example.com`, active_meal_plan: toPointer(plan([], { targets: targets(calories) })) });
+  const wrong = ashaMeals(); wrong[0].items[0] = item(eggs, 2);
+  const rows = [...row('b', wrong), ...row('a', ashaMeals()), ...row('c', wrong, 1500), ...row('c', ashaMeals()), ...row('d', ashaMeals(), 175)];
+  assert.deepEqual(plansToCheck([user('b', 'Bina'), user('a', 'Asha'), user('c', 'Chitra'), user('d', null, 175), { ...user('e', 'Esha'), active_meal_plan: null }], rows as never), [
+    { id: 'b', name: 'Bina', doubts: ['Breakfast · Eggs: 2 g is only 3 kcal.'] },
+    { id: 'd', name: 'd@example.com', doubts: ['The target is 175 kcal, which is very low for a whole day.'] },
+  ], "Chitra's old plan for 1,500 kcal isn't the one she sees");
 });

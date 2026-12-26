@@ -1,7 +1,9 @@
 import { forwardRef, useEffect, useImperativeHandle, useRef, useState, type KeyboardEvent } from "react";
 import { Lock, LockOpen, X } from "lucide-react";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { useLasted } from "@/hooks/useLasted";
 import { cn } from "@/lib/utils";
+import { amountDoubt } from "@/lib/nutrition/amount-check";
 import { foodChanged, itemNutrients } from "@/lib/nutrition/compute";
 import { amountLabel, weightLabel } from "@/lib/nutrition/describe";
 import { toggleLock } from "@/lib/nutrition/edit";
@@ -22,6 +24,8 @@ const iconButton =
 export interface ItemRowProps {
   item: MealItem;
   mealKey: MealKey;
+  /** The day's calories: what one food may reach depends on them. */
+  dayTarget: number;
   /** The other meals, for "Duplicate to another meal". */
   otherMeals: MealTarget[];
   onChange: (fn: (item: MealItem) => MealItem) => void;
@@ -29,13 +33,15 @@ export interface ItemRowProps {
   onRemove: (by: "button" | "keyboard") => void;
   onDuplicate: (to: MealKey) => void;
   onEnter: () => void;
+  /** For a food that was just added: why it didn't start with the amount that was typed. */
+  startNote?: string | null;
 }
 
 /**
  * One food in a meal. Tab goes quantity, unit, next row. The row's other controls (lock, ⋯, remove) are reached from the
  * unit with → and ←, so Tab stays quick.
  */
-export const ItemRow = forwardRef<HTMLDivElement, ItemRowProps>(function ItemRow({ item, mealKey, otherMeals, onChange, onRemove, onDuplicate, onEnter }, ref) {
+export const ItemRow = forwardRef<HTMLDivElement, ItemRowProps>(function ItemRow({ item, mealKey, dayTarget, otherMeals, onChange, onRemove, onDuplicate, onEnter, startNote }, ref) {
   const { byId, isLoading, failed } = useBuilderFoods();
   const [replacing, setReplacing] = useState(false);
   const row = useRef<HTMLDivElement>(null);
@@ -53,6 +59,7 @@ export const ItemRow = forwardRef<HTMLDivElement, ItemRowProps>(function ItemRow
   const nutrients = itemNutrients(item);
   const weight = weightLabel(item);
   const locked = !!item.locked;
+  const doubtful = useLasted(item.quantity) === item.quantity && amountDoubt(item, dayTarget) !== null;
 
   const onArrow = (e: KeyboardEvent<HTMLDivElement>) => {
     if ((e.key !== "ArrowRight" && e.key !== "ArrowLeft") || !(e.target as HTMLElement).hasAttribute("data-row-stop")) return;
@@ -76,11 +83,12 @@ export const ItemRow = forwardRef<HTMLDivElement, ItemRowProps>(function ItemRow
       <div className="flex min-w-0 grow-[999] basis-[160px] flex-col gap-0.5">
         <span className="flex flex-wrap items-center gap-x-1.5 gap-y-0.5 font-semibold text-foreground">
           {item.food_name}
-          {food ? <VerifiedMark verified={food.verified} /> : null}
+          {food ? <VerifiedMark food={food} /> : null}
           {food?.hidden ? <span className="text-xs font-medium text-muted-foreground">no longer in the search</span> : null}
           <FoodWarnings food={food ?? { name: item.food_name, aliases: [], diet_tag: null }} />
         </span>
-        <span className="text-xs tabular-nums text-muted-foreground">{macroLine(nutrients, 1)}</span>
+        {/* In the place of the macros, so the row keeps its height. */}
+        {doubtful ? <span className="text-xs font-semibold text-warning">Check the amount</span> : <span className="text-xs tabular-nums text-muted-foreground">{macroLine(nutrients, 1)}</span>}
         {food && foodChanged(item, food) ? (
           <span className="text-xs text-muted-foreground">
             Food values updated ·{" "}
@@ -103,6 +111,7 @@ export const ItemRow = forwardRef<HTMLDivElement, ItemRowProps>(function ItemRow
           item={item}
           valueText={amountLabel(item)}
           describedBy={ROW_KEYS_ID}
+          startNote={startNote}
           onChange={(quantity) => onChange((it) => ({ ...it, quantity }))}
           onEnter={onEnter}
           onDeleteEmpty={() => onRemove("keyboard")}

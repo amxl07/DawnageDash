@@ -95,6 +95,7 @@ test('two amounts, or one above the limit, are not taken, and that is said', () 
   assert.equal(note([foods.egg], '1 to 2 eggs'), 'You typed 1-2. Choose one amount.');
   assert.deepEqual(first([foods.rice], '99999 g rice'), ['Rice, raw', 100, 'g', false]);
   assert.equal(note([foods.rice], '99999 g rice'), 'The most is 9,999, so what you typed isn\'t used.');
+  assert.equal(note([foods.rice], '0 g rice'), 'An amount can\'t be 0, so what you typed isn\'t used.');
   assert.deepEqual(first([plain('50-50 biscuit')], '50-50 biscuit')?.[0], '50-50 biscuit');
 });
 

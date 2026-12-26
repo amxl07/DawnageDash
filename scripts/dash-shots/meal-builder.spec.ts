@@ -9,7 +9,7 @@ import { itemFromFood, unitOptions } from '../../client/src/lib/nutrition/units'
 import { foods } from '../fixtures/meal-plan-asha';
 import { FAKE_SUPABASE, type FakeWrite } from './fake-supabase';
 import { ASHA_ID, ITEM_PLAN, PRIYA_ID, authSession, type Row } from './fixtures';
-import { NO_PLAN_ID, RPC, addField, addFood, amount, coachPage, day, draftKey, draftWrites, meal, open, row, startBlank, status, storedDraft } from './meal-page';
+import { NO_PLAN_ID, RPC, addField, addFood, amount, coachPage, day, draftKey, draftWrites, meal, open, publishAnyway, row, startBlank, status, storedDraft } from './meal-page';
 
 const DRAFT_KEY = draftKey(PRIYA_ID);
 const coach = coachPage();
@@ -940,6 +940,7 @@ async function firstPublish(page: Page, answer: 'saves' | 'fails', during: () =>
   const held = new Promise<void>((resolve) => { release = resolve; });
   await page.route(RPC, async (route) => { await held; await (answer === 'saves' ? route.fallback() : route.abort('failed')); });
   await page.getByRole('button', { name: 'Publish to Neha' }).click();
+  await publishAnyway(page);
   await expect(page.getByRole('button', { name: 'Publishing…' })).toBeVisible();
   await during();
   const answered = page.waitForEvent(answer === 'saves' ? 'requestfinished' : 'requestfailed', (r) => r.url().includes('save_meal_plan') && r.method() === 'POST');
