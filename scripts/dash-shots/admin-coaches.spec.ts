@@ -210,6 +210,61 @@ test('the admin’s number is the coach’s own', async ({ page }) => {
   await expect(main(page).getByRole('link', { name: /^Needs attention/ })).toHaveText(new RegExp(`^Needs attention${number}\\D`));
 });
 
+/** Imran Sheikh, who had finished, trains again: from now on he is current, and needs attention. */
+const imranTrains = () => { tables.workout_logs = [...tables.workout_logs, { ...tables.workout_logs[0], id: 'again', user_id: NOT_CURRENT[0].id, date: '2026-12-19' }]; };
+
+/** The tables read from now on. */
+const readsOf = (page: Page) => {
+  const read = new Set<string>();
+  page.on('request', (request) => {
+    const table = new URL(request.url()).pathname.match(/\/rest\/v1\/(\w+)$/)?.[1];
+    if (table && request.method() === 'GET') read.add(table);
+  });
+  return read;
+};
+
+test('what came in since is there on the way back from the coach’s Today, and both say the same', async ({ page }) => {
+  addNotCurrent();
+  await page.goto(PATH);
+  const said = row(page, 'Riya Menon').getByRole('cell').nth(5);
+  await expect(said).toHaveText(/^3 clients/);
+  imranTrains();
+  await row(page, 'Riya Menon').getByRole('button', { name: 'View as coach Riya Menon' }).click();
+  await expect(main(page).getByRole('link', { name: /^Needs attention/ })).toHaveText(/^Needs attention4\D/);
+  await page.goBack();
+  await expect(said).toHaveText(/^4 clients/);
+});
+
+test('coming back to the tab reads everything the numbers rest on again, at most once a minute', async ({ page }) => {
+  addNotCurrent();
+  await page.goto(PATH);
+  const said = row(page, 'Riya Menon').getByRole('cell').nth(5);
+  await expect(said).toHaveText(/^3 clients/);
+  await page.waitForLoadState('networkidle');
+  imranTrains();
+  tables.users = [...tables.users, { id: 'new', role: 'coach', coach_id: null, full_name: 'Omar Sheikh', email: 'omar.sheikh@example.invalid' }];
+  const read = readsOf(page);
+  const comeBack = () => page.evaluate(() => window.dispatchEvent(new Event('visibilitychange')));
+  await comeBack();
+  await page.waitForTimeout(300);
+  expect([...read]).toEqual([]);
+  await page.clock.setFixedTime(new Date(NOW.getTime() + 2 * 60_000));
+  await comeBack();
+  await expect(said).toHaveText(/^4 clients/);
+  await expect(value(page, 'Coaches')).toHaveText('4');
+  await expect.poll(() => [...read].sort()).toEqual(['body_measurements', 'coach_client_history', 'daily_check_ins', 'users', 'weekly_check_ins', 'weekly_progress_photos', 'workout_logs']);
+});
+
+test('past midnight everything the attention rests on is read again, not only who is current', async ({ page }) => {
+  await page.goto(PATH);
+  await expect(row(page, 'Riya Menon').getByRole('cell').nth(5)).toHaveText(/^\d+ clients/);
+  await page.waitForLoadState('networkidle');
+  const read = readsOf(page);
+  await page.clock.setFixedTime(new Date('2026-12-19T20:00:00Z'));   // 20 December, 1:30 in India
+  await page.evaluate(() => document.dispatchEvent(new Event('visibilitychange')));
+  await expect.poll(() => [...read].sort()).toEqual(['body_measurements', 'daily_check_ins', 'weekly_check_ins', 'weekly_progress_photos', 'workout_logs']);
+});
+
 test('a coach without current clients', async ({ page }) => {
   tables.users = [...tables.users, { id: 'new', role: 'coach', coach_id: null, full_name: 'Omar Sheikh', email: 'omar.sheikh@example.invalid' }, { ...NOT_CURRENT[0], coach_id: 'new' }];
   await page.goto(PATH);

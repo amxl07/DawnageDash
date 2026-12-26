@@ -4,7 +4,7 @@ import { useMemo, useState, useCallback, type ReactNode } from "react";
 import { format } from "date-fns";
 import { useLocation } from "wouter";
 import { useAuth } from "@/contexts/AuthContext";
-import { DASH, Rate, readState, whenRead, type Read } from "@/components/admin/reads";
+import { DASH, FRESH, Rate, readState, whenRead, type Read } from "@/components/admin/reads";
 import { CELL, HEAD, ROW, SearchBox, SortHead, SortSelect, TABLE_BOX, type Sorting } from "@/components/admin/table";
 import { STATUS } from "@/components/coach/status";
 import { isRowClick } from "@/components/coach/useRowClick";
@@ -192,11 +192,13 @@ export default function AdminClientsPage() {
   }, [setViewedCoachId, setLocation]);
 
   const coachesRead = useQuery({
+    ...FRESH,
     queryKey: ["admin-coaches"],
     queryFn: fetchAllCoaches,
   });
 
   const clientsRead = useQuery({
+    ...FRESH,
     queryKey: ["admin-all-clients"],
     queryFn: fetchAllClients,
   });

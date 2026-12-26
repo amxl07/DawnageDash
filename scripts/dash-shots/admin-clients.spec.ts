@@ -190,6 +190,25 @@ test('workouts that can’t be read: no status with a coach, the rest stands, an
   await expect(main(page)).not.toContainText('Couldn\'t load');
 });
 
+/** Someone signs up while the page is open, with a coach who is new too. */
+const signUp = () => {
+  tables.users = [...tables.users, { id: 'new', role: 'coach', coach_id: null, full_name: 'Omar Sheikh', email: 'omar.sheikh@example.invalid' },
+    { ...NOT_CURRENT[1], id: 'just-now', coach_id: 'new', full_name: 'Nila Das', email: 'nila.das@example.invalid' }];
+};
+
+test('who signed up since is there when the admin comes back to the page', async ({ page }) => {
+  await page.goto(PATH);
+  await expect(main(page).getByRole('heading', { level: 2 })).toHaveText(['With a coach (14)']);
+  signUp();
+  const nav = page.getByRole('navigation', { name: 'Main' });
+  await nav.getByRole('link', { name: 'Templates' }).click();
+  await expect(main(page).getByRole('heading', { level: 1, name: 'Templates' })).toBeVisible();
+  await nav.getByRole('link', { name: 'Clients', exact: true }).click();
+  await expect(main(page).getByRole('heading', { level: 2 })).toHaveText(['With a coach (15)']);
+  await expect(row(page, 'Nila Das')).toContainText('Omar Sheikh');
+  await expect(row(page, 'Nila Das')).toContainText('Not started');
+});
+
 test('a new day reads who is current again: until then everyone is listed, and the choice comes back', async ({ page }) => {
   addNotCurrent();
   await page.goto(PATH);

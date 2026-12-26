@@ -1,7 +1,7 @@
 /** Who is a current client, for every coach at once: the reads that takes, shared by the admin's pages, and what the rule says of each client. */
 import { useMemo } from "react";
 import { useQuery } from "@tanstack/react-query";
-import type { Read } from "@/components/admin/reads";
+import { FRESH, type Read } from "@/components/admin/reads";
 import { standingsOf, type Standing } from "@/lib/admin-standings";
 import { fetchCheckInsForClients, fetchCoachClientHistory, fetchRecentWeeklyForClients, fetchRecentWorkoutsForClients } from "@/lib/admin-utils";
 
@@ -21,12 +21,12 @@ export function useClientStandings(clients: any[] | undefined, today: Date): {
   const ids = useMemo(() => (clients ?? []).map((c) => c.id as string), [clients]);
   // The day is in the key: a tab left open past midnight reads again. With no clients nothing is asked for, and the rows are [].
   const useRows = (key: string, read: (ids: string[]) => Promise<any[]>) =>
-    useQuery({ queryKey: [key, ids, today.toDateString()], queryFn: () => read(ids), enabled: !!clients });
+    useQuery({ ...FRESH, queryKey: [key, ids, today.toDateString()], queryFn: () => read(ids), enabled: !!clients });
 
   const checkIns = useRows("admin-all-checkins", fetchCheckInsForClients);
   const weekly = useRows("admin-recent-weekly", fetchRecentWeeklyForClients);
   const workouts = useRows("admin-recent-workouts", fetchRecentWorkoutsForClients);
-  const history = useQuery({ queryKey: ["admin-coach-client-history"], queryFn: fetchCoachClientHistory });
+  const history = useQuery({ ...FRESH, queryKey: ["admin-coach-client-history"], queryFn: fetchCoachClientHistory });
 
   const standings = useMemo(() => (clients && checkIns.data && weekly.data && workouts.data && history.data
     ? standingsOf({ clients, checkIns: checkIns.data, weekly: weekly.data, workouts: workouts.data, history: history.data }, today)

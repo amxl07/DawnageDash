@@ -21,7 +21,7 @@ export function withoutCoachWords(clients: ProgramRow[], today: string): string 
 
 /**
  * `standing` is undefined for a client without a coach. A workout is a sign of life as much as a check-in. Someone new to
- * their coach, or who just joined, can't have been quiet for 14 days.
+ * their coach, or who just joined, isn't quiet before they ever sent something.
  */
 export function clientStatus(client: ProgramRow & { created_at?: string | null }, standing: Standing | undefined, now: Date): { tone: StatusTone; label: string } {
   if (!client.coach_id) return { tone: "neutral", label: splitUnassigned([client], format(now, "yyyy-MM-dd")).finished.length ? "Completed" : "Unassigned" };

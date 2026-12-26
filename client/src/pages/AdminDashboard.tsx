@@ -15,7 +15,7 @@ import {
 import { Link, useLocation } from "wouter";
 import { PageHeader } from "@/components/dash/PageHeader";
 import { CoachBars, CORAL, GREY, GRID, INK, Legend, StackedBar, TICK, Tip } from "@/components/admin/charts";
-import { Empty, Panel, Rate, readState, Tile, whenRead, type Read } from "@/components/admin/reads";
+import { Empty, FRESH, Panel, Rate, readState, Tile, whenRead, type Read } from "@/components/admin/reads";
 import { PartError } from "@/components/overview/OverviewCard";
 import { Button } from "@/components/ui/button";
 import { useAuth } from "@/contexts/AuthContext";
@@ -201,11 +201,13 @@ export default function AdminDashboard() {
   const today = useToday();
 
   const coachesRead = useQuery({
+    ...FRESH,
     queryKey: ["admin-coaches"],
     queryFn: fetchAllCoaches,
   });
 
   const clientsRead = useQuery({
+    ...FRESH,
     queryKey: ["admin-all-clients"],
     queryFn: fetchAllClients,
   });

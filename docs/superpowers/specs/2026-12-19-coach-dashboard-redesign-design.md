@@ -385,6 +385,7 @@ Same shell and components. These are restyles with light layout fixes:
 - **Overview → Coach workload** has a column "Current" after "Clients".
 - **Clients** says "Not started" or "Finished" for a client whose coach isn't coaching them now, in the words of the coach's own pages. "Active" means something else: heard from in the last 14 days, by a check-in or a workout. A third filter, "Status", shows Current, Not started or Finished; those three hold only clients with a coach.
 - Who is current is only known once the daily and weekly check-ins, the workouts and the coaches' history have all arrived. If one of them can't be read, these numbers are "–" with Retry, and nobody is called finished.
+- The three pages read again at every visit and when the admin comes back to the tab (at most once a minute), so that the numbers are those of the coach's Today.
 
 The rule is `stageOf` alone; `standingsOf` in `client/src/lib/admin-standings.ts` applies it to every client who has a coach.
 

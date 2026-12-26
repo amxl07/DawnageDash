@@ -141,6 +141,24 @@ test('today is the day in India, not in London', async ({ page }) => {
   await expect(card(page, 'Check-ins per day').getByRole('img', { name: /^Check-ins per day/ })).toHaveAccessibleName(/1 on 20 Dec/);
 });
 
+/** Someone signs up while the page is open, with a coach who is new too. */
+const signUp = () => {
+  tables.users = [...tables.users, { id: 'new', role: 'coach', coach_id: null, full_name: 'Omar Sheikh', email: 'omar.sheikh@example.invalid' },
+    { ...NOT_CURRENT[1], id: 'just-now', coach_id: 'new', full_name: 'Nila Das', email: 'nila.das@example.invalid' }];
+};
+
+test('who signed up since is there when the admin comes back to the page', async ({ page }) => {
+  await page.goto(PATH);
+  await expect(value(page, 'Clients')).toHaveText('14');
+  signUp();
+  const nav = page.getByRole('navigation', { name: 'Main' });
+  await nav.getByRole('link', { name: 'Templates' }).click();
+  await expect(main(page).getByRole('heading', { level: 1, name: 'Templates' })).toBeVisible();
+  await nav.getByRole('link', { name: 'Overview', exact: true }).click();
+  await expect(value(page, 'Clients')).toHaveText('15');
+  await expect(value(page, 'Coaches')).toHaveText('4');
+});
+
 test('left open past midnight, the check-ins are read again for the new day', async ({ page }) => {
   await page.goto(PATH);
   await expect(value(page, 'Check-ins today')).toHaveText('5');

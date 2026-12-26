@@ -6,7 +6,7 @@ import { useLocation } from "wouter";
 import { format, parseISO } from "date-fns";
 import { useAuth } from "@/contexts/AuthContext";
 import { CoachBars, CORAL, INK, StackedBar } from "@/components/admin/charts";
-import { DASH, Empty, Panel, Rate, readState, Tile, whenRead, type Read } from "@/components/admin/reads";
+import { DASH, Empty, FRESH, Panel, Rate, readState, Tile, whenRead, type Read } from "@/components/admin/reads";
 import { CELL, HEAD, ROW, SearchBox, SortHead, SortSelect, TABLE_BOX, type Sorting } from "@/components/admin/table";
 import { isRowClick } from "@/components/coach/useRowClick";
 import { PageHeader } from "@/components/dash/PageHeader";
@@ -254,11 +254,13 @@ export default function AdminCoachesPage() {
   }, [queryClient, toast]);
 
   const coachesRead = useQuery({
+    ...FRESH,
     queryKey: ["admin-coaches"],
     queryFn: fetchAllCoaches,
   });
 
   const clientsRead = useQuery({
+    ...FRESH,
     queryKey: ["admin-all-clients"],
     queryFn: fetchAllClients,
   });
@@ -275,19 +277,22 @@ export default function AdminCoachesPage() {
 
   // With no clients there is nothing of theirs to ask for, and each is [].
   const weeklyRead = useQuery({
-    queryKey: ["admin-all-weekly", clientIds],
+    ...FRESH,
+    queryKey: ["admin-all-weekly", clientIds, today.toDateString()],
     queryFn: () => fetchWeeklyCheckInsForClients(clientIds),
     enabled: !!clients,
   });
 
   const measurementsRead = useQuery({
-    queryKey: ["admin-all-measurements", clientIds],
+    ...FRESH,
+    queryKey: ["admin-all-measurements", clientIds, today.toDateString()],
     queryFn: () => fetchMeasurementsForClients(clientIds),
     enabled: !!clients,
   });
 
   const photosRead = useQuery({
-    queryKey: ["admin-all-photos", clientIds],
+    ...FRESH,
+    queryKey: ["admin-all-photos", clientIds, today.toDateString()],
     queryFn: () => fetchPhotosForClients(clientIds),
     enabled: !!clients,
   });
