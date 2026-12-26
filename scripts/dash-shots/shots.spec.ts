@@ -5,7 +5,7 @@ import { fakeSupabase } from './fake-supabase';
 import { ADMIN_ID, ASHA_ID, COACH_ID, FINISHED, ITEM_PLAN, NOW, PRIYA_ID, SANA_ID, authSession, clientId, recoveryPath, type Row } from './fixtures';
 import { draftKey } from './meal-page';
 import { pageErrors } from './page-errors';
-import { designClient, designRoster } from './today-data';
+import { addNotCurrent, designClient, designRoster } from './today-data';
 import { addFoods } from './food-data';
 import { allReviewed, nothingYet, overviewDesign } from './overview-data';
 import { toTemplateContent } from '../../client/src/lib/nutrition/plan-io';
@@ -142,6 +142,12 @@ export const ROUTES: Route[] = [
   {
     name: '32-coach-today-on-track', path: '/coach/today', role: 'coach', waitFor: 'Everyone\'s on track. Nice work.',
     data: (tables) => { designRoster(tables); tables.users = tables.users.filter((u) => u.role !== 'client' || u.id === designClient('Priya').id); },
+  },
+  // Clients who never started or finished long ago are left out of Today, and it says how many: beside current ones, and alone.
+  { name: '74-coach-today-left-out', path: '/coach/today', role: 'coach', waitFor: '2 clients haven\'t started yet', data: (tables) => { designRoster(tables); addNotCurrent(tables); } },
+  {
+    name: '75-coach-today-nobody-current', path: '/coach/today', role: 'coach', waitFor: 'No active clients right now.',
+    data: (tables) => { designRoster(tables); tables.users = tables.users.filter((u) => u.role !== 'client'); addNotCurrent(tables); tables.notifications = []; },
   },
   { name: '02-coach-templates', path: '/coach/templates', role: 'coach', waitFor: /templates/i },
   {

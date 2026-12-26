@@ -71,6 +71,14 @@ export function endingCaption(entries: RosterEntry[]): string {
   return ending.length === 1 ? `${ending[0].name} · ${format(parseISO(ending[0].pkg.endDate!), 'd MMM')}` : names(ending);
 }
 
+/** The lines of NotOnToday; an empty list when everyone is current. */
+export function notOnToday({ notStarted, finished }: { notStarted: number; finished: number }): { view: 'not_started' | 'finished'; text: string }[] {
+  const lines: ReturnType<typeof notOnToday> = [];
+  if (notStarted) lines.push({ view: 'not_started', text: `${count(notStarted, "client hasn't", "clients haven't")} started yet` });
+  if (finished) lines.push({ view: 'finished', text: `${count(finished, 'client has', 'clients have')} finished` });
+  return lines;
+}
+
 /** "Today, 7:00 am", a weekday within the last week, else the date. */
 export function activityTime(iso: string, now: Date): string {
   const then = parseISO(iso);

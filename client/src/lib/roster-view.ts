@@ -6,6 +6,7 @@ import { VIEWS, type RosterEntry } from './coach-roster';
 export type View = typeof VIEWS[number];
 export const VIEW_LABELS: Record<View, string> = {
   all: 'All', attention: 'Needs attention', watch: 'Watch', to_review: 'To review', silent: 'Silent 3+ days', ending: 'Ending soon', new: 'New',
+  not_started: 'Not started', finished: 'Finished',
 };
 
 /** The view the URL's search asks for; anything that isn't one means all. */

@@ -135,10 +135,10 @@ test('needsYou breaks a tie on score by name', () => {
 
 test('filterView for every view', () => {
   const all = entries();
-  assert.deepEqual(VIEWS, ['all', 'attention', 'watch', 'to_review', 'silent', 'ending', 'new']);
+  assert.deepEqual(VIEWS, ['all', 'attention', 'watch', 'to_review', 'silent', 'ending', 'new', 'not_started', 'finished']);
   assert.deepEqual(VIEWS.map((v) => names(filterView(all, v))), [
     ['Vikram', 'Karan', 'Rahul', 'Sana', 'Asha', 'Neha', 'Priya', 'Arjun'],
-    ['Vikram', 'Karan'], ['Rahul'], ['Karan', 'Rahul', 'Sana', 'Asha'], ['Vikram', 'Karan', 'Sana'], ['Neha'], ['Arjun'],
+    ['Vikram', 'Karan'], ['Rahul'], ['Karan', 'Rahul', 'Sana', 'Asha'], ['Vikram', 'Karan', 'Sana'], ['Neha'], ['Arjun'], [], [],
   ]);
 });
 
@@ -604,6 +604,7 @@ test("a client who isn't current", () => {
   const all = [finished, waiting, vikram];
   assert.deepEqual(needsYou(all), [vikram]);
   assert.deepEqual(['attention', 'watch', 'to_review', 'silent', 'ending'].map((v) => filterView(all, v as typeof VIEWS[number]).filter((e) => e !== vikram)), [[], [], [], [], []]);
+  assert.deepEqual([filterView(all, 'not_started'), filterView(all, 'finished'), filterView(all, 'all').length], [[waiting], [finished], 3]);
   const { all: everyone, current, notStarted, finished: done } = rosterCounts(all);
   assert.deepEqual([everyone, current, notStarted, done], [3, 1, 1, 1]);
 });

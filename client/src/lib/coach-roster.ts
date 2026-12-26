@@ -346,7 +346,7 @@ export function lastCheckInLabel(entry: RosterEntry): string {
   return days === 1 ? 'Yesterday' : `${days} days ago`;
 }
 
-export const VIEWS = ['all', 'attention', 'watch', 'to_review', 'silent', 'ending', 'new'] as const;
+export const VIEWS = ['all', 'attention', 'watch', 'to_review', 'silent', 'ending', 'new', 'not_started', 'finished'] as const;
 
 const IN_VIEW: Record<typeof VIEWS[number], (e: RosterEntry) => boolean> = {
   all: () => true,
@@ -356,6 +356,8 @@ const IN_VIEW: Record<typeof VIEWS[number], (e: RosterEntry) => boolean> = {
   silent: (e) => e.silent,
   ending: (e) => e.pkg.endingSoon,
   new: (e) => e.isNew,
+  not_started: (e) => e.stage === 'not_started',
+  finished: (e) => e.stage === 'finished',
 };
 
 export function filterView(entries: RosterEntry[], view: typeof VIEWS[number]): RosterEntry[] {
@@ -364,11 +366,10 @@ export function filterView(entries: RosterEntry[], view: typeof VIEWS[number]): 
 
 export function rosterCounts(entries: RosterEntry[]) {
   const count = (view: typeof VIEWS[number]) => filterView(entries, view).length;
-  const at = (stage: Stage) => entries.filter((e) => e.stage === stage).length;
   return {
     all: count('all'), attention: count('attention'), watch: count('watch'), toReview: count('to_review'),
     silent: count('silent'), ending: count('ending'), isNew: count('new'),
-    current: at('current'), notStarted: at('not_started'), finished: at('finished'),
+    current: entries.filter((e) => e.stage === 'current').length, notStarted: count('not_started'), finished: count('finished'),
   };
 }
 

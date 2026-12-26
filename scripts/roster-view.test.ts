@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { buildRosterEntry, type RosterEntry } from '../client/src/lib/coach-roster';
 import {
-  clientLine, packageLine, parseSort, parseView, searchEntries, sortEntries, viewPath, weekLabel, weightText, workoutLine,
+  clientLine, packageLine, parseSort, parseView, searchEntries, sortEntries, VIEW_LABELS, viewPath, weekLabel, weightText, workoutLine,
 } from '../client/src/lib/roster-view';
 import { EMPTY_CLIENT, rosterInputs, USERS } from './fixtures/roster';
 
@@ -21,6 +21,12 @@ test('the view is the URL’s, and anything else means all', () => {
   for (const search of ['', 'view=', 'view=nonsense', 'view=ALL', 'other=silent', 'view=toString']) assert.equal(parseView(search), 'all');
   assert.equal(viewPath('all'), '/coach/clients');
   assert.equal(viewPath('ending'), '/coach/clients?view=ending');
+});
+
+test('the two views of who isn’t current have an address and a name', () => {
+  assert.deepEqual([parseView('view=not_started'), parseView('view=finished')], ['not_started', 'finished']);
+  assert.deepEqual([VIEW_LABELS.not_started, VIEW_LABELS.finished], ['Not started', 'Finished']);
+  assert.equal(viewPath('not_started'), '/coach/clients?view=not_started');
 });
 
 test('the sort is in the address too; defaults are left out, and each keeps the other', () => {
