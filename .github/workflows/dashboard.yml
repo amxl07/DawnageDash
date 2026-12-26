@@ -9,6 +9,9 @@ on:
   workflow_dispatch:
 permissions:
   contents: read
+env:
+  # Not 22.16.0, as in the phone app's checks: it reads old Windows text (windows-1252) wrongly, and a unit test finds that.
+  NODE: '22.23.5'
 concurrency:
   group: dashboard-${{ github.ref }}
   cancel-in-progress: true
@@ -20,7 +23,7 @@ jobs:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with:
-          node-version: '22.16.0'
+          node-version: ${{ env.NODE }}
           cache: npm
       - run: npm ci --no-audit --no-fund
       # Each of these runs even when the one before it failed, so that one run shows everything that is wrong.
@@ -51,7 +54,7 @@ jobs:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with:
-          node-version: '22.16.0'
+          node-version: ${{ env.NODE }}
           cache: npm
       - run: npm ci --no-audit --no-fund
       - run: npm run dash:build:shots
