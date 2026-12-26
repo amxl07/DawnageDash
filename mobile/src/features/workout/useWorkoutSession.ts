@@ -4,6 +4,7 @@ import { AppState } from 'react-native';
 import { packDaysKey, packWorkoutsOn, type PackWorkoutDays } from '@/features/offline/pack-model';
 import { parsePointer, useUserProfile, useWorkoutPlan } from '@/hooks/usePlans';
 import { readWorkoutDraft, useWorkoutDraft, type DraftData } from '@/hooks/useWorkoutDraft';
+import { rereadAfterWorkout } from '@/lib/after-workout';
 import { associateWorkoutOutbox, readOutbox, retryWorkoutRecovery, saveWorkoutLog, subscribeWorkoutDelivery, type OutboxItem, type WorkoutReceipt, type WorkoutRecoveryResult } from '@/lib/outbox';
 import { supabase } from '@/lib/supabase';
 import { parseWorkoutContent, readSessionDetails, type SessionDetails } from '@/lib/workout-content';
@@ -284,7 +285,7 @@ export function useWorkoutSession(scope: WorkoutScope, options: { initialDay?: n
       if (!current()) return status;
       if (finalized === 'finalized') publish({ ...snapshot.current, state: workoutReducer(snapshot.current.state, { type: 'MARK_CLEAN' }) });
       else setError(finalized === 'edited' ? 'Earlier version saved. Newer edits are still open; save again when ready.' : 'The submitted version was saved, but local draft storage needs attention. Keep editing and retry.');
-      void queryClient.invalidateQueries({ queryKey: ['workoutLogs'] });
+      rereadAfterWorkout(queryClient, scope.userId, status === 'synced');
       return status;
     } catch (cause) {
       const conflict = cause instanceof Error && 'status' in cause && cause.status === 409;
@@ -341,7 +342,7 @@ export function useWorkoutSession(scope: WorkoutScope, options: { initialDay?: n
       if (!current()) return null;
       const result = await retryWorkoutRecovery({ userId: scope.userId, date: scope.date, predecessor: { id: predecessor.id, revision: predecessor.revision ?? 0 }, viewed: { id: viewed.id, revision: viewed.revision ?? 0 }, targetLogId: logId });
       if (!current()) return null;
-      void queryClient.invalidateQueries({ queryKey: ['workoutLogs'] });
+      rereadAfterWorkout(queryClient, scope.userId, result.status === 'synced');
       return await complete(result);
     } catch (cause) {
       if (!current()) return null;

@@ -17,7 +17,7 @@ Columns the mobile app uses:
 - `id` uuid, `email`, `full_name`, `phone_number` (single combined string, e.g. "+91807..."), `country` (TEXT — full country name), `avatar_url`, `role` ('client'|'coach'|'admin'), `coach_id`
 - `active_workout_plan` TEXT — JSON `{ level, workoutType, subCategory?, daysPerWeek }` or null
 - `active_meal_plan` TEXT — JSON `{ calories, dietType }` or null
-- `package_type`, `package_duration` (months, 3|6), `package_start_date` (date, auto-set on first check-in)
+- `package_type`, `package_duration` (months, 3|6), `package_start_date` (date, auto-set on first check-in; since migration 20 also on the first workout of a client with a coach and a package)
 - `cardio_note`, `steps_note`, `supplements_note` (legacy), `supplements_data` TEXT — JSON `[{ id, name, serving, timing }]`
 - `training_note`, `nutrition_note` (plain text, coach-written, client read-only)
 - `onboarding_step` INTEGER default 0 (>= 3 means onboarding videos done)

@@ -74,6 +74,24 @@ it('does not invite a second first check-in while the original is queued', async
   expect(view.getByText('Your first check-in is waiting to sync')).toBeTruthy();
 });
 
+it('after a first workout, Home shows Day 1 and no welcome', async () => {
+  // No check-ins: the workout started the program on the server, and the profile was read again.
+  const workout = { id: 'log-1', date: '2026-09-15', content: serializeWorkoutContent({ exercises: [], planDayNumber: 1 }) };
+  mockData.mockReturnValue({ ...homeData(), profile: ready({ ...fixtureProfile, package_start_date: '2026-09-15', profile_data: { start_preference: 'wait_for_coach' } }), workouts: ready([workout]) });
+  const view = await render(<HomeScreen />);
+  expect(view.getByLabelText('Day 1 of your program')).toBeTruthy();
+  expect(view.queryByTestId('program-welcome')).toBeNull();
+});
+
+it('without a start date after the workout, Home stays as it was', async () => {
+  // Without a coach or a package the server sets none, and the app never works one out.
+  const workout = { id: 'log-1', date: '2026-09-15', content: serializeWorkoutContent({ exercises: [], planDayNumber: 1 }) };
+  mockData.mockReturnValue({ ...homeData(), profile: ready({ ...fixtureProfile, package_start_date: null }), workouts: ready([workout]) });
+  const view = await render(<HomeScreen />);
+  expect(view.getByTestId('program-welcome')).toBeTruthy();
+  expect(view.queryByLabelText(/of your program/)).toBeNull();
+});
+
 it('lets a waiting client practise and close the guide without starting a check-in', async () => {
   mockData.mockReturnValue({ ...homeData(), profile: ready({ ...fixtureProfile, package_start_date: null, profile_data: { start_preference: 'wait_for_coach' } }) });
   const view = await render(<HomeScreen />);

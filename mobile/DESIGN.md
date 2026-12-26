@@ -653,7 +653,7 @@ Auth screens: `login` (sign in, sign up and forgot password) and `reset-password
 - **Progress & coaching details:**
   - "Your recent record", linking to Progress.
   - The assessment row, shown until the assessment is complete.
-- **Program welcome:** before the first check-in, Home explains that the first check-in starts Day 1. It shows a waiting variant if the client chose to wait for their coach.
+- **Program welcome:** until the program has started, Home invites the client to their first check-in, which starts Day 1. A first workout with a coach starts it too, and then the welcome is gone. It shows a waiting variant if the client chose to wait for their coach.
 - Pull to refresh. Every block has its own loading, error and stale state, so one failed query never blanks the screen.
 
 ---
@@ -676,7 +676,7 @@ The core ritual: one record per local calendar day, sent to the coach. Code live
    - "Submit check-in" for today.
    - "Submit for this day" for a past day.
    - "Save changes" for an existing record.
-   - "Save check-in & start Day 1" for the very first record.
+   - "Save check-in & start Day 1" while the program hasn't started.
 5. **Receipt.** The receipt shows the record state (synced or saved on the device). The next step is "View your training" if today's record is synced, a coach plan is assigned and nothing needs recovery; otherwise it is "Back to Home". From the receipt the client can edit or open history.
 6. **Exit.** "Close check-in" and "Save draft and return Home" are always available.
 
@@ -715,8 +715,9 @@ This gives 16 fields, or 15 when workout performance does not apply. The payload
 - A summary alert reads "Please complete the highlighted fields." and is announced to the screen reader.
 
 ### Program day
-- A client's program starts on their **first submitted check-in**. That date is stored in `users.package_start_date`, and Home shows "Day N of your program".
-- Drafts and coach assignment never start the program.
+- A client's program starts with their **first submitted check-in or first saved workout**, whichever is saved first. A workout starts it only once they have a coach and a package.
+- The database sets the date, normally the check-in's or the workout's own (migration 20 for workouts). It is stored in `users.package_start_date` and never changed by a later record. For workouts the app only reads it. It reads it again after a check-in or a workout has been delivered. Home shows "Day N of your program".
+- Drafts, the practice check-in and coach assignment never start the program.
 
 ### Planned improvements
 - **Sleep import** from Apple Health and Health Connect **[Planned · Phase 4, Task 4.3]**.

@@ -4,7 +4,7 @@ import { useUserProfile, useWorkoutPlan } from '@/hooks/usePlans';
 import { readWorkoutDraft } from '@/hooks/useWorkoutDraft';
 import { readWorkoutSessionLocal, useWorkoutSession } from './useWorkoutSession';
 import { associateWorkoutOutbox, readOutbox, retryWorkoutRecovery, saveWorkoutLog, subscribeWorkoutDelivery } from '@/lib/outbox';
-jest.mock('@tanstack/react-query', () => ({ useQuery: jest.fn(), useQueryClient: () => ({ invalidateQueries: jest.fn() }) }));
+jest.mock('@tanstack/react-query', () => ({ useQuery: jest.fn(), useQueryClient: () => ({ invalidateQueries: mockInvalidate }) }));
 jest.mock('@/hooks/usePlans', () => ({ useWorkoutPlan: jest.fn(), useUserProfile: jest.fn(), parsePointer: (raw: string | null) => raw ? JSON.parse(raw) : null }));
 jest.mock('@/lib/supabase', () => ({ supabase: {} }));
 jest.mock('@/lib/outbox', () => ({ readOutbox: jest.fn(), retryWorkoutRecovery: jest.fn(), saveWorkoutLog: jest.fn(), associateWorkoutOutbox: jest.fn(), subscribeWorkoutDelivery: jest.fn(() => () => {}) }));
@@ -12,6 +12,7 @@ jest.mock('@/hooks/useWorkoutDraft', () => ({
   useWorkoutDraft: () => ({ saveDraft: jest.fn(async () => true), saveDraftNow: mockSaveDraftNow, associateDraft: mockAssociateDraft, clearDraft: mockClearDraft, draftStatus: 'saved' }),
   readWorkoutDraft: jest.fn(),
 }));
+const mockInvalidate = jest.fn();
 const mockSaveDraftNow = jest.fn(async (_data?: unknown) => true);
 const mockAssociateDraft = jest.fn(async (..._args: unknown[]) => true);
 const mockClearDraft = jest.fn(async () => true);
@@ -646,4 +647,40 @@ it('never back-dates a saved log without a start', async () => {
   const content = JSON.parse(jest.mocked(saveWorkoutLog).mock.calls[0][0].content);
   expect(content).not.toHaveProperty('startedAt');
   expect(content).not.toHaveProperty('finishedAt');
+});
+
+describe('what is read again after a workout', () => {
+  const reread = () => mockInvalidate.mock.calls.map(([filter]) => filter.queryKey);
+  const recovering = async () => {
+    records = [{ id: 'a', date: scope.date, title: 'A', content: '{"version":2,"exercises":[]}' }];
+    const base = { user_id: 'u', date: scope.date, title: 'Saved', content: '{"version":2,"exercises":[]}', queuedAt: 1 };
+    const versions = [{ ...base, id: 'first', existingLogId: null, revision: 1 }, { ...base, id: 'second', existingLogId: 'a', revision: 1 }];
+    local = { draft: null, queued: versions[0], related: versions };
+    const view = await renderHook(() => useWorkoutSession(scope, { outboxId: 'first' }));
+    await act(async () => { await view.result.current.recoverSavedVersions('a'); });
+  };
+  it('a delivered workout reads the profile again', async () => {
+    plan = assigned;
+    jest.mocked(saveWorkoutLog).mockResolvedValue({ status: 'synced', logId: 'created' });
+    const view = await renderHook(() => useWorkoutSession(scope));
+    await act(async () => { expect(await view.result.current.save()).toBe('synced'); });
+    expect(reread()).toEqual([['workoutLogs'], ['userProfile', 'u']]);
+  });
+  it('a queued workout does not', async () => {
+    plan = assigned;
+    jest.mocked(saveWorkoutLog).mockResolvedValue({ status: 'offline', logId: null });
+    const view = await renderHook(() => useWorkoutSession(scope));
+    await act(async () => { expect(await view.result.current.save()).toBe('queued'); });
+    expect(reread()).toEqual([['workoutLogs']]);
+  });
+  it('a retry that is delivered reads the profile again', async () => {
+    jest.mocked(retryWorkoutRecovery).mockResolvedValue({ status: 'synced', logId: 'a', outboxId: null, receipt: { id: 'first', existingLogId: 'a', revision: 2 } });
+    await recovering();
+    expect(reread()).toEqual([['workoutLogs'], ['userProfile', 'u']]);
+  });
+  it('a retry that still waits does not', async () => {
+    jest.mocked(retryWorkoutRecovery).mockResolvedValue({ status: 'queued', logId: 'a', outboxId: 'first', receipt: { id: 'first', existingLogId: 'a', revision: 2 } });
+    await recovering();
+    expect(reread()).toEqual([['workoutLogs']]);
+  });
 });

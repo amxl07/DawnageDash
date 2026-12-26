@@ -107,6 +107,7 @@ it('never presents unknown history as a confirmed first check-in', async () => {
   mockEditor.step = 3;
   const screen = await render(<CheckInScreen />);
   expect(screen.queryByRole('button', { name: 'Save check-in & start Day 1' })).toBeNull();
+  expect(screen.getByText('If your program hasn’t started yet, submitting this starts Day 1 on the reporting date above. Saving a draft does not start your program.')).toBeTruthy();
 });
 
 it.each(['2026-02-30', 'bad-date', '2999-01-01'])('visibly rejects route date %s before formatting', async (date) => {

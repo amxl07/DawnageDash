@@ -24,7 +24,7 @@ import { CheckInGuideSheet } from '@/features/program/CheckInGuideSheet';
 import { spacing, useTheme } from '@/theme';
 
 const titles = ['Make this\nyour beginning.', 'A little each day.\nA clearer way forward.', 'Your Day 1.\nWhen you’re ready.'];
-const subtitles = ['Choose a focus. Your coach will help shape the plan.', 'Two simple habits, with your coach alongside you.', 'Your first submitted check-in starts your program. You choose when to begin.'];
+const subtitles = ['Choose a focus. Your coach will help shape the plan.', 'Two simple habits, with your coach alongside you.', 'Your program starts with your first check-in, or with your first workout once you have a coach.'];
 
 type FocusTarget = View & { focus?: () => void };
 

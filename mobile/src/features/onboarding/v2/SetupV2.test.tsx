@@ -44,6 +44,14 @@ test('step 3: the primary label follows the start choice', async () => {
   expect(screen.getByRole('button', { name: 'Go to my Home' })).toBeTruthy();
 });
 
+test('step 3 says what starts the program: the first check-in, or the first workout with a coach', async () => {
+  mockSetup = controller({ stage: 2 }, { primaryGoal: 'fat_loss' });
+  await render(<SetupV2 />);
+  expect(screen.getByText('Your program starts with your first check-in, or with your first workout once you have a coach.')).toBeTruthy();
+  expect(screen.getByText('Explore your Home and learn how check-ins work. Your program starts with your first check-in, or your first workout with your coach.')).toBeTruthy();
+  expect(screen.getByText('Your first submission starts Day 1 on the check-in date, even before your coach connects. Drafts do not start your program.')).toBeTruthy();
+});
+
 test('the final Continue saves, then routes through setupDestination', async () => {
   mockSetup = controller({ stage: 2 }, { primaryGoal: 'fat_loss', startPreference: 'start_now' });
   await render(<SetupV2 />);

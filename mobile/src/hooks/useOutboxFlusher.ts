@@ -5,6 +5,7 @@ import { AppState } from 'react-native';
 
 import { useAuth } from '@/contexts/AuthContext';
 import { flushCheckInOutbox } from '@/features/checkin/checkInOutbox';
+import { rereadAfterWorkout } from '@/lib/after-workout';
 import { flushOutbox } from '@/lib/outbox';
 import { supabase } from '@/lib/supabase';
 
@@ -25,7 +26,7 @@ export function useOutboxFlusher(enabled: boolean) {
         if (synced > 0) { invalidate(['dailyCheckIns', userId]); invalidate(['userProfile', userId]); }
       }, () => undefined);
       void flushOutbox(userId).then((synced) => {
-        if (synced > 0) invalidate(['workoutLogs']);
+        if (synced > 0) rereadAfterWorkout(queryClient, userId, true);
       }, () => undefined);
     };
     flush();
