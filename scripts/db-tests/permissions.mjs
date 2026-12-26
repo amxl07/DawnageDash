@@ -138,6 +138,7 @@ function matrix() {
   see('C1', 'coach_client_history', 'hA', true); see('C2', 'coach_client_history', 'hA', false);
   see('A', 'coach_client_history', 'hA', false); see('ADM', 'coach_client_history', 'hA', true);
   T('C2', 'C2 forges history as C1', `insert into public.coach_client_history (coach_id, client_id, event_type) values ($1, $2, 'assigned')`, [id.C1, id.A], false);
+  T('ADM', 'ADM writes down a claim for C1', `insert into public.coach_client_history (coach_id, client_id, event_type) values ($1, $2, 'assigned')`, [id.C1, id.A], true, 'M21');
   see('ADM', 'client_payments', 'payA', true); see('C1', 'client_payments', 'payA', false);
   see('A', 'client_payments', 'payA', false); see('anon', 'client_payments', 'payA', false);
   // Coach's private note (migration 13): the client's coach and admins only, never the client.
