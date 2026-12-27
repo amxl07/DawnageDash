@@ -1,11 +1,14 @@
 /** One client's running plans, their logged runs and the coach's replies, for the coach's Running view; and the saving of a reply. */
 import { useCallback } from "react";
+import { format, subDays } from "date-fns";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import type { RunLog, RunningPlan } from "@shared/running-plan";
 import { useAuth } from "@/contexts/AuthContext";
+import { useToday } from "@/hooks/useToday";
 import { readAll } from "@/lib/read-all";
 import { supabase } from "@/lib/supabase";
 import { withinTime } from "@/lib/time-limit";
+import { userRole } from "@/lib/utils";
 
 export interface RunReply { run_log_id: string; client_id: string; coach_id: string | null; body: string; updated_at: string }
 
@@ -58,11 +61,46 @@ export function useRunningPlan(clientId: string) {
   };
 }
 
+/** The runs of the last two weeks, and which of them have a reply. */
+interface RecentRuns { runs: string[]; answered: string[] }
+const ANSWER_DAYS = 14;
+const recentKey = (clientId: string) => ["runs-to-answer", clientId];
+
+/** A run logged in the last 14 days has no reply yet. For the client's coach only; false while it is read and when it can't be. */
+export function useRunsToAnswer(clientId: string): boolean {
+  const { user } = useAuth();
+  const since = format(subDays(useToday(), ANSWER_DAYS), "yyyy-MM-dd");
+  const { data } = useQuery({
+    ...FRESH,
+    queryKey: [...recentKey(clientId), since],
+    enabled: userRole(user) === "coach",
+    queryFn: async (): Promise<RecentRuns> => {
+      const logs = await supabase.from("run_logs").select("id, date").eq("user_id", clientId).gte("date", since);
+      if (logs.error) throw logs.error;
+      const runs = logs.data.map((log) => log.id as string);
+      if (!runs.length) return { runs, answered: [] };
+      const replies = await supabase.from("run_replies").select("run_log_id").eq("client_id", clientId).in("run_log_id", runs);
+      if (replies.error) throw replies.error;
+      return { runs, answered: replies.data.map((reply) => reply.run_log_id as string) };
+    },
+  });
+  return !!data && data.runs.some((id) => !data.answered.includes(id));
+}
+
 /** The coach's words under a run. Both throw when it isn't saved. Sent twice, a reply is still one. */
 export function useSaveReply(clientId: string) {
   const queryClient = useQueryClient();
   const { user } = useAuth();
   const userId = user?.id;
+
+  /** The dot on "Training" goes by what was just saved, and is then read again. */
+  const answered = useCallback(async (runLogId: string, now: boolean) => {
+    await queryClient.cancelQueries({ queryKey: recentKey(clientId) });
+    queryClient.setQueriesData<RecentRuns>({ queryKey: recentKey(clientId) }, (recent) => recent && ({
+      ...recent, answered: [...recent.answered.filter((id) => id !== runLogId), ...(now ? [runLogId] : [])],
+    }));
+    void queryClient.invalidateQueries({ queryKey: recentKey(clientId) });
+  }, [clientId, queryClient]);
 
   const save = useCallback(async (runLogId: string, body: string) => {
     const { data, error } = await withinTime(LIMIT_MS, (signal) => supabase.from("run_replies")
@@ -71,7 +109,8 @@ export function useSaveReply(clientId: string) {
     if (error) throw error;
     await queryClient.cancelQueries({ queryKey: repliesKey(clientId) });   // a read on its way may not know it yet
     queryClient.setQueryData<RunReply[]>(repliesKey(clientId), (rows) => [...(rows ?? []).filter((row) => row.run_log_id !== runLogId), data as RunReply]);
-  }, [clientId, queryClient, userId]);
+    await answered(runLogId, true);
+  }, [answered, clientId, queryClient, userId]);
 
   const remove = useCallback(async (runLogId: string) => {
     const { data, error } = await withinTime(LIMIT_MS, (signal) => supabase.from("run_replies")
@@ -82,11 +121,12 @@ export function useSaveReply(clientId: string) {
       await queryClient.refetchQueries({ queryKey: repliesKey(clientId) });
       const left = queryClient.getQueryData<RunReply[]>(repliesKey(clientId)) ?? [];
       if (left.some((row) => row.run_log_id === runLogId)) throw new Error("not deleted");
-      return;
+      return answered(runLogId, false);
     }
     await queryClient.cancelQueries({ queryKey: repliesKey(clientId) });
     queryClient.setQueryData<RunReply[]>(repliesKey(clientId), (rows) => (rows ?? []).filter((row) => row.run_log_id !== runLogId));
-  }, [clientId, queryClient]);
+    await answered(runLogId, false);
+  }, [answered, clientId, queryClient]);
 
   return { save, remove };
 }

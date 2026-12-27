@@ -1,7 +1,7 @@
 /** A client's Running view: the switch, the weeks, each run beside what was planned, pain, the coach's replies, and what fails. */
 import { expect, test, type Page } from '@playwright/test';
 import { FAKE_SUPABASE } from './fake-supabase';
-import { ASHA_ID, COACH_ID, OTHER_COACH_IDS, RUNNING_PLAN, RUN_ID, RUN_LOGS, RUN_REPLIES, authSession, type Row } from './fixtures';
+import { ASHA_ID, COACH_ID, OTHER_COACH_IDS, RUNNING_PLAN, RUN_ID, RUN_LOGS, RUN_REPLIES, authSession, stamp, type Row } from './fixtures';
 import { coachPage } from './meal-page';
 
 const coach = coachPage();
@@ -237,6 +237,7 @@ test('an admin can’t reply', async ({ page }) => {
   await expect(run(page, FIRST)).toContainText('Good start. Keep this pace next week too.');
   await expect(run(page, FIRST)).toContainText('Reply from the coach');
   await expect(run(page, FIRST).getByRole('button')).toHaveCount(0);
+  await expect(trainingTab(page, false)).toBeVisible();   // nor is there one for them to reply to
 });
 
 test('before the start, after the end, no plan', async ({ page }) => {
@@ -344,5 +345,60 @@ for (const width of [390, 1024, 1440]) {
     if (width === 390) {
       for (const button of await plan(page).getByRole('button').all()) expect((await button.boundingBox())!.height).toBeGreaterThanOrEqual(44);
     }
+  });
+}
+
+// ------------------------------------------------------------------ alerts, and the dot on "Training"
+const trainingTab = (page: Page, dot: boolean) => page.getByRole('tab', { name: dot ? 'Training, a run to reply to' : 'Training', exact: true });
+
+test('an alert on Today leads to the run', async ({ page }) => {
+  const about = RUN_LOGS[0];
+  coach.tables.notifications = [{ id: 'n1', user_id: COACH_ID, kind: 'run_logged', title: 'Asha logged a run', body: '', created_at: stamp(0), read_at: null,
+    data: { client_id: ASHA_ID, run_id: about.id, url: `${running}&run=${about.id}` } }];
+  await page.goto('/coach/today');
+  const alert = page.getByRole('listitem').filter({ hasText: 'Asha logged a run' });
+  await expect(alert.locator('svg.lucide-footprints')).toBeVisible();
+  await alert.getByRole('link').click();
+  await expect(page).toHaveURL(new RegExp(`run=${about.id}$`));
+  await expect(run(page, FIRST).getByRole('heading')).toBeFocused();
+});
+
+test('the dot comes and goes with the reply', async ({ page }) => {
+  coach.allow('run_replies');
+  await page.goto(`/clients/${ASHA_ID}/overview`);
+  await expect(trainingTab(page, true)).toBeVisible();   // on every tab of the client's page
+  await page.goto(running);
+  await expect(trainingTab(page, true)).toBeVisible();
+  // Every read of the replies from here on hangs: the dot goes by what was sent, not by what is read again.
+  let hold = true;
+  await page.route(`${FAKE_SUPABASE}/rest/v1/run_replies?**`, (route) => (hold && route.request().method() === 'GET' ? undefined : route.fallback()));
+  await run(page, SORE).getByRole('textbox').fill('Rest until Thursday.');
+  await run(page, SORE).getByRole('button', { name: 'Send reply' }).click();
+  await expect(trainingTab(page, false)).toBeVisible();
+  hold = false;
+  await run(page, SORE).getByRole('button', { name: 'Delete' }).click();
+  await page.getByRole('alertdialog').getByRole('button', { name: 'Delete' }).click();
+  await expect(trainingTab(page, true)).toBeVisible();
+});
+
+test('a run of 15 days ago has no dot, and one of 14 days ago has', async ({ page }) => {
+  coach.tables.run_logs = [{ ...RUN_LOGS[1], date: '2026-12-04' }];
+  const read = () => page.waitForResponse((r) => r.url().includes('/run_logs?select=id%2Cdate') && r.request().method() === 'GET');
+  await Promise.all([read(), page.goto(running)]);
+  await expect(plan(page)).toBeVisible();
+  await expect(trainingTab(page, false)).toBeVisible();
+  coach.tables.run_logs = [{ ...RUN_LOGS[1], date: '2026-12-05' }];
+  await page.goto(running);
+  await expect(trainingTab(page, true)).toBeVisible();
+});
+
+for (const table of ['run_logs', 'run_replies']) {
+  test(`no dot when ${table} can’t be read`, async ({ page }) => {
+    await breakTable(page, table);
+    await page.goto(`/clients/${ASHA_ID}/overview`);
+    const failed = await page.waitForResponse((r) => r.url().includes(`/${table}?`) && r.status() === 500);
+    await failed.finished();
+    await expect(page.getByRole('region', { name: /./ }).first()).toBeVisible();
+    await expect(trainingTab(page, false)).toBeVisible();
   });
 }
