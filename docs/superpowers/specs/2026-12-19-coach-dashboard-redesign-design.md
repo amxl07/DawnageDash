@@ -166,12 +166,12 @@ What a coach sees first:
   - Reviewing removes the card.
   - Empty state: "Everyone's on track. Nice work." with a link to Clients.
 - **This week** (side column): check-ins today, average nutrition score across the roster, workouts logged against target, and roster consistency. All are computed from data the roster page already loads.
-- **Recent activity:** the coach's notifications (weekly check-ins arrived, packages ending), newest first, each linking to the client.
+- **Recent activity:** the coach's notifications (weekly check-ins arrived, packages ending), newest first, each linking to the client. A logged run links to that run (section 9).
 
 **Who is on Today (26 December 2026):** the queue, the tiles and "This week" are about **current clients**. A client is current when at least one of these is true:
 - their package runs, starts within 14 days, or ended 14 days ago or less;
 - their package starts later than that, and they checked in, daily or weekly, during the last 60 days: they were renewed early, and must not be missed if they go quiet;
-- they sent a daily or weekly check-in or logged a workout in the last 14 days, whatever their package says;
+- they sent a daily or weekly check-in, or logged a workout or a run, in the last 14 days, whatever their package says;
 - this coach took them on in the last 14 days.
 
 Everyone else is **Finished** (their last package is over) or **Not started** (they have no package dates, or a start more than 14 days ahead and no check-in in the last 60 days). They stay on the coach's list and in search, get no status, no score and no reasons, and nothing is expected of them. Under the queue a quiet card says how many there are, with a link to each list: "2 clients haven't started yet", "1 client has finished", and "They come back here when they check in, log a workout or renew." When nobody is current, the queue says "No active clients right now." instead of praising. The rule is `stageOf` in `client/src/lib/coach-roster.ts`, for Today, Clients and the client page alike.
@@ -217,6 +217,9 @@ The rules for "Needs attention" and "Silent" are today's (`coach-utils.ts`), so 
 - **Check-ins:** today's table and charts, restyled. Copy is for the coach ("Asha's check-ins"), not the client.
 - **Progress:** measurements and photos together (today's Measurements and Media pages).
 - **Training:** workout plan (today's editor, restyled) and workout logs.
+  - A second view, **Running** (`/training?view=running`): the running plan week by week, each logged run beside what was planned, and the coach's reply to it. The coach makes, changes and ends the plan there.
+  - A dot on the tab says that a run from the last 14 days has no reply yet.
+  - Until clients can see running plans, no switch leads to this view. The whole design is in `2026-12-27-running-plan-design.md`.
 - **Nutrition:** the **meal plan builder** (section 10), supplements and nutrition notes as three sections on one page. No sub-tabs.
 - **Weekly feedback:** the list, with each answer readable and Mark reviewed.
 - **Profile:** contact, program and the assessment summary.
@@ -355,6 +358,8 @@ One additive migration, `2026-12-xx_18_meal_items_and_reviews.sql`. No column is
 6. Optional: delete the client's orphan rows for old pointers. This runs inside `save_meal_plan` the first time each client is saved.
 
 The anon key is used only; never the service role key. The owner applies the migration after a backup, then the app code that uses it ships.
+
+**Running plans (27 December 2026):** `2026-12-27_22_running_plans.sql` adds three tables and changes no existing one: `running_plans` (one row per plan, its weeks as one JSON list, at most one active per client), `run_logs` (one row per logged run, with a copy of what was planned) and `run_replies`. It is applied before the code that reads them ships, because Today, Clients and the admin pages read `run_logs`. The steps are in `docs/review/2026-12-27-migration-22-runbook.md`.
 
 ## 13. Later, with a phone app update
 - "Or" options per meal (e.g. paneer **or** tofu, quantities matched by calories), like Nutrium's equivalents.
