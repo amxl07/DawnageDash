@@ -18,16 +18,17 @@ export interface Problem {
 type Send = (problem: Problem) => Promise<boolean>;
 
 const UUID = /[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}/gi;
-const inName = (quoted: string) => /^[\w.$-]*$/.test(quoted);   // a name in the code or in the database, not what somebody typed
+const inName = (quoted: string) => /^(?:[\w.$-]*|\[object \w+\]|.)$/.test(quoted);   // a name in the code or in the database, or one sign: not what somebody typed
 /** Takes out what could say who somebody is: ids, email addresses, long numbers, and quoted values. */
 export function withoutPersonal(text: string): string {
   return text.slice(0, 5000)
     .replace(UUID, "[id]")
     .replace(/[\w.+%-]+@[\w-]+(?:\.[\w-]+)+/g, "[email]")
     .replace(/“[^”]*”/g, "“…”")
+    .replace(/"([^\n]*)"(?=(?:\.\.\.)? is not valid JSON)/g, (whole, quoted) => (/^(?:undefined|null|NaN|\[object \w+\])$/.test(quoted) ? whole : '"…"'))
     .replace(/: "(?!(?:undefined|null|NaN)?")[^"]*"/g, ': "…"')
     .replace(/(policy )?"([^"]*)"/g, (whole, policy, quoted) => (policy || inName(quoted) ? whole : '"…"'))
-    .replace(/(?<!\w)'([^'\n]*)'(?!\w)/g, (whole, quoted) => (inName(quoted) ? whole : "'…'"))
+    .replace(/(^|\W)'([^'\n]*)'(?!\w)/g, (whole, before, quoted) => (inName(quoted) ? whole : `${before}'…'`))
     .replace(/\)=\([^)]*\)/g, ")=(…)")
     // A place in a file (:41:1234567) isn't anybody's number.
     .replace(/(\.js:\d+:\d+)|\+?\b\d(?:[ ().-]{0,2}\d){5,}\b/g, (_, place) => place ?? "[number]");
@@ -40,10 +41,12 @@ export function pageOf(path: string): string {
 }
 
 /** The connection, a release that took the old files away, and what browsers say about nothing in particular. */
-const NOISE = /failed to fetch|networkerror|^(?:\w+: )?load failed|network connection was lost|connection appears to be offline|importing a module script failed|error loading dynamically imported module|is not a valid javascript mime type|unable to preload css|resizeobserver loop|^(?:\w+: )?script error\.?$/i;
+const NOISE = /^(?:Abort|Timeout)Error: |failed to fetch|networkerror|^(?:\w+: )?load failed|network connection was lost|connection appears to be offline|importing a module script failed|error loading dynamically imported module|is not a valid javascript mime type|unable to preload css|resizeobserver loop|^(?:\w+: )?script error\.?$/i;
 const EXTENSION = /\b(?:chrome|moz|safari|safari-web)-extension:|webkit-masked-url/;
 /** The app handles these itself, or they aren't about it. */
 const HANDLED = new Set(["AbortError", "TimeoutError", "TimedOut", "PageCodeMissing"]);
+/** The database lost its own connection, is starting or stopping, or the request was given up (20). A page can throw on what it was told. */
+const NO_CONNECTION = /^(?:08|57P|PGRST0|20$)/;
 /** The pages expect these and say what to do: it is already there, exactly one row, and a save function's own words. */
 const EXPECTED = new Set(["23505", "22023", "PGRST116"]);
 
@@ -52,7 +55,7 @@ interface Thrown { name?: unknown; message?: unknown; stack?: unknown; code?: un
 export function isFault(error: unknown, from = ""): boolean {
   if (error === null || error === undefined) return false;
   const thrown = (typeof error === "object" ? error : { message: String(error) }) as Thrown;
-  if (thrown.__isAuthError || HANDLED.has(String(thrown.name)) || NOISE.test(String(thrown.message ?? "")) || EXTENSION.test(`${from} ${String(thrown.stack ?? "")}`)) return false;
+  if (thrown.__isAuthError || HANDLED.has(String(thrown.name)) || NO_CONNECTION.test(String(thrown.code ?? "")) || NOISE.test(String(thrown.message ?? "")) || EXTENSION.test(`${from} ${String(thrown.stack ?? "")}`)) return false;
   // What the database client hands on without a code came from a server on the way: the site is down.
   if (typeof error === "object" && !(error instanceof Error) && thrown.message && !thrown.code) return false;
   return !answered(error) || EXPECTED.has(String(thrown.code));   // any other refusal was noticed when its answer came in

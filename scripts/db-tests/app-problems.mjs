@@ -189,7 +189,7 @@ await test('long texts are cut, missing ones are said, and an unknown kind is re
   assert.equal((await rows()).length, 1);
 });
 
-await test('at 500 entries a new problem is left out, and a known one still counts', async () => {
+await test('at 500 open entries a new problem is left out, and a known one still counts; a fixed one makes room, the one fixed first', async () => {
   await fresh();
   await report(coach);
   await q(`insert into public.app_problems (fingerprint, kind, page, path, message) select 'n' || n, 'page', '/', '/', 'x' from generate_series(1, 499) n`);
@@ -198,6 +198,11 @@ await test('at 500 entries a new problem is left out, and a known one still coun
   await report(other);
   assert.deepEqual((await q('select count(*)::int as n, max(times) as times from public.app_problems')).rows, [{ n: 500, times: 2 }]);
   assert.deepEqual(await alerts(), []);
+  await q(`update public.app_problems set fixed_at = now() - interval '1 day' where fingerprint = 'n7'; update public.app_problems set fixed_at = now() - interval '9 days' where fingerprint = 'n8'`);
+  await report(coach, { message: 'A new one' });
+  assert.deepEqual((await q(`select count(*)::int as n, count(*) filter (where fingerprint = 'n7')::int as later, count(*) filter (where fingerprint = 'n8')::int as first,
+    count(*) filter (where message = 'A new one')::int as new from public.app_problems`)).rows, [{ n: 500, later: 1, first: 0, new: 1 }]);
+  assert.equal((await alerts()).length, 2);
 });
 
 await test('every night what last happened more than 90 days ago goes, and the other nightly job stays', async () => {

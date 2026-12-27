@@ -16,6 +16,7 @@ When a page breaks for a coach, they see "Something went wrong" and nobody else 
 **What isn't:**
 - a lost connection, a site that is down, a session that ended, and a page whose code went away with a release (the app handles that itself);
 - refusals the pages expect and explain: "it is already there" (23505), "exactly one row" (PGRST116), and the save functions' own words about what to fix (22023);
+- anything while developing;
 - anything before signing in, and anything of a client. Without that rule anybody on the internet could fill the table.
 
 **Problems**, a new page in the admin's menu, open ones first:
@@ -28,13 +29,13 @@ Riya Menon and 1 other · 4 times
 Last: today, 10:15    [Copy report] [Mark as fixed]
 ```
 
-- The same problem is one entry, with how often it happened and for whom, and its technical message in small print. One browser reports the same problem at most once a minute, so the number can be too low.
+- The same problem is one entry, with how often it happened and for whom, and its technical message in small print. For something the database refused, it also says what was asked last. One browser reports the same problem at most once a minute, so the number can be too low.
 - **Alert:** every admin gets one in the bell when a problem is new, and one when it comes back after "Mark as fixed". Never one per time. It isn't pushed to phones, because that goes through another company.
-- **Copy report** gives text to paste to whoever fixes it: what, where, when, the version and the technical message. No names and no ids.
+- **Copy report** gives text to paste to whoever fixes it: what, where, when, the version and the technical message. It doesn't say who it happened to, and has no ids. A message can still hold a word that somebody typed.
 - **Mark as fixed** can be taken back with "Open again".
 - On a client's page, "Open this client" goes to that client, because a fault often depends on one client's data.
 
-**What is saved:** the kind, the page, the technical message, where in the code, the version, the first and last time, how often, and who. Ids, email addresses, long numbers and quoted values are taken out of the message before it leaves the browser. What a coach typed isn't saved on purpose; a database message can still quote part of it. Only admins can read it. An entry is deleted 90 days after it last happened.
+**What is saved:** the kind, the page, the technical message, where in the code, the version, the first and last time, how often, and who. Ids, email addresses, long numbers and quoted values are taken out of the message before it leaves the browser. What a coach typed isn't saved on purpose; a database message can still quote part of it. Only admins can read it. An entry is deleted 90 days after it last happened. The list holds 500: after that a new problem takes the place of the one that was fixed first, and if none is fixed it is left out.
 
 ## Goals, non-goals, anti-goals
 

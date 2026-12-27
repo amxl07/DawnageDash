@@ -6,7 +6,8 @@
 --   * A table app_problems, with one row for each different problem: where, what, how often, for whom, and when. Only admins read it, and
 --     all they can change is "fixed".
 --   * A function report_problem, the only way in. It works for coaches and admins; from anybody else it writes nothing. The same problem is
---     counted, so a page that fails in a loop can't fill the table. Different numbers in a message don't make it a different problem.
+--     counted, so a page that fails in a loop can't fill the table. Different numbers in a message don't make it a different problem. It keeps
+--     at most 500: after that a new one takes the place of the one that was fixed first.
 --   * One alert for each admin in the bell when a problem is new, and one when it comes back after "Mark as fixed". They aren't sent to
 --     phones (push_status 'skipped').
 --   * A nightly job that deletes what last happened more than 90 days ago.
@@ -65,7 +66,11 @@ begin
 
   -- Locked, so that of two reports at the same moment only one finds it marked as fixed.
   select true, p.fixed_at into v_known, v_was_fixed from public.app_problems p where p.fingerprint = v_key for update;
-  if v_known is null and (select count(*) from public.app_problems) >= 500 then return; end if;
+  if v_known is null and (select count(*) from public.app_problems) >= 500 then
+    -- Full: what was fixed first makes room. If nothing is fixed, the new one is left out.
+    delete from public.app_problems p where p.id = (select f.id from public.app_problems f where f.fixed_at is not null order by f.fixed_at limit 1);
+    if not found then return; end if;
+  end if;
 
   insert into public.app_problems as p (fingerprint, kind, page, path, message, detail, version, people)
   values (v_key, p_kind, v_page, left(coalesce(p_path, ''), 300), v_message, left(p_detail, 4000), left(p_version, 40), array[auth.uid()])

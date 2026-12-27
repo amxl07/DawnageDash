@@ -118,7 +118,7 @@ function Problem({ row, who, onMoved }: { row: ProblemRow; who: React.ReactNode;
   const copy = async () => {
     try {
       await navigator.clipboard.writeText(reportText(row));
-      toast({ title: "Report copied", description: "It has no names in it. Paste it to whoever fixes the dashboard." });
+      toast({ title: "Report copied", description: "It doesn't say who it happened to. Paste it to whoever fixes the dashboard." });
     } catch {
       toast({ title: "Couldn't copy the report", description: "Allow this site to use the clipboard, then try again.", variant: "destructive" });
     }
@@ -134,6 +134,8 @@ function Problem({ row, who, onMoved }: { row: ProblemRow; who: React.ReactNode;
         <p className="text-foreground">{who} · {timesWords(row.times)}</p>
         <p className="text-muted-foreground">Last: {lastWords(row.last_at, new Date())}</p>
         <p className="line-clamp-2 text-xs text-muted-foreground [overflow-wrap:anywhere]">{row.message}</p>
+        {/* What was asked: the database's words don't always say it. */}
+        {row.kind === "refused" && row.detail ? <p className="text-xs text-muted-foreground [overflow-wrap:anywhere]">{row.detail}</p> : null}
       </div>
       <div className="flex flex-wrap items-center gap-2">
         <Button type="button" size="sm" variant="secondary" className={ACTION} onClick={() => void copy()}>Copy report</Button>

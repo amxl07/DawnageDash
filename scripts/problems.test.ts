@@ -1,5 +1,6 @@
 // What the dashboard notices when something breaks, what it leaves out, and how often it says so.
 import assert from 'node:assert/strict';
+import { readFileSync, readdirSync } from 'node:fs';
 import { beforeEach, mock, test } from 'node:test';
 import { isFault, noticeHidden, noticeProblem, pageOf, sendProblems, watchedFetch, watchForErrors, withoutPersonal, type Problem } from '../client/src/lib/problems';
 import { TimedOut } from '../client/src/lib/time-limit';
@@ -27,6 +28,8 @@ test('ids, addresses, long numbers and quoted values are taken out', () => {
     ['Call +91 98470 12345 or (0484) 2345678', 'Call [number] or ([number]'],
     ['invalid input syntax for type integer: "no onions, please"', 'invalid input syntax for type integer: "…"'],
     ['Unexpected token \'R\', "Riya has a"... is not valid JSON', 'Unexpected token \'R\', "…"... is not valid JSON'],
+    ['Unexpected token \'R\', "Riya" is not valid JSON', 'Unexpected token \'R\', "…" is not valid JSON'],
+    ['Unexpected token \'}\', ..."name":"Riya",}"... is not valid JSON', 'Unexpected token \'}\', ..."…"... is not valid JSON'],
     ["“Riya's plan” is saved, but we couldn't check it", "“…” is saved, but we couldn't check it"],
     ["Can't find 'Riya Menon' in the list, don't ask", "Can't find '…' in the list, don't ask"],
     ['Key (email)=(someone else) already exists', 'Key (email)=(…) already exists'],
@@ -42,7 +45,15 @@ test('ids, addresses, long numbers and quoted values are taken out', () => {
     'Xe@/assets/index-Dk3sQ.js:41:1234567\n@/assets/index-Dk3sQ.js:1:22',   // Firefox and Safari
     'invalid input syntax for type uuid: "undefined"',
     'invalid input syntax for type date: ""',
+    '"undefined" is not valid JSON', '"[object Object]" is not valid JSON',
   ]) assert.equal(withoutPersonal(text), text);
+});
+
+test('nothing in the dashboard needs a browser that can look behind in a pattern: iPads and iPhones before iOS 16.4 can’t, and there it fails silently', () => {
+  const root = new URL('../client/src/', import.meta.url);
+  const files = readdirSync(root, { recursive: true, encoding: 'utf8' }).filter((name) => /\.tsx?$/.test(name));
+  assert.ok(files.length > 100);
+  assert.deepEqual(files.filter((name) => /\(\?<[!=]/.test(readFileSync(new URL(name, root), 'utf8'))), []);
 });
 
 test('a page is named without the client’s id', () => {
@@ -65,6 +76,9 @@ test('what isn’t a fault of the dashboard', () => {
     new Error('ResizeObserver loop completed with undelivered notifications.'), new Error('ResizeObserver loop limit exceeded'), 'Script error.', new Error('Script error.'),
     Object.assign(new TypeError('x is undefined'), { stack: 'TypeError: x is undefined\n    at chrome-extension://abc/content.js:1:20' }),
     { message: '<html>502 Bad Gateway</html>' }, { message: 'upstream connect error', code: '' },   // as supabase-js hands on what a server that is down says
+    // The connection of the database itself, also when a page throws on what it was told; and a request that was given up.
+    ...['PGRST000', 'PGRST002', 'PGRST003', '08006', '57P01', '20'].flatMap((code) => [{ code, message: 'gone' }, Object.assign(new Error('gone'), { code })]),
+    { message: 'AbortError: signal is aborted without reason' }, new Error('AbortError: signal is aborted without reason'),
     { code: '42501', message: 'permission denied' },   // noticed where its answer came in
     null, undefined,
   ]) assert.equal(isFault(error), false, String((error as Error | null)?.message ?? error));

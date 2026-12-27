@@ -12,12 +12,18 @@ export function PageBoundary({ children }: { children: ReactNode }) {
 }
 
 interface Props { at: string; children: ReactNode }
-interface State { error: unknown; at: string }
+/** isNew: it hasn't been shown yet. */
+interface State { error: unknown; at: string; isNew: boolean }
 
 class Boundary extends Component<Props, State> {
-  state: State = { error: null, at: this.props.at };
-  static getDerivedStateFromError(error: unknown): Partial<State> { return { error: error ?? new Error("Unknown") }; }
-  static getDerivedStateFromProps({ at }: Props, state: State): Partial<State> | null { return at === state.at ? null : { at, error: null }; }
+  state: State = { error: null, at: this.props.at, isNew: false };
+  static getDerivedStateFromError(error: unknown): Partial<State> { return { error: error ?? new Error("Unknown"), isNew: true }; }
+  static getDerivedStateFromProps({ at }: Props, state: State): Partial<State> | null {
+    // Something can break in the moment in which the address changes. Taking that message away would draw what is broken again, and a second
+    // time in a row leaves an empty screen.
+    if (state.isNew) return { at, isNew: false };
+    return at === state.at ? null : { at, error: null };
+  }
   componentDidCatch(error: unknown): void { noticeProblem("page", error); }
   render() { return this.state.error === null ? this.props.children : <PageProblem error={this.state.error} />; }
 }

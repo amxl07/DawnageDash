@@ -10,6 +10,7 @@ import {
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { useQuery } from "@tanstack/react-query";
+import { noticeHidden } from "@/lib/problems";
 import { supabase } from "@/lib/supabase";
 import { useAuth } from "@/contexts/AuthContext";
 import { Loader2, Copy, Search, Users } from "lucide-react";
@@ -99,6 +100,9 @@ export function CopyPlanToClientDialog({
             setSelectedClients(new Set());
             setSearchQuery("");
             onOpenChange(false);
+        } catch (error) {
+            // The page has said that it failed, and the dialog stays open.
+            noticeHidden(error);
         } finally {
             setIsCopying(false);
         }

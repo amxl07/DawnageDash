@@ -1,5 +1,5 @@
 import { userRole as roleOf } from "@/lib/utils";
-import { Suspense, useEffect, type ReactNode } from "react";
+import { Suspense, useEffect, useLayoutEffect, type ReactNode } from "react";
 import { Switch, Route, Redirect } from "wouter";
 import { queryClient } from "./lib/queryClient";
 import { QueryClientProvider } from "@tanstack/react-query";
@@ -206,11 +206,14 @@ function Router() {
   );
 }
 
-/** Problems are reported for a coach or an admin. Outside the page boundary, so also when nothing inside it can be drawn. */
+/**
+ * Problems are reported for a coach or an admin, and not while developing. Outside the page boundary, so also when nothing inside it can be
+ * drawn; and before it and in a layout effect, so that it knows who signed in when the first thing they see breaks.
+ */
 function ProblemReports() {
   const { user, loading } = useAuth();
   const role = roleOf(user);
-  useEffect(() => { sendProblems(loading ? undefined : role === 'coach' || role === 'admin' ? sendProblem : null); }, [loading, role]);
+  useLayoutEffect(() => { sendProblems(loading ? undefined : import.meta.env.PROD && (role === 'coach' || role === 'admin') ? sendProblem : null); }, [loading, role]);
   return null;
 }
 

@@ -35,22 +35,55 @@ test.describe('what is reported', () => {
     await quiet(page);
     expect(problems).toHaveLength(1);
     const [told] = problems;
-    expect(told).toMatchObject({ p_kind: 'page', p_page: '/clients/:id/nutrition', p_path: `/clients/${PRIYA_ID}/nutrition`, p_version: null });
+    expect(told).toMatchObject({ p_kind: 'page', p_page: '/clients/:id/nutrition', p_path: `/clients/${PRIYA_ID}/nutrition`, p_version: '0a1b2c3' });
     expect(told.p_message).toMatch(/^TypeError: /);
     expect(told.p_detail).toMatch(/\/assets\/[\w-]+\.js:\d+:\d+/);
     expect(`${told.p_message} ${told.p_detail}`).not.toContain(PRIYA_ID);
   });
 
+  /** The menu, header and bell come with the first file; one of them fails before anything is on the screen. */
+  const breakTheShell = (page: Page) => page.addInitScript(() => {
+    const real = window.matchMedia;
+    window.matchMedia = (query) => { if (query.includes('max-width')) throw new TypeError('no such screen'); return real.call(window, query); };
+  });
   test('a problem while the whole dashboard is drawn for the first time', async ({ page }) => {
     const { problems } = await signedIn(page, 'coach');
-    // The menu, header and bell come with the first file; one of them fails before anything is on the screen.
-    await page.addInitScript(() => {
-      const real = window.matchMedia;
-      window.matchMedia = (query) => { if (query.includes('max-width')) throw new TypeError('no such screen'); return real.call(window, query); };
-    });
+    await breakTheShell(page);
     await page.goto('/coach/today');
     await expect(page.getByText('Something went wrong')).toBeVisible();
     await expect.poll(() => problems.map((p) => [p.p_kind, p.p_page, p.p_message])).toEqual([['page', '/coach/today', 'TypeError: no such screen']]);
+  });
+  // While it is drawn: nothing after it runs. Afterwards: the address has just changed from /login to /, and the message is for the new one.
+  for (const when of ['while it is drawn', 'just after it, as the address changes'] as const) {
+    test(`a dashboard that breaks right after signing in, ${when}`, async ({ page }) => {
+      await page.clock.setFixedTime(NOW);
+      const { problems } = await fakeSupabase(page, 'coach');
+      await page.addInitScript((atOnce) => {
+        const real = window.matchMedia;
+        window.matchMedia = (query) => { if (query.includes('min-width') && (atOnce || location.pathname !== '/login')) throw new TypeError('no such screen'); return real.call(window, query); };
+      }, when === 'while it is drawn');
+      await page.goto('/login');
+      await page.getByLabel('Email', { exact: true }).fill('riya@example.invalid');
+      await page.getByLabel('Password', { exact: true }).fill('fictional');
+      await page.getByRole('button', { name: /sign in/i }).click();
+      await expect(page.getByRole('alert')).toContainText('Something went wrong');
+      await expect(page.getByRole('button', { name: 'Reload' })).toBeEnabled();
+      await expect.poll(() => problems.map((p) => [p.p_kind, p.p_message])).toEqual([['page', 'TypeError: no such screen']]);
+    });
+  }
+  test('in a browser that can’t look behind in a pattern, as an iPad before iOS 16.4', async ({ page }) => {
+    const { problems } = await signedIn(page, 'coach');
+    await page.addInitScript(() => {
+      const Real = RegExp;
+      window.RegExp = new Proxy(Real, { construct: (target, [source, flags]) => {
+        if (/\(\?<[!=]/.test(String(source))) throw new SyntaxError('Invalid regular expression: invalid group specifier name');
+        return new target(source, flags);
+      } });
+    });
+    await breakTheShell(page);
+    await page.goto('/coach/today');
+    await expect(page.getByText('Something went wrong')).toBeVisible();
+    await expect.poll(() => problems.length).toBe(1);
   });
 
   /** The app loads itself again once, and then says that it couldn't open the page. */
@@ -116,6 +149,21 @@ test.describe('what is not', () => {
     await expect.poll(() => problems.map((p) => p.p_message)).toEqual(['TypeError: afterwards']);
   });
 
+  test('a copy that lost its connection half way: the page has already said so', async ({ page }) => {
+    const { problems } = await signedIn(page, 'coach');
+    await page.route('**/rest/v1/users?id=eq.*', (route) => (route.request().method() !== 'PATCH' ? route.fallback()
+      : route.fulfill({ status: 503, headers: { 'access-control-allow-origin': '*' }, json: { code: 'PGRST001', details: null, hint: null, message: 'Database client error. Retrying the connection.' } })));
+    await page.goto(`/clients/${PRIYA_ID}/nutrition`);
+    await page.getByRole('button', { name: 'Copy notes to another client' }).click();
+    const dialog = page.getByRole('dialog');
+    await dialog.getByRole('checkbox', { name: 'Neha Kapoor' }).click();
+    await dialog.getByRole('button', { name: /^Copy to \d/ }).click();
+    await expect(page.getByText("Couldn't copy", { exact: true })).toBeVisible();
+    await expect(dialog).toBeVisible();
+    await quiet(page);
+    expect(problems).toEqual([]);
+  });
+
   for (const [who, path] of [['a client', '/check-ins'], ['somebody who isn’t signed in', '/login']] as const) {
     test(`anything of ${who}`, async ({ page }) => {
       const { problems } = await signedIn(page, 'client');
@@ -174,6 +222,9 @@ test.describe('the page "Problems"', () => {
     await expect(problem(page, NUTRITION)).toContainText("TypeError: Cannot read properties of undefined (reading 'map')");
     await expect(problem(page, CLIENTS)).toContainText('Dev Patel · once');
     await expect(problem(page, CLIENTS)).toContainText('Last: yesterday, 23:50');
+    // The database's words don't always say what was asked, as in "canceling statement due to statement timeout".
+    await expect(problem(page, CLIENTS)).toContainText('POST /rest/v1/coach_notes (403)');
+    await expect(problem(page, NUTRITION)).not.toContainText('/assets/');
     await expect(problem(page, PAYOUTS)).toContainText('Dawnage Admin · 12 times');
     await expect(problem(page, PAYOUTS)).toContainText('Last: Mon 7 Dec, 10:15');
     await expect(page.getByRole('navigation', { name: 'Main' }).getByRole('link', { name: 'Problems' })).toHaveAttribute('aria-current', 'page');
@@ -192,6 +243,7 @@ test.describe('the page "Problems"', () => {
     await openPage(page);
     await problem(page, NUTRITION).getByRole('button', { name: 'Copy report' }).click();
     await expect(page.getByText('Report copied', { exact: true })).toBeVisible();
+    await expect(page.getByText(/It doesn.t say who it happened to/)).toBeVisible();
     const copied = await page.evaluate(() => navigator.clipboard.readText());
     expect(copied.split('\n').slice(0, 6)).toEqual(['Dawnage dashboard: a problem', NUTRITION, 'Page: /clients/:id/nutrition',
       'Happened: 4 times, for 2 people. First 2026-12-17 05:10 UTC, last 2026-12-19 04:30 UTC.', 'Version: 0a1b2c3', "Message: TypeError: Cannot read properties of undefined (reading 'map')"]);
@@ -289,6 +341,37 @@ test.describe('the page "Problems"', () => {
     await expect(heading(page, 'Problems')).toBeVisible();
   });
 
+  test('an alert that comes while the page is open: the list has it at once, and a click on the alert reads it again', async ({ page }) => {
+    let tell = () => {};
+    const { tables } = await signedIn(page, 'admin');
+    await page.routeWebSocket(/preview\.invalid/, (socket) => socket.onMessage((raw) => {
+      const message = JSON.parse(String(raw));
+      const answer = (response: unknown) => socket.send(JSON.stringify({ ...message, event: 'phx_reply', payload: { status: 'ok', response } }));
+      if (message.event === 'heartbeat' || message.event === 'phx_leave') answer({});
+      if (message.event !== 'phx_join') return;
+      const changes: { table: string }[] = message.payload.config?.postgres_changes ?? [];
+      if (changes.some((c) => c.table === 'notifications')) tell = () => socket.send(JSON.stringify({ topic: message.topic, event: 'postgres_changes', ref: null,
+        payload: { ids: [1], data: { schema: 'public', table: 'notifications', type: 'INSERT', commit_timestamp: '2026-12-19T04:45:00Z', columns: [], record: {}, errors: null } } }));
+      answer({ postgres_changes: changes.map((c, id) => ({ ...c, id: id + 1 })) });
+      joined += changes.some((c) => c.table === 'notifications') ? 1 : 0;
+    }));
+    let joined = 0;
+    tables.app_problems = [];
+    tables.notifications = [];
+    await page.goto('/admin/problems');
+    await expect(main(page)).toContainText('No problems');
+    await expect.poll(() => joined).toBe(1);
+    tables.app_problems = [PROBLEMS[0]];
+    tables.notifications = [{ id: 'n1', user_id: ADMIN_ID, kind: 'problem', title: 'Something went wrong for Riya Menon', body: 'Open Problems to see where.', data: { url: '/admin/problems', problem_id: 'x' }, created_at: '2026-12-19T04:30:00Z', read_at: null }];
+    tell();
+    await expect(titles(page, 'Open')).toHaveText([NUTRITION]);
+    // Without the live connection the list can be older than the alert.
+    tables.app_problems = PROBLEMS;
+    await page.getByRole('button', { name: '1 unread alerts' }).click();
+    await page.getByRole('button', { name: /Something went wrong for Riya Menon/ }).click();
+    await expect(titles(page, 'Open')).toHaveText([NUTRITION, CLIENTS]);
+  });
+
   test('on a phone nothing goes past the edge and every button is big enough', async ({ page }) => {
     await openPage(page, (tables) => { tables.app_problems = tables.app_problems.map((row) => ({ ...row, message: `TypeError: ${'averylongnamewithoutanyspace'.repeat(8)}` })); });
     await page.setViewportSize({ width: 390, height: 844 });
@@ -297,5 +380,8 @@ test.describe('the page "Problems"', () => {
     const boxes = await main(page).locator('article button, article a').evaluateAll((all) => all.map((el) => { const box = el.getBoundingClientRect(); return [box.height, box.right]; }));
     expect(boxes).toHaveLength(7);
     for (const [height, right] of boxes) { expect(height).toBeGreaterThanOrEqual(44); expect(right).toBeLessThanOrEqual(390); }
+    await page.route('**/rest/v1/app_problems*', (route) => route.abort('failed'));
+    await page.reload();
+    expect((await main(page).getByRole('button', { name: 'Retry' }).boundingBox())!.height).toBeGreaterThanOrEqual(44);
   });
 });
