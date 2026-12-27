@@ -161,6 +161,9 @@ test('reply, edit, delete', async ({ page }) => {
   expect(coach.tables.run_replies).toHaveLength(2);
 
   await done.getByRole('button', { name: 'Delete' }).click();
+  await page.getByRole('alertdialog', { name: 'Delete your reply?' }).getByRole('button', { name: 'Cancel' }).click();
+  await expect(done.getByRole('button', { name: 'Delete' })).toBeFocused();
+  await done.getByRole('button', { name: 'Delete' }).click();
   await page.getByRole('alertdialog', { name: 'Delete your reply?' }).getByRole('button', { name: 'Delete' }).click();
   await expect(box).toBeFocused();
   await expect(box).toHaveValue('');

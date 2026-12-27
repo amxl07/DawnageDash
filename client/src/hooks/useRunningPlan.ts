@@ -12,19 +12,21 @@ export interface RunReply { run_log_id: string; client_id: string; coach_id: str
 /** A client logs a run whenever they like, so what is shown is read again on every visit and when the coach comes back to the window. */
 const FRESH = { staleTime: 0, refetchOnMount: "always", refetchOnWindowFocus: "always" } as const;
 const LIMIT_MS = 20_000;
+export const PLANS_KEY = (clientId: string) => ["running-plans", clientId];
+export const LOGS_KEY = (clientId: string) => ["run-logs", clientId];
 const repliesKey = (clientId: string) => ["run-replies", clientId];
+export const PLAN_COLUMNS = "id, user_id, first_monday, weeks, status, ended_on, revision, created_at, updated_at";
 
 export function useRunningPlan(clientId: string) {
   const plans = useQuery({
     ...FRESH,
-    queryKey: ["running-plans", clientId],
-    queryFn: async () => await readAll((from, to) => supabase.from("running_plans")
-      .select("id, user_id, first_monday, weeks, status, ended_on, revision, created_at, updated_at")
+    queryKey: PLANS_KEY(clientId),
+    queryFn: async () => await readAll((from, to) => supabase.from("running_plans").select(PLAN_COLUMNS)
       .eq("user_id", clientId).order("created_at", { ascending: false }).order("id").range(from, to)) as unknown as RunningPlan[],
   });
   const logs = useQuery({
     ...FRESH,
-    queryKey: ["run-logs", clientId],
+    queryKey: LOGS_KEY(clientId),
     queryFn: async () => await readAll((from, to) => supabase.from("run_logs").select("*")
       .eq("user_id", clientId).order("date").order("id").range(from, to)) as unknown as RunLog[],
   });

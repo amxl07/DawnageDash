@@ -321,6 +321,27 @@ export const ROUTES: Route[] = [
   { name: '82-client-running', path: `/clients/${ASHA_ID}/training?view=running`, role: 'coach', waitFor: 'Pain reported' },
   { name: '83-client-running-reply', path: `/clients/${ASHA_ID}/training?view=running&run=${RUN_LOGS[0].id}`, role: 'coach', waitFor: 'Your reply' },
   { name: '84-client-running-none', path: `/clients/${PRIYA_ID}/training?view=running`, role: 'coach', waitFor: 'No running plan yet' },
+  // Making one: the first step, the weeks with what is missing, and a plan with logged runs being changed.
+  {
+    name: '85-running-editor-start', path: `/clients/${PRIYA_ID}/training?view=running`, role: 'coach', waitFor: 'No running plan yet',
+    before: async (page) => { await page.getByRole('button', { name: 'Create running plan' }).click(); await page.getByRole('button', { name: 'Tuesday' }).click(); await page.getByRole('button', { name: 'Thursday' }).click(); },
+  },
+  {
+    name: '86-running-editor-missing', path: `/clients/${PRIYA_ID}/training?view=running`, role: 'coach', waitFor: 'No running plan yet',
+    before: async (page) => {
+      await page.getByRole('button', { name: 'Create running plan' }).click();
+      await page.getByLabel('Number of weeks').fill('2');
+      await page.getByRole('button', { name: 'Tuesday' }).click();
+      await page.getByRole('button', { name: 'Set up weeks' }).click();
+      await page.getByLabel('Type').fill('Zone 2');
+      await page.getByRole('button', { name: 'Publish' }).click();
+      await expect(page.getByText('Say how long or how far').first()).toBeVisible();
+    },
+  },
+  {
+    name: '87-running-editor-change', path: `/clients/${ASHA_ID}/training?view=running`, role: 'coach', waitFor: 'Pain reported',
+    before: async (page) => { await page.getByRole('button', { name: 'Change plan' }).click(); await expect(page.getByRole('heading', { name: 'Change running plan' })).toBeFocused(); },
+  },
   {
     name: '48-client-assessment', path: `/clients/${ASHA_ID}/profile`, role: 'coach', waitFor: /Asha Rao/,
     before: async (page) => { await page.getByRole('tab', { name: 'Assessment', exact: true }).click(); await expect(page.getByRole('button', { name: /^About you/ })).toBeVisible(); },

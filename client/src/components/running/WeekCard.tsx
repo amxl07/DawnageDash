@@ -14,7 +14,8 @@ export interface Runs {
   today: string;
   logs: RunLog[];
   replies: Map<string, RunReply>;
-  strengthDays: string[];
+  /** The days of their workouts; undefined until they are read. */
+  strengthDays: string[] | undefined;
   /** How many days a week their strength plan has; 0 when it doesn't say. */
   strengthTarget: number;
   mayReply: boolean;
@@ -28,7 +29,7 @@ export function WeekCard({ plan, number, week, runs }: { plan: RunningPlan; numb
   const logs = runs.logs.filter((log) => log.plan_id === plan.id && log.week_number === number);
   const facts = weekFacts(week, logs);
   const { from, to } = weekRange(plan.first_monday, number);
-  const strength = new Set(runs.strengthDays.filter((day) => day >= from && day <= to)).size;
+  const strength = runs.strengthDays && new Set(runs.strengthDays.filter((day) => day >= from && day <= to)).size;
   const byDay = [...week.runs].sort((a, b) => a.day - b.day);
   const left = logs.filter((log) => !week.runs.some((run) => run.id === log.run_id)).sort((a, b) => a.planned.day - b.planned.day);
 
@@ -42,7 +43,7 @@ export function WeekCard({ plan, number, week, runs }: { plan: RunningPlan; numb
               <span>{facts.planned ? `${facts.done} of ${facts.planned} run${facts.planned === 1 ? "" : "s"}` : "No runs"}</span>
               {facts.done ? <span>{facts.km} km</span> : null}
               {facts.averageEffort !== null ? <span>Effort {facts.averageEffort}</span> : null}
-              {from <= runs.today ? <span>Strength {strength}{runs.strengthTarget ? ` of ${runs.strengthTarget}` : ""}</span> : null}
+              {strength !== undefined && from <= runs.today ? <span>Strength {strength}{runs.strengthTarget ? ` of ${runs.strengthTarget}` : ""}</span> : null}
             </span>
           </span>
           {facts.pain ? <StatusChip tone="danger" label="Pain reported" /> : null}

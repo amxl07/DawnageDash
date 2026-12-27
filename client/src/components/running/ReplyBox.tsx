@@ -23,6 +23,7 @@ export function ReplyBox({ logId, clientId, name, reply, mayReply }: { logId: st
   const fieldId = useId();
   const box = useRef<HTMLTextAreaElement>(null);
   const editButton = useRef<HTMLButtonElement>(null);
+  const deleteButton = useRef<HTMLButtonElement>(null);
   /** Where the focus goes after the next draw: the control that had it is gone. */
   const next = useRef<"box" | "edit" | null>(null);
 
@@ -91,12 +92,12 @@ export function ReplyBox({ logId, clientId, name, reply, mayReply }: { logId: st
         {mayReply ? (
           <div className="flex flex-wrap gap-2">
             <Button ref={editButton} type="button" size="sm" variant="secondary" className="min-h-11 sm:min-h-9" disabled={!!busy} onClick={() => { next.current = "box"; setText(said); setProblem(null); setEditing(true); }}>Edit</Button>
-            <Button type="button" size="sm" variant="ghost" className="min-h-11 sm:min-h-9" disabled={!!busy} onClick={() => setAsking(true)}>{busy === "deleting" ? "Deleting…" : "Delete"}</Button>
+            <Button ref={deleteButton} type="button" size="sm" variant="ghost" className="min-h-11 sm:min-h-9" disabled={!!busy} onClick={() => setAsking(true)}>{busy === "deleting" ? "Deleting…" : "Delete"}</Button>
           </div>
         ) : null}
         {failure}
         <AlertDialog open={asking} onOpenChange={setAsking}>
-          <AlertDialogContent>
+          <AlertDialogContent onCloseAutoFocus={(event) => { event.preventDefault(); deleteButton.current?.focus(); }}>
             <AlertDialogHeader>
               <AlertDialogTitle>Delete your reply?</AlertDialogTitle>
               <AlertDialogDescription>{name ?? "Your client"} won't see it any more.</AlertDialogDescription>

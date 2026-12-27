@@ -103,7 +103,7 @@ export function weekFacts(week: RunWeek, logs: RunLog[]): { planned: number; don
  * Copies the runs of week `from` (from 1) to every later week, with new ids. A later week keeps its note and its logged runs, and
  * gets no copy on a weekday where a logged run stands.
  */
-export function copyWeek(weeks: RunWeek[], from: number, loggedIds: ReadonlySet<string>, newId: () => string): RunWeek[] {
+export function copyWeek<Week extends { runs: { id: string; day: number }[] }>(weeks: Week[], from: number, loggedIds: ReadonlySet<string>, newId: () => string): Week[] {
   const source = weeks[from - 1]?.runs ?? [];
   return weeks.map((week, i) => {
     if (i < from) return week;

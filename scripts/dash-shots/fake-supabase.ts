@@ -110,6 +110,15 @@ const changedPlan = (was: Row, change: Row, now: string): Row => {
   return { ...row, revision: Number(was.revision) + 1, updated_at: now, ended_on: row.status === 'ended' ? was.ended_on ?? now.slice(0, 10) : null };
 };
 
+const mayChangePlan = (was: Row, change: Row, logs: Row[]): boolean => {
+  if (was.status === 'ended') return false;
+  const logged = new Set(logs.filter((log) => log.plan_id === was.id).map((log) => log.run_id));
+  if (logged.size && change.first_monday && change.first_monday !== was.first_monday) return false;
+  if (!change.weeks) return true;
+  const runs = (weeks: unknown, i: number) => ((weeks as { runs: Row[] }[])[i]?.runs ?? []);
+  return (was.weeks as Row[]).every((_, i) => runs(was.weeks, i).filter((run) => logged.has(run.id)).every((run) => runs(change.weeks, i).some((still) => sameJson(still, run))));
+};
+
 export interface FakeWrite { table: string; method: string; body: unknown }
 /** A call to Supabase auth: `path` is what follows /auth/v1/, `query` its address parameters. */
 export interface FakeAuthCall { path: string; method: string; query: Record<string, string>; body: unknown }
@@ -241,6 +250,10 @@ export async function fakeSupabase(page: Page, role: 'coach' | 'admin' | 'client
           const found = new Set(select(tables, table, url).filter(mayChange));
           // A change that would leave the row as the caller may not write it is an error, and nothing is changed.
           if (table === 'food_items' && method !== 'DELETE' && !Array.from(found).every((row) => food.maySave({ ...row, ...sent[0] }))) return reply(route, 403, FOOD_REFUSED);
+          // As the trigger of migration 22: an ended plan stays as it is, and so does every run that is logged, and then the first Monday too.
+          if (table === 'running_plans' && method === 'PATCH' && Array.from(found).some((row) => !mayChangePlan(row, sent[0], tables.run_logs))) {
+            return reply(route, 400, { code: '55000', details: null, hint: null, message: 'A logged run can\'t be changed, moved or removed' });
+          }
           echoed = method === 'DELETE' ? Array.from(found) : [];
           tables[table] = method === 'DELETE' ? all.filter((row) => !found.has(row)) : all.map((row) => {
             if (!found.has(row)) return row;

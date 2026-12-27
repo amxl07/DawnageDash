@@ -1,10 +1,13 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { format } from "date-fns";
 import { useSearch } from "wouter";
 import { weekNow, type RunLog, type RunningPlan } from "@shared/running-plan";
 import { Accordion, AccordionContent, AccordionItem, AccordionTrigger } from "@/components/ui/accordion";
 import { CARD, CardError, CardSkeleton } from "@/components/overview/OverviewCard";
 import { StatusChip } from "@/components/dash/StatusChip";
+import { Button } from "@/components/ui/button";
+import { EndPlan } from "@/components/running/EndPlan";
+import { PlanEditor } from "@/components/running/PlanEditor";
 import { Section } from "@/components/training/Section";
 import { WeekCard, type Runs } from "@/components/running/WeekCard";
 import { useClientRow } from "@/components/client/ClientHeader";
@@ -21,14 +24,22 @@ export default function RunningView({ clientId }: { clientId: string }) {
   const { data: client } = useClientRow(clientId);
   const { plans, logs, replies, strengthDays, failed, retry } = useRunningPlan(clientId);
   const name = firstName(client?.full_name);
+  // A read that fails while a plan is being written is said afterwards: the error would take away what was typed.
+  const [writing, setWriting] = useState(false);
 
-  if (failed) return <CardError what={name ? `${name}'s running plan` : "the running plan"} onRetry={retry} />;
-  if (!client || !plans || !logs || !replies || !strengthDays) return <CardSkeleton label="Loading the running plan" lines={5} />;
-  return <Plans clientId={clientId} name={name} plans={plans} logs={logs} replies={replies} strengthDays={strengthDays} strengthTarget={workoutPlanOf(client.active_workout_plan).target} />;
+  if (failed && !writing) return <CardError what={name ? `${name}'s running plan` : "the running plan"} onRetry={retry} />;
+  if (!client || !plans || !logs || !replies) return <CardSkeleton label="Loading the running plan" lines={5} />;
+  return (
+    <Plans
+      clientId={clientId} name={name} plans={plans} logs={logs} replies={replies} onWriting={setWriting}
+      strengthDays={strengthDays} strengthTarget={workoutPlanOf(client.active_workout_plan).target}
+    />
+  );
 }
 
-function Plans({ clientId, name, plans, logs, replies, strengthDays, strengthTarget }: {
-  clientId: string; name: string | null; plans: RunningPlan[]; logs: RunLog[]; replies: RunReply[]; strengthDays: string[]; strengthTarget: number;
+function Plans({ clientId, name, plans, logs, replies, strengthDays, strengthTarget, onWriting }: {
+  clientId: string; name: string | null; plans: RunningPlan[]; logs: RunLog[]; replies: RunReply[]; strengthDays: string[] | undefined; strengthTarget: number;
+  onWriting: (writing: boolean) => void;
 }) {
   const { user } = useAuth();
   const today = format(useToday(), "yyyy-MM-dd");
@@ -43,6 +54,33 @@ function Plans({ clientId, name, plans, logs, replies, strengthDays, strengthTar
   const [openPlans, setOpenPlans] = useState<string[]>(inEarlier ? [inEarlier] : []);
   useEffect(() => { if (inEarlier) setOpenPlans((open) => (open.includes(inEarlier) ? open : [...open, inEarlier])); }, [inEarlier]);
 
+  // Making or changing a plan takes the place of the view. `round` starts the editor over from another plan.
+  const [editing, setEditor] = useState<{ plan: RunningPlan | null; round: number } | null>(null);
+  const setEditing = (next: typeof editing) => { setEditor(next); onWriting(!!next); };
+  const title = useRef<HTMLHeadingElement>(null);
+  const toTitle = useRef(false);
+  useEffect(() => {
+    if (editing || !toTitle.current) return;
+    toTitle.current = false;
+    title.current?.focus();
+  }, [editing]);
+  if (editing) {
+    return (
+      <PlanEditor
+        key={editing.round}
+        clientId={clientId}
+        name={name}
+        today={today}
+        plan={editing.plan}
+        logs={logs}
+        replaces={!!active}
+        onDone={(went) => { toTitle.current = !went; setEditing(null); }}
+        onNewest={(plan) => { toTitle.current = !plan; setEditing(plan && { plan, round: editing.round + 1 }); }}
+      />
+    );
+  }
+  const make = () => setEditing({ plan: null, round: 0 });
+
   const runs: Runs = {
     clientId, name, today, logs, strengthDays, strengthTarget,
     replies: new Map(replies.map((reply) => [reply.run_log_id, reply])),
@@ -54,7 +92,17 @@ function Plans({ clientId, name, plans, logs, replies, strengthDays, strengthTar
 
   return (
     <div className="space-y-8">
-      <Section title="Running plan">
+      <Section
+        title="Running plan"
+        titleRef={title}
+        actions={active ? (
+          <div className="flex flex-wrap items-center gap-1 sm:gap-2">
+            <Button type="button" variant="outline" onClick={() => setEditing({ plan: active, round: 0 })}>Change plan</Button>
+            <Button type="button" variant="ghost" className="px-3 sm:px-5" onClick={make}>New plan</Button>
+            <EndPlan plan={active} name={name} onEnded={() => title.current?.focus()} />
+          </div>
+        ) : null}
+      >
         {active ? (
           <>
             <p className="flex flex-wrap items-center gap-x-3 gap-y-1 text-sm text-muted-foreground">
@@ -67,6 +115,7 @@ function Plans({ clientId, name, plans, logs, replies, strengthDays, strengthTar
           <div className={CARD}>
             <p className="font-display text-lg font-medium text-foreground">{earlier.length ? "No running plan now" : "No running plan yet"}</p>
             <p className="mt-1 text-sm text-muted-foreground">Plan {name ? `${name}'s` : "their"} runs week by week, and reply to each one they log.</p>
+            <Button type="button" className="mt-4" onClick={make}>Create running plan</Button>
           </div>
         )}
       </Section>
