@@ -432,8 +432,8 @@ await test('nobody can call the trigger functions', async () => {
   }
 });
 
-// ---------------------------------------------------------------- the file itself, and docs/review/2026-12-27-migration-22-runbook.md
-const boxes = Object.fromEntries([...read('docs/review/2026-12-27-migration-22-runbook.md').matchAll(/<!-- run: ([\w-]+) -->\s*```sql\n([\s\S]*?)```/g)].map((m) => [m[1], m[2]]));
+// ---------------------------------------------------------------- the file itself, and docs/review/2026-12-27-migration-22-running-plans-runbook.md
+const boxes = Object.fromEntries([...read('docs/review/2026-12-27-migration-22-running-plans-runbook.md').matchAll(/<!-- run: ([\w-]+) -->\s*```sql\n([\s\S]*?)```/g)].map((m) => [m[1], m[2]]));
 /** Runs a box or a file as the SQL editor does and gives the rows of its last statement. */
 const box = async (sql) => { const out = await db.query(sql); return (Array.isArray(out) ? out.at(-1) : out).rows; };
 const inOne = async (sql) => { await q('begin'); try { await db.query(sql); await q('commit'); } catch (error) { await q('rollback'); throw error; } };

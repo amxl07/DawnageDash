@@ -359,7 +359,7 @@ One additive migration, `2026-12-xx_18_meal_items_and_reviews.sql`. No column is
 
 The anon key is used only; never the service role key. The owner applies the migration after a backup, then the app code that uses it ships.
 
-**Running plans (27 December 2026):** `2026-12-27_22_running_plans.sql` adds three tables and changes no existing one: `running_plans` (one row per plan, its weeks as one JSON list, at most one active per client), `run_logs` (one row per logged run, with a copy of what was planned) and `run_replies`. It is applied before the code that reads them ships, because Today, Clients and the admin pages read `run_logs`. The steps are in `docs/review/2026-12-27-migration-22-runbook.md`.
+**Running plans (27 December 2026):** `2026-12-27_22_running_plans.sql` adds three tables and changes no existing one: `running_plans` (one row per plan, its weeks as one JSON list, at most one active per client), `run_logs` (one row per logged run, with a copy of what was planned) and `run_replies`. It is applied before the code that reads them ships, because Today, Clients and the admin pages read `run_logs`. The steps are in `docs/review/2026-12-27-migration-22-running-plans-runbook.md`.
 
 ## 13. Later, with a phone app update
 - "Or" options per meal (e.g. paneer **or** tofu, quantities matched by calories), like Nutrium's equivalents.

@@ -18,7 +18,7 @@
 --      as a first workout does (the function of migration 20).
 --   8. run_logs is published for realtime, as workout_logs is: a run keeps someone a current client.
 --
--- HOW TO APPLY: docs/review/2026-12-27-migration-22-runbook.md, BEFORE the pull request with the dashboard is merged: its coach and
+-- HOW TO APPLY: docs/review/2026-12-27-migration-22-running-plans-runbook.md, BEFORE the pull request with the dashboard is merged: its coach and
 -- admin pages read run_logs from then on, and show nothing when one of their reads fails. One run = one transaction, in the Supabase SQL
 -- editor or with `psql -1 -f`. Running it a second time is harmless. The file has no begin/commit on purpose, so a dry run can roll it
 -- back. It gives up after waiting 5 s for a lock. It needs migrations 16 and 20.
@@ -332,4 +332,4 @@ begin
   end if;
 end $realtime$;
 
--- Checks after applying: docs/review/2026-12-27-migration-22-runbook.md, step 4.
+-- Checks after applying: docs/review/2026-12-27-migration-22-running-plans-runbook.md, step 4.
