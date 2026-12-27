@@ -84,7 +84,7 @@ export function paceIsOdd(km: number, seconds: number): boolean {
 
 /**
  * A week in numbers, from the week and the logs of that week. A run that left the plan after it was logged still counts: it was
- * planned when it was done. The database gives `numeric` columns as text.
+ * planned when it was done.
  */
 export function weekFacts(week: RunWeek, logs: RunLog[]): { planned: number; done: number; km: number; averageEffort: number | null; pain: number } {
   const inPlan = new Set(week.runs.map((run) => run.id));

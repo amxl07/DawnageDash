@@ -2,7 +2,7 @@ import { mkdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { expect, test, type Page } from '@playwright/test';
 import { fakeSupabase } from './fake-supabase';
-import { ADMIN_ID, ASHA_ID, COACH_ID, FINISHED, ITEM_PLAN, NOW, PRIYA_ID, SANA_ID, authSession, clientId, recoveryPath, type Row } from './fixtures';
+import { ADMIN_ID, ASHA_ID, COACH_ID, FINISHED, ITEM_PLAN, NOW, PRIYA_ID, RUN_LOGS, SANA_ID, authSession, clientId, recoveryPath, type Row } from './fixtures';
 import { draftKey } from './meal-page';
 import { pageErrors } from './page-errors';
 import { addNotCurrent, designClient, designRoster, DHRUV, ISHAAN } from './today-data';
@@ -317,6 +317,10 @@ export const ROUTES: Route[] = [
         .map((r) => ({ ...r, id: `older-${r.day_number}`, template_name: 'Riya older split', created_at: '2026-09-01T09:00:00+00:00' }))];
     },
   },
+  // Running: the plan with the current week open, a week with a reply beside it, and a client without a plan.
+  { name: '82-client-running', path: `/clients/${ASHA_ID}/training?view=running`, role: 'coach', waitFor: 'Pain reported' },
+  { name: '83-client-running-reply', path: `/clients/${ASHA_ID}/training?view=running&run=${RUN_LOGS[0].id}`, role: 'coach', waitFor: 'Your reply' },
+  { name: '84-client-running-none', path: `/clients/${PRIYA_ID}/training?view=running`, role: 'coach', waitFor: 'No running plan yet' },
   {
     name: '48-client-assessment', path: `/clients/${ASHA_ID}/profile`, role: 'coach', waitFor: /Asha Rao/,
     before: async (page) => { await page.getByRole('tab', { name: 'Assessment', exact: true }).click(); await expect(page.getByRole('button', { name: /^About you/ })).toBeVisible(); },

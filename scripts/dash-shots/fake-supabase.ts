@@ -104,6 +104,12 @@ const foodRules = (role: 'coach' | 'admin' | 'client', userId: string) => ({
 });
 const FOOD_REFUSED = { code: '42501', details: null, hint: null, message: 'new row violates row-level security policy for table "food_items"' };
 
+/** A changed running plan, as the trigger running_plans_guard (migration 22) leaves it. */
+const changedPlan = (was: Row, change: Row, now: string): Row => {
+  const row = { ...was, ...change };
+  return { ...row, revision: Number(was.revision) + 1, updated_at: now, ended_on: row.status === 'ended' ? was.ended_on ?? now.slice(0, 10) : null };
+};
+
 export interface FakeWrite { table: string; method: string; body: unknown }
 /** A call to Supabase auth: `path` is what follows /auth/v1/, `query` its address parameters. */
 export interface FakeAuthCall { path: string; method: string; query: Record<string, string>; body: unknown }
@@ -190,6 +196,21 @@ export async function fakeSupabase(page: Page, role: 'coach' | 'admin' | 'client
       tables.weekly_check_in_reviews = [...tables.weekly_check_in_reviews, ...marked];
       return reply(route, 200, marked.length);
     }
+    if (url.pathname === '/rest/v1/rpc/start_running_plan') {
+      // As the function of migration 22: the client's coach or an admin; the active plan ends and the new one is added, both or neither.
+      const args = JSON.parse(request.postData() ?? '{}') as Row;
+      const client = tables.users.find((row) => row.id === args.p_client);
+      if (role !== 'admin' && !(role === 'coach' && client?.coach_id === session.user.id)) return reply(route, 403, { code: '42501', message: 'Only this client\'s coach or an admin can make their running plan' });
+      writes.push({ table: 'rpc/start_running_plan', method: 'POST', body: args });
+      const now = new Date(NOW.getTime() + writes.length * 1000).toISOString();
+      const made: Row = {
+        id: `00000000-0000-4000-8000-${String(700 + writes.length).padStart(12, '0')}`, user_id: args.p_client, created_by: session.user.id,
+        first_monday: args.p_first_monday, weeks: args.p_weeks, status: 'active', ended_on: null, revision: 1, created_at: now, updated_at: now,
+      };
+      const ended = tables.running_plans.map((row) => (row.user_id === args.p_client && row.status === 'active' ? changedPlan(row, { status: 'ended' }, now) : row));
+      tables.running_plans = [...ended, made];
+      return reply(route, 200, made);
+    }
     if (url.pathname.startsWith('/rest/v1/rpc/')) return reply(route, 200, []);
     if (url.pathname.startsWith('/rest/v1/')) {
       const table = url.pathname.split('/').at(-1) ?? '';
@@ -223,7 +244,7 @@ export async function fakeSupabase(page: Page, role: 'coach' | 'admin' | 'client
           echoed = method === 'DELETE' ? Array.from(found) : [];
           tables[table] = method === 'DELETE' ? all.filter((row) => !found.has(row)) : all.map((row) => {
             if (!found.has(row)) return row;
-            const changed = { ...row, ...sent[0] };
+            const changed = table === 'running_plans' ? changedPlan(row, sent[0], new Date(NOW.getTime() + writes.length * 1000).toISOString()) : { ...row, ...sent[0] };
             echoed.push(changed);
             return changed;
           });

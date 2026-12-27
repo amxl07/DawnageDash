@@ -57,7 +57,7 @@ test('clients without a coach come first, each with their facts in words', async
   await expect(row(page, 'Waiting Client').getByRole('cell')).toHaveText(['–', 'No package', 'No check-ins in 60 days', 'None in 60 days', 'Unassigned', 'Open']);
   await expect(row(page, 'Asha Rao').getByRole('cell')).toHaveText(['Riya Menon', 'Elite', '93%Good', 'Sat 19 Dec', 'Active', 'Open']);
   tables.daily_check_ins = tables.daily_check_ins.filter((c) => String(c.date) < '2026-12-05' || c.user_id !== ASHA_ID);
-  for (const table of ['weekly_check_ins', 'workout_logs']) tables[table] = tables[table].filter((r) => r.user_id !== ASHA_ID);
+  for (const table of ['weekly_check_ins', 'workout_logs', 'run_logs']) tables[table] = tables[table].filter((r) => r.user_id !== ASHA_ID);
   await page.reload();
   await expect(row(page, 'Asha Rao')).toContainText('Quiet for 14 days');
 });
