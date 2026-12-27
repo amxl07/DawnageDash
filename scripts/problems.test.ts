@@ -39,6 +39,9 @@ test('ids, addresses, long numbers and quoted values are taken out', () => {
     'column users.phone_no does not exist',
     'Row 17 of 40 is missing',
     'at Xe (/assets/index-Dk3sQ.js:41:1234567)',
+    'Xe@/assets/index-Dk3sQ.js:41:1234567\n@/assets/index-Dk3sQ.js:1:22',   // Firefox and Safari
+    'invalid input syntax for type uuid: "undefined"',
+    'invalid input syntax for type date: ""',
   ]) assert.equal(withoutPersonal(text), text);
 });
 
@@ -56,11 +59,12 @@ test('what isn’t a fault of the dashboard', () => {
   for (const error of [
     new TypeError('Failed to fetch'), new TypeError('NetworkError when attempting to fetch resource.'), new TypeError('Load failed'), new TypeError('The network connection was lost.'),
     new TypeError('Failed to fetch dynamically imported module: https://dash.invalid/assets/Plans-1.js'), new TypeError('error loading dynamically imported module'),
-    new TypeError('Importing a module script failed.'), new Error('Unable to preload CSS for /assets/x.css'),
+    new TypeError('Importing a module script failed.'), new TypeError("'text/html' is not a valid JavaScript MIME type."), new Error('Unable to preload CSS for /assets/x.css'),
     { message: 'TypeError: Failed to fetch', code: '', details: '' }, new Error('TypeError: Failed to fetch'),
     named('AbortError'), named('TimeoutError'), named('PageCodeMissing'), new TimedOut(), Object.assign(new Error('Invalid Refresh Token'), { __isAuthError: true }),
     new Error('ResizeObserver loop completed with undelivered notifications.'), new Error('ResizeObserver loop limit exceeded'), 'Script error.', new Error('Script error.'),
     Object.assign(new TypeError('x is undefined'), { stack: 'TypeError: x is undefined\n    at chrome-extension://abc/content.js:1:20' }),
+    { message: '<html>502 Bad Gateway</html>' }, { message: 'upstream connect error', code: '' },   // as supabase-js hands on what a server that is down says
     { code: '42501', message: 'permission denied' },   // noticed where its answer came in
     null, undefined,
   ]) assert.equal(isFault(error), false, String((error as Error | null)?.message ?? error));
@@ -80,10 +84,11 @@ test('an error says what, where and in which code', async () => {
   // Things that aren't errors can be thrown too. What is in them isn't told.
   noticeProblem('script', 'just text');
   noticeProblem('script', { name: 'Riya', note: 'private' });
+  noticeProblem('script', { [ID]: 'by client' });
   noticeProblem('script', { message: 'said so', code: 'E1' });
   noticeProblem('script', new TypeError('Failed to fetch'));
   await settle();
-  assert.deepEqual(sent.slice(1).map((p) => [p.message, p.detail]), [['just text', null], ['An object with: name, note', null], ['E1 said so', null]]);
+  assert.deepEqual(sent.slice(1).map((p) => [p.message, p.detail]), [['just text', null], ['An object with: name, note', null], ['An object with: [id]', null], ['E1 said so', null]]);
 });
 
 test('a list that can’t be read because of a programming error is noticed; the app’s own words are not', async () => {

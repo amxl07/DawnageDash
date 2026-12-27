@@ -1,9 +1,10 @@
 /** The dashboard reports its own problems, and an admin reads them on the page "Problems". */
 import { expect, test, type Page } from '@playwright/test';
-import { fakeSupabase, type FakeFaults } from './fake-supabase';
-import { ASHA_ID, NOW, PRIYA_ID, authSession, type Row } from './fixtures';
+import { fakeSupabase, type FakeFaults, type FakeWrite } from './fake-supabase';
+import { ADMIN_ID, ASHA_ID, COACH_ID, NOW, PRIYA_ID, PROBLEMS, authSession, type Row } from './fixtures';
+import { pageErrors } from './page-errors';
 
-interface Signed { problems: Row[]; tables: Record<string, Row[]>; faults: FakeFaults }
+interface Signed { writes: FakeWrite[]; problems: Row[]; tables: Record<string, Row[]>; faults: FakeFaults }
 async function signedIn(page: Page, role: 'coach' | 'admin' | 'client'): Promise<Signed> {
   await page.clock.setFixedTime(NOW);
   await page.setViewportSize({ width: 1440, height: 900 });
@@ -50,6 +51,25 @@ test.describe('what is reported', () => {
     await page.goto('/coach/today');
     await expect(page.getByText('Something went wrong')).toBeVisible();
     await expect.poll(() => problems.map((p) => [p.p_kind, p.p_page, p.p_message])).toEqual([['page', '/coach/today', 'TypeError: no such screen']]);
+  });
+
+  /** The app loads itself again once, and then says that it couldn't open the page. */
+  const openCoaches = async (page: Page, file: { contentType: string; body: string }) => {
+    await page.route('**/assets/AdminCoachesPage-*.js', (route) => route.fulfill(file));
+    await page.goto('/admin/clients');
+    await page.getByRole('navigation', { name: 'Main' }).getByRole('link', { name: 'Coaches' }).click();
+    await expect(page.getByRole('main').getByRole('alert')).toContainText("Couldn't open this page");
+  };
+  test('a page whose code comes and doesn’t run', async ({ page }) => {
+    const { problems } = await signedIn(page, 'admin');
+    await openCoaches(page, { contentType: 'text/javascript', body: 'throw new TypeError("a broken file")' });
+    await expect.poll(() => problems.at(-1)).toMatchObject({ p_kind: 'page', p_page: '/admin/coaches', p_message: 'TypeError: a broken file' });
+  });
+  test('not a page whose file went away with a release', async ({ page }) => {
+    const { problems } = await signedIn(page, 'admin');
+    await openCoaches(page, { contentType: 'text/html; charset=utf-8', body: '<!doctype html><div id="root"></div>' });
+    await quiet(page);
+    expect(problems).toEqual([]);
   });
 
   test('an error and a rejected promise that nobody handled', async ({ page }) => {
@@ -122,4 +142,160 @@ test('before migration 22 the dashboard works as before: it asks once and then n
   expect(problems).toHaveLength(1);
   await expect(heading(page, 'Good morning, Riya')).toBeVisible();
   await expect(page.getByRole('region', { name: /notification/i }).getByRole('status')).toHaveCount(0);
+});
+
+test.describe('the page "Problems"', () => {
+  const main = (page: Page) => page.getByRole('main');
+  const list = (page: Page, name: 'Open' | 'Fixed') => main(page).getByRole('region', { name, exact: true });
+  const problem = (page: Page, name: string) => main(page).getByRole('article', { name, exact: true });
+  const NUTRITION = "A client's Nutrition couldn't be shown";
+  const CLIENTS = 'The database refused something on Clients';
+  const PAYOUTS = 'Something failed on Payouts';
+  const titles = (page: Page, name: 'Open' | 'Fixed') => list(page, name).getByRole('heading', { level: 3 });
+  let errors: string[];
+  test.beforeEach(async ({ page }) => { errors = await pageErrors(page); });
+  test.afterEach(() => { expect(errors).toEqual([]); });
+
+  async function openPage(page: Page, change?: (tables: Record<string, Row[]>) => void) {
+    const fake = await signedIn(page, 'admin');
+    change?.(fake.tables);
+    await page.goto('/admin/problems');
+    await expect(heading(page, 'Problems')).toBeVisible();
+    return fake;
+  }
+
+  test('open ones first, the latest at the top, each with whom, how often and when', async ({ page }) => {
+    await openPage(page);
+    await expect(titles(page, 'Open')).toHaveText([NUTRITION, CLIENTS]);
+    await expect(titles(page, 'Fixed')).toHaveText([PAYOUTS]);
+    await expect(main(page)).toContainText('2 open');
+    await expect(problem(page, NUTRITION)).toContainText('Riya Menon and 1 other · 4 times');
+    await expect(problem(page, NUTRITION)).toContainText('Last: today, 10:00');
+    await expect(problem(page, NUTRITION)).toContainText("TypeError: Cannot read properties of undefined (reading 'map')");
+    await expect(problem(page, CLIENTS)).toContainText('Dev Patel · once');
+    await expect(problem(page, CLIENTS)).toContainText('Last: yesterday, 23:50');
+    await expect(problem(page, PAYOUTS)).toContainText('Dawnage Admin · 12 times');
+    await expect(problem(page, PAYOUTS)).toContainText('Last: Mon 7 Dec, 10:15');
+    await expect(page.getByRole('navigation', { name: 'Main' }).getByRole('link', { name: 'Problems' })).toHaveAttribute('aria-current', 'page');
+  });
+
+  test('"Open this client" goes to the page it happened on, and is only there for a client’s page', async ({ page }) => {
+    await openPage(page);
+    await expect(main(page).getByRole('link', { name: 'Open this client' })).toHaveCount(1);
+    await problem(page, NUTRITION).getByRole('link', { name: 'Open this client' }).click();
+    await expect(page).toHaveURL(new RegExp(`/clients/${PRIYA_ID}/nutrition$`));
+    await expect(heading(page, 'Priya Nair')).toBeVisible();
+  });
+
+  test('Copy report puts a text without names or ids on the clipboard, and says so', async ({ page, context }) => {
+    await context.grantPermissions(['clipboard-read', 'clipboard-write']);
+    await openPage(page);
+    await problem(page, NUTRITION).getByRole('button', { name: 'Copy report' }).click();
+    await expect(page.getByText('Report copied', { exact: true })).toBeVisible();
+    const copied = await page.evaluate(() => navigator.clipboard.readText());
+    expect(copied.split('\n').slice(0, 6)).toEqual(['Dawnage dashboard: a problem', NUTRITION, 'Page: /clients/:id/nutrition',
+      'Happened: 4 times, for 2 people. First 2026-12-17 05:10 UTC, last 2026-12-19 04:30 UTC.', 'Version: 0a1b2c3', "Message: TypeError: Cannot read properties of undefined (reading 'map')"]);
+    for (const name of [PRIYA_ID, COACH_ID, 'Riya', 'Priya']) expect(copied).not.toContain(name);
+  });
+
+  test('a browser that keeps the clipboard closed: it says what to do', async ({ page }) => {
+    await page.addInitScript(() => { Clipboard.prototype.writeText = () => Promise.reject(new DOMException('Write permission denied.', 'NotAllowedError')); });
+    await openPage(page);
+    await problem(page, NUTRITION).getByRole('button', { name: 'Copy report' }).click();
+    await expect(page.getByText("Couldn't copy the report", { exact: true })).toBeVisible();
+  });
+
+  test('"Mark as fixed" moves it to Fixed, "Open again" brings it back, and the focus isn’t lost', async ({ page }) => {
+    const { writes } = await openPage(page);
+    await problem(page, CLIENTS).getByRole('button', { name: 'Mark as fixed' }).click();
+    await expect(titles(page, 'Open')).toHaveText([NUTRITION]);
+    await expect(titles(page, 'Fixed')).toHaveText([CLIENTS, PAYOUTS]);
+    await expect(main(page)).toContainText('1 open');
+    await expect(page.getByText('Marked as fixed', { exact: true })).toBeVisible();
+    await expect(heading(page, 'Problems')).toBeFocused();
+    await problem(page, CLIENTS).getByRole('button', { name: 'Open again' }).click();
+    await expect(titles(page, 'Open')).toHaveText([NUTRITION, CLIENTS]);
+    await expect(titles(page, 'Fixed')).toHaveText([PAYOUTS]);
+    expect(writes.map((w) => [w.table, w.method, w.body])).toEqual([['app_problems', 'PATCH', { fixed_at: 'now' }], ['app_problems', 'PATCH', { fixed_at: null }]]);
+  });
+
+  test('a change that doesn’t reach the database says so and leaves it as it was', async ({ page }) => {
+    await openPage(page);
+    await page.route('**/rest/v1/app_problems*', (route) => (route.request().method() === 'PATCH' ? route.abort('failed') : route.fallback()));
+    await problem(page, CLIENTS).getByRole('button', { name: 'Mark as fixed' }).click();
+    await expect(page.getByText("Couldn't mark it as fixed", { exact: true })).toBeVisible();
+    await expect(titles(page, 'Open')).toHaveText([NUTRITION, CLIENTS]);
+    await expect(problem(page, CLIENTS).getByRole('button', { name: 'Mark as fixed' })).toBeEnabled();
+  });
+
+  test('one that was deleted in the meantime goes away, without a false "fixed"', async ({ page }) => {
+    const { tables } = await openPage(page);
+    await expect(titles(page, 'Open')).toHaveCount(2);
+    tables.app_problems = tables.app_problems.filter((row) => row.page !== '/coach/clients');
+    await problem(page, CLIENTS).getByRole('button', { name: 'Mark as fixed' }).click();
+    await expect(titles(page, 'Open')).toHaveText([NUTRITION]);
+    await expect(page.getByText('Marked as fixed', { exact: true })).toHaveCount(0);
+  });
+
+  test('without any problem, and with all of them fixed', async ({ page }) => {
+    const { tables } = await openPage(page, (all) => { all.app_problems = []; });
+    await expect(main(page)).toContainText('No problems');
+    await expect(main(page)).toContainText('None open');
+    await expect(list(page, 'Fixed')).toHaveCount(0);
+    tables.app_problems = PROBLEMS.map((row) => ({ ...row, fixed_at: row.last_at }));
+    await page.reload();
+    await expect(list(page, 'Open')).toContainText('No open problems');
+    await expect(titles(page, 'Fixed')).toHaveCount(3);
+  });
+
+  test('somebody whose account is gone, and names that can’t be read, leave the rest as it is', async ({ page }) => {
+    await openPage(page, (tables) => { tables.app_problems = tables.app_problems.map((row, n) => (n === 0 ? { ...row, people: ['00000000-0000-4000-8000-00000000dead'] } : row)); });
+    await expect(problem(page, NUTRITION)).toContainText('Someone · 4 times');
+    await page.route(/\/rest\/v1\/users\?select=id%2Cfull_name%2Cemail&id=in/, (route) => route.abort('failed'));
+    await page.reload();
+    await expect(problem(page, NUTRITION)).toContainText('– · 4 times');
+  });
+
+  test('a list that can’t be read has Retry; before migration 22 it says that it isn’t switched on', async ({ page }) => {
+    await signedIn(page, 'admin');
+    let answer: 'lost' | 'missing' | null = 'lost';
+    await page.route('**/rest/v1/app_problems*', (route) => (route.request().method() !== 'GET' || !answer ? route.fallback() : answer === 'lost' ? route.abort('failed')
+      : route.fulfill({ status: 404, headers: { 'access-control-allow-origin': '*' }, json: { code: 'PGRST205', details: null, hint: null, message: "Could not find the table 'public.app_problems' in the schema cache" } })));
+    await page.goto('/admin/problems');
+    await expect(main(page).getByRole('alert')).toContainText("Couldn't load the problems");
+    answer = 'missing';
+    await main(page).getByRole('button', { name: 'Retry' }).click();
+    await expect(main(page).getByRole('alert')).toContainText('Not switched on yet');
+    await expect(main(page).getByRole('alert')).toContainText('once migration 22 has been applied');
+    answer = null;
+    await main(page).getByRole('button', { name: 'Check again' }).click();
+    await expect(titles(page, 'Open')).toHaveText([NUTRITION, CLIENTS]);
+  });
+
+  test('a coach who types the address comes to their own page', async ({ page }) => {
+    await signedIn(page, 'coach');
+    await page.goto('/admin/problems');
+    await expect(heading(page, 'Good morning, Riya')).toBeVisible();
+    await expect(page.getByRole('navigation', { name: 'Main' }).getByRole('link', { name: 'Problems' })).toHaveCount(0);
+  });
+
+  test('the alert in the bell opens the page', async ({ page }) => {
+    const { tables } = await signedIn(page, 'admin');
+    tables.notifications = [{ id: 'n1', user_id: ADMIN_ID, kind: 'problem', title: 'Something went wrong for Riya Menon', body: 'Open Problems to see where.', data: { url: '/admin/problems', problem_id: 'x' }, created_at: '2026-12-19T04:30:00Z', read_at: null }];
+    await page.goto('/admin/clients');
+    await expect(heading(page, 'Clients')).toBeVisible();
+    await page.getByRole('button', { name: '1 unread alerts' }).click();
+    await page.getByRole('button', { name: /Something went wrong for Riya Menon/ }).click();
+    await expect(heading(page, 'Problems')).toBeVisible();
+  });
+
+  test('on a phone nothing goes past the edge and every button is big enough', async ({ page }) => {
+    await openPage(page, (tables) => { tables.app_problems = tables.app_problems.map((row) => ({ ...row, message: `TypeError: ${'averylongnamewithoutanyspace'.repeat(8)}` })); });
+    await page.setViewportSize({ width: 390, height: 844 });
+    await expect(problem(page, NUTRITION)).toBeVisible();
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
+    const boxes = await main(page).locator('article button, article a').evaluateAll((all) => all.map((el) => { const box = el.getBoundingClientRect(); return [box.height, box.right]; }));
+    expect(boxes).toHaveLength(7);
+    for (const [height, right] of boxes) { expect(height).toBeGreaterThanOrEqual(44); expect(right).toBeLessThanOrEqual(390); }
+  });
 });

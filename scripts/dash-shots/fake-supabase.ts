@@ -104,6 +104,8 @@ const foodRules = (role: 'coach' | 'admin' | 'client', userId: string) => ({
 });
 const FOOD_REFUSED = { code: '42501', details: null, hint: null, message: 'new row violates row-level security policy for table "food_items"' };
 
+/** A report of a problem goes with whatever the database refuses. It isn't something the page saves. */
+export const isReport = (url: URL): boolean => url.pathname.endsWith('/rpc/report_problem');
 export interface FakeWrite { table: string; method: string; body: unknown }
 /** A call to Supabase auth: `path` is what follows /auth/v1/, `query` its address parameters. */
 export interface FakeAuthCall { path: string; method: string; query: Record<string, string>; body: unknown }
@@ -191,7 +193,7 @@ export async function fakeSupabase(page: Page, role: 'coach' | 'admin' | 'client
       tables.weekly_check_in_reviews = [...tables.weekly_check_in_reviews, ...marked];
       return reply(route, 200, marked.length);
     }
-    if (url.pathname === '/rest/v1/rpc/report_problem') {
+    if (isReport(url)) {
       problems.push(JSON.parse(request.postData() ?? '{}'));
       if (faults.reportProblem === 'hang') return;
       if (faults.reportProblem === 'drop') return route.abort('failed');
@@ -231,7 +233,7 @@ export async function fakeSupabase(page: Page, role: 'coach' | 'admin' | 'client
           echoed = method === 'DELETE' ? Array.from(found) : [];
           tables[table] = method === 'DELETE' ? all.filter((row) => !found.has(row)) : all.map((row) => {
             if (!found.has(row)) return row;
-            const changed = { ...row, ...sent[0] };
+            const changed = { ...row, ...Object.fromEntries(Object.entries(sent[0]).map(([column, value]) => [column, value === 'now' && column.endsWith('_at') ? new Date(NOW.getTime() + writes.length * 1000).toISOString() : value])) };
             echoed.push(changed);
             return changed;
           });

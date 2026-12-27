@@ -10,7 +10,7 @@ When a page breaks for a coach, they see "Something went wrong" and nobody else 
 
 **What is reported,** for coaches and admins:
 - a page that can't be shown;
-- an error in a page that nothing else handled;
+- an error in a page that nothing else handled, also when the page only says "Couldn't load…" and the cause is a mistake in the code;
 - anything the database refuses, reading or saving.
 
 **What isn't:**
@@ -28,7 +28,7 @@ Riya Menon and 1 other · 4 times
 Last: today, 10:15    [Copy report] [Mark as fixed]
 ```
 
-- The same problem is one entry, with how often it happened and for whom.
+- The same problem is one entry, with how often it happened and for whom, and its technical message in small print. One browser reports the same problem at most once a minute, so the number can be too low.
 - **Alert:** every admin gets one in the bell when a problem is new, and one when it comes back after "Mark as fixed". Never one per time. It isn't pushed to phones, because that goes through another company.
 - **Copy report** gives text to paste to whoever fixes it: what, where, when, the version and the technical message. No names and no ids.
 - **Mark as fixed** can be taken back with "Open again".

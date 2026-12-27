@@ -369,6 +369,7 @@ Same shell and components. These are restyles with light layout fixes:
 - **Clients:** all clients, unassigned first.
 - **Business** and **Payouts:** tiles plus tables; amounts in ₹ with tabular figures.
 - **Templates (global)** and **Food list (verify)**.
+- **Problems** (27 December 2026): what broke for coaches and admins, as the dashboard reports it by itself. Its own design: `docs/superpowers/specs/2026-12-27-error-reports-design.md`.
 
 **Who the numbers are about (26 December 2026):** compliance and attention on the admin pages are about **current clients**, by the rule in section 7, so that an admin sees the same clients needing attention as each coach does.
 

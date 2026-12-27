@@ -28,6 +28,7 @@ const CoachClaimPage = lazyPage(() => import("@/pages/CoachClaimPage"));
 const CoachCompletedPage = lazyPage(() => import("@/pages/CoachCompletedPage"));
 const AdminDashboard = lazyPage(() => import("@/pages/AdminDashboard"));
 const AdminCoachesPage = lazyPage(() => import("@/pages/AdminCoachesPage"));
+const AdminProblemsPage = lazyPage(() => import("@/pages/AdminProblemsPage"));
 const AdminClientsPage = lazyPage(() => import("@/pages/AdminClientsPage"));
 const AdminBusinessPage = lazyPage(() => import("@/pages/AdminBusinessPage"));
 const AdminPayoutsPage = lazyPage(() => import("@/pages/AdminPayoutsPage"));
@@ -124,6 +125,13 @@ function Router() {
         <Route path="/admin/templates">
           <ProtectedRoute>
             <TemplateBuilderPage />
+          </ProtectedRoute>
+        </Route>
+        <Route path="/admin/problems">
+          <ProtectedRoute>
+            {role === 'admin' ? <AdminProblemsPage />
+              // Not to "/" for a coach: that would redirect again, and of two redirects in a row only the first happens.
+              : <Redirect replace to={role === 'coach' ? '/coach/today' : '/'} />}
           </ProtectedRoute>
         </Route>
         {/* Coach Routes */}
