@@ -1,6 +1,6 @@
 # Running plan: design
 
-Status: waiting for the owner's approval (27 December 2026). First of three new features. The meal logger and the coach profile get their own designs.
+Status: approved by the owner on 27 December 2026. First of three new features. The meal logger and the coach profile get their own designs.
 
 ## 1. Why
 
