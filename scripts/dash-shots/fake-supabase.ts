@@ -107,17 +107,18 @@ const FOOD_REFUSED = { code: '42501', details: null, hint: null, message: 'new r
 export interface FakeWrite { table: string; method: string; body: unknown }
 /** A call to Supabase auth: `path` is what follows /auth/v1/, `query` its address parameters. */
 export interface FakeAuthCall { path: string; method: string; query: Record<string, string>; body: unknown }
-/** What a test can tell the fake to get wrong: mark_weekly_reviewed refused (42501), or its connection dropped. */
-export interface FakeFaults { markReviewed?: 'refuse' | 'drop' }
+/** What a test can tell the fake to get wrong: mark_weekly_reviewed refused (42501), a report of a problem not taken, or the connection dropped. */
+export interface FakeFaults { markReviewed?: 'refuse' | 'drop'; /** missing: before migration 22; hang: it never answers. */ reportProblem?: 'missing' | 'drop' | 'hang' }
 
 /**
  * Signs in as the given role; every request is answered from the fixtures. Returns the writes the page made.
  * Published meal plans and inserted, changed or deleted rows are kept for this page only, so a later read returns them; the fixtures never change.
  * `tables` is this page's copy: a test may replace a table before it opens the page.
  */
-export async function fakeSupabase(page: Page, role: 'coach' | 'admin' | 'client'): Promise<{ writes: FakeWrite[]; external: string[]; tables: Record<string, Row[]>; faults: FakeFaults; auth: FakeAuthCall[] }> {
+export async function fakeSupabase(page: Page, role: 'coach' | 'admin' | 'client'): Promise<{ writes: FakeWrite[]; /** What the dashboard reported about itself (migration 22): the arguments of each call. */ problems: Row[]; external: string[]; tables: Record<string, Row[]>; faults: FakeFaults; auth: FakeAuthCall[] }> {
   const faults: FakeFaults = {};
   const writes: FakeWrite[] = [];
+  const problems: Row[] = [];
   const tables: Record<string, Row[]> = { ...TABLES };
   const external: string[] = [];
   const auth: FakeAuthCall[] = [];
@@ -190,6 +191,13 @@ export async function fakeSupabase(page: Page, role: 'coach' | 'admin' | 'client
       tables.weekly_check_in_reviews = [...tables.weekly_check_in_reviews, ...marked];
       return reply(route, 200, marked.length);
     }
+    if (url.pathname === '/rest/v1/rpc/report_problem') {
+      problems.push(JSON.parse(request.postData() ?? '{}'));
+      if (faults.reportProblem === 'hang') return;
+      if (faults.reportProblem === 'drop') return route.abort('failed');
+      if (faults.reportProblem === 'missing') return reply(route, 404, { code: 'PGRST202', details: null, hint: null, message: 'Could not find the function public.report_problem in the schema cache' });
+      return reply(route, 204, undefined);
+    }
     if (url.pathname.startsWith('/rest/v1/rpc/')) return reply(route, 200, []);
     if (url.pathname.startsWith('/rest/v1/')) {
       const table = url.pathname.split('/').at(-1) ?? '';
@@ -247,5 +255,5 @@ export async function fakeSupabase(page: Page, role: 'coach' | 'admin' | 'client
     return reply(route, 404, { message: 'Unknown fake Supabase path' });
   });
 
-  return { writes, external, tables, faults, auth };
+  return { writes, problems, external, tables, faults, auth };
 }

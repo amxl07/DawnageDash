@@ -2,6 +2,7 @@ import { Component, useEffect, useState, useSyncExternalStore, type ReactNode } 
 import { useLocation } from "wouter";
 import { Button } from "@/components/ui/button";
 import { PageCodeMissing, whenBackOnline } from "@/lib/page-code";
+import { noticeProblem } from "@/lib/problems";
 import { watchWork, workGoing } from "@/lib/work-going";
 
 /** Shows a message in place of a page that can't be shown, so everything around it stays. Opening another page takes the message away. */
@@ -17,6 +18,7 @@ class Boundary extends Component<Props, State> {
   state: State = { error: null, at: this.props.at };
   static getDerivedStateFromError(error: unknown): Partial<State> { return { error: error ?? new Error("Unknown") }; }
   static getDerivedStateFromProps({ at }: Props, state: State): Partial<State> | null { return at === state.at ? null : { at, error: null }; }
+  componentDidCatch(error: unknown): void { noticeProblem("page", error); }
   render() { return this.state.error === null ? this.props.children : <PageProblem error={this.state.error} />; }
 }
 

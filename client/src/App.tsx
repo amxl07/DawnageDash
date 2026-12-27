@@ -16,6 +16,8 @@ import { ThemeProvider } from "@/components/shell/ThemeProvider";
 import { AppShell } from "@/components/shell/AppShell";
 import { PageBoundary } from "@/components/shell/PageBoundary";
 import { lazyPage } from "@/lib/page-code";
+import { sendProblem } from "@/lib/problem-sender";
+import { sendProblems } from "@/lib/problems";
 import { clientPath, legacyRouteToTab } from "@/lib/client-routes";
 
 // Lazy-loaded pages — each loads only when navigated to
@@ -196,6 +198,14 @@ function Router() {
   );
 }
 
+/** Problems are reported for a coach or an admin. Outside the page boundary, so also when nothing inside it can be drawn. */
+function ProblemReports() {
+  const { user, loading } = useAuth();
+  const role = roleOf(user);
+  useEffect(() => { sendProblems(loading ? undefined : role === 'coach' || role === 'admin' ? sendProblem : null); }, [loading, role]);
+  return null;
+}
+
 function AppContent() {
   // IMPORTANT: All hooks must be called unconditionally at the top
   const { user, loading, passwordRecoveryPending } = useAuth();
@@ -267,6 +277,7 @@ export default function App() {
       <AuthProvider>
         <TooltipProvider>
           <ThemeProvider>
+            <ProblemReports />
             <PageBoundary><AppContent /></PageBoundary>
             <Toaster />
           </ThemeProvider>

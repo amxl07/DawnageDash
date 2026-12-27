@@ -1,6 +1,7 @@
 import { lazy, type ComponentType } from "react";
 import { messageWaiting } from "@/hooks/use-toast";
 import { onThisPage } from "@/lib/leave-guard";
+import { noticeProblem } from "@/lib/problems";
 import { queryClient } from "@/lib/queryClient";
 import { withinTime } from "@/lib/time-limit";
 import { workGoing } from "@/lib/work-going";
@@ -47,6 +48,7 @@ export function lazyPage<P>(load: () => Promise<{ default: ComponentType<P> }>) 
     const stillHere = onThisPage();
     try { return await load(); } catch (error) {
       console.error(error);
+      noticeProblem("page", error);   // code that came and doesn't run; not a file that a release or the connection took away
       const site = await askSite();
       if (site !== "fine" || !stillHere() || somethingToLose() || !firstReload()) throw new PageCodeMissing(site);
       window.location.reload();
