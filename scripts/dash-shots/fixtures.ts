@@ -131,6 +131,13 @@ export const NOT_CURRENT: Row[] = [
   { id: 'never-began', role: 'client', coach_id: COACH_ID, full_name: 'Leela Varma', email: 'leela.varma@example.invalid', phone_number: null, avatar_url: null, created_at: stamp(100), package_type: 'beginner', package_start_date: null, package_duration: null, profile_data: {}, active_workout_plan: null, active_meal_plan: null },
 ];
 
+/** On Riya's list with a package that ended 60 days ago, for a test to add: no check-ins and no workouts, only a run 3 days ago. */
+export const RUNNER: Row = { ...FINISHED[0], id: 'runner', coach_id: COACH_ID, full_name: 'Nitin Sawant', email: 'nitin.sawant@example.invalid', package_start_date: '2026-07-20' };
+export const RUNNER_LOG: Row = {
+  id: 'runner-log', user_id: 'runner', plan_id: 'runner-plan', run_id: 'runner-run', week_number: 1, planned: { id: 'runner-run', day: 3, type: 'Easy', minutes: 30, km: null, intensity: null, effort: 4, note: null },
+  date: daysAgo(3), distance_km: 4.5, duration_seconds: 1830, average_heart_rate: null, effort: 4, pain: 'none', pain_where: null, notes: null, created_at: stamp(3), updated_at: stamp(3),
+};
+
 // ---------------------------------------------------------------------------------------------------------
 // Per-client history
 // ---------------------------------------------------------------------------------------------------------
@@ -411,6 +418,9 @@ export const TABLES: Record<string, Row[]> = {
   food_items: FOOD_ITEMS,
   workout_plans: workoutPlans,
   workout_logs: workoutLogs,
+  running_plans: [],
+  run_logs: [],
+  run_replies: [],
   workout_templates: COACH_WORKOUT_TEMPLATES,
   onboarding_questionnaire: onboardingQuestionnaire,
   client_payments: clientPayments,

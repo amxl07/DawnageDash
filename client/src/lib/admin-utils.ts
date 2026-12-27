@@ -1,7 +1,8 @@
 /** What the admin's pages read. What they work out from it is in admin-coaches, admin-clients and admin-overview. */
-import { format, startOfDay, subDays } from "date-fns";
-import { CURRENT_DAYS, LOADED_DAYS } from "@/lib/coach-roster";
+import { startOfDay, subDays } from "date-fns";
+import { LOADED_DAYS } from "@/lib/coach-roster";
 import { readAll } from "@/lib/read-all";
+import { readRecentTraining } from "@/lib/recent-training";
 import { supabase } from "@/lib/supabase";
 
 // Fetch all coaches
@@ -68,17 +69,9 @@ export async function fetchRecentWeeklyForClients(clientIds: string[]) {
     .range(from, to)) as any[];
 }
 
-// The workouts that say who is a current client
+// The workouts and runs that say who is a current client
 export async function fetchRecentWorkoutsForClients(clientIds: string[]) {
-  if (clientIds.length === 0) return [];
-  const since = format(subDays(new Date(), CURRENT_DAYS), "yyyy-MM-dd");
-  return await readAll((from, to) => supabase
-    .from("workout_logs")
-    .select("id, user_id, date")
-    .in("user_id", clientIds)
-    .gte("date", since)
-    .order("id")
-    .range(from, to)) as any[];
+  return await readRecentTraining(clientIds) as any[];
 }
 
 // Fetch body measurements for a set of client IDs
