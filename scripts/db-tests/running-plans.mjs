@@ -79,9 +79,12 @@ async function as(user, work, { keep = true } = {}) {
     return out;
   } catch (error) { await q('rollback'); throw error; }
 }
-/** Publishes a plan as the dashboard does, and gives its row. */
-const publish = (user, weeks, { by = coach, from = monday } = {}) =>
-  as(by, async () => (await rows('select * from public.start_running_plan($1, $2, $3)', [user, from, JSON.stringify(weeks)]))[0]);
+const activePlan = async (user) => (await rows(`select id from public.running_plans where user_id = $1 and status = 'active'`, [user]))[0]?.id ?? null;
+/** Publishes a plan as the dashboard does, and gives its row. `replaces`: the plan the coach sees as the active one. */
+const publish = async (user, weeks, { by = coach, from = monday, replaces } = {}) => {
+  const seen = replaces === undefined ? await activePlan(user) : replaces;
+  return as(by, async () => (await rows('select * from public.start_running_plan($1, $2, $3, $4)', [user, from, JSON.stringify(weeks), seen]))[0]);
+};
 /** Changes a plan as the dashboard does: only the revision it was read at. Gives how many rows changed. */
 const change = (plan, weeks, { by = coach, revision = plan.revision } = {}) =>
   as(by, async () => (await q('update public.running_plans set weeks = $1 where id = $2 and revision = $3', [JSON.stringify(weeks), plan.id, revision])).rowCount);
@@ -124,7 +127,7 @@ await test('the shape', async () => {
     'a week note of 501': [{ note: 'x'.repeat(501), runs: [run(2)] }], 'a week without its note': [{ runs: [run(2)] }], 'a week without runs': [week(run(2)), { note: null }],
     'runs as an object': [{ note: null, runs: { 0: run(2) } }], 'a week as text': ['week'], 'a run as text': [week('run')], 'eight runs': [week(...[1, 2, 3, 4, 5, 6, 7, 7].map((d) => run(d)))],
     'a run without an id': [week(noId)], 'an id that is no uuid': one({ id: 'run-1' }), 'an id in capitals': one({ id: randomUUID().toUpperCase() }), 'a run without its note': [week(noNote)],
-    'weeks as an object': { 0: week(run(2)) }, 'weeks as text': 'weeks', 'weeks as null': null, 'a huge number': one({ day: 1e300 }),
+    'something far too long': one({ more: 'x'.repeat(6000) }), 'weeks as an object': { 0: week(run(2)) }, 'weeks as text': 'weeks', 'weeks as null': null, 'a huge number': one({ day: 1e300 }),
   };
   for (const [what, weeks] of Object.entries(bad)) {
     const [{ ok }] = await rows('select public.running_weeks_ok($1::jsonb) as ok', [JSON.stringify(weeks)]);
@@ -142,6 +145,7 @@ await test('the shape', async () => {
 await test('first_monday must be a Monday', async () => {
   const user = await client();
   for (const offset of [1, 6]) await refused(publish(user, weeksOf(1), { from: day(offset, monday) }), '23514', day(offset, monday));
+  await refused(publish(user, weeksOf(1), { from: 'infinity' }), '23514', 'no day at all');
   assert.equal((await publish(user, weeksOf(1), { from: day(7, monday) })).first_monday, day(7, monday));
 });
 
@@ -156,6 +160,44 @@ await test('a new plan ends the old one, or nothing happens', async () => {
   await refused(publish(user, weeksOf(2), { from: day(1, monday) }), '23514', 'a plan from a Tuesday');
   assert.deepEqual(await states(), after, 'the plan before it is still there, unchanged');
   await refused(as(coach, () => q('insert into public.running_plans (user_id, first_monday, weeks) values ($1, $2, $3)', [user, monday, JSON.stringify(weeksOf(1))])), '23505', 'a second active plan');
+});
+
+await test('a new plan only ends the plan the coach saw', async () => {
+  const user = await client();
+  const theirs = await publish(user, weeksOf(3), { by: admin, replaces: null });
+  await refused(publish(user, weeksOf(8), { replaces: null }), '55000', 'a coach who saw no plan');
+  await refused(publish(user, weeksOf(8), { replaces: randomUUID() }), '55000', 'a coach who saw another plan');
+  assert.deepEqual([await activePlan(user), (await planOf(theirs.id)).revision], [theirs.id, 1], 'it is still there, unchanged');
+  // The answer got lost, and the same plan is sent again.
+  const mine = weeksOf(8);
+  const made = await publish(user, mine, { replaces: theirs.id });
+  await refused(publish(user, mine, { replaces: theirs.id }), '55000', 'the same plan again');
+  assert.equal(await activePlan(user), made.id);
+  assert.equal((await rows('select count(*)::int as n from public.running_plans where user_id = $1', [user]))[0].n, 2);
+  // Ended meanwhile: nothing is overwritten, so nothing is in the way.
+  await as(admin, () => q(`update public.running_plans set status = 'ended' where id = $1`, [made.id]));
+  assert.ok((await publish(user, weeksOf(1), { replaces: made.id })).id);
+});
+
+await test('two people publish at the same moment', async () => {
+  const second = new pg.Client({ connectionString: url });
+  await second.connect();
+  try {
+    for (const had of [false, true]) {
+      const user = await client();
+      const replaces = had ? (await publish(user, weeksOf(1))).id : null;
+      const claims = JSON.stringify({ sub: admin, role: 'authenticated' });
+      await second.query('begin');
+      await second.query('set local role authenticated');
+      await second.query(`select set_config('request.jwt.claims', $1, true)`, [claims]);
+      const { rows: [theirs] } = await second.query('select * from public.start_running_plan($1, $2, $3, $4)', [user, monday, JSON.stringify(weeksOf(2)), replaces]);
+      const mine = refused(publish(user, weeksOf(3), { replaces }), '55000', 'the second of the two');   // waits for the first
+      await new Promise((resolve) => { setTimeout(resolve, 200); });
+      await second.query('commit');
+      await mine;
+      assert.equal(await activePlan(user), theirs.id);
+    }
+  } finally { await second.end(); }
 });
 
 await test('a logged run can\'t be changed', async () => {
@@ -236,11 +278,14 @@ await test('limits', async () => {
   const user = await client();
   const plan = await publish(user, weeksOf(1));
   const [planned, second] = plan.weeks[0].runs;
-  const bad = { distance_km: [0.05, 101], duration_seconds: [59, 36001], average_heart_rate: [39, 231], effort: [0, 11], pain: ['bad'], pain_where: ['x'.repeat(201)], notes: ['x'.repeat(2001)], week_number: [0, 25], planned: [['a list']] };
+  const bad = { distance_km: [0.05, 101], duration_seconds: [59, 36001], average_heart_rate: [39, 231], effort: [0, 11], pain: ['bad'], pain_where: ['x'.repeat(201)], notes: ['x'.repeat(2001)], week_number: [0, 25], date: ['infinity', '-infinity'],
+    // What was planned is a run as a plan has it, and the one that is logged: both apps read its day, and nobody can mend it later.
+    planned: [['a list'], {}, { ...planned, day: 8 }, { ...planned, day: undefined }, { ...planned, minutes: null }, { ...planned, id: second.id }, { ...planned, id: undefined }, { ...planned, more: 'x'.repeat(6000) }] };
   for (const [column, values] of Object.entries(bad)) for (const value of values) await refused(logRun(plan, planned, { [column]: value }), '23514', `${column} ${String(value).slice(0, 10)}`);
   await logRun(plan, planned, { distance_km: 0.1, duration_seconds: 60, average_heart_rate: 40, effort: 1, pain: 'severe', pain_where: 'x'.repeat(200), notes: 'x'.repeat(2000) });
   const last = await logRun(plan, second, { distance_km: 100, duration_seconds: 36000, average_heart_rate: null, effort: 10, notes: null });
   await refused(as(user, () => q('update public.run_logs set distance_km = 0 where id = $1', [last])), '23514', 'a correction');
+  await refused(as(user, () => q(`update public.run_logs set date = 'infinity' where id = $1`, [last])), '23514', 'a correction of the day');
   for (const body of ['   ', '', 'x'.repeat(2001)]) await refused(reply(last, user, body), '23514', 'a reply');
 });
 
@@ -299,7 +344,7 @@ await test('who may do what', async () => {
     on conflict (run_log_id) do update set client_id = excluded.client_id, coach_id = excluded.coach_id, body = excluded.body`, [log, me, coach]), true, 'saving a reply again');
   // Publishing: their coach and an admin. Everyone else is refused, not only left without an effect.
   for (const [person, user] of Object.entries(people)) {
-    const start = () => as(user, () => q('select * from public.start_running_plan($1, $2, $3)', [me, monday, JSON.stringify(weeksOf(1))]), { keep: false });
+    const start = () => as(user, () => q('select * from public.start_running_plan($1, $2, $3, $4)', [me, monday, JSON.stringify(weeksOf(1)), plan.id]), { keep: false });
     if (['their coach', 'admin'].includes(person)) assert.equal((await start()).rowCount, 1, person); else await refused(start(), '42501', `${person} publishes`);
   }
   await refused(publish(null, weeksOf(1)), '42501', 'a plan for nobody');
@@ -427,7 +472,7 @@ await test('nobody can call the trigger functions', async () => {
   for (const name of functions.filter((f) => !/notify_client_plan_updated|start_program/.test(f))) for (const role of ['authenticated', 'anon']) {
     assert.equal((await rows('select has_function_privilege($1, $2, $3) as may', [role, name, 'execute']))[0].may, false, `${role} ${name}`);
   }
-  for (const name of ['public.start_running_plan(uuid, date, jsonb)']) {
+  for (const name of ['public.start_running_plan(uuid, date, jsonb, uuid)']) {
     assert.deepEqual((await rows(`select has_function_privilege('authenticated', $1, 'execute') as signed_in, has_function_privilege('anon', $1, 'execute') as anon`, [name]))[0], { signed_in: true, anon: false });
   }
 });

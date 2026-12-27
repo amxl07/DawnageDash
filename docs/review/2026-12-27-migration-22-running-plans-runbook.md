@@ -116,8 +116,8 @@ Expected: these seven rows, each with **true** and **true**.
 <!-- run: the-rest -->
 ```sql
 select exists (select 1 from pg_publication_tables where pubname = 'supabase_realtime' and schemaname = 'public' and tablename = 'run_logs') as published,
-       has_function_privilege('authenticated', 'public.start_running_plan(uuid, date, jsonb)', 'execute') as signed_in_can_publish,
-       not has_function_privilege('anon', 'public.start_running_plan(uuid, date, jsonb)', 'execute')
+       has_function_privilege('authenticated', 'public.start_running_plan(uuid, date, jsonb, uuid)', 'execute') as signed_in_can_publish,
+       not has_function_privilege('anon', 'public.start_running_plan(uuid, date, jsonb, uuid)', 'execute')
          and not has_table_privilege('anon', 'public.running_plans', 'select, insert, update, delete')
          and not has_table_privilege('anon', 'public.run_logs', 'select, insert, update, delete')
          and not has_table_privilege('anon', 'public.run_replies', 'select, insert, update, delete') as closed_to_strangers;
@@ -136,7 +136,8 @@ If every result is as shown, the pull request can be merged. Change the status a
    <!-- run: is-off -->
    ```sql
    select to_regclass('public.running_plans') is null and to_regclass('public.run_logs') is null and to_regclass('public.run_replies') is null
-      and to_regprocedure('public.start_running_plan(uuid, date, jsonb)') is null and to_regprocedure('public.running_weeks_ok(jsonb)') is null as removed;
+      and to_regprocedure('public.start_running_plan(uuid, date, jsonb, uuid)') is null and to_regprocedure('public.running_weeks_ok(jsonb)') is null
+      and to_regprocedure('public.running_run_ok(jsonb)') is null as removed;
    ```
 
    Expected: **true**.

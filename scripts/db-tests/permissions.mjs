@@ -84,7 +84,7 @@ function runningChecks() {
     const plans = who === 'C1' || who === 'ADM';
     upd(who, 'running_plans', 'rpA', `status = 'ended'`, plans); del(who, 'running_plans', 'rpA', false);
     T(who, `${who} inserts a running plan for A`, `insert into public.running_plans (user_id, first_monday, weeks, status) values ($1, '2001-01-01', $2, 'ended')`, [id.A, RUN_WEEKS], plans);
-    T(who, `${who} publishes a running plan for A`, `select * from public.start_running_plan($1, '2001-01-01', $2)`, [id.A, RUN_WEEKS], plans);
+    T(who, `${who} publishes a running plan for A`, `select * from public.start_running_plan($1, '2001-01-01', $2, $3)`, [id.A, RUN_WEEKS, row.rpA], plans);
     // A logged run: the client.
     upd(who, 'run_logs', 'rlA', `notes = 'x'`, who === 'A'); del(who, 'run_logs', 'rlA', false);
     T(who, `${who} logs a run for A`, RUN_LOG, [randomUUID(), id.A, row.rpA, plannedRuns[2].id, JSON.stringify(plannedRuns[2])], who === 'A');

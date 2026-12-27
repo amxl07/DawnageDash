@@ -5,13 +5,15 @@
 -- run and the coach's reply are in Dawnage.
 --
 -- What it does. It only adds: no table, column or row that is there now changes.
---   1. running_weeks_ok(weeks): whether a list of weeks has the shape both apps rely on. running_plans refuses any other list.
+--   1. running_run_ok(run) and running_weeks_ok(weeks): whether a planned run and a list of weeks have the shape both apps rely on. The
+--      tables refuse anything else.
 --   2. running_plans: one row per plan, its weeks as one JSON list, so that a lost connection can't leave half a plan. A client has at
 --      most one active plan. Their coach and admins write it, and nobody deletes one.
 --   3. run_logs: one row per logged run, written by the client. Its id is made on the phone, so sending it twice can't make two. It
 --      keeps a copy of what was planned, which nobody can change afterwards, and a run can also be logged after it left the plan.
 --   4. run_replies: the coach's words under a run, apart from the log, so that a client can't change a reply and a coach can't change a log.
---   5. start_running_plan(client, first Monday, weeks): ends the active plan and adds the new one, both or neither, as the caller.
+--   5. start_running_plan(client, first Monday, weeks, the plan it replaces): ends the active plan and adds the new one, both or neither,
+--      as the caller, and only if the active plan is the one the caller saw.
 --   6. Rules for changing a plan: a run that has a log can't be changed, moved or removed (error 55000), and neither can an ended plan.
 --      `revision` goes up with every change, so the dashboard can refuse to overwrite somebody else's.
 --   7. Alerts: the coach hears of each logged run and of pain, the client of a new plan and of a reply. A first run starts the program,
@@ -27,9 +29,43 @@
 
 set local lock_timeout = '5s';
 
--- 1. The shape of the weeks. False, never an error, for anything else: a step that casts comes after the one that says it can.
---    Every field is there, also when it is null; of minutes and km one has a value. Ids are written as Postgres writes them, in small
---    letters, so both apps can compare them as text.
+-- 1. The shape of a run and of the weeks. False, never an error, for anything else: a step that casts comes after the one that says it
+--    can. Every field is there, also when it is null; of minutes and km one has a value. Ids are written as Postgres writes them, in
+--    small letters, so both apps can compare them as text.
+create or replace function public.running_run_ok(run jsonb)
+returns boolean
+language plpgsql
+immutable
+set search_path = ''
+as $function$
+declare
+  n numeric;
+begin
+  if run is null or jsonb_typeof(run) <> 'object' then return false; end if;
+  -- The longest run there can be is shorter. This is about fields nobody knows.
+  if char_length(run::text) > 5000 then return false; end if;
+  if jsonb_typeof(run->'id') is distinct from 'string' or run->>'id' !~ '^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$' then return false; end if;
+  -- day: 1 is Monday
+  if jsonb_typeof(run->'day') is distinct from 'number' then return false; end if;
+  n := (run->>'day')::numeric;
+  if n not between 1 and 7 or n <> trunc(n) then return false; end if;
+  if jsonb_typeof(run->'type') is distinct from 'string' or run->>'type' !~ '\S' or char_length(run->>'type') > 40 then return false; end if;
+  -- how much: minutes or km, not both
+  if coalesce(jsonb_typeof(run->'minutes'), 'null') not in ('null', 'number') or coalesce(jsonb_typeof(run->'km'), 'null') not in ('null', 'number') then return false; end if;
+  if (run->>'minutes' is null) = (run->>'km' is null) then return false; end if;
+  n := (run->>'minutes')::numeric;
+  if n not between 1 and 600 or n <> trunc(n) then return false; end if;
+  if (run->>'km')::numeric not between 0.1 and 100 then return false; end if;
+  if coalesce(jsonb_typeof(run->'effort'), 'missing') not in ('null', 'number') then return false; end if;
+  n := (run->>'effort')::numeric;
+  if n not between 1 and 10 or n <> trunc(n) then return false; end if;
+  if coalesce(jsonb_typeof(run->'intensity'), 'missing') not in ('null', 'string') or char_length(run->>'intensity') > 100 then return false; end if;
+  if coalesce(jsonb_typeof(run->'note'), 'missing') not in ('null', 'string') or char_length(run->>'note') > 500 then return false; end if;
+  return true;
+end;
+$function$;
+comment on function public.running_run_ok(jsonb) is 'Whether a planned run has the shape both apps rely on, in a plan and in the copy that a logged run keeps.';
+
 create or replace function public.running_weeks_ok(weeks jsonb)
 returns boolean
 language plpgsql
@@ -39,7 +75,6 @@ as $function$
 declare
   week jsonb;
   run jsonb;
-  n numeric;
   ids text[] := '{}';
   days numeric[];
 begin
@@ -52,28 +87,11 @@ begin
     if jsonb_array_length(week->'runs') > 7 then return false; end if;
     days := '{}';
     for run in select value from jsonb_array_elements(week->'runs') loop
-      if jsonb_typeof(run) <> 'object' then return false; end if;
-      -- id: once in the whole plan
-      if jsonb_typeof(run->'id') is distinct from 'string' or run->>'id' !~ '^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$' then return false; end if;
-      if run->>'id' = any (ids) then return false; end if;
+      if not public.running_run_ok(run) then return false; end if;
+      -- an id once in the whole plan, a day once in its week
+      if run->>'id' = any (ids) or (run->>'day')::numeric = any (days) then return false; end if;
       ids := ids || (run->>'id');
-      -- day: 1 is Monday, once in its week
-      if jsonb_typeof(run->'day') is distinct from 'number' then return false; end if;
-      n := (run->>'day')::numeric;
-      if n not between 1 and 7 or n <> trunc(n) or n = any (days) then return false; end if;
-      days := days || n;
-      if jsonb_typeof(run->'type') is distinct from 'string' or run->>'type' !~ '\S' or char_length(run->>'type') > 40 then return false; end if;
-      -- how much: minutes or km, not both
-      if coalesce(jsonb_typeof(run->'minutes'), 'null') not in ('null', 'number') or coalesce(jsonb_typeof(run->'km'), 'null') not in ('null', 'number') then return false; end if;
-      if (run->>'minutes' is null) = (run->>'km' is null) then return false; end if;
-      n := (run->>'minutes')::numeric;
-      if n not between 1 and 600 or n <> trunc(n) then return false; end if;
-      if (run->>'km')::numeric not between 0.1 and 100 then return false; end if;
-      if coalesce(jsonb_typeof(run->'effort'), 'missing') not in ('null', 'number') then return false; end if;
-      n := (run->>'effort')::numeric;
-      if n not between 1 and 10 or n <> trunc(n) then return false; end if;
-      if coalesce(jsonb_typeof(run->'intensity'), 'missing') not in ('null', 'string') or char_length(run->>'intensity') > 100 then return false; end if;
-      if coalesce(jsonb_typeof(run->'note'), 'missing') not in ('null', 'string') or char_length(run->>'note') > 500 then return false; end if;
+      days := days || (run->>'day')::numeric;
     end loop;
   end loop;
   return cardinality(ids) > 0;
@@ -81,16 +99,16 @@ end;
 $function$;
 comment on function public.running_weeks_ok(jsonb) is
   'Whether a running plan''s weeks have the shape both apps rely on. The same rules in words: planProblems in shared/running-plan.ts.';
--- Those who write a plan need it: the check on running_plans runs as them.
-revoke execute on function public.running_weeks_ok(jsonb) from public, anon;
-grant execute on function public.running_weeks_ok(jsonb) to authenticated;
+-- Those who write a plan or log a run need them: the checks on the tables run as them.
+revoke execute on function public.running_run_ok(jsonb), public.running_weeks_ok(jsonb) from public, anon;
+grant execute on function public.running_run_ok(jsonb), public.running_weeks_ok(jsonb) to authenticated;
 
 -- 2. The plans.
 create table if not exists public.running_plans (
   id uuid primary key default gen_random_uuid(),
   user_id uuid not null references public.users (id) on delete cascade,
   created_by uuid default auth.uid() references public.users (id) on delete set null,
-  first_monday date not null check (extract(isodow from first_monday) = 1),
+  first_monday date not null check (isfinite(first_monday) and extract(isodow from first_monday) = 1),
   weeks jsonb not null check (public.running_weeks_ok(weeks)),
   status text not null default 'active' check (status in ('active', 'ended')),
   ended_on date,
@@ -112,8 +130,9 @@ create table if not exists public.run_logs (
   plan_id uuid not null references public.running_plans (id) on delete cascade,
   run_id uuid not null,                      -- the planned run's id inside weeks
   week_number smallint not null check (week_number between 1 and 24),
-  planned jsonb not null check (jsonb_typeof(planned) = 'object'),   -- the run as the client saw it
-  date date not null,
+  -- the run as the client saw it: whole, because nobody can mend it afterwards
+  planned jsonb not null check (public.running_run_ok(planned) and planned->>'id' = run_id::text),
+  date date not null check (isfinite(date)),
   distance_km numeric(5,2) not null check (distance_km between 0.1 and 100),
   duration_seconds integer not null check (duration_seconds between 60 and 36000),
   average_heart_rate smallint check (average_heart_rate between 40 and 230),
@@ -193,8 +212,10 @@ create policy "update: coach, as themselves" on public.run_replies for update to
 create policy "delete: coach" on public.run_replies for delete to authenticated
   using (public.is_coach_of(client_id));
 
--- 6. A new plan in place of the active one, both or neither. Runs as the caller: the policies above still decide.
-create or replace function public.start_running_plan(p_client uuid, p_first_monday date, p_weeks jsonb)
+-- 6. A new plan in place of the active one, both or neither. Runs as the caller: the policies above still decide. p_replaces is the
+--    active plan the caller saw, null for none: a plan somebody else made meanwhile isn't ended unseen (error 55000), and neither is
+--    the new one when it is sent again after its answer got lost.
+create or replace function public.start_running_plan(p_client uuid, p_first_monday date, p_weeks jsonb, p_replaces uuid)
 returns public.running_plans
 language plpgsql
 security invoker
@@ -202,18 +223,26 @@ set search_path = ''
 as $function$
 declare
   made public.running_plans;
+  replaced uuid;
 begin
   -- coalesce: is_admin() is null for a caller with no role or no users row, and null must mean "refused".
   if p_client is null or not coalesce(public.is_coach_of(p_client) or public.is_admin(), false) then
     raise exception 'Only this client''s coach or an admin can make their running plan' using errcode = '42501';
   end if;
-  update public.running_plans set status = 'ended' where user_id = p_client and status = 'active';
+  update public.running_plans set status = 'ended' where user_id = p_client and status = 'active' returning id into replaced;
+  if replaced is not null and replaced is distinct from p_replaces then
+    raise exception 'Another running plan is active than the one this was to replace' using errcode = '55000';
+  end if;
   insert into public.running_plans (user_id, first_monday, weeks) values (p_client, p_first_monday, p_weeks) returning * into made;
   return made;
+exception
+  -- Somebody else published at the same moment: running_plans_one_active.
+  when unique_violation then
+    raise exception 'Another running plan was just made' using errcode = '55000';
 end;
 $function$;
-revoke execute on function public.start_running_plan(uuid, date, jsonb) from public, anon;
-grant execute on function public.start_running_plan(uuid, date, jsonb) to authenticated;
+revoke execute on function public.start_running_plan(uuid, date, jsonb, uuid) from public, anon;
+grant execute on function public.start_running_plan(uuid, date, jsonb, uuid) to authenticated;
 
 -- 7. Rules for changing a plan.
 create or replace function public.running_plans_guard()

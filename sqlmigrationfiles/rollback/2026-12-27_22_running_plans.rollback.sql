@@ -54,7 +54,7 @@ begin
 end $stash$;
 
 -- 2. Remove what migration 22 added. A table takes its rules, triggers and place in the realtime publication with it.
-drop function if exists public.start_running_plan(uuid, date, jsonb);
+drop function if exists public.start_running_plan(uuid, date, jsonb, uuid);
 drop table if exists public.run_replies;
 drop table if exists public.run_logs;
 drop table if exists public.running_plans;
@@ -63,3 +63,4 @@ drop function if exists public.notify_coach_run();
 drop function if exists public.run_touch();
 drop function if exists public.running_plans_guard();
 drop function if exists public.running_weeks_ok(jsonb);
+drop function if exists public.running_run_ok(jsonb);
