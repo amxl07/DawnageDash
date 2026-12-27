@@ -1,7 +1,7 @@
 /** Making, changing and ending a running plan: the first step, the weeks, what is missing, copying, who else changed it, and leaving. */
 import { expect, test, type Page } from '@playwright/test';
 import { FAKE_SUPABASE } from './fake-supabase';
-import { ASHA_ID, PRIYA_ID, RUNNING_PLAN, RUN_ID, RUN_LOGS, stamp, type Row } from './fixtures';
+import { ASHA_ID, PRIYA_ID, RUNNING_PLAN, RUN_ID, RUN_LOGS, runAlert, type Row } from './fixtures';
 import { coachPage } from './meal-page';
 
 const coach = coachPage();
@@ -13,6 +13,7 @@ const week = (page: Page, n: number) => button(page, new RegExp(`^Week ${n} ·`)
 const run = (page: Page, n: number, day: string) => page.getByRole('region', { name: new RegExp(`^Week ${n} ·`) }).getByRole('group', { name: `${day}'s run` });
 const written = () => coach.writes.map((w) => `${w.method} ${w.table}`);
 type Weeks = { note: string | null; runs: Row[] }[];
+const planOfClient = (id: string) => coach.tables.running_plans.filter((p) => p.user_id === id);
 const planOf = () => coach.tables.running_plans.find((p) => p.status === 'active') as Row & { weeks: Weeks };
 
 const fill = async (page: Page, n: number, day: string, type: string, amount: string, unit?: 'min' | 'km') => {
@@ -68,8 +69,8 @@ test('an 8-week plan in two minutes', async ({ page }) => {
   await expect(view(page)).toContainText('Hill repeats');
   await expect(view(page).getByRole('heading', { name: 'Running plan' })).toBeFocused();
   expect(written()).toEqual(['POST rpc/start_running_plan']);
-  const sent = coach.writes[0].body as { p_client: string; p_first_monday: string; p_weeks: Weeks };
-  expect([sent.p_client, sent.p_first_monday, sent.p_weeks.length]).toEqual([PRIYA_ID, '2026-12-21', 8]);
+  const sent = coach.writes[0].body as { p_client: string; p_first_monday: string; p_weeks: Weeks; p_replaces: string | null };
+  expect([sent.p_client, sent.p_first_monday, sent.p_weeks.length, sent.p_replaces]).toEqual([PRIYA_ID, '2026-12-21', 8, null]);
   const runs = sent.p_weeks.flatMap((w) => w.runs);
   expect(runs).toHaveLength(16);
   expect(new Set(runs.map((r) => r.id)).size).toBe(16);
@@ -272,6 +273,8 @@ test('a run logged meanwhile: the save is refused, what was typed stays, and the
   await expect(said).toBeVisible();
   await expect(run(page, 2, 'Sunday').getByLabel('Length')).toHaveValue('6.5');
   expect(planOf()).toEqual(RUNNING_PLAN);
+  // The logs arrive after the plan: the editor waits for both.
+  await page.route(`${FAKE_SUPABASE}/rest/v1/run_logs?**`, async (route) => { await new Promise((resolve) => { setTimeout(resolve, 400); }); await route.fallback(); });
   await said.getByRole('button', { name: 'Load the newest plan' }).click();
   await expect(page.getByRole('region', { name: /^Week 2 ·/ })).toContainText('Sunday · Long');
   await expect(run(page, 2, 'Sunday')).toHaveCount(0);
@@ -317,13 +320,68 @@ test('a new plan in place of the current one says so before', async ({ page }) =
   const earlier = page.getByRole('region', { name: 'Earlier plans' });
   await expect(earlier).toContainText('Ended 19 Dec');
   expect(coach.tables.running_plans.map((p) => p.status)).toEqual(['ended', 'active']);
+  expect(coach.writes[0].body).toMatchObject({ p_replaces: RUNNING_PLAN.id });
   expect(coach.tables.run_logs).toEqual(RUN_LOGS);
+});
+
+test('the answer to a new plan gets lost: publishing again finds it and makes no second one', async ({ page }) => {
+  coach.allow('rpc/start_running_plan');
+  coach.faults.loseAnswer = 'start_running_plan';
+  await setUp(page, ['Tuesday'], '1');
+  await fill(page, 1, 'Tuesday', 'Easy', '20');
+  await button(page, 'Publish').click();
+  await expect(page.getByRole('alert')).toContainText('Everything you typed is still here.');
+  expect(planOfClient(PRIYA_ID)).toHaveLength(1);   // it was saved
+  await button(page, 'Publish').click();
+  await expect(view(page)).toContainText('Starts Mon 21 Dec');
+  await expect(page.getByRole('region', { name: 'Earlier plans' })).toHaveCount(0);
+  expect(planOfClient(PRIYA_ID)).toHaveLength(1);
+});
+
+test('the answer to a change gets lost: publishing again finds it and blames nobody', async ({ page }) => {
+  coach.allow('running_plans');
+  coach.faults.loseAnswer = 'running_plans';
+  await change(page);
+  await run(page, 2, 'Sunday').getByLabel('Length').fill('6.5');
+  await button(page, 'Publish').click();
+  await expect(page.getByRole('alert')).toContainText('Everything you typed is still here.');
+  await button(page, 'Publish').click();
+  await expect(view(page)).toContainText('6.5 km');
+  await expect(page.getByText('The plan changed while you were editing')).toHaveCount(0);
+  expect(planOf().revision).toBe(2);
+});
+
+test('somebody else made a plan meanwhile: it isn’t ended unseen', async ({ page }) => {
+  coach.allow('rpc/start_running_plan');
+  await setUp(page, ['Tuesday'], '1');
+  await fill(page, 1, 'Tuesday', 'Easy', '20');
+  const theirs = { ...RUNNING_PLAN, id: '00000000-0000-4000-8000-000000000999', user_id: PRIYA_ID };
+  coach.tables.running_plans = [...coach.tables.running_plans, theirs];
+  await button(page, 'Publish').click();
+  const said = page.getByRole('alert').filter({ hasText: 'The plan changed while you were editing' });
+  await expect(said).toBeVisible();
+  expect(planOfClient(PRIYA_ID)).toEqual([theirs]);
+  await expect(run(page, 1, 'Tuesday').getByLabel('Length')).toHaveValue('20');
+  await said.getByRole('button', { name: 'Load the newest plan' }).click();
+  await expect(page.getByRole('heading', { name: 'Change running plan' })).toBeFocused();
+  await expect(button(page, /^Week \d ·/)).toHaveCount(8);
+});
+
+test('an alert opens its run also when the editor is open and nothing was changed', async ({ page }) => {
+  coach.allow('notifications');
+  coach.tables.notifications = [runAlert(RUN_LOGS[0])];
+  await change(page);
+  await page.getByTestId('button-notifications').click();
+  await page.getByRole('button', { name: /^Asha Rao logged a run/ }).click();
+  await expect(page.getByRole('article', { name: 'Tue 8 Dec · Zone 2' }).getByRole('heading')).toBeFocused();
+  // The address still names that run, and the editor can be opened again.
+  await button(page, 'Change plan').click();
+  await expect(page.getByRole('heading', { name: 'Change running plan' })).toBeFocused();
 });
 
 test('leaving asks first: by the menu, by a tab, by the switch, by an alert, and with Cancel', async ({ page }) => {
   coach.allow('notifications');
-  coach.tables.notifications = [{ id: 'n1', user_id: 'x', kind: 'run_logged', title: 'Asha logged a run', body: '', created_at: stamp(0), read_at: null,
-    data: { client_id: ASHA_ID, run_id: RUN_LOGS[0].id, url: `${running(ASHA_ID)}&run=${RUN_LOGS[0].id}` } }];
+  coach.tables.notifications = [runAlert(RUN_LOGS[0])];
   await change(page);
   const question = page.getByRole('alertdialog', { name: 'Leave without publishing?' });
   const length = run(page, 2, 'Sunday').getByLabel('Length');
@@ -332,7 +390,7 @@ test('leaving asks first: by the menu, by a tab, by the switch, by an alert, and
   await length.fill('6.5');
   expect(await closing()).toBe(true);
 
-  const alert = async () => { await page.getByTestId('button-notifications').click(); await page.getByRole('button', { name: /^Asha logged a run/ }).click(); };
+  const alert = async () => { await page.getByTestId('button-notifications').click(); await page.getByRole('button', { name: /^Asha Rao logged a run/ }).click(); };
   for (const go of [
     () => page.getByRole('link', { name: 'Clients', exact: true }).first().click(),
     () => page.getByRole('tab', { name: 'Check-ins', exact: true }).click(),

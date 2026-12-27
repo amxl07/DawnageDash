@@ -291,6 +291,11 @@ export const RUN_LOGS: Row[] = [
   runLog(1, 1, { date: isoDate(10), distance_km: 3.5, duration_seconds: 1510, effort: 4, created_at: stamp(10, '07:10:00'), updated_at: stamp(10, '07:10:00') }),
   runLog(2, 2, { date: isoDate(4), distance_km: 4, duration_seconds: 1620, effort: 5, average_heart_rate: 148, pain: 'moderate', pain_where: 'Left shin', notes: 'Fine until the last kilometre, then the shin got sore.', created_at: stamp(4, '07:05:00'), updated_at: stamp(4, '07:05:00') }),
 ];
+/** The coach's alert about a logged run, exactly as notify_coach_run (migration 22) writes it: its address has the planned run's id. */
+export const runAlert = (log: Row): Row => ({
+  id: `alert-${log.id}`, user_id: COACH_ID, kind: 'run_logged', title: 'Asha Rao logged a run', body: '', created_at: stamp(0), read_at: null,
+  data: { client_id: log.user_id, run_log_id: log.id, url: `/clients/${log.user_id}/training?view=running&run=${log.run_id}` },
+});
 export const RUN_REPLIES: Row[] = [
   { run_log_id: RUN_LOGS[0].id, client_id: ASHA_ID, coach_id: COACH_ID, body: 'Good start. Keep this pace next week too.', created_at: stamp(9), updated_at: stamp(9) },
 ];

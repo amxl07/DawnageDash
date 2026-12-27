@@ -1,5 +1,5 @@
 /** A running plan while a coach writes it: what the fields hold, and the plan they make. Pure; relative imports only, so tsx can test it. */
-import { MAX_WEEKS, copyWeek, planProblems, runDate, type PlanProblem, type PlannedRun, type RunWeek } from '../../../shared/running-plan';
+import { MAX_WEEKS, copyWeek, planProblems, runDate, type PlanProblem, type PlannedRun, type RunWeek, type RunningPlan } from '../../../shared/running-plan';
 
 /** Everything as typed. A half-typed number is never turned into another one. */
 export interface RunDraft { id: string; day: number; type: string; amount: string; unit: 'min' | 'km'; intensity: string; effort: string; note: string }
@@ -36,6 +36,12 @@ export const weeksOf = (weeks: WeekDraft[], logged: Logged): RunWeek[] =>
 
 /** As it is saved: each week's runs in the order of their days. */
 export const byDay = (weeks: RunWeek[]): RunWeek[] => weeks.map((week) => ({ ...week, runs: [...week.runs].sort((a, b) => a.day - b.day) }));
+
+const inOrder = (weeks: RunWeek[]) => JSON.stringify(weeks.map((week) => [week.note, week.runs.map((run) =>
+  [run.id, run.day, run.type, run.minutes ?? null, run.km ?? null, run.intensity, run.effort, run.note])]));
+/** Whether the plan already says this. The database gives the fields of a run back in an order of its own. */
+export const saysTheSame = (plan: Pick<RunningPlan, 'first_monday' | 'weeks'>, firstMonday: string, weeks: RunWeek[]): boolean =>
+  plan.first_monday === firstMonday && inOrder(plan.weeks) === inOrder(weeks);
 
 /** What keeps it from being published. Of two runs on one day it is the one that isn't logged that has to move. */
 export const planProblemsOf = (weeks: WeekDraft[], logged: Logged): PlanProblem[] =>

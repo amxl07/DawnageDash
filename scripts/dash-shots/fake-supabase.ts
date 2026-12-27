@@ -123,7 +123,11 @@ export interface FakeWrite { table: string; method: string; body: unknown }
 /** A call to Supabase auth: `path` is what follows /auth/v1/, `query` its address parameters. */
 export interface FakeAuthCall { path: string; method: string; query: Record<string, string>; body: unknown }
 /** What a test can tell the fake to get wrong: mark_weekly_reviewed refused (42501), or its connection dropped. */
-export interface FakeFaults { markReviewed?: 'refuse' | 'drop' }
+export interface FakeFaults {
+  markReviewed?: 'refuse' | 'drop';
+  /** The next write to this table or function is made, but its answer never arrives. */
+  loseAnswer?: string;
+}
 
 /**
  * Signs in as the given role; every request is answered from the fixtures. Returns the writes the page made.
@@ -139,9 +143,14 @@ export async function fakeSupabase(page: Page, role: 'coach' | 'admin' | 'client
   const session = authSession(role);
   const food = foodRules(role, session.user.id);
 
-  const reply = (route: Route, status: number, body: unknown, headers: Record<string, string> = {}) => route.fulfill({
-    status, contentType: 'application/json', body: body === undefined ? '' : JSON.stringify(body), headers: { ...CORS, ...headers },
-  });
+  const reply = (route: Route, status: number, body: unknown, headers: Record<string, string> = {}) => {
+    const request = route.request();
+    if (faults.loseAnswer && status < 300 && !['GET', 'HEAD', 'OPTIONS'].includes(request.method()) && new URL(request.url()).pathname.endsWith(`/${faults.loseAnswer}`)) {
+      delete faults.loseAnswer;
+      return route.abort('failed');
+    }
+    return route.fulfill({ status, contentType: 'application/json', body: body === undefined ? '' : JSON.stringify(body), headers: { ...CORS, ...headers } });
+  };
 
   // Nothing may leave the machine: anything but the local server, the fake host and Google Fonts (Sora and Inter) is refused.
   await page.route((url) => !['127.0.0.1', 'localhost', 'preview.invalid', 'fonts.googleapis.com', 'fonts.gstatic.com'].includes(url.hostname) && url.protocol.startsWith('http'), (route) => {
@@ -206,11 +215,14 @@ export async function fakeSupabase(page: Page, role: 'coach' | 'admin' | 'client
       return reply(route, 200, marked.length);
     }
     if (url.pathname === '/rest/v1/rpc/start_running_plan') {
-      // As the function of migration 22: the client's coach or an admin; the active plan ends and the new one is added, both or neither.
+      // As the function of migration 22: the client's coach or an admin; the active plan ends and the new one is added, both or neither,
+      // and only if the active plan is the one the page saw.
       const args = JSON.parse(request.postData() ?? '{}') as Row;
       const client = tables.users.find((row) => row.id === args.p_client);
       if (role !== 'admin' && !(role === 'coach' && client?.coach_id === session.user.id)) return reply(route, 403, { code: '42501', message: 'Only this client\'s coach or an admin can make their running plan' });
       writes.push({ table: 'rpc/start_running_plan', method: 'POST', body: args });
+      const active = tables.running_plans.find((row) => row.user_id === args.p_client && row.status === 'active');
+      if (active && active.id !== args.p_replaces) return reply(route, 400, { code: '55000', details: null, hint: null, message: 'Another running plan is active than the one this was to replace' });
       const now = new Date(NOW.getTime() + writes.length * 1000).toISOString();
       const made: Row = {
         id: `00000000-0000-4000-8000-${String(700 + writes.length).padStart(12, '0')}`, user_id: args.p_client, created_by: session.user.id,

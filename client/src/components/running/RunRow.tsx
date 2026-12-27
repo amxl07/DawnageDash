@@ -58,11 +58,11 @@ export function LoggedRun({ log, date, runs, gone }: { log: RunLog; date: string
   const heading = useRef<HTMLHeadingElement>(null);
   const { focusOn, onFocused } = runs;
   useEffect(() => {
-    if (focusOn !== log.id || !heading.current) return;
+    if (focusOn !== log.run_id || !heading.current) return;
     heading.current.focus({ preventScroll: true });
     bringIntoView(heading.current.closest("article")!);
-    onFocused(log.id);
-  }, [focusOn, log.id, onFocused]);
+    onFocused(log.run_id);
+  }, [focusOn, log.run_id, onFocused]);
 
   const { planned } = log;
   const [km, seconds] = [Number(log.distance_km), Number(log.duration_seconds)];

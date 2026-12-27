@@ -19,9 +19,9 @@ export interface Runs {
   /** How many days a week their strength plan has; 0 when it doesn't say. */
   strengthTarget: number;
   mayReply: boolean;
-  /** The logged run that is to take the focus. */
+  /** The planned run, by its id, whose logged run is to take the focus: what an alert names. */
   focusOn: string | null;
-  onFocused: (logId: string) => void;
+  onFocused: (runId: string) => void;
 }
 
 /** One week: how it went, the coach's note for it, and its runs on their days. */

@@ -1,7 +1,7 @@
 /** A client's Running view: the switch, the weeks, each run beside what was planned, pain, the coach's replies, and what fails. */
 import { expect, test, type Page } from '@playwright/test';
 import { FAKE_SUPABASE } from './fake-supabase';
-import { ASHA_ID, COACH_ID, OTHER_COACH_IDS, RUNNING_PLAN, RUN_ID, RUN_LOGS, RUN_REPLIES, authSession, stamp, type Row } from './fixtures';
+import { ASHA_ID, COACH_ID, OTHER_COACH_IDS, RUNNING_PLAN, RUN_ID, RUN_LOGS, RUN_REPLIES, authSession, runAlert, type Row } from './fixtures';
 import { coachPage } from './meal-page';
 
 const coach = coachPage();
@@ -282,7 +282,7 @@ test('a run logged while the page is open shows when the coach comes back to it'
 });
 
 test('an alert opens its run: that week is open and the run has the focus', async ({ page }) => {
-  await page.goto(`${running}&run=${RUN_LOGS[0].id}`);
+  await page.goto(`${running}&run=${RUN_LOGS[0].run_id}`);
   await expect(week(page, 1)).toHaveAttribute('aria-expanded', 'true');
   await expect(week(page, 2)).toHaveAttribute('aria-expanded', 'true');   // the current week too
   await expect(run(page, FIRST).getByRole('heading')).toBeFocused();
@@ -293,7 +293,7 @@ test('an alert opens its run: that week is open and the run has the focus', asyn
   await expect(run(page, FIRST)).toBeVisible();
   await expect(week(page, 1)).toBeFocused();
   // Another alert about the same client, while the page is open.
-  await page.evaluate((to) => { window.history.pushState({}, '', to); }, `${running}&run=${RUN_LOGS[1].id}`);
+  await page.evaluate((to) => { window.history.pushState({}, '', to); }, `${running}&run=${RUN_LOGS[1].run_id}`);
   await expect(run(page, SORE).getByRole('heading')).toBeFocused();
   await expect(run(page, SORE)).toBeInViewport();
 });
@@ -312,9 +312,10 @@ test('a reply sent from another device leaves the words that are being written',
 
 test('earlier plans: closed, by their dates, and a run in one can still be answered', async ({ page }) => {
   const old = { ...RUNNING_PLAN, id: 'old', first_monday: '2026-10-05', status: 'ended', ended_on: '2026-10-14', weeks: weeks().slice(0, 4) };
+  (old.weeks[0].runs as Row[])[0].id = 'old-run';   // every plan has runs of its own
   const older = { ...RUNNING_PLAN, id: 'older', first_monday: '2025-03-03', status: 'ended', ended_on: '2025-04-20', created_at: '2025-03-01T08:00:00+05:30' };
   coach.tables.running_plans = [older, { ...old, created_at: '2026-10-01T08:00:00+05:30' }, RUNNING_PLAN];
-  coach.tables.run_logs = [...RUN_LOGS, { ...RUN_LOGS[1], id: 'old-log', plan_id: 'old', week_number: 1, run_id: RUN_ID(1, 1), date: '2026-10-06' }];
+  coach.tables.run_logs = [...RUN_LOGS, { ...RUN_LOGS[1], id: 'old-log', plan_id: 'old', week_number: 1, run_id: 'old-run', date: '2026-10-06' }];
   await page.goto(running);
   await expect(earlier(page).getByRole('button')).toHaveText([/^5 Oct – 1 Nov/, /^3 Mar – 27 Apr 2025/]);
   await expect(earlier(page).getByRole('article')).toHaveCount(0);
@@ -326,7 +327,7 @@ test('earlier plans: closed, by their dates, and a run in one can still be answe
   await expect(run(page, 'Sun 11 Oct · Long')).toContainText('Missed');
   await expect(run(page, 'Tue 6 Oct · Zone 2').getByRole('textbox', { name: 'Reply to Asha' })).toBeVisible();
 
-  await page.goto(`${running}&run=old-log`);
+  await page.goto(`${running}&run=old-run`);
   await expect(run(page, 'Tue 6 Oct · Zone 2').getByRole('heading')).toBeFocused();
 });
 
@@ -353,13 +354,12 @@ const trainingTab = (page: Page, dot: boolean) => page.getByRole('tab', { name: 
 
 test('an alert on Today leads to the run', async ({ page }) => {
   const about = RUN_LOGS[0];
-  coach.tables.notifications = [{ id: 'n1', user_id: COACH_ID, kind: 'run_logged', title: 'Asha logged a run', body: '', created_at: stamp(0), read_at: null,
-    data: { client_id: ASHA_ID, run_id: about.id, url: `${running}&run=${about.id}` } }];
+  coach.tables.notifications = [runAlert(about)];
   await page.goto('/coach/today');
-  const alert = page.getByRole('listitem').filter({ hasText: 'Asha logged a run' });
+  const alert = page.getByRole('listitem').filter({ hasText: 'Asha Rao logged a run' });
   await expect(alert.locator('svg.lucide-footprints')).toBeVisible();
   await alert.getByRole('link').click();
-  await expect(page).toHaveURL(new RegExp(`run=${about.id}$`));
+  await expect(page).toHaveURL(new RegExp(`run=${about.run_id}$`));
   await expect(run(page, FIRST).getByRole('heading')).toBeFocused();
 });
 

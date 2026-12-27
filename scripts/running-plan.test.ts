@@ -92,6 +92,17 @@ test('copyWeek keeps logged runs', () => {
   assert.deepEqual(copyWeek(weeks, 3, new Set(), newId), weeks, 'the last week has none after it');
 });
 
+test('copyWeek: a run stays the same run when a copy takes its place', () => {
+  // A client who is offline logs it by its old id: it must still be a run of the plan.
+  const weeks = [week(run(2, { minutes: 30 }), run(4)), week(run(2), run(6))];
+  const [, second] = copyWeek(weeks, 1, new Set(), newId);
+  assert.deepEqual(second.runs[0], { ...weeks[0].runs[0], id: weeks[1].runs[0].id });
+  assert.ok(![...weeks[0].runs, ...weeks[1].runs].some((r) => r.id === second.runs[1].id), 'a run on a new day has a new id');
+  // Two runs on one day, which can't be published yet, still get different ids.
+  const twice = copyWeek([week(run(2), run(2)), week(run(2))], 1, new Set(), newId)[1].runs.map((r) => r.id);
+  assert.equal(new Set(twice).size, 2);
+});
+
 test('planProblems: the rules of the database, in words', () => {
   assert.deepEqual(planProblems(plan().weeks), []);
   assert.deepEqual(planProblems([week(...[7, 1, 2, 3, 4, 5, 6].map((day) => run(day))), week()]), []);

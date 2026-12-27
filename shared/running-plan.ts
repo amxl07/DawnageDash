@@ -100,8 +100,9 @@ export function weekFacts(week: RunWeek, logs: RunLog[]): { planned: number; don
 }
 
 /**
- * Copies the runs of week `from` (from 1) to every later week, with new ids. A later week keeps its note and its logged runs, and
- * gets no copy on a weekday where a logged run stands.
+ * Copies the runs of week `from` (from 1) to every later week. A later week keeps its note and its logged runs, and gets no copy on a
+ * weekday where a logged run stands. A copy that takes the place of a run on the same weekday keeps that run's id, so that a client who
+ * logs it offline still logs a run of the plan. Every other copy has a new id.
  */
 export function copyWeek<Week extends { runs: { id: string; day: number }[] }>(weeks: Week[], from: number, loggedIds: ReadonlySet<string>, newId: () => string): Week[] {
   const source = weeks[from - 1]?.runs ?? [];
@@ -109,7 +110,11 @@ export function copyWeek<Week extends { runs: { id: string; day: number }[] }>(w
     if (i < from) return week;
     const kept = week.runs.filter((run) => loggedIds.has(run.id));
     const taken = new Set(kept.map((run) => run.day));
-    const copies = source.filter((run) => !taken.has(run.day)).map((run) => ({ ...run, id: newId() }));
+    const replaced = week.runs.filter((run) => !loggedIds.has(run.id));
+    const copies = source.filter((run) => !taken.has(run.day)).map((run) => {
+      const at = replaced.findIndex((old) => old.day === run.day);
+      return { ...run, id: at < 0 ? newId() : replaced.splice(at, 1)[0].id };   // each id once, also when two runs stand on one day
+    });
     return { ...week, runs: [...kept, ...copies].sort((a, b) => a.day - b.day) };
   });
 }

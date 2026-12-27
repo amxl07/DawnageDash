@@ -32,12 +32,12 @@ export interface PlanEditorProps {
   /** The plan to change, as it was read; null for a new one. */
   plan: RunningPlan | null;
   logs: RunLog[];
-  /** A new plan would end this one. */
-  replaces: boolean;
+  /** The active plan, which a new one would end; null when there is none. */
+  replaces: string | null;
   /** The editor is done: published, or left. `went`: the coach is on their way to something else. */
   onDone: (went: boolean) => void;
-  /** Start over from the newest plan; null when there is none any more. */
-  onNewest: (plan: RunningPlan | null) => void;
+  /** Start over from the newest plan and what is logged; null when there is no plan any more. */
+  onNewest: (plan: RunningPlan | null, logs: RunLog[]) => void;
 }
 
 /** Makes or changes a running plan. Nothing is saved before "Publish". */
@@ -50,6 +50,7 @@ export function PlanEditor({ clientId, name, today, plan, logs, replaces, onDone
     return new Map<string, PlannedRun>((plan?.weeks ?? []).flatMap((week) => week.runs).filter((run) => ids.has(run.id)).map((run) => [run.id, run]));
   });
   const [fixedMonday] = useState(() => !!plan && logs.some((log) => log.plan_id === plan.id));
+  const [replacing] = useState(plan ? null : replaces);   // only the plan the coach was told about is ended
   const [monday, setMonday] = useState(plan?.first_monday ?? startMonday(today));
   const [weeks, setWeeks] = useState<WeekDraft[] | null>(() => (plan ? draftOf(plan.weeks) : null));
   const [open, setOpen] = useState<string[]>(() => [String(plan ? Math.min(Math.max(weekNow(plan, today), 1), plan.weeks.length) : 1)]);
@@ -124,7 +125,7 @@ export function PlanEditor({ clientId, name, today, plan, logs, replaces, onDone
     setBusy("publishing");
     try {
       const plannedWeeks = byDay(weeksOf(weeks, logged));
-      await (plan ? saving.change(plan, monday, plannedWeeks) : saving.start(monday, plannedWeeks));
+      await (plan ? saving.change(plan, monday, plannedWeeks) : saving.start(monday, plannedWeeks, replacing));
       toast({ title: "Running plan published", description: RUNNING_LIVE ? `${name ?? "Your client"} sees it in the app.` : undefined });
       // Asked about leaving meanwhile: it is saved, so go there.
       if (asking.current) leave(); else onDone(false);
@@ -138,7 +139,8 @@ export function PlanEditor({ clientId, name, today, plan, logs, replaces, onDone
     setBusy("reading");
     setFailure(null);
     try {
-      onNewest((await saving.readAgain()).find((row) => row.status === "active") ?? null);
+      const newest = await saving.readAgain();
+      onNewest(newest.plan, newest.logs);
     } catch {
       setBusy(null);
       setFailure("Couldn't load the newest plan. Check your connection and try again.");
@@ -242,7 +244,7 @@ export function PlanEditor({ clientId, name, today, plan, logs, replaces, onDone
           {failure ? <p role="alert" className="rounded-md bg-danger-soft px-4 py-3 text-sm text-danger">{failure}</p> : null}
           <div className="flex flex-wrap items-center justify-between gap-3">
             <div className="min-w-0 text-sm text-muted-foreground">
-              {!plan && replaces ? <p className="font-semibold text-foreground">This ends the current plan. Logged runs stay.</p> : null}
+              {replacing ? <p className="font-semibold text-foreground">This ends the current plan. Logged runs stay.</p> : null}
               {RUNNING_LIVE ? null : <p>Clients can't see running plans yet.</p>}
             </div>
             <div className="flex flex-wrap gap-2">

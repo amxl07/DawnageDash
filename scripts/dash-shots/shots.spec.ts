@@ -319,7 +319,7 @@ export const ROUTES: Route[] = [
   },
   // Running: the plan with the current week open, a week with a reply beside it, and a client without a plan.
   { name: '82-client-running', path: `/clients/${ASHA_ID}/training?view=running`, role: 'coach', waitFor: 'Pain reported' },
-  { name: '83-client-running-reply', path: `/clients/${ASHA_ID}/training?view=running&run=${RUN_LOGS[0].id}`, role: 'coach', waitFor: 'Your reply' },
+  { name: '83-client-running-reply', path: `/clients/${ASHA_ID}/training?view=running&run=${RUN_LOGS[0].run_id}`, role: 'coach', waitFor: 'Your reply' },
   { name: '84-client-running-none', path: `/clients/${PRIYA_ID}/training?view=running`, role: 'coach', waitFor: 'No running plan yet' },
   // Making one: the first step, the weeks with what is missing, and a plan with logged runs being changed.
   {

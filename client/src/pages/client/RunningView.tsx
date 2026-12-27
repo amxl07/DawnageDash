@@ -46,8 +46,8 @@ function Plans({ clientId, name, plans, logs, replies, strengthDays, strengthTar
   const asked = new URLSearchParams(useSearch()).get("run");
   const [taken, setTaken] = useState<string | null>(null);
 
-  // The run an alert is about may be in a plan that has ended since.
-  const askedLog = logs.find((log) => log.id === asked);
+  // An alert names the planned run. It may be in a plan that has ended since.
+  const askedLog = logs.find((log) => log.run_id === asked);
   const active = plans.find((plan) => plan.status === "active");
   const earlier = plans.filter((plan) => plan !== active);
   const inEarlier = earlier.find((plan) => plan.id === askedLog?.plan_id)?.id;
@@ -55,8 +55,14 @@ function Plans({ clientId, name, plans, logs, replies, strengthDays, strengthTar
   useEffect(() => { if (inEarlier) setOpenPlans((open) => (open.includes(inEarlier) ? open : [...open, inEarlier])); }, [inEarlier]);
 
   // Making or changing a plan takes the place of the view. `round` starts the editor over from another plan.
-  const [editing, setEditor] = useState<{ plan: RunningPlan | null; round: number } | null>(null);
+  const [editing, setEditor] = useState<{ plan: RunningPlan | null; round: number; logs?: RunLog[] } | null>(null);
   const setEditing = (next: typeof editing) => { setEditor(next); onWriting(!!next); };
+  // An alert about a run was opened: the editor makes way. One with changes has asked before the address changed.
+  const askedBefore = useRef(asked);
+  useEffect(() => {
+    if (asked && asked !== askedBefore.current) setEditing(null);
+    askedBefore.current = asked;
+  }, [asked]);
   const title = useRef<HTMLHeadingElement>(null);
   const toTitle = useRef(false);
   useEffect(() => {
@@ -72,10 +78,10 @@ function Plans({ clientId, name, plans, logs, replies, strengthDays, strengthTar
         name={name}
         today={today}
         plan={editing.plan}
-        logs={logs}
-        replaces={!!active}
+        logs={editing.logs ?? logs}
+        replaces={active?.id ?? null}
         onDone={(went) => { toTitle.current = !went; setEditing(null); }}
-        onNewest={(plan) => { toTitle.current = !plan; setEditing(plan && { plan, round: editing.round + 1 }); }}
+        onNewest={(plan, newest) => { toTitle.current = !plan; setEditing(plan && { plan, logs: newest, round: editing.round + 1 }); }}
       />
     );
   }
