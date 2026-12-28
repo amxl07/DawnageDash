@@ -168,6 +168,13 @@ export function isMealPhotoPath(path: string, ownerId: string): boolean;
   - `mealPhotoPath` and `isMealPhotoPath`: each meal type; another owner, `..`, a wrong date and a wrong ending are refused.
 - [ ] **Step 3: Run** `npx tsx --test scripts/meal-log.test.ts scripts/meal-photos.test.ts`. Expected: FAIL. **Step 4: Implement. Step 5: Run again.** Expected: PASS.
 - [ ] **Step 6: Commit.** `git commit -m "feat: the rules of a logged meal, shared by both apps"`
+- [ ] **Step 7: Everyday words in the food search.** The full list is live since 28 December, and clients will search it too. Write failing tests in `scripts/food-search.test.ts` (or the file that tests `searchFoods` today) with a handful of made-up rows named like the real ones, then fix the order in `shared/nutrition/search.ts`:
+  - "omelette" finds what "omelet" finds;
+  - "fried chicken" gives chicken before "Chicken, meatless, breaded, fried";
+  - "yogurt" gives plain yogurt before "Yogurt, soy";
+  - "boiled potato" gives "no added fat" before "with added fat";
+  - "fries" gives "Potato, french fries" before "Fry sauce".
+  Every search test of today stays green. **Commit:** `git commit -m "fix: everyday words find the everyday food first"`
 
 ### Task 3: A logged meal keeps a client current
 
@@ -240,5 +247,5 @@ export function useAnswerMeal(clientId: string): { like: (logId: string, liked: 
 ## Not in this plan
 
 - The client's screens, the photo upload, the daily check-in, Home, the export: Part 2, which also sets `MEALS_LIVE`.
-- The full food list. It goes live on its own, before Part 2 is switched on.
+- Changes to the food list itself. The full list is live since 28 December.
 - A dot for unanswered meals, meals on the Overview and on Today, a chat, meals in the realtime list.

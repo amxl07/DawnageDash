@@ -24,7 +24,9 @@ With this, a client says what they ate, meal by meal, with a photo if they like.
 
 ## 3. Before it can go live: the food list
 
-**The food list isn't ready for clients.** Only a small part of it is verified, and that part has no cooked rice, no chapati and no curry. About a third of the older, hand-typed foods have calories that don't fit their protein, carbs and fat. A coach can see that and choose another food. A client can't.
+**Done on 28 December 2026: the full USDA list is live.** What follows is why it had to be.
+
+**The food list wasn't ready for clients.** Only a small part of it was verified, and that part had no cooked rice, no chapati and no curry. About a third of the older, hand-typed foods have calories that don't fit their protein, carbs and fat. A coach can see that and choose another food. A client can't.
 
 So **clients see only verified foods**, the foods of their own plan, and foods they typed in themselves. And **the full USDA list goes live before the meal logger is switched on** (`docs/review/food-import-runbook.md`, without the Indian Nutrient Databank until its authors agree). Kerala dishes that USDA doesn't have are typed in by the client until then.
 
