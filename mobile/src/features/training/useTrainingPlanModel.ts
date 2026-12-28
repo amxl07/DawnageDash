@@ -5,6 +5,7 @@ import { useUserProfile, useWorkoutPlan, type PlanDay } from '@/hooks/usePlans';
 import { usePlanProgress, type PlanDayStatus } from '@/hooks/usePlanProgress';
 import { usePlanProvenance } from '@/hooks/usePlanProvenance';
 import { useIsOnline } from '@/lib/query-client';
+import { weekSessions, type WeekSessions } from './week-sessions';
 
 export type ActivePlan = {
   level: string;
@@ -34,6 +35,8 @@ export type TrainingPlanModel = {
   days: PlanDay[];
   /** 'unknown' while progress is unconfirmed or for template plans, which can't be started. */
   statusOf: (dayNumber: number) => PlanDayStatus | 'unknown';
+  /** Sessions logged this week, with the ones that wait on the phone, as Home counts them. */
+  sessionsThisWeek: () => WeekSessions | null;
   /** Today's or the in-progress day, once progress is confirmed. */
   focusedDay: PlanDay | undefined;
   provenance: { hasChanged: boolean; updatedAt: string | null };
@@ -72,6 +75,7 @@ export function useTrainingPlanModel(): TrainingPlanModel {
     !progress.isLoading && !progress.isFetching && progress.fetchStatus !== 'paused' && !progress.isError;
   const statusOf = (dayNumber: number): PlanDayStatus | 'unknown' =>
     plan?.source !== 'user' || !progressReady ? 'unknown' : progress.statuses[dayNumber] ?? 'upcoming';
+  const sessionsThisWeek = () => weekSessions(plan?.source === 'user' ? days : [], progress.isLoading || progress.isError ? null : progress.data.completedDays);
   const focusedDay = plan?.source === 'user' && progressReady
     ? days.find((day) => progress.statuses[day.day_number] === 'today' || progress.statuses[day.day_number] === 'active')
     : undefined;
@@ -89,7 +93,7 @@ export function useTrainingPlanModel(): TrainingPlanModel {
         : !pointer ? 'empty' : 'ready';
 
   return {
-    phase, source: plan?.source ?? 'none', pointer, days, statusOf, focusedDay,
+    phase, source: plan?.source ?? 'none', pointer, days, statusOf, sessionsThisWeek, focusedDay,
     provenance: { hasChanged, updatedAt },
     notes: { training: profile?.training_note ?? null, cardio: profile?.cardio_note ?? null, steps: profile?.steps_note ?? null },
     errors, startDay,

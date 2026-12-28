@@ -119,6 +119,25 @@ export function copyWeek<Week extends { runs: { id: string; day: number }[] }>(w
   });
 }
 
+/** "27:00", "1:05:09" */
+export function timeText(seconds: number): string {
+  const [h, m, s] = [Math.floor(seconds / 3600), Math.floor(seconds / 60) % 60, seconds % 60];
+  const two = (n: number) => String(n).padStart(2, '0');
+  return h ? `${h}:${two(m)}:${two(s)}` : `${m}:${two(s)}`;
+}
+
+/** "Moderate · Left shin", in the client's own words; null without pain. */
+export function painText(log: Pick<RunLog, 'pain' | 'pain_where'>): string | null {
+  if (log.pain === 'none') return null;
+  return [`${log.pain[0].toUpperCase()}${log.pain.slice(1)}`, log.pain_where?.trim()].filter(Boolean).join(' · ');
+}
+
+/** The weeks of a plan, and those it had when a run was logged in them. A run is never out of sight because its week was taken out. */
+export function weeksShown(plan: RunningPlan, logs: RunLog[]): RunWeek[] {
+  const last = Math.max(plan.weeks.length, ...logs.filter((log) => log.plan_id === plan.id).map((log) => log.week_number));
+  return Array.from({ length: last }, (_, i) => plan.weeks[i] ?? { note: null, runs: [] });
+}
+
 export interface PlanProblem {
   /** From 1. */
   week: number;

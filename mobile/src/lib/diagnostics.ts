@@ -1,5 +1,5 @@
 const EVENTS = ['delivery_attempt', 'delivery_storage', 'screen_error', 'offline_pack'] as const;
-const AREAS = ['checkin', 'workout', 'app'] as const;
+const AREAS = ['checkin', 'workout', 'run', 'app'] as const;
 const OUTCOMES = ['acknowledged', 'queued', 'blocked', 'error'] as const;
 const REASONS = ['transport', 'temporary-server', 'auth', 'permission', 'conflict', 'validation', 'unknown', 'local-storage', 'size'] as const;
 

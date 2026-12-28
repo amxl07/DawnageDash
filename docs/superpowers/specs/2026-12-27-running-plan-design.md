@@ -38,7 +38,7 @@ Some clients run as well as lift. Today their coach keeps the runs in a spreadsh
 
 ## 4. What the client sees
 
-**The Figma Make screens decide how it looks.** This section says what is on them and how it behaves. Where they differ, the owner decides.
+**How it looks** is in `mobile/design-reference/figma-make-running/`, the owner's Figma Make file with a picture of every screen. This section says how it behaves. What was built differently from the pictures, and why, is in the table "Where the design changes, and why" of `docs/superpowers/plans/2026-12-28-running-plan-2-client.md`.
 
 **Only a client with a running plan sees any of this.** Then Training has three parts: Strength · Running · History.
 

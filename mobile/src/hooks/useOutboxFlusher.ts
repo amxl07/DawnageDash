@@ -5,12 +5,14 @@ import { AppState } from 'react-native';
 
 import { useAuth } from '@/contexts/AuthContext';
 import { flushCheckInOutbox } from '@/features/checkin/checkInOutbox';
+import { flushRunOutbox, subscribeRunDelivery } from '@/features/running/runOutbox';
+import { afterRunDelivery } from '@/features/running/useRunning';
 import { rereadAfterWorkout } from '@/lib/after-workout';
 import { flushOutbox } from '@/lib/outbox';
 import { supabase } from '@/lib/supabase';
 
 /**
- * App-wide delivery of queued check-ins and workouts on entry, return to foreground and reconnect,
+ * App-wide delivery of queued check-ins, workouts and runs on entry, return to foreground and reconnect,
  * whichever screen is open. Concurrent flushes are safe: the outbox coordinates delivery per target.
  */
 export function useOutboxFlusher(enabled: boolean) {
@@ -28,7 +30,9 @@ export function useOutboxFlusher(enabled: boolean) {
       void flushOutbox(userId).then((synced) => {
         if (synced > 0) rereadAfterWorkout(queryClient, userId, true);
       }, () => undefined);
+      void flushRunOutbox(userId).catch(() => undefined);   // what becomes of each run comes through the subscription below
     };
+    const runs = subscribeRunDelivery((event) => { if (event.userId === userId) afterRunDelivery(queryClient, event); });
     flush();
     const app = AppState.addEventListener('change', (state) => { if (state === 'active') flush(); });
     const net = NetInfo.addEventListener((state) => { if (state.isConnected) flush(); });
@@ -38,6 +42,6 @@ export function useOutboxFlusher(enabled: boolean) {
       flush();
       void queryClient.refetchQueries({ predicate: (query) => query.state.status === 'error', type: 'active' });
     });
-    return () => { app.remove(); net(); auth.data.subscription.unsubscribe(); };
+    return () => { runs(); app.remove(); net(); auth.data.subscription.unsubscribe(); };
   }, [enabled, queryClient, user?.id]);
 }

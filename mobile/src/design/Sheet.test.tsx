@@ -1,4 +1,4 @@
-import { StyleSheet, Text as RNText } from 'react-native';
+import { BackHandler, StyleSheet, Text as RNText, type HardwareBackPressEvent } from 'react-native';
 import { act, create } from 'react-test-renderer';
 
 import { designPalettes } from '@/theme/colors';
@@ -65,4 +65,14 @@ it('opens over 240 ms, and instantly under Reduce Motion, and closes by drag or 
   mockReduced = true;
   render();
   expect(mockProps.animationConfigs).toMatchObject({ duration: 0 });
+});
+
+it('Android’s back asks to close as well while something isn’t saved', () => {
+  let back: Parameters<typeof BackHandler.addEventListener>[1] | undefined;
+  const listen = jest.spyOn(BackHandler, 'addEventListener').mockImplementation((_event, handler) => { back = handler; return { remove: jest.fn() }; });
+  const onClose = jest.fn();
+  act(() => { create(<DesignSheet visible dismissible={false} onClose={onClose} title="Log run"><RNText>Body</RNText></DesignSheet>); });
+  expect(back?.({} as HardwareBackPressEvent)).toBe(true);
+  expect(onClose).toHaveBeenCalledTimes(1);
+  listen.mockRestore();
 });

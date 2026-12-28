@@ -369,6 +369,14 @@ describe('Training route, v2', () => {
     expect(tree.root.findAll((node) => node.props.testID === 'training-v2').length).toBeGreaterThan(0);
   });
 
+  it('the old design knows no running plan: it opens the plan', () => {
+    mockView = 'running';
+    let tree!: ReturnType<typeof create>;
+    act(() => { tree = create(<PlansScreen />); });
+    expect(tree.root.findAll((node) => String(node.props.testID).startsWith('plan-day-')).length).toBeGreaterThan(0);
+    mockView = undefined;
+  });
+
   it('v2 keeps the view param', () => {
     mockDesign = 'v2';
     mockView = 'history';

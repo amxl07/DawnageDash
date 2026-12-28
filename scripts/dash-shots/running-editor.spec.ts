@@ -61,7 +61,8 @@ test('an 8-week plan in two minutes', async ({ page }) => {
   await button(page, 'Copy week 1 to all weeks').click();
   await expect(page.getByRole('alertdialog')).toHaveCount(0);   // the others were empty
   await expect(page.getByRole('status').filter({ hasText: 'Copied to weeks 2 to 8' })).toBeVisible();
-  await expect(page.getByText('Clients can\'t see running plans yet.')).toBeVisible();
+  await expect(page.getByText('Clients see it in the web app. The phone app shows it from its next version on.')).toBeVisible();
+  await expect(page.getByText('Clients can\'t see running plans yet.')).toHaveCount(0);
   await expect(page.getByText('This ends the current plan.')).toHaveCount(0);
   await button(page, 'Publish').click();
 

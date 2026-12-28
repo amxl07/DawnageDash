@@ -1,10 +1,12 @@
 /** The coach's Running view in words: its addresses, and how its dates, times and pain read. Pure; relative imports only, so tsx can test it. */
 import { format, isSameYear, parseISO } from 'date-fns';
-import { weekNow, weekRange, type RunLog, type RunWeek, type RunningPlan } from '../../../shared/running-plan';
+import { weekNow, weekRange, type RunningPlan } from '../../../shared/running-plan';
 import { clientPath } from './client-routes';
 
-/** Clients can't see a running plan before their screens are there (Part 2), which turn this on. Until then only `?view=running` leads to it. */
-export const RUNNING_LIVE = false;
+export { painText, timeText, weeksShown } from '../../../shared/running-plan';
+
+/** Clients can see their running plan. While this is off, only `?view=running` leads the coach to it. */
+export const RUNNING_LIVE = true;
 
 export const runningPath = (clientId: string, runId?: string): string =>
   `${clientPath(clientId, 'training')}?view=running${runId ? `&run=${runId}` : ''}`;
@@ -38,22 +40,3 @@ export function planStands(plan: RunningPlan, today: string): string {
 
 /** "Tue 15 Dec" */
 export const dayText = (day: string): string => format(parseISO(day), 'EEE d MMM');
-
-/** "27:00", "1:05:09" */
-export function timeText(seconds: number): string {
-  const [h, m, s] = [Math.floor(seconds / 3600), Math.floor(seconds / 60) % 60, seconds % 60];
-  const two = (n: number) => String(n).padStart(2, '0');
-  return h ? `${h}:${two(m)}:${two(s)}` : `${m}:${two(s)}`;
-}
-
-/** "Moderate · Left shin", in the client's own words; null without pain. */
-export function painText(log: Pick<RunLog, 'pain' | 'pain_where'>): string | null {
-  if (log.pain === 'none') return null;
-  return [`${log.pain[0].toUpperCase()}${log.pain.slice(1)}`, log.pain_where?.trim()].filter(Boolean).join(' · ');
-}
-
-/** The weeks of a plan, and those it had when a run was logged in them. A run is never out of sight because its week was taken out. */
-export function weeksShown(plan: RunningPlan, logs: RunLog[]): RunWeek[] {
-  const last = Math.max(plan.weeks.length, ...logs.filter((log) => log.plan_id === plan.id).map((log) => log.week_number));
-  return Array.from({ length: last }, (_, i) => plan.weeks[i] ?? { note: null, runs: [] });
-}

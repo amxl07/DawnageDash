@@ -1,6 +1,6 @@
 # Migration 22 (running plans): how to apply it
 
-**Status:** not applied yet.
+**Status:** applied to the live database on 28 December 2026, before pull request 33 was merged. Every check of step 4 gave the expected result, and nothing that was there before changed.
 
 This is the one place with the steps. Follow them in order. Every query is in its own box: run them **one at a time** in the Supabase SQL editor, with the role **postgres** and no text selected, and compare each result with the one shown.
 
@@ -18,7 +18,7 @@ It adds three tables: `running_plans` (a client's running plan), `run_logs` (eac
 
 ## 1. Backup
 
-Nothing that exists changes, so there is nothing to put back. It is enough that last night's backup succeeded: on GitHub, **Actions**, the newest run of the backup is green. If it isn't, make a fresh export first.
+Nothing that exists changes, so there is nothing to put back, and the rollback file keeps a copy of what was written since. Don't go by a green backup run on GitHub alone: it is also green when it was skipped because its secrets are missing. Open the run and see that it saved a file.
 
 ## 2. Look first
 

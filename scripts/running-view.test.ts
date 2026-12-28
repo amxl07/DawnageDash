@@ -10,8 +10,8 @@ const plan = (over: Partial<RunningPlan> = {}): RunningPlan => ({
 });
 const log = (over: Partial<RunLog>): RunLog => ({ id: 'l', plan_id: 'p', run_id: 'r', week_number: 1, ...over }) as RunLog;
 
-test('clients can’t see a running plan yet, so the switch is hidden', () => {
-  assert.equal(RUNNING_LIVE, false);
+test('clients can see a running plan, so the switch is on every Training tab', () => {
+  assert.equal(RUNNING_LIVE, true);
 });
 
 test('the address of the Running view, and of one run', () => {

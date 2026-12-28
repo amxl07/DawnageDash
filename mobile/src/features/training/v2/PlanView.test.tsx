@@ -6,9 +6,10 @@ import { TrainingScreenV2 } from './TrainingScreenV2';
 jest.mock('@react-native-async-storage/async-storage', () => ({ __esModule: true, default: { getItem: async () => null, setItem: async () => undefined } }));
 jest.mock('@/theme', () => ({ ...jest.requireActual('@/theme'), useTheme: () => ({ isDark: false }), useMotion: () => ({ reduced: true, enabled: false }) }));
 jest.mock('react-native-safe-area-context', () => ({ useSafeAreaInsets: () => ({ top: 0, bottom: 0, left: 0, right: 0 }) }));
-jest.mock('expo-router', () => ({ useRouter: () => ({ push: jest.fn() }) }));
+jest.mock('expo-router', () => ({ useRouter: () => ({ push: jest.fn() }), useFocusEffect: () => undefined }));
 jest.mock('expo-router/react-navigation', () => ({ useScrollToTop: () => undefined }));
 jest.mock('@/hooks/useCoach', () => ({ useCoach: () => ({ data: { kind: 'assigned', coach: { full_name: 'Riya Shah' } } }) }));
+jest.mock('@/features/running/useRunning', () => ({ useRunning: () => ({ state: 'none', plan: null, refresh: () => undefined }) }));
 jest.mock('@/features/training/useTrainingPlanModel', () => ({
   useTrainingPlanModel: () => ({ phase: 'ready', source: 'user', pointer: null, days: [], statusOf: () => 'unknown', focusedDay: undefined, provenance: { hasChanged: false, updatedAt: null }, notes: { training: null, cardio: null, steps: null }, errors: [], startDay: jest.fn() }),
 }));

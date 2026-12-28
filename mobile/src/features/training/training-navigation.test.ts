@@ -6,6 +6,7 @@ describe('training navigation contracts', () => {
     expect(resolveTrainingView('plan')).toBe('plan');
     expect(resolveTrainingView('history')).toBe('history');
     expect(resolveTrainingView(['history', 'plan'])).toBe('history');
+    expect(resolveTrainingView('running')).toBe('running');
     expect(resolveTrainingView('nutrition')).toBe('plan');
   });
 

@@ -10,6 +10,7 @@ export { PageHeading, SubpageHeading, SectionTitle } from './PageHeading';
 export { StatusPill } from './StatusPill';
 export { ListGroup, ListRow } from './List';
 export { Segmented } from './Segmented';
+export { pressedOnWeb } from './pressedOnWeb';
 export { Avatar, initial } from './Avatar';
 export { Skeleton } from './Skeleton';
 export { StateCard } from './StateCard';
