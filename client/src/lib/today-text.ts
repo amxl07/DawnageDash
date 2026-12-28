@@ -95,6 +95,8 @@ export function activityHref(kind: string | null | undefined, data: { client_id?
   if (kind === 'run_logged' && typeof data?.url === 'string' && data.url.startsWith('/clients/')) return data.url;
   if (kind === 'run_logged' && typeof data?.client_id === 'string') return runningPath(data.client_id);
   if (typeof data?.client_id === 'string') return clientPath(data.client_id);
+  // Only admins hear of a certificate.
+  if (kind === 'certificate') return typeof data?.url === 'string' && data.url.startsWith('/admin/coaches/') ? data.url : null;
   if (kind === 'clients_silent') return '/coach/clients?view=silent';
   return kind === 'packages_ending' ? '/coach/clients?view=ending' : null;
 }

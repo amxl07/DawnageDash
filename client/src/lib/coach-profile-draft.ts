@@ -1,5 +1,5 @@
 /** What is typed into the form of a coach's profile, what of it is stored, and what is wrong with it. Pure, so it can be unit-tested without the app. */
-import { LIMITS, phoneNumber, textLength, tidyAchievements, tidyLines, tidyText, type Achievement, type CoachProfile } from "@shared/coach-profile";
+import { LIMITS, phoneNumber, textLength, tidyAchievements, tidyLines, tidyText, type Achievement, type CoachCertificate, type CoachProfile } from "@shared/coach-profile";
 
 /** One line of a list. Its id stays while it is typed into. */
 export interface Line { id: string; text: string; /** Only an achievement has one. */ year?: string }
@@ -78,15 +78,24 @@ export function nearLimit(text: string, most: number): string | null {
   return left >= 0 && left <= Math.max(5, Math.ceil(most / 10)) ? `${characters(left)} left` : null;
 }
 
-export function problemsOf(text: ProfileText, thisYear: number): ProfileProblem[] {
+const given = (typed: string) => tidyText(typed) !== null;
+const aYearTo = (thisYear: number) => `Give a year from 1950 to ${thisYear}`;
+/** The problems that are found, one by one. */
+function collect() {
   const found: ProfileProblem[] = [];
-  const later = (field: string, message: string) => found.push({ field, message, live: false });
-  const fits = (field: string, typed: string, most: number) => {
-    const over = lengthOf(typed) - most;
-    if (over > 0) found.push({ field, message: `${characters(over)} too many`, live: true });
+  return {
+    found,
+    later: (field: string, message: string) => { found.push({ field, message, live: false }); },
+    fits: (field: string, typed: string, most: number) => {
+      const over = lengthOf(typed) - most;
+      if (over > 0) found.push({ field, message: `${characters(over)} too many`, live: true });
+    },
   };
-  const given = (typed: string) => tidyText(typed) !== null;
-  const aYear = `Give a year from 1950 to ${thisYear}`;
+}
+
+export function problemsOf(text: ProfileText, thisYear: number): ProfileProblem[] {
+  const { found, later, fits } = collect();
+  const aYear = aYearTo(thisYear);
 
   fits("title", text.title, LIMITS.title);
   fits("about", text.about, LIMITS.about);
@@ -104,5 +113,28 @@ export function problemsOf(text: ProfileText, thisYear: number): ProfileProblem[
   }
   fits("availability", text.availability, LIMITS.availability);
   if (given(text.whatsapp) && phoneNumber(text.whatsapp) === null) later("whatsapp", "Start with + and the country code");
+  return found;
+}
+
+// ---------------------------------------------------------------- a certificate
+
+export interface CertificateText { name: string; issuer: string; year: string; credentialId: string }
+/** The words of a certificate, without its picture. */
+export type CertificateContent = Pick<CoachCertificate, "name" | "issuer" | "year" | "credential_id">;
+
+export const certificateTextOf = (certificate: CoachCertificate | null): CertificateText =>
+  ({ name: certificate?.name ?? "", issuer: certificate?.issuer ?? "", year: String(certificate?.year ?? ""), credentialId: certificate?.credential_id ?? "" });
+
+export const certificateContentOf = (text: CertificateText): CertificateContent =>
+  ({ name: tidyText(text.name) ?? "", issuer: tidyText(text.issuer), year: yearOf(text.year, 2099), credential_id: tidyText(text.credentialId) });
+
+/** `field` is the name of the field. */
+export function certificateProblemsOf(text: CertificateText, thisYear: number): ProfileProblem[] {
+  const { found, later, fits } = collect();
+  if (!given(text.name)) later("name", "Give the certificate a name");
+  fits("name", text.name, LIMITS.certificate);
+  fits("issuer", text.issuer, LIMITS.issuer);
+  if (given(text.year) && yearOf(text.year, thisYear) === null) later("year", aYearTo(thisYear));
+  fits("credentialId", text.credentialId, LIMITS.credentialId);
   return found;
 }

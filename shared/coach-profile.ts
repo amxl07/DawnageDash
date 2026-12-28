@@ -121,7 +121,7 @@ function facts(profile: CoachProfile, thisYear: number): Fact[] {
 }
 
 /** "12 Nov 2026", as the calendar of the person who reads it has it. */
-const dayText = (iso: string) => { const day = new Date(iso); return `${day.getDate()} ${MONTHS[day.getMonth()].slice(0, 3)} ${day.getFullYear()}`; };
+export const dayText = (iso: string) => { const day = new Date(iso); return `${day.getDate()} ${MONTHS[day.getMonth()].slice(0, 3)} ${day.getFullYear()}`; };
 
 function shownCertificates(certificates: CoachCertificate[]): ShownCertificate[] {
   const shown = certificates.flatMap((one) => { const name = tidyText(one.name); return name === null ? [] : [{ ...one, name }]; });

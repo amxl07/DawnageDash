@@ -356,6 +356,7 @@ export const ROUTES: Route[] = [
   { name: '91-coach-profile-preview', path: '/coach/profile', role: 'coach', waitFor: 'Add an achievement', before: async (page) => { const show = page.getByRole('main').getByRole('button', { name: 'What your clients see' }); if (await show.isVisible()) await show.click(); await expect(page.getByTestId('phone').locator('visible=true').locator('img')).toHaveCount(2); } },
   { name: '89-coach-profile-half', path: `/admin/coaches/${OTHER_COACH_IDS[0]}/profile`, role: 'admin', waitFor: 'Add an achievement' },
   { name: '90-coach-profile-none', path: '/coach/profile', role: 'coach', waitFor: 'Add an achievement', data: (tables) => { tables.coach_profiles = []; tables.coach_certificates = []; } },
+  { name: '92-coach-certificate-check', path: `/admin/coaches/${COACH_ID}/profile`, role: 'admin', waitFor: 'Certifications', before: async (page) => { await page.getByRole('main').getByRole('button', { name: /^First aid and CPR/ }).first().click(); await expect(page.getByRole('img', { name: 'First aid and CPR, certificate' })).toBeVisible(); } },
   { name: '56-foods-coach', path: '/foods', role: 'coach', waitFor: 'Besan chilla', data: addFoods },
   { name: '57-foods-admin', path: '/foods', role: 'admin', waitFor: 'Paneer tikka', data: addFoods },
   {

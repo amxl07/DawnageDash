@@ -21,7 +21,8 @@ const FACE = { x: 0.5, y: 0.35 };
 const SIZE = 0.6;
 const draftOf = (profile: CoachProfile | null): Draft => ({ chosen: null, change: "none", x: profile?.face_x ?? FACE.x, y: profile?.face_y ?? FACE.y, size: SIZE });
 
-function useObjectUrl(blob: Blob | null): string | null {
+/** An address for a picture that is only here. */
+export function useObjectUrl(blob: Blob | null): string | null {
   const [url, setUrl] = useState<string | null>(null);
   // Before anything is drawn, or a new photo would first be seen as none.
   useLayoutEffect(() => {

@@ -8,6 +8,7 @@ import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogTitle } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
+import { Certificates } from "@/components/coach-profile/Certificates";
 import { ListField } from "@/components/coach-profile/ListField";
 import { PhotoField, usePhoto } from "@/components/coach-profile/PhotoField";
 import { LARGE_CLOSE, ProfilePreview } from "@/components/coach-profile/ProfilePreview";
@@ -217,6 +218,7 @@ export function ProfileForm({ coachId, name, mine, accountPhone, profile, certif
             {list("specialties", "Specialties", "specialty")}
             {list("approach", "How I coach", "point")}
           </OverviewCard>
+          <Certificates coachId={coachId} admin={!mine} certificates={certificates} />
           <OverviewCard title="Achievements">{list("achievements", "Achievements", "achievement", "The year only if it is known.")}</OverviewCard>
           <OverviewCard title="Languages, availability and WhatsApp">
             <div className="grid gap-6 md:grid-cols-2">

@@ -1,9 +1,9 @@
 /** A coach's profile and certificates, for the page that fills them in: reading, and saving without losing what somebody else saved. */
-import { useCallback, useRef } from "react";
+import { useCallback, useMemo, useRef } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { COACH_MEDIA_BUCKET, coachMediaPath } from "@shared/coach-media";
 import type { CoachCertificate, CoachProfile } from "@shared/coach-profile";
-import type { ProfileContent } from "@/lib/coach-profile-draft";
+import type { CertificateContent, ProfileContent } from "@/lib/coach-profile-draft";
 import { answered } from "@/lib/refusal";
 import { supabase } from "@/lib/supabase";
 import { withinTime } from "@/lib/time-limit";
@@ -14,6 +14,8 @@ export const PROFILE_LIVE = false;
 export interface StoredProfile extends CoachProfile { /** Who saved it last; null when their account is gone. */ updated_by: string | null }
 /** What is to be stored, and the profile it was made from: null when there was none. */
 export interface ProfileDraft extends ProfileContent { from: CoachProfile | null }
+/** What is to be stored, and the certificate it was made from: null for a new one. */
+export interface CertificateDraft extends CertificateContent { from: CoachCertificate | null }
 export interface NewPhoto {
   /** Names the files, so that a second try stores the same ones and not others. */
   id: string;
@@ -29,6 +31,7 @@ const FRESH = { staleTime: 0, refetchOnMount: "always", refetchOnWindowFocus: "a
 const LIMIT_MS = 20_000;
 const UPLOAD_LIMIT_MS = 60_000;
 export const PROFILE_KEY = (coachId: string) => ["coach-profile", coachId];
+export const CERTIFICATES_KEY = (coachId: string) => ["coach-certificates", coachId];
 const PROFILE_COLUMNS = "coach_id, title, photo, photo_small, face_x, face_y, coaching_since, clients_coached, reply_hours, specialties, about, approach, achievements, languages, availability, whatsapp, with_dawnage_since, revision, updated_by";
 const CERTIFICATE_COLUMNS = "id, coach_id, name, issuer, year, credential_id, picture, checked_at, revision";
 const UUID = /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;
@@ -37,6 +40,12 @@ async function readProfile(coachId: string): Promise<StoredProfile | null> {
   const { data, error } = await withinTime(LIMIT_MS, (signal) => supabase.from("coach_profiles").select(PROFILE_COLUMNS).eq("coach_id", coachId).abortSignal(signal));
   if (error) throw error;
   return (data[0] as unknown as StoredProfile | undefined) ?? null;
+}
+
+async function readCertificates(coachId: string): Promise<CoachCertificate[]> {
+  const { data, error } = await withinTime(LIMIT_MS, (signal) => supabase.from("coach_certificates").select(CERTIFICATE_COLUMNS).eq("coach_id", coachId).order("created_at").order("id").abortSignal(signal));
+  if (error) throw error;
+  return data as unknown as CoachCertificate[];
 }
 
 export function useCoachProfile(coachId: string) {
@@ -52,16 +61,7 @@ export function useCoachProfile(coachId: string) {
     },
   });
   const profile = useQuery({ ...FRESH, queryKey: PROFILE_KEY(coachId), enabled: isId, queryFn: () => readProfile(coachId) });
-  const certificates = useQuery({
-    ...FRESH,
-    queryKey: ["coach-certificates", coachId],
-    enabled: isId,
-    queryFn: async () => {
-      const { data, error } = await supabase.from("coach_certificates").select(CERTIFICATE_COLUMNS).eq("coach_id", coachId).order("created_at").order("id");
-      if (error) throw error;
-      return data as unknown as CoachCertificate[];
-    },
-  });
+  const certificates = useQuery({ ...FRESH, queryKey: CERTIFICATES_KEY(coachId), enabled: isId, queryFn: () => readCertificates(coachId) });
   // What was read before still stands when it can't be read again.
   const unread = [account, profile, certificates].filter((query) => query.isError && query.data === undefined);
   return {
@@ -170,5 +170,114 @@ export function useSaveProfile(coachId: string): (draft: ProfileDraft, photo: Ne
     const { photo: large, photo_small: small } = stored;
     void discard([from?.photo, from?.photo_small].filter((path): path is string => !!path && path !== large && path !== small));
     return "saved";
+  }, [coachId, discard, queryClient, upload]);
+}
+
+/** What was stored is in the list right away. Each of them throws when it couldn't be done, or when nobody can say whether it was. */
+export function useCertificates(coachId: string): {
+  /** A new one, or the revision that was read. */
+  save: (certificate: CertificateDraft, picture: Blob | "same" | "none") => Promise<"saved" | "conflict">;
+  remove: (certificate: CoachCertificate) => Promise<void>;
+  /** Admins only: gives the seal to the version they looked at, or takes it away. */
+  check: (certificate: CoachCertificate, checked: boolean) => Promise<"saved" | "conflict">;
+} {
+  const queryClient = useQueryClient();
+  const { upload, discard } = useCoachFiles();
+  /** Where a picture is stored: the same place on a second try. */
+  const places = useRef(new WeakMap<Blob, string>());
+  /** The certificates that were there before a new one was sent of which nobody knows whether it arrived. */
+  const before = useRef<Set<string> | null>(null);
+
+  return useMemo(() => {
+    const key = CERTIFICATES_KEY(coachId);
+    const show = async (change: (list: CoachCertificate[]) => CoachCertificate[]) => {
+      await queryClient.cancelQueries({ queryKey: key });   // a read on its way may not know it yet
+      queryClient.setQueryData<CoachCertificate[]>(key, (list = []) => change(list));
+    };
+    const put = (one: CoachCertificate) => show((list) => (list.some(({ id }) => id === one.id) ? list.map((old) => (old.id === one.id ? one : old)) : [...list, one]));
+    const readAgain = async () => {
+      const list = await readCertificates(coachId);
+      await show(() => list);
+      return list;
+    };
+
+    return {
+      save: async ({ from, name, issuer, year, credential_id }, picture) => {
+        const chosen = typeof picture === "object" ? picture : null;
+        if (chosen && !places.current.has(chosen)) places.current.set(chosen, coachMediaPath(coachId, "certificate", crypto.randomUUID()));
+        const path = chosen && places.current.get(chosen)!;
+        const fresh = path ? [path] : [];
+        const row = { name, issuer, year, credential_id, picture: path ?? (picture === "same" ? from?.picture ?? null : null) };
+        const known = before.current ?? new Set((queryClient.getQueryData<CoachCertificate[]>(key) ?? []).map(({ id }) => id));
+        /** What this save has stored, if it has. */
+        const mine = (list: CoachCertificate[]) => list.find((one) =>
+          (from ? one.id === from.id && one.revision > from.revision : !known.has(one.id)) && (Object.keys(row) as (keyof typeof row)[]).every((column) => one[column] === row[column]));
+
+        // An earlier try may have arrived after all, and a second one would add the certificate twice.
+        let stored = !from && before.current ? mine(await readAgain()) : undefined;
+        if (!stored) {
+          if (path && chosen) await upload([{ path, picture: chosen }]);
+          let lost: unknown = null;
+          try {
+            const { data, error } = await withinTime(LIMIT_MS, (signal) => (from
+              ? supabase.from("coach_certificates").update(row).eq("id", from.id).eq("revision", from.revision).select(CERTIFICATE_COLUMNS).abortSignal(signal)
+              : supabase.from("coach_certificates").insert({ coach_id: coachId, ...row }).select(CERTIFICATE_COLUMNS).abortSignal(signal)));
+            if (error) throw error;
+            stored = data[0] as unknown as CoachCertificate | undefined;
+          } catch (error) {
+            if (answered(error)) {
+              await discard(fresh);
+              await readAgain().catch(() => {});   // there may be twelve already
+              throw error;
+            }
+            lost = error;   // it may have been saved all the same
+            if (!from) before.current = known;
+          }
+          if (!stored) {
+            // Until somebody has looked, the picture stays: a certificate may show it.
+            const list = await readAgain();
+            stored = mine(list);
+            if (!stored && lost && (!from || list.some((one) => one.id === from.id && one.revision === from.revision))) throw lost;
+          }
+          if (!stored) {
+            await discard(fresh);
+            return "conflict";
+          }
+        }
+        before.current = null;
+        await put(stored);
+        if (from?.picture && from.picture !== stored.picture) void discard([from.picture]);
+        return "saved";
+      },
+
+      remove: async ({ id, picture }) => {
+        let last = picture;
+        try {
+          const { data, error } = await withinTime(LIMIT_MS, (signal) => supabase.from("coach_certificates").delete().eq("id", id).select("picture").abortSignal(signal));
+          if (error) throw error;
+          last = (data[0] as { picture: string | null } | undefined)?.picture ?? picture;   // it may have got another one meanwhile
+        } catch (error) {
+          if (answered(error) || (await readAgain()).some((one) => one.id === id)) throw error;
+        }
+        await show((list) => list.filter((one) => one.id !== id));
+        if (last) void discard([last]);
+      },
+
+      check: async ({ id, revision }, checked) => {
+        try {
+          const { data, error } = await withinTime(LIMIT_MS, (signal) => supabase.rpc("check_certificate", { p_id: id, p_checked: checked, p_revision: revision }).select(CERTIFICATE_COLUMNS).abortSignal(signal));
+          if (error) throw error;
+          await put((data as unknown as CoachCertificate[])[0]);
+          return "saved";
+        } catch (error) {
+          const changed = (error as { code?: string }).code === "55000";
+          if (answered(error) && !changed) throw error;
+          const now = (await readAgain()).find((one) => one.id === id);
+          if (changed || now?.revision !== revision) return "conflict";
+          if ((now.checked_at !== null) === checked) return "saved";
+          throw error;
+        }
+      },
+    };
   }, [coachId, discard, queryClient, upload]);
 }

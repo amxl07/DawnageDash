@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import type { CoachProfile } from '../shared/coach-profile';
-import { contentOf, nearLimit, problemsOf, sameText, textOf, type ProfileText } from '../client/src/lib/coach-profile-draft';
+import { contentOf, nearLimit, certificateContentOf, certificateProblemsOf, certificateTextOf, problemsOf, sameText, textOf, type ProfileText } from '../client/src/lib/coach-profile-draft';
 
 const ids = () => { let n = 0; return () => `line-${(n += 1)}`; };
 const FULL: CoachProfile = {
@@ -70,4 +70,29 @@ test('blank lines, spaces and the same line twice are no change', () => {
   assert.equal(sameText(was, { ...was, clients: '14o' }), false);   // something typed that can't be stored is a change too
   assert.equal(sameText(was, { ...was, achievements: [...was.achievements, { id: 'n', year: '2024', text: '' }] }), false);
   assert.equal(sameText(was, { ...was, specialties: [] }), false);
+});
+
+// ---------------------------------------------------------------- a certificate
+
+test('a certificate is stored as it was typed, without what is blank', () => {
+  const typed = { name: '  First aid ', issuer: ' \u200b ', year: ' 2024 ', credentialId: 'T 01' };
+  assert.deepEqual(certificateContentOf(typed), { name: 'First aid', issuer: null, year: 2024, credential_id: 'T 01' });
+  assert.deepEqual(certificateContentOf(certificateTextOf(null)), { name: '', issuer: null, year: null, credential_id: null });
+});
+
+test('a certificate goes into the form and comes back the same', () => {
+  const stored = { id: 'c', coach_id: 'x', name: 'CPT', issuer: 'ACE', year: 2019, credential_id: '0412', picture: null, checked_at: null, revision: 2 };
+  assert.deepEqual(certificateTextOf(stored), { name: 'CPT', issuer: 'ACE', year: '2019', credentialId: '0412' });
+  assert.deepEqual(certificateContentOf(certificateTextOf(stored)), { name: 'CPT', issuer: 'ACE', year: 2019, credential_id: '0412' });
+});
+
+test('only the name of a certificate is needed; the rest must fit', () => {
+  const blank = { name: '', issuer: '', year: '', credentialId: '' };
+  const wrong = (change: Partial<typeof blank>) => certificateProblemsOf({ ...blank, name: 'CPT', ...change }, 2026).map(({ field, live }) => [field, live]);
+  assert.deepEqual(wrong({}), []);
+  assert.deepEqual(wrong({ name: ' \u200b ' }), [['name', false]]);
+  assert.deepEqual(wrong({ name: 'x'.repeat(101), issuer: 'x'.repeat(101), credentialId: 'x'.repeat(61) }), [['name', true], ['issuer', true], ['credentialId', true]]);
+  assert.deepEqual(wrong({ name: '💪'.repeat(100) }), []);
+  assert.deepEqual(['2027', '1949', '19', 'soon'].map((year) => wrong({ year })), Array(4).fill([['year', false]]));
+  assert.deepEqual(wrong({ year: ' 1950 ' }), []);
 });

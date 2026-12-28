@@ -912,3 +912,396 @@ test.describe('at 320', () => {
     });
   }
 });
+
+// ---------------------------------------------------------------------------------------------------------
+// Certificates
+// ---------------------------------------------------------------------------------------------------------
+
+const [CPT, NUTRITION, FIRST_AID] = RIYA_CERTIFICATES;
+const certificates = (page: Page) => main(page).getByRole('region', { name: 'Certifications' });
+const lineOf = (page: Page, name: string) => certificates(page).getByRole('button', { name: new RegExp(`^${name}`) });
+const addOne = (page: Page) => certificates(page).getByRole('button', { name: 'Add a certificate' });
+const stored = (name: string) => tables.coach_certificates.find((row) => row.name === name);
+const fieldIn = (box: ReturnType<typeof certificates>, label: string) => box.getByLabel(label, { exact: true });
+const pick = async (page: Page, box: ReturnType<typeof certificates>) => box.locator('input[type="file"]').setInputFiles({ name: 'certificate.png', mimeType: 'image/png', buffer: await draw(page, { width: 800, height: 600, type: 'image/png' }) });
+const UNCHECKED = 'Not checked yet. Clients see it without the seal.';
+const LOSES_SEAL = 'Changing it takes the seal away until an admin has looked again.';
+/** The coach saves a certificate from another device. */
+const changedElsewhere = (row: Row, change: Row) => {
+  tables.coach_certificates = tables.coach_certificates.map((one) => (one.id === row.id ? { ...one, ...change, revision: Number(one.revision) + 1, checked_at: null, checked_by: null } : one));
+};
+
+for (const width of [1440, 390]) {
+  test.describe(`certificates at ${width}`, () => {
+    test.use({ viewport: { width, height: width === 1440 ? 900 : 844 }, hasTouch: width === 390 });
+
+    test('one is added, changed and removed', async ({ page }) => {
+      await open(page, 'coach', MINE, nothingYet);
+      await addOne(page).click();
+      const adding = page.getByRole('dialog', { name: 'Add a certificate' });
+      await expect(fieldIn(adding, 'Name')).toBeFocused();
+      await expect(adding).not.toContainText('Clients see it without the seal');
+      await fieldIn(adding, 'Name').fill(' Kettlebell coach ');
+      await fieldIn(adding, 'Issuer').fill('Example School');
+      await fieldIn(adding, 'Year').fill('2023');
+      await fieldIn(adding, 'Credential ID').fill('K-77');
+      await pick(page, adding);
+      await expect(adding.getByRole('img', { name: 'Kettlebell coach, certificate' })).toBeVisible();
+      await adding.getByRole('button', { name: 'Save' }).click();
+      await expect(adding).toHaveCount(0);
+      const line = lineOf(page, 'Kettlebell coach');
+      await expect(line).toBeFocused();
+      await expect(line).toContainText('Example School · 2023');
+      await expect(line).toContainText(UNCHECKED);
+      const row = stored('Kettlebell coach')!;
+      expect(row).toMatchObject({ coach_id: COACH_ID, issuer: 'Example School', year: 2023, credential_id: 'K-77', checked_at: null, revision: 1 });
+      expect(written()).toEqual(['POST coach_media certificate', 'POST coach_certificates']);
+      expect(files.get(String(row.picture))?.type).toBe('image/jpeg');
+      if (width === 1440) await expect(phone(page).getByRole('button', { name: /Kettlebell coach/ })).toBeVisible();
+
+      await line.click();
+      const changing = page.getByRole('dialog', { name: 'Kettlebell coach' });
+      await expect(fieldIn(changing, 'Issuer')).toHaveValue('Example School');
+      await expect(changing.getByRole('img', { name: 'Kettlebell coach, certificate' })).toBeVisible();
+      await expect(changing).not.toContainText(LOSES_SEAL);
+      await expect(changing.getByRole('button', { name: /Mark as checked/ })).toHaveCount(0);
+      await fieldIn(changing, 'Year').fill('');
+      await changing.getByRole('button', { name: 'Remove picture' }).click();
+      await changing.getByRole('button', { name: 'Save' }).click();
+      await expect(changing).toHaveCount(0);
+      await expect(line).toBeFocused();
+      expect(stored('Kettlebell coach')).toMatchObject({ year: null, picture: null, revision: 2 });
+      await expect.poll(() => files.has(String(row.picture))).toBe(false);
+
+      await line.click();
+      await changing.getByRole('button', { name: 'Remove certificate' }).click();
+      const question = page.getByRole('alertdialog', { name: 'Remove this certificate?' });
+      await question.getByRole('button', { name: 'Keep it' }).click();
+      await expect(changing).toBeVisible();
+      await changing.getByRole('button', { name: 'Remove certificate' }).click();
+      await question.getByRole('button', { name: 'Remove' }).click();
+      await expect(changing).toHaveCount(0);
+      await expect(line).toHaveCount(0);
+      await expect(addOne(page)).toBeFocused();
+      expect(tables.coach_certificates).toEqual([]);
+    });
+
+    test('an admin looks at one and marks it as checked', async ({ page }) => {
+      await open(page, 'admin', OF(COACH_ID));
+      await expect(lineOf(page, 'First aid and CPR')).toContainText(UNCHECKED);
+      await lineOf(page, 'First aid and CPR').click();
+      const view = page.getByRole('dialog', { name: 'First aid and CPR' });
+      await expect(view.getByRole('img', { name: 'First aid and CPR, certificate' })).toBeVisible();
+      await expect(fieldIn(view, 'Name')).toHaveCount(0);   // to look at first; "Change" opens the form
+      const mark = view.getByRole('button', { name: 'Mark as checked' });
+      await mark.click();
+      await expect(view).toContainText('Checked on 19 Dec 2026');
+      const undo = view.getByRole('button', { name: 'Take the check away' });
+      await expect(undo).toBeFocused();
+      expect(writes.map(({ table, body }) => [table, body])).toEqual([['rpc/check_certificate', { p_id: FIRST_AID.id, p_checked: true, p_revision: 1 }]]);
+      expect(stored('First aid and CPR')).toMatchObject({ checked_by: ADMIN_ID, revision: 1 });
+      if (width === 1440) await expect(page.getByTestId('phone')).toContainText('Credentials checked by Dawnage');
+
+      await undo.click();
+      await expect(view).toContainText(UNCHECKED);
+      await expect(mark).toBeFocused();
+      expect(stored('First aid and CPR')).toMatchObject({ checked_at: null, checked_by: null });
+      await mark.click();
+      await expect(undo).toBeVisible();
+      await page.keyboard.press('Escape');
+      await expect(view).toHaveCount(0);
+      await expect(lineOf(page, 'First aid and CPR')).toBeFocused();
+      await expect(lineOf(page, 'First aid and CPR')).toContainText('Checked on 19 Dec 2026');
+    });
+  });
+}
+
+test.describe('certificates', () => {
+  test.use({ viewport: { width: 1440, height: 900 } });
+  const dialogOf = (page: Page, name: string) => page.getByRole('dialog', { name });
+  const press = (page: Page, name: string, words: string) => dialogOf(page, name).getByRole('button', { name: words, exact: true }).click();
+
+  test('only the name is needed, and what is wrong is said at its field', async ({ page }) => {
+    await open(page, 'coach', MINE, nothingYet);
+    await addOne(page).click();
+    const adding = dialogOf(page, 'Add a certificate');
+    await fieldIn(adding, 'Name').fill('   ');
+    await fieldIn(adding, 'Year').fill('2027');
+    await press(page, 'Add a certificate', 'Save');
+    await expect(adding).toContainText('Give the certificate a name');
+    await expect(adding).toContainText('Give a year from 1950 to 2026');
+    await expect(fieldIn(adding, 'Name')).toBeFocused();
+    await fieldIn(adding, 'Name').fill('First aid');
+    await fieldIn(adding, 'Year').fill('  ');
+    await fieldIn(adding, 'Credential ID').fill('9'.repeat(61));
+    await expect(adding).toContainText('1 character too many');
+    await fieldIn(adding, 'Credential ID').fill('');
+    await page.keyboard.press('Enter');   // saves, as in any form
+    await expect(adding).toHaveCount(0);
+    expect(tables.coach_certificates).toHaveLength(1);
+    expect(stored('First aid')).toMatchObject({ issuer: null, year: null, credential_id: null, picture: null });
+  });
+
+  test('changing a checked one takes the seal away, and says so before', async ({ page }) => {
+    await open(page, 'coach', MINE);
+    await expect(lineOf(page, 'Certified Personal Trainer')).toContainText('Checked on 12 Nov 2026');
+    await lineOf(page, 'Certified Personal Trainer').click();
+    const view = dialogOf(page, 'Certified Personal Trainer');
+    await expect(view).toContainText(LOSES_SEAL);
+    await press(page, 'Certified Personal Trainer', 'Save');   // nothing was changed: nothing is written, and the seal stays
+    await expect(view).toHaveCount(0);
+    expect(writes).toEqual([]);
+    await lineOf(page, 'Certified Personal Trainer').click();
+    await pick(page, view);
+    await expect(view.getByRole('button', { name: 'Choose another picture' })).toBeVisible();
+    await press(page, 'Certified Personal Trainer', 'Save');
+    await expect(view).toHaveCount(0);
+    await expect(lineOf(page, 'Certified Personal Trainer')).toContainText(UNCHECKED);
+    const row = stored('Certified Personal Trainer')!;
+    expect(row).toMatchObject({ checked_at: null, revision: 2 });
+    expect(files.has(String(row.picture))).toBe(true);
+    await expect.poll(() => files.has(String(CPT.picture))).toBe(false);
+  });
+
+  test('12 is the most', async ({ page }) => {
+    await open(page, 'coach', MINE, () => { tables.coach_certificates = Array.from({ length: 11 }, (_, n) => ({ ...NUTRITION, id: `00000000-0000-4000-0026-${String(n).padStart(12, '0')}`, name: `Course ${n + 1}` })); });
+    await addOne(page).click();
+    await fieldIn(dialogOf(page, 'Add a certificate'), 'Name').fill('The twelfth');
+    await press(page, 'Add a certificate', 'Save');
+    await expect(lineOf(page, 'The twelfth')).toBeFocused();
+    await expect(addOne(page)).toHaveCount(0);
+    await expect(certificates(page)).toContainText('12 is the most.');
+  });
+
+  test('the thirteenth, when another device was faster', async ({ page }) => {
+    const course = (n: number): Row => ({ ...NUTRITION, id: `00000000-0000-4000-0026-${String(n).padStart(12, '0')}`, name: `Course ${n}` });
+    await open(page, 'coach', MINE, () => { tables.coach_certificates = Array.from({ length: 11 }, (_, n) => course(n + 1)); });
+    await addOne(page).click();
+    const adding = dialogOf(page, 'Add a certificate');
+    await fieldIn(adding, 'Name').fill('Mine');
+    await pick(page, adding);
+    tables.coach_certificates = [...tables.coach_certificates, course(12)];
+    await press(page, 'Add a certificate', 'Save');
+    await expect(adding.getByRole('alert')).toContainText('12 is the most. Remove one first.');
+    await expect(fieldIn(adding, 'Name')).toHaveValue('Mine');
+    await expect.poll(() => files.size).toBe(STORED);   // its picture isn't left behind
+  });
+
+  test('the coach changed it while the admin was looking', async ({ page }) => {
+    await open(page, 'admin', OF(COACH_ID));
+    await lineOf(page, 'First aid and CPR').click();
+    await expect(dialogOf(page, 'First aid and CPR').getByRole('img', { name: 'First aid and CPR, certificate' })).toBeVisible();
+    changedElsewhere(FIRST_AID, { name: 'First aid, advanced', picture: null, credential_id: 'NEW-1' });
+    await press(page, 'First aid and CPR', 'Mark as checked');
+    const view = dialogOf(page, 'First aid, advanced');
+    await expect(view.getByRole('alert')).toContainText('This certificate changed. Look at it again.');
+    await expect(view).toContainText('NEW-1');
+    await expect(view).toContainText(UNCHECKED);
+    expect(stored('First aid, advanced')).toMatchObject({ checked_at: null });
+    await press(page, 'First aid, advanced', 'Mark as checked');
+    await expect(view).toContainText('Checked on 19 Dec 2026');
+    await expect(view.getByRole('alert')).toHaveCount(0);
+    expect(stored('First aid, advanced')).toMatchObject({ checked_by: ADMIN_ID, revision: 2 });
+  });
+
+  test('the coach changed it, and the page read it again behind the open dialog: the admin still marks only what they saw', async ({ page }) => {
+    await open(page, 'admin', OF(COACH_ID));
+    await lineOf(page, 'First aid and CPR').click();
+    changedElsewhere(FIRST_AID, { name: 'Something else' });
+    const read = page.waitForResponse(/rest\/v1\/coach_certificates/);
+    await page.evaluate(() => { window.dispatchEvent(new Event('visibilitychange')); });
+    await read;
+    await expect(page.getByTestId('phone')).toContainText('Something else');
+    await press(page, 'First aid and CPR', 'Mark as checked');
+    await expect(dialogOf(page, 'Something else').getByRole('alert')).toContainText('This certificate changed. Look at it again.');
+    expect(stored('Something else')).toMatchObject({ checked_at: null });
+  });
+
+  test('the coach removed it while the admin was looking', async ({ page }) => {
+    await open(page, 'admin', OF(COACH_ID));
+    await lineOf(page, 'First aid and CPR').click();
+    tables.coach_certificates = tables.coach_certificates.filter((row) => row.id !== FIRST_AID.id);
+    await press(page, 'First aid and CPR', 'Mark as checked');
+    const view = dialogOf(page, 'First aid and CPR');
+    await expect(view.getByRole('alert')).toContainText('This certificate was removed meanwhile.');
+    await expect(view.getByRole('button', { name: 'Mark as checked' })).toHaveCount(0);
+    await view.getByRole('button', { name: 'Close' }).first().click();
+    await expect(addOne(page)).toBeFocused();
+  });
+
+  test('an admin changes one, and marks it afterwards', async ({ page }) => {
+    await open(page, 'admin', OF(COACH_ID));
+    await lineOf(page, 'Certified Personal Trainer').click();
+    await expect(dialogOf(page, 'Certified Personal Trainer')).toContainText('T-000001');
+    await press(page, 'Certified Personal Trainer', 'Change');
+    const view = dialogOf(page, 'Certified Personal Trainer');
+    await expect(fieldIn(view, 'Name')).toBeFocused();
+    await expect(view).toContainText(LOSES_SEAL);
+    await fieldIn(view, 'Year').fill('2020');
+    await press(page, 'Certified Personal Trainer', 'Save');
+    // What was saved is shown to look at again, not closed: the seal is what an admin came for.
+    await expect(view).toContainText('Example Council on Exercise · 2020');
+    await expect(view.getByRole('button', { name: 'Mark as checked' })).toBeFocused();
+    await expect(view.getByRole('img', { name: 'Certified Personal Trainer, certificate' })).toBeVisible();
+    await press(page, 'Certified Personal Trainer', 'Mark as checked');
+    await expect(view).toContainText('Checked on 19 Dec 2026');
+  });
+
+  for (const role of ['coach', 'admin'] as const) {
+    test(`a picture that can’t be loaded is said to the ${role}`, async ({ page }) => {
+      await open(page, role, role === 'coach' ? MINE : OF(COACH_ID), () => { tables.coach_certificates = [{ ...FIRST_AID, picture: `${COACH_ID}/certificate-00000000-0000-4000-0025-000000000099.jpg` }]; });
+      await lineOf(page, 'First aid and CPR').click();
+      const view = dialogOf(page, 'First aid and CPR');
+      await expect(view).toContainText('The picture couldn\'t be loaded.');
+      if (role === 'coach') return;
+      await press(page, 'First aid and CPR', 'Mark as checked');
+      await expect(view).toContainText('The picture didn\'t load. Mark it anyway?');
+      expect(writes).toEqual([]);
+      const anyway = view.getByRole('button', { name: 'Mark it anyway' });
+      await expect(anyway).toBeFocused();
+      await anyway.click();
+      await expect(view).toContainText('Checked on 19 Dec 2026');
+    });
+  }
+
+  test('the alert in the bell leads to the page', async ({ page }) => {
+    const alert = (n: number, title: string): Row => ({ id: `00000000-0000-4000-0027-${String(n).padStart(12, '0')}`, user_id: ADMIN_ID, kind: 'certificate', title, body: '', data: { url: OF(COACH_ID), coach_id: COACH_ID }, created_at: NOW.toISOString(), read_at: null });
+    await open(page, 'admin', '/admin', () => { tables.notifications = [alert(1, 'Riya Menon added a certificate')]; });
+    await page.getByTestId('button-notifications').click();
+    await page.getByRole('button', { name: /Riya Menon added a certificate/ }).click();
+    await expect(page).toHaveURL(new RegExp(`${OF(COACH_ID)}$`));
+    await expect(lineOf(page, 'First aid and CPR')).toBeVisible();
+    // Pressed again on the page itself, it brings what is new. (The list of alerts is still open.)
+    tables.coach_certificates = [...tables.coach_certificates, { ...FIRST_AID, id: '00000000-0000-4000-0026-000000000050', name: 'Just added' }];
+    await page.getByRole('button', { name: /Riya Menon added a certificate/ }).click();
+    await expect(lineOf(page, 'Just added')).toBeVisible();
+  });
+
+  test('closing one that was typed into asks', async ({ page }) => {
+    await open(page, 'coach', MINE);
+    await lineOf(page, 'First aid and CPR').click();
+    const view = dialogOf(page, 'First aid and CPR');
+    await fieldIn(view, 'Issuer').fill('Typed');
+    await page.keyboard.press('Escape');
+    const question = page.getByRole('alertdialog', { name: 'Close without saving?' });
+    await question.getByRole('button', { name: 'Keep editing' }).click();
+    await expect(fieldIn(view, 'Issuer')).toHaveValue('Typed');
+    await fieldIn(view, 'Issuer').fill(' ');   // as it was
+    await page.keyboard.press('Escape');
+    await expect(view).toHaveCount(0);
+    await lineOf(page, 'First aid and CPR').click();
+    await fieldIn(view, 'Issuer').fill('Typed');
+    await view.getByRole('button', { name: 'Close' }).click();
+    await question.getByRole('button', { name: 'Close without saving' }).click();
+    await expect(view).toHaveCount(0);
+    await expect(lineOf(page, 'First aid and CPR')).toBeFocused();
+    expect(writes).toEqual([]);
+  });
+
+  test('somebody else changed it while it was typed into', async ({ page }) => {
+    await open(page, 'coach', MINE);
+    await lineOf(page, 'First aid and CPR').click();
+    const view = dialogOf(page, 'First aid and CPR');
+    await fieldIn(view, 'Issuer').fill('Typed here');
+    changedElsewhere(FIRST_AID, { issuer: 'From another device' });
+    await press(page, 'First aid and CPR', 'Save');
+    await expect(view.getByRole('alert')).toContainText('This certificate changed meanwhile. Nothing was overwritten.');
+    await expect(fieldIn(view, 'Issuer')).toHaveValue('Typed here');
+    expect(stored('First aid and CPR')).toMatchObject({ issuer: 'From another device' });
+    await press(page, 'First aid and CPR', 'Load the newer one');
+    await expect(fieldIn(view, 'Issuer')).toHaveValue('From another device');
+    await fieldIn(view, 'Year').fill('2025');
+    await press(page, 'First aid and CPR', 'Save');
+    await expect(view).toHaveCount(0);
+    expect(stored('First aid and CPR')).toMatchObject({ issuer: 'From another device', year: 2025, revision: 3 });
+  });
+
+  test('a lost answer: one that arrived isn’t added twice, and isn’t called failed', async ({ page }) => {
+    await open(page, 'coach', MINE, nothingYet);
+    await addOne(page).click();
+    const adding = dialogOf(page, 'Add a certificate');
+    await fieldIn(adding, 'Name').fill('Once');
+    faults.loseAnswer = 'coach_certificates';
+    await press(page, 'Add a certificate', 'Save');
+    await expect(lineOf(page, 'Once')).toBeFocused();
+    expect(tables.coach_certificates).toHaveLength(1);
+
+    // Now the second look gets no answer either, and Save is pressed again.
+    await addOne(page).click();
+    await fieldIn(adding, 'Name').fill('Twice');
+    await pick(page, adding);
+    faults.loseAnswer = 'coach_certificates';
+    const again = await failing(page, 'coach_certificates');
+    await press(page, 'Add a certificate', 'Save');
+    await expect(adding.getByRole('alert')).toContainText('Couldn\'t save the certificate. What you typed is still here. Check your connection and try again.');
+    await again();
+    await press(page, 'Add a certificate', 'Save');
+    await expect(adding).toHaveCount(0);
+    expect(tables.coach_certificates.map((row) => row.name)).toEqual(['Once', 'Twice']);
+    expect(files.has(String(stored('Twice')!.picture))).toBe(true);
+    await expect(certificates(page).getByRole('button', { name: /^Twice/ })).toHaveCount(1);
+  });
+
+  test('a lost answer to the check, and to a removal', async ({ page }) => {
+    await open(page, 'admin', OF(COACH_ID));
+    await lineOf(page, 'First aid and CPR').click();
+    const view = dialogOf(page, 'First aid and CPR');
+    faults.loseAnswer = 'check_certificate';
+    await press(page, 'First aid and CPR', 'Mark as checked');
+    await expect(view).toContainText('Checked on 19 Dec 2026');
+    await expect(view.getByRole('alert')).toHaveCount(0);
+    faults.loseAnswer = 'coach_certificates';
+    await press(page, 'First aid and CPR', 'Remove certificate');
+    await page.getByRole('alertdialog').getByRole('button', { name: 'Remove' }).click();
+    await expect(view).toHaveCount(0);
+    await expect(lineOf(page, 'First aid and CPR')).toHaveCount(0);
+    await expect.poll(() => files.has(String(FIRST_AID.picture))).toBe(false);
+  });
+
+  test('what doesn’t arrive is said, and works once the connection is back', async ({ page }) => {
+    await open(page, 'admin', OF(COACH_ID));
+    await lineOf(page, 'First aid and CPR').click();
+    const view = dialogOf(page, 'First aid and CPR');
+    await expect(view.getByRole('img', { name: 'First aid and CPR, certificate' })).toBeVisible();
+    const drop = (route: Route) => (route.request().method() === 'GET' ? route.fallback() : route.abort('failed'));
+    await page.route(/rest\/v1\/(rpc\/check_certificate|coach_certificates)/, drop);
+    await press(page, 'First aid and CPR', 'Mark as checked');
+    await expect(view.getByRole('alert')).toContainText('Couldn\'t mark it. Check your connection and try again.');
+    await expect(view).toContainText(UNCHECKED);
+    await press(page, 'First aid and CPR', 'Remove certificate');
+    await page.getByRole('alertdialog').getByRole('button', { name: 'Remove' }).click();
+    await expect(view.getByRole('alert')).toContainText('Couldn\'t remove the certificate. Check your connection and try again.');
+    await page.unroute(/rest\/v1\/(rpc\/check_certificate|coach_certificates)/, drop);
+    await press(page, 'First aid and CPR', 'Mark as checked');
+    await expect(view).toContainText('Checked on 19 Dec 2026');
+    await expect(view.getByRole('alert')).toHaveCount(0);
+  });
+
+  test('what is typed into the profile stays while a certificate is saved, and the other way round', async ({ page }) => {
+    await open(page, 'coach', MINE);
+    await field(page, 'Title').fill('Typed, not saved');
+    await lineOf(page, 'First aid and CPR').click();
+    await fieldIn(dialogOf(page, 'First aid and CPR'), 'Year').fill('2025');
+    await press(page, 'First aid and CPR', 'Save');
+    await expect(lineOf(page, 'First aid and CPR')).toContainText('2025');
+    await expect(field(page, 'Title')).toHaveValue('Typed, not saved');
+    expect(rowWrites()).toEqual([]);
+  });
+});
+
+test('at 320 a certificate doesn’t scroll sideways', async ({ page }) => {
+  await page.setViewportSize({ width: 320, height: 640 });
+  const word = 'Kraftausdauertrainingswissenschaftlerinnenvereinigungsmitglied'.slice(0, 60);
+  await open(page, 'admin', OF(COACH_ID), () => { tables.coach_certificates = [{ ...CPT, name: word, issuer: word, credential_id: word }]; });
+  await expect(lineOf(page, word)).toBeVisible();
+  expect(await sideways(page)).toBeLessThanOrEqual(0);
+  await lineOf(page, word).click();
+  const view = page.getByRole('dialog', { name: word });
+  await expect(view.getByRole('img', { name: `${word}, certificate` })).toBeVisible();
+  const wide = () => view.evaluate((one) => one.scrollWidth - one.clientWidth);
+  expect(await wide()).toBeLessThanOrEqual(0);
+  for (const one of await view.getByRole('button').all()) expect((await one.boundingBox())!.height).toBeGreaterThanOrEqual(44);
+  await view.getByRole('button', { name: 'Change', exact: true }).click();
+  await expect(view.getByLabel('Name', { exact: true })).toBeVisible();
+  expect(await wide()).toBeLessThanOrEqual(0);
+});
