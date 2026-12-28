@@ -1,6 +1,6 @@
 import { format } from '@/lib/date-fns';
 import { parseLocalDate } from '@/lib/dates';
-import { paceText, runDate, runState, timeText, weekFacts, weekNow, weekRange, type PlannedRun, type RunningPlan, type RunState } from '../../../../shared/running-plan';
+import { paceText, runDate, runState, RUN_TYPES, timeText, weekFacts, weekNow, weekRange, weeksShown, type PlannedRun, type RunningPlan, type RunState } from '../../../../shared/running-plan';
 import type { ShownLog } from './useRunning';
 
 export type RunItem = {
@@ -84,3 +84,25 @@ export function planRange(plan: RunningPlan): string {
 export function loggedText(log: Pick<ShownLog, 'duration_seconds' | 'distance_km' | 'effort'>): string {
   return [timeText(log.duration_seconds), `${log.distance_km} km`, paceText(log.distance_km, log.duration_seconds), `Effort ${log.effort}`].filter(Boolean).join(' · ');
 }
+
+/** One run of a plan with its number in the week (null once it left the plan) and how much of that week is done. */
+export function findRun(plan: RunningPlan, id: string, logs: ShownLog[], replies: Map<string, string>, today: string): { item: RunItem; number: number | null; week: { done: number; planned: number } } | null {
+  for (let week = 1; week <= weeksShown(plan, logs.filter((log) => log.plan_id === plan.id)).length; week += 1) {
+    const items = weekItems(plan, week, logs, replies, today);
+    const at = items.findIndex((item) => item.run.id === id);
+    if (at >= 0) return { item: items[at], number: items[at].gone ? null : at + 1, week: { done: items.filter((item) => item.log).length, planned: items.length } };
+  }
+  return null;
+}
+
+/** The newest other run of the same type, of any plan. */
+export function lastOfType(logs: ShownLog[], run: PlannedRun): ShownLog | null {
+  return logs.filter((log) => log.planned.type === run.type && log.run_id !== run.id).sort((a, b) => b.date.localeCompare(a.date) || b.created_at.localeCompare(a.created_at))[0] ?? null;
+}
+
+/** "Zone 2 run"; a type that is a name of its own stays as the coach wrote it. */
+export const runTitle = (type: string): string => (RUN_TYPES.includes(type) && type !== 'Intervals' ? `${type} run` : type);
+
+const FEELS = ['Very easy: it takes almost no effort.', 'Easy: you can talk in full sentences.', 'Moderate: you can talk in short sentences.', 'Hard: you can say only a few words.', 'Max: you can’t talk.'];
+/** What an effort from 1 to 10 feels like. */
+export const effortFeel = (effort: number): string => FEELS[Math.min(4, Math.max(0, Math.ceil(effort / 2) - 1))];

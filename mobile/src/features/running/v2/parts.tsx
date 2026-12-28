@@ -1,12 +1,12 @@
 import type { ReactNode } from 'react';
 import { Pressable, View } from 'react-native';
 
-import { Icon, Surface, Text, useDesignTheme, type IconName } from '@/design';
+import { Avatar, Icon, Surface, Text, useDesignTheme, type IconName } from '@/design';
 import { designRadius } from '@/theme/tokens';
 
 /** The running screens are read outdoors: their lines are a step larger than the kit's, as in the owner's design. */
 export const LINE = { fontSize: 14, lineHeight: 20 } as const;
-export const CARD = { paddingVertical: 14, paddingHorizontal: 16 } as const;
+const CARD = { paddingVertical: 14, paddingHorizontal: 16 } as const;
 
 export function RunChip({ label, tone = 'muted', icon }: { label: string; tone?: 'muted' | 'brand' | 'success' | 'danger'; icon?: IconName }) {
   const { colors } = useDesignTheme();
@@ -42,4 +42,17 @@ export function RunCardSurface({ children }: { children: ReactNode }) {
 
 export function CardTitle({ children }: { children: string }) {
   return <Text variant="button" accessibilityRole="header" style={{ fontSize: 15, lineHeight: 20, flexShrink: 1 }}>{children}</Text>;
+}
+
+/** The coach's note on a week or a run, or their reply. */
+export function FromCoach({ name, kicker, body }: { name: string | null; kicker: string; body: string }) {
+  return (
+    <Surface variant="raised" radius="list" style={{ ...CARD, flexDirection: 'row', gap: 12, alignItems: 'flex-start', marginBottom: 12 }}>
+      <Avatar name={name} size="small" />
+      <View style={{ flex: 1, gap: 4 }}>
+        <Text variant="kicker" tone="brandInk">{kicker}</Text>
+        <Text style={LINE}>{body}</Text>
+      </View>
+    </Surface>
+  );
 }

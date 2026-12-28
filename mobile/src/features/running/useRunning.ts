@@ -4,7 +4,7 @@ import { useCallback, useMemo } from 'react';
 import { useAuth } from '@/contexts/AuthContext';
 import { readAllRows } from '@/lib/read-all-rows';
 import type { RunLog, RunningPlan } from '../../../../shared/running-plan';
-import { saidOf } from './persistRun';
+import { saidOf, type RunInput } from './persistRun';
 import { readRunOutbox, type RunDelivery, type RunOutboxItem } from './runOutbox';
 
 export type ShownLog = RunLog & { delivery: 'synced' | 'queued' | 'blocked' };
@@ -21,6 +21,9 @@ export type Running = {
   refresh: () => void;
 };
 type ReplyRow = { run_log_id: string; body: string };
+
+/** A shown run as it is sent. */
+export const inputOf = ({ created_at: _created, updated_at: _updated, delivery: _delivery, ...run }: ShownLog): RunInput => run;
 
 const key = (userId: string | undefined, kind: 'plans' | 'logs' | 'replies' | 'waiting') => ['running', userId, kind] as const;
 const isSameRun = (a: Pick<RunLog, 'plan_id' | 'run_id'>, b: Pick<RunLog, 'plan_id' | 'run_id'>) => a.plan_id === b.plan_id && a.run_id === b.run_id;

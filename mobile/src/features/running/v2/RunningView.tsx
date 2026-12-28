@@ -2,7 +2,7 @@ import { useRouter } from 'expo-router';
 import { useState } from 'react';
 import { Pressable, View } from 'react-native';
 
-import { Avatar, Icon, ListGroup, ListRow, SectionTitle, Skeleton, StateCard, Surface, Text, useDesignTheme } from '@/design';
+import { Icon, ListGroup, ListRow, SectionTitle, Skeleton, StateCard, Surface, Text, useDesignTheme } from '@/design';
 import { useAuth } from '@/contexts/AuthContext';
 import { useHomeDate } from '@/features/home/useHomeDate';
 import type { WeekSessions } from '@/features/training/week-sessions';
@@ -11,9 +11,9 @@ import { weekFacts, weekNow, weekRange, weeksShown, type RunningPlan } from '../
 import { saveRun } from '../runOutbox';
 import { dayRange, easyPaces, planRange, planStands, planTotals, runToLog, weekItems, type RunItem } from '../running-model';
 import { useRefreshWhileSeen } from '../useRefreshWhileSeen';
-import type { Running, ShownLog } from '../useRunning';
+import { inputOf, type Running } from '../useRunning';
 import { FasterCard } from './FasterCard';
-import { CardTitle, LINE, RunCardSurface } from './parts';
+import { CardTitle, FromCoach, LINE, RunCardSurface } from './parts';
 import { RunCard } from './RunCard';
 import { WeekChips } from './WeekChips';
 import { WeekStrip } from './WeekStrip';
@@ -94,7 +94,6 @@ function Plan({ plan, running, sessions, coachName, today }: Pick<Props, 'runnin
   const note = weeks[open - 1]?.note?.trim();
 
   const goTo = (run: string, log = false) => router.push({ pathname: '/(app)/run', params: { plan: plan.id, run, ...(log ? { log: '1' } : {}) } });
-  const retry = ({ created_at: _created, updated_at: _updated, delivery: _delivery, ...run }: ShownLog) => { if (user) void saveRun(user.id, run); };
 
   return (
     <>
@@ -120,18 +119,10 @@ function Plan({ plan, running, sessions, coachName, today }: Pick<Props, 'runnin
           log={!mayLog || item.log ? null : item.run.id === first ? 'large' : 'text'}
           onOpen={() => goTo(item.run.id)}
           onLog={() => goTo(item.run.id, true)}
-          onRetry={() => { if (item.log) retry(item.log); }}
+          onRetry={() => { if (item.log && user) void saveRun(user.id, inputOf(item.log)); }}
         />
       )) : <RunCardSurface><Text tone="muted" style={LINE}>No runs in this week.</Text></RunCardSurface>}
-      {note ? (
-        <Surface variant="raised" radius="list" style={{ paddingVertical: 14, paddingHorizontal: 16, flexDirection: 'row', gap: 12, alignItems: 'flex-start', marginBottom: 12 }}>
-          <Avatar name={coachName} size="small" />
-          <View style={{ flex: 1, gap: 4 }}>
-            <Text variant="kicker" tone="brandInk">Coach note</Text>
-            <Text style={LINE}>{note}</Text>
-          </View>
-        </Surface>
-      ) : null}
+      {note ? <FromCoach name={coachName} kicker="Coach note" body={note} /> : null}
       <FasterCard paces={easyPaces(logs.filter((log) => log.plan_id === plan.id))} />
     </>
   );

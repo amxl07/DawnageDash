@@ -1,5 +1,5 @@
 import type { RunLog } from '../../../../shared/running-plan';
-import { easyPaces, planStands, runToLog, todaysRun, weekItems } from './running-model';
+import { easyPaces, effortFeel, findRun, lastOfType, planStands, runTitle, runToLog, todaysRun, weekItems } from './running-model';
 import { log, logId, plan, plannedRun, runId } from './runningFixture';
 import type { ShownLog } from './useRunning';
 
@@ -100,4 +100,31 @@ describe('how a plan stands', () => {
   it('has the right words for one', () => {
     expect(planStands(plan({ first_monday: '2027-01-04', weeks: [{ note: null, runs: [plannedRun(1, 1)] }] }), [], TODAY).detail).toBe('1 week · 1 run');
   });
+});
+
+describe('one run', () => {
+  const logs = [shown(3, 1), shown(1, 1)];
+  it('is found with its number and its week', () => {
+    expect(findRun(plan(), runId(3, 2), logs, new Map(), TODAY)).toMatchObject({ number: 2, item: { week: 3, state: 'today' }, week: { done: 1, planned: 2 } });
+  });
+  it('is found after it left the plan, when it was logged', () => {
+    const weeks = plan().weeks;
+    weeks[2] = { note: null, runs: [plannedRun(3, 2)] };
+    expect(findRun(plan({ weeks }), runId(3, 1), logs, new Map(), TODAY)).toMatchObject({ number: null, item: { gone: true, log: { id: logId(3, 1) } } });
+  });
+  it('that was never there isn’t found', () => { expect(findRun(plan(), 'nothing', logs, new Map(), TODAY)).toBeNull(); });
+
+  it('has the newest other run of its type as the last time', () => {
+    const all = [shown(1, 1), shown(3, 1), shown(2, 1), shown(3, 2, { planned: plannedRun(3, 2, { type: 'Tempo' }) })];
+    expect(lastOfType(all, plannedRun(4, 1))?.id).toBe(logId(3, 1));
+    expect(lastOfType(all, plannedRun(3, 1))?.id).toBe(logId(2, 1));
+    expect(lastOfType(all, plannedRun(4, 1, { type: 'Long' }))).toBeNull();
+  });
+
+  it.each([['Zone 2', 'Zone 2 run'], ['Easy', 'Easy run'], ['Intervals', 'Intervals'], ['Hill repeats', 'Hill repeats'], ['Parkrun', 'Parkrun']])('of the type "%s" is called "%s"', (type, title) => { expect(runTitle(type)).toBe(title); });
+});
+
+it('every effort has a word and how it feels', () => {
+  expect([1, 2, 3, 4, 5, 6, 7, 8, 9, 10].map((effort) => effortFeel(effort).split(':')[0])).toEqual(['Very easy', 'Very easy', 'Easy', 'Easy', 'Moderate', 'Moderate', 'Hard', 'Hard', 'Max', 'Max']);
+  expect(effortFeel(4)).toBe('Easy: you can talk in full sentences.');
 });

@@ -12,10 +12,12 @@ function isWebFocusable(node: unknown): node is WebFocusable {
  * move accessibility focus to the title on open and back to the trigger on close, Android back closes,
  * and a sheet that can't be dismissed yet re-presents itself. Used by the v1 Sheet and the v2 DesignSheet.
  */
-export function useSheetModal({ visible, onClose, dismissible = true, returnFocusRef }: {
+export function useSheetModal({ visible, onClose, dismissible = true, backAsks = false, returnFocusRef }: {
   visible: boolean;
   onClose: () => void;
   dismissible?: boolean;
+  /** Android back calls onClose also while the sheet can't be dismissed, as a drag does: onClose asks first. */
+  backAsks?: boolean;
   returnFocusRef?: RefObject<View | TextInput | null>;
 }) {
   const ref = useRef<BottomSheetModal>(null);
@@ -61,11 +63,11 @@ export function useSheetModal({ visible, onClose, dismissible = true, returnFocu
   useEffect(() => {
     if (!visible) return;
     const subscription = BackHandler.addEventListener('hardwareBackPress', () => {
-      if (dismissible) onClose();
+      if (dismissible || backAsks) onClose();
       return true;
     });
     return () => subscription.remove();
-  }, [dismissible, onClose, visible]);
+  }, [backAsks, dismissible, onClose, visible]);
 
   const handleSheetChange = useCallback(
     (index: number) => {
