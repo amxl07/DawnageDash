@@ -47,7 +47,11 @@ function seed(client: QueryClient) {
   client.setQueryData(['workoutLogs', USER, 'pack-days'], { from: '2026-11-23', rows: [{ id: 'log-1', date: '2026-11-30', planDayNumber: 1 }] });
   client.setQueryData(['workoutLogs', USER, 'last-sets', POINTER], { 'exercise 1.1 with a long descriptive name': { date: '2026-11-30', tracking: 'weight-reps', weight: '100', reps: '8', duration: '' } });
   client.setQueryData(['dailyCheckIns', USER, 'latest'], { id: 'ci', user_id: USER, date: '2026-12-01', morning_weight: 72.4, sleep_hours: 7 });
+  client.setQueryData(['running', USER, 'plans'], [{ id: 'running-plan', weeks: [] }]);
+  client.setQueryData(['running', USER, 'logs'], [{ id: 'run' }]);
+  client.setQueryData(['running', USER, 'replies'], [{ run_log_id: 'run', body: 'Good.' }]);
   // Never in the pack:
+  client.setQueryData(['running', USER, 'waiting'], [{ id: 'on the phone already' }]);
   client.setQueryData(['workoutLogs', USER], { pages: [{ rows: [{ id: 'old', content: note(500) }], total: 1 }] });
   client.setQueryData(['dailyCheckIns', USER], [{ id: 'history' }]);
   client.setQueryData(['dailyCheckIns', USER, 'recent'], [{ id: 'recent' }]);
@@ -87,9 +91,18 @@ it('contains only the allowlisted queries', async () => {
   const client = new QueryClient();
   seed(client);
   await saveWith(client);
-  expect(storedKeys()).toEqual(['coach', 'dailyCheckIns:latest', 'mealPlan', 'onboardingStep', 'userProfile', 'workoutLogs:last-sets', 'workoutLogs:pack-days', 'workoutPlanDays', 'workoutPlanDays']);
+  expect(storedKeys()).toEqual(['coach', 'dailyCheckIns:latest', 'mealPlan', 'onboardingStep', 'running', 'running', 'running', 'userProfile', 'workoutLogs:last-sets', 'workoutLogs:pack-days', 'workoutPlanDays', 'workoutPlanDays']);
   expect(isPackQuery(['workoutLogs', USER])).toBe(false);
   expect(isPackQuery(['dailyCheckIns', USER, 'recent'])).toBe(false);
+});
+
+it('keeps the three reads and nothing else about running', async () => {
+  const client = new QueryClient();
+  seed(client);
+  await saveWith(client);
+  expect(stored()!.clientState.queries.filter((query) => query.queryKey[0] === 'running').map((query) => query.queryKey[2]).sort()).toEqual(['logs', 'plans', 'replies']);
+  expect(isPackQuery(['running', USER])).toBe(false);
+  expect(isPackQuery(['running', USER, 'plans', 'more'])).toBe(false);
 });
 
 it('keeps only the profile basics, and no coach photo link', async () => {
@@ -129,6 +142,11 @@ it('over the cap drops the meal plan, then the exercise notes, and records a dia
   expect(exercises.length).toBe(96);
   expect(exercises.some((item) => item.notes || item.substitutions.some((alt) => alt.notes))).toBe(false);
   expect(withoutNotes.json).toContain('https://video.example.com/technique/1-1');
+  // Years of runs must not cost the client their strength plan: they go before the whole pack does.
+  const withoutRuns = packForDisk(dehydrated, withoutNotes.bytes - 1)!;
+  expect(withoutRuns.trimmed).toBe('running');
+  expect(withoutRuns.json).not.toContain('running-plan');
+  expect(withoutRuns.json).toContain('https://video.example.com/technique/1-1');
   expect(packForDisk(dehydrated, 100)).toBeNull();
   expect(events.every((event) => event.event === 'offline_pack' && event.reason === 'size' && event.outcome === 'error')).toBe(true);
 });

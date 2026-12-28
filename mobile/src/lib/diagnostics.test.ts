@@ -39,6 +39,11 @@ it('only problems are worth reporting off the device', () => {
   expect(isReportable({ event: 'screen_error', area: 'app', outcome: 'error' })).toBe(true);
 });
 
+it('knows the area of runs', () => {
+  expect(sanitizeDiagnostic({ event: 'delivery_attempt', area: 'run', outcome: 'blocked', reason: 'validation' }))
+    .toEqual({ event: 'delivery_attempt', area: 'run', outcome: 'blocked', reason: 'validation' });
+});
+
 it('accepts the gym-ready pack size diagnostic with a bounded size only', () => {
   expect(sanitizeDiagnostic({ event: 'offline_pack', area: 'app', outcome: 'error', reason: 'size', sizeKb: 300.4, path: '/Caches/pack.json' }))
     .toEqual({ event: 'offline_pack', area: 'app', outcome: 'error', reason: 'size', sizeKb: 300 });

@@ -41,6 +41,7 @@ jest.mock('@/components/ui', () => {
 jest.mock('@/theme', () => ({ spacing: {}, radius: {}, HIT_SLOP_MIN: 44, iconSize: {}, useTheme: () => ({ colors: {} }) }));
 jest.mock('@/lib/supabase', () => ({ supabase: {} }));
 jest.mock('@/lib/outbox', () => ({ flushOutbox: jest.fn(), readOutbox: jest.fn() }));
+jest.mock('@/features/running/useRunning', () => ({ useRunning: () => null }));
 let session: any;
 beforeEach(() => {
   jest.clearAllMocks();

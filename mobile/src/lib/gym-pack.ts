@@ -39,6 +39,8 @@ export function isPackQuery(key: readonly unknown[]): boolean {
       return key.length >= 3 && (kind === 'pack-days' || kind === 'last-sets');
     case 'dailyCheckIns':
       return key.length === 3 && kind === 'latest';
+    case 'running':
+      return key.length === 3 && (kind === 'plans' || kind === 'logs' || kind === 'replies');
     default:
       return false;
   }
@@ -86,7 +88,7 @@ function stripExerciseNotes(query: PackQuery): PackQuery {
   return { ...query, state: { ...query.state, data: { ...plan, days } } };
 }
 
-export type PackedClient = { json: string; bytes: number; trimmed: 'none' | 'meal-plan' | 'exercise-notes' };
+export type PackedClient = { json: string; bytes: number; trimmed: 'none' | 'meal-plan' | 'exercise-notes' | 'running' };
 
 /** The signed-in account. The pack only ever holds this account's queries; with nobody signed in it holds nothing. */
 let packOwner: string | null = null;
@@ -96,7 +98,8 @@ export function setPackOwner(userId: string | null): void {
 
 /**
  * The bytes to write, or null when even the trimmed pack is over the cap (or holds nothing). Over the cap
- * it drops the meal plan, then the exercise notes, and records a diagnostic for each step.
+ * it drops the meal plan, then the exercise notes, then the running plan with its runs (they grow with the years), and records a
+ * diagnostic when it had to trim and when that wasn't enough.
  */
 export function packForDisk(client: PersistedClient, maxBytes = PACK_MAX_BYTES, owner: string | null = packOwner): PackedClient | null {
   if (!owner) return null;
@@ -117,6 +120,10 @@ export function packForDisk(client: PersistedClient, maxBytes = PACK_MAX_BYTES, 
   queries = queries.map(stripExerciseNotes);
   packed = encode();
   if (packed.bytes <= maxBytes) return { ...packed, trimmed: 'exercise-notes' };
+
+  queries = queries.filter((query) => rootOf(query) !== 'running');
+  packed = encode();
+  if (packed.bytes <= maxBytes && queries.length) return { ...packed, trimmed: 'running' };
   recordDiagnostic({ event: 'offline_pack', area: 'app', outcome: 'error', reason: 'size', sizeKb: packed.bytes / 1024 });
   return null;
 }
