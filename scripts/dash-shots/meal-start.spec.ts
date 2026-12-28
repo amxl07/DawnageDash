@@ -1164,8 +1164,15 @@ async function leaveWithNewerEdits(page: Page, answer: 'saves' | 'fails') {
   await expect(prompt(page).getByRole('button', { name: 'Publish now' })).toBeEnabled();
   return release;
 }
-const boxes = async (page: Page, role: 'button' | 'menuitem', names: string[]) =>
-  Promise.all(names.map(async (name) => ({ name, ...(await page.getByRole(role, { name, exact: true }).boundingBox())! })));
+/** Where these are once what holds them has stopped moving: a menu or a question that still opens is smaller, and elsewhere. */
+const boxes = async (page: Page, role: 'button' | 'menuitem', names: string[]) => {
+  await page.getByRole(role, { name: names[0], exact: true }).evaluate(async (element) => {
+    for (let at: Element | null = element; at; at = at.parentElement) {
+      await Promise.allSettled(at.getAnimations().filter((a) => a.effect?.getComputedTiming().endTime !== Infinity).map((a) => a.finished));
+    }
+  });
+  return Promise.all(names.map(async (name) => ({ name, ...(await page.getByRole(role, { name, exact: true }).boundingBox())! })));
+};
 
 for (const width of [390, 1440]) {
   test(`N3: a failure that appears in the leave question moves no button (${width})`, async ({ page }) => {
