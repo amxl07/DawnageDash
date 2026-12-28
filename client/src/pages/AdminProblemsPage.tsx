@@ -13,7 +13,7 @@ import { supabase } from "@/lib/supabase";
 import { cn } from "@/lib/utils";
 
 const KEY = ["admin-problems"];
-/** The database has no table for them yet (migration 22). */
+/** The database has no table for them yet (migration 23). */
 class NotSwitchedOn extends Error {}
 
 async function readProblems(): Promise<ProblemRow[]> {
@@ -86,7 +86,7 @@ function NotYet({ again }: { again: Read }) {
   return (
     <div role="alert" className={cn(CARD, "text-sm")}>
       <p className="font-display text-lg font-medium text-foreground">Not switched on yet</p>
-      <p className="mt-1 text-muted-foreground">The dashboard reports problems once migration 22 has been applied to the database.</p>
+      <p className="mt-1 text-muted-foreground">The dashboard reports problems once migration 23 has been applied to the database.</p>
       <Button type="button" size="sm" variant="secondary" className="mt-3 min-h-11 sm:min-h-9" onClick={() => void again.refetch()}>Check again</Button>
     </div>
   );

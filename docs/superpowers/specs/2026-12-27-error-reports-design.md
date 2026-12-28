@@ -41,7 +41,7 @@ Last: today, 10:15    [Copy report] [Mark as fixed]
 
 - **Goal:** the owner knows about a fault the same day, without a coach saying so.
 - **Not included:** the phone app and the clients' web app (they have their own reports), email or push alerts, statistics.
-- **It must never** break or slow a page, hold back a reload, report itself in a circle, or need migration 22 to be there for the dashboard to work.
+- **It must never** break or slow a page, hold back a reload, report itself in a circle, or need migration 23 to be there for the dashboard to work.
 
 ## Approaches
 

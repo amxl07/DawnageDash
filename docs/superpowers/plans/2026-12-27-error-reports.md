@@ -12,7 +12,7 @@
 
 ## Global Constraints
 
-- **Never run SQL on the live database. Never use `SUPABASE_SERVICE_ROLE_KEY`.** The owner applies migration 22.
+- **Never run SQL on the live database. Never use `SUPABASE_SERVICE_ROLE_KEY`.** The owner applies migration 23.
 - **The repository is public.** No client names, ids, emails or live numbers.
 - The dashboard works the same before and after the migration.
 - A report never breaks, slows or holds back anything: every failure of a report is silent, and a report is not "something still being saved".
@@ -30,10 +30,10 @@
 
 ---
 
-### Task 1: Migration 22
+### Task 1: Migration 23
 
 **Files:**
-- Create: `sqlmigrationfiles/2026-12-27_22_app_problems.sql`, `sqlmigrationfiles/rollback/2026-12-27_22_app_problems.rollback.sql`, `scripts/db-tests/app-problems.mjs`, `docs/review/2026-12-27-migration-22-runbook.md`
+- Create: `sqlmigrationfiles/2026-12-27_23_app_problems.sql`, `sqlmigrationfiles/rollback/2026-12-27_23_app_problems.rollback.sql`, `scripts/db-tests/app-problems.mjs`, `docs/review/2026-12-27-migration-23-runbook.md`
 
 **Interfaces:**
 - Produces: table `public.app_problems (id uuid, fingerprint text unique, kind text, page text, path text, message text, detail text, version text, times integer, people uuid[], first_at timestamptz, last_at timestamptz, fixed_at timestamptz)`; `people` has the latest person first, at most 50.
@@ -55,7 +55,7 @@
 - [ ] **Step 3: Write the migration and the rollback.** The function is `security definer set search_path to ''`, returns at once unless `public.is_coach()` (which includes admins), and makes the fingerprint itself: md5 of kind, page and message. New or reopened is decided inside the one `insert … on conflict … returning`, with the old row locked first.
 - [ ] **Step 4: Run it again.** Expected: all ok.
 - [ ] **Step 5: Write the runbook** in the style of migration 21's: what it changes, look first, apply, check, the way back. Its queries only read.
-- [ ] **Step 6: Commit.** `feat(db): the dashboard can report its own problems (migration 22)`
+- [ ] **Step 6: Commit.** `feat(db): the dashboard can report its own problems (migration 23)`
 
 ### Task 2: Notice and send
 
@@ -112,5 +112,5 @@
 - [ ] Section 14 of `docs/superpowers/specs/2026-12-19-coach-dashboard-redesign-design.md`: one line that points to the new spec.
 - [ ] Run everything, with the full browser tests. Fix a test that fails even once.
 - [ ] One final review of the whole branch; fix what matters.
-- [ ] PR description: what an admin gets, pictures, and that migration 22 is applied before the merge.
+- [ ] PR description: what an admin gets, pictures, and that migration 23 is applied before the merge.
 - [ ] Wait for the GitHub check `dashboard`, then mark the PR ready. Don't merge.

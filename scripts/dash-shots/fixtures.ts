@@ -437,7 +437,7 @@ const notifications: Row[] = [
   alert(3, 'weekly_check_in', 'Asha Rao sent their weekly check-in', { client_id: ASHA_ID }, stamp(2, '19:40:00')),
 ];
 
-/** What the dashboard reported about itself (sqlmigrationfiles/2026-12-27_22_app_problems.sql): two open ones and a fixed one. */
+/** What the dashboard reported about itself (sqlmigrationfiles/2026-12-27_23_app_problems.sql): two open ones and a fixed one. */
 export const PROBLEMS: Row[] = [
   { id: uuid(19, 1), fingerprint: 'one', kind: 'page', page: '/clients/:id/nutrition', path: `/clients/${PRIYA_ID}/nutrition`, message: "TypeError: Cannot read properties of undefined (reading 'map')",
     detail: "TypeError: Cannot read properties of undefined (reading 'map')\n    at Meals (/assets/NutritionTab-Dk3sQ.js:4:12093)", version: '0a1b2c3', times: 4, people: [COACH_ID, OTHER_COACH_IDS[0]],

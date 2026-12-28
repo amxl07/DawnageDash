@@ -1,4 +1,4 @@
--- Rollback for migration 22 (sqlmigrationfiles/2026-12-27_22_app_problems.sql).
+-- Rollback for migration 23 (sqlmigrationfiles/2026-12-27_23_app_problems.sql).
 -- It deletes the reports and their alerts in the bell. The dashboard goes on working, without reports.
 -- Run in the Supabase SQL editor (one run = one transaction) or with `psql -1 -f`. No begin/commit on purpose (a dry run can roll it
 -- back). Safe to run more than once.

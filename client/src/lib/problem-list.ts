@@ -1,4 +1,4 @@
-// What the admin's page "Problems" says about what the dashboard reported (table app_problems, migration 22). Pure.
+// What the admin's page "Problems" says about what the dashboard reported (table app_problems, migration 23). Pure.
 import { differenceInCalendarDays, format, isValid } from "date-fns";
 import { CLIENT_TAB_NAMES, isClientTab } from "@/lib/client-routes";
 import type { ProblemKind } from "@/lib/problems";

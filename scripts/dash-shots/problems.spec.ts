@@ -177,7 +177,7 @@ test.describe('what is not', () => {
   }
 });
 
-test('before migration 22 the dashboard works as before: it asks once and then no more', async ({ page }) => {
+test('before migration 23 the dashboard works as before: it asks once and then no more', async ({ page }) => {
   const { problems, faults } = await signedIn(page, 'coach');
   faults.reportProblem = 'missing';
   await page.goto('/coach/today');
@@ -308,7 +308,7 @@ test.describe('the page "Problems"', () => {
     await expect(problem(page, NUTRITION)).toContainText('– · 4 times');
   });
 
-  test('a list that can’t be read has Retry; before migration 22 it says that it isn’t switched on', async ({ page }) => {
+  test('a list that can’t be read has Retry; before migration 23 it says that it isn’t switched on', async ({ page }) => {
     await signedIn(page, 'admin');
     let answer: 'lost' | 'missing' | null = 'lost';
     await page.route('**/rest/v1/app_problems*', (route) => (route.request().method() !== 'GET' || !answer ? route.fallback() : answer === 'lost' ? route.abort('failed')
@@ -318,7 +318,7 @@ test.describe('the page "Problems"', () => {
     answer = 'missing';
     await main(page).getByRole('button', { name: 'Retry' }).click();
     await expect(main(page).getByRole('alert')).toContainText('Not switched on yet');
-    await expect(main(page).getByRole('alert')).toContainText('once migration 22 has been applied');
+    await expect(main(page).getByRole('alert')).toContainText('once migration 23 has been applied');
     answer = null;
     await main(page).getByRole('button', { name: 'Check again' }).click();
     await expect(titles(page, 'Open')).toHaveText([NUTRITION, CLIENTS]);

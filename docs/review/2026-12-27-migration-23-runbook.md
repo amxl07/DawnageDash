@@ -1,4 +1,4 @@
-# Migration 22 (the dashboard reports its own problems): how to apply it
+# Migration 23 (the dashboard reports its own problems): how to apply it
 
 **Status:** not applied yet.
 
@@ -30,7 +30,7 @@ Expected: one row, **false** and **false**. If both are **true**, the migration 
 
 ## 2. Apply
 
-1. Open [`sqlmigrationfiles/2026-12-27_22_app_problems.sql`](../../sqlmigrationfiles/2026-12-27_22_app_problems.sql) and copy **the whole file** into a new query.
+1. Open [`sqlmigrationfiles/2026-12-27_23_app_problems.sql`](../../sqlmigrationfiles/2026-12-27_23_app_problems.sql) and copy **the whole file** into a new query.
 2. Click **Run** once. The editor may warn about a **destructive operation**, because the file first takes away its own two rules in case they are there from an earlier run. Confirm.
 3. Expected: one row with a number (the nightly clean-up that was planned), or "Success".
 4. Run this. It only reads. Expected: one row, five times **true**.
@@ -50,7 +50,7 @@ After the merge, open the dashboard as an admin and click **Problems**. It says 
 
 ## 3. The way back
 
-Paste the whole of [`sqlmigrationfiles/rollback/2026-12-27_22_app_problems.rollback.sql`](../../sqlmigrationfiles/rollback/2026-12-27_22_app_problems.rollback.sql) into a new query and run it once. The editor warns about a **destructive operation**: it deletes the reports and their alerts in the bell, and nothing else. Check it with this:
+Paste the whole of [`sqlmigrationfiles/rollback/2026-12-27_23_app_problems.rollback.sql`](../../sqlmigrationfiles/rollback/2026-12-27_23_app_problems.rollback.sql) into a new query and run it once. The editor warns about a **destructive operation**: it deletes the reports and their alerts in the bell, and nothing else. Check it with this:
 
 <!-- run: back -->
 ```sql

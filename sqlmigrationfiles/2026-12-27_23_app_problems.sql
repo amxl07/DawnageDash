@@ -1,4 +1,4 @@
--- Migration 22: the dashboard reports its own problems (the owner's OK of 27 December 2026).
+-- Migration 23: the dashboard reports its own problems (the owner's OK of 27 December 2026).
 --
 -- Why. When a page broke for a coach, or the database refused something, nobody else found out.
 --
@@ -13,11 +13,11 @@
 --   * A nightly job that deletes what last happened more than 90 days ago.
 -- It changes nothing that is there: no other table, rule, row or job.
 --
--- HOW TO APPLY: docs/review/2026-12-27-migration-22-runbook.md. It needs migrations 03 (is_coach) and 16 (notifications). One run = one
+-- HOW TO APPLY: docs/review/2026-12-27-migration-23-runbook.md. It needs migrations 03 (is_coach) and 16 (notifications). One run = one
 -- transaction, in the Supabase SQL editor or with `psql -1 -f`. Running it a second time is harmless. The file has no begin/commit on
 -- purpose, so a dry run can roll it back.
 -- Tested on a throwaway local Postgres only: scripts/db-tests/app-problems.mjs.
--- Rollback: sqlmigrationfiles/rollback/2026-12-27_22_app_problems.rollback.sql.
+-- Rollback: sqlmigrationfiles/rollback/2026-12-27_23_app_problems.rollback.sql.
 
 set local lock_timeout = '5s';
 

@@ -127,7 +127,7 @@ export interface FakeAuthCall { path: string; method: string; query: Record<stri
 /** What a test can tell the fake to get wrong: mark_weekly_reviewed refused (42501), a report of a problem not taken, or the connection dropped. */
 export interface FakeFaults {
   markReviewed?: 'refuse' | 'drop';
-  /** missing: before migration 22; hang: it never answers. */
+  /** missing: before migration 23; hang: it never answers. */
   reportProblem?: 'missing' | 'drop' | 'hang';
   /** The next write to this table or function is made, but its answer never arrives. */
   loseAnswer?: string;
@@ -138,7 +138,7 @@ export interface FakeFaults {
  * Published meal plans and inserted, changed or deleted rows are kept for this page only, so a later read returns them; the fixtures never change.
  * `tables` is this page's copy: a test may replace a table before it opens the page.
  */
-export async function fakeSupabase(page: Page, role: 'coach' | 'admin' | 'client'): Promise<{ writes: FakeWrite[]; /** What the dashboard reported about itself (migration 22): the arguments of each call. */ problems: Row[]; external: string[]; tables: Record<string, Row[]>; faults: FakeFaults; auth: FakeAuthCall[] }> {
+export async function fakeSupabase(page: Page, role: 'coach' | 'admin' | 'client'): Promise<{ writes: FakeWrite[]; /** What the dashboard reported about itself (migration 23): the arguments of each call. */ problems: Row[]; external: string[]; tables: Record<string, Row[]>; faults: FakeFaults; auth: FakeAuthCall[] }> {
   const faults: FakeFaults = {};
   const writes: FakeWrite[] = [];
   const problems: Row[] = [];

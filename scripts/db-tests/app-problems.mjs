@@ -1,4 +1,4 @@
-// Migration 22 (the dashboard reports its own problems), on a throwaway local Postgres only:
+// Migration 23 (the dashboard reports its own problems), on a throwaway local Postgres only:
 //   sh scripts/db-tests/with-local-pg.sh scripts/db-tests/app-problems.mjs
 // Every call is what the dashboard sends, with that person's own permissions. The bell's table and its rules are migration 16's own.
 import assert from 'node:assert/strict';
@@ -14,8 +14,8 @@ if (!url || !/@(localhost|127\.0\.0\.1)[:/]/.test(url)) {
   console.error('LOCAL_DATABASE_URL must point at a throwaway local database (use with-local-pg.sh).');
   process.exit(2);
 }
-const migration = read('sqlmigrationfiles/2026-12-27_22_app_problems.sql');
-const rollback = read('sqlmigrationfiles/rollback/2026-12-27_22_app_problems.rollback.sql');
+const migration = read('sqlmigrationfiles/2026-12-27_23_app_problems.sql');
+const rollback = read('sqlmigrationfiles/rollback/2026-12-27_23_app_problems.rollback.sql');
 const db = new pg.Client({ connectionString: url });
 const second = new pg.Client({ connectionString: url });
 await db.connect();
@@ -234,7 +234,7 @@ await test('a second run changes nothing and keeps what was reported', async () 
 });
 
 await test('the runbook: every query of it, in order', async () => {
-  const runbook = read('docs/review/2026-12-27-migration-22-runbook.md');
+  const runbook = read('docs/review/2026-12-27-migration-23-runbook.md');
   const boxes = Object.fromEntries([...runbook.matchAll(/<!-- run: ([\w-]+) -->\s*```sql\n([\s\S]*?)```/g)].map((m) => [m[1], m[2]]));
   assert.deepEqual(Object.keys(boxes), ['before', 'after', 'back']);
   /** Runs a box or a file as the SQL editor does and gives the rows of its last statement. */
