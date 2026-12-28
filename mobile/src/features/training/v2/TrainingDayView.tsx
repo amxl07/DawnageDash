@@ -1,6 +1,7 @@
 import { Pressable, View } from 'react-native';
 
-import { Avatar, Icon, PillButton, SectionTitle, StateCard, SubpageHeading, Surface, Text, useDesignTheme } from '@/design';
+import { Icon, PillButton, SectionTitle, StateCard, SubpageHeading, Surface, Text, useDesignTheme } from '@/design';
+import { CoachAvatar } from '@/features/coach/CoachAvatar';
 import type { PlanExercise } from '@/hooks/usePlans';
 import { designRadius } from '@/theme/tokens';
 import { exerciseTargetLabel, warmupLabel, type DayCardState } from '../plan-labels';
@@ -28,7 +29,7 @@ export function TrainingDayView({ day, coachName, onBack, onShowExercise }: Trai
         <>
           {day.notes ? (
             <Surface variant="raised" style={{ padding: 18, flexDirection: 'row', gap: 13, alignItems: 'flex-start' }}>
-              <Avatar name={coachName} size="small" />
+              <CoachAvatar size="small" opens />
               <View style={{ flex: 1 }}>
                 <Text variant="kicker" tone="brandInk">{noteKicker(coachName)}</Text>
                 <Text>{day.notes}</Text>

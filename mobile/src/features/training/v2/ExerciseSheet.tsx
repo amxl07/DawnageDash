@@ -3,6 +3,8 @@ import { useRef } from 'react';
 import { Pressable, View } from 'react-native';
 
 import { DesignSheet, Icon, PillButton, Surface, Text, useDesignTheme } from '@/design';
+import { CoachAvatar } from '@/features/coach/CoachAvatar';
+import { CoachContext, useShownCoach } from '@/features/coach/coachContext';
 import type { PlanExercise } from '@/hooks/usePlans';
 import { designRadius } from '@/theme/tokens';
 import { exerciseTargetLabel } from '../plan-labels';
@@ -21,6 +23,7 @@ function Tile({ label, value }: { label: string; value: string }) {
 /** Exercise details (inventory §1.6), showing only what the plan stores: no load, tempo or last time (ruling 4). */
 export function ExerciseSheet({ exercise, coachName, onClose }: { exercise: PlanExercise | null; coachName: string | null; onClose: () => void }) {
   const { colors } = useDesignTheme();
+  const coach = useShownCoach();
   // Keep the content on screen while the sheet animates closed.
   const last = useRef(exercise);
   if (exercise) last.current = exercise;
@@ -35,9 +38,13 @@ export function ExerciseSheet({ exercise, coachName, onClose }: { exercise: Plan
             {shown.warmupSets > 0 ? <Tile label="Warm-up" value={`${shown.warmupSets} ${shown.warmupSets === 1 ? 'set' : 'sets'}`} /> : null}
           </View>
           {shown.notes ? (
-            <Surface variant="sunken" style={{ padding: 15 }}>
-              <Text variant="kicker" tone="brandInk">{noteKicker(coachName, true)}</Text>
-              <Text>{shown.notes}</Text>
+            <Surface variant="sunken" style={{ padding: 15, flexDirection: 'row', gap: 13, alignItems: 'flex-start' }}>
+              {/* Only their face: a sheet doesn't open over a sheet. */}
+              <CoachContext value={{ ...coach, open: null }}><CoachAvatar size="small" /></CoachContext>
+              <View style={{ flex: 1 }}>
+                <Text variant="kicker" tone="brandInk">{noteKicker(coachName, true)}</Text>
+                <Text>{shown.notes}</Text>
+              </View>
             </Surface>
           ) : null}
           {shown.videoLink ? (

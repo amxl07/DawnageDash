@@ -37,7 +37,7 @@ function drawnPicture(path: string): string {
     return '<svg xmlns="http://www.w3.org/2000/svg" width="800" height="600"><rect width="800" height="600" fill="#f5ecd9"/><rect x="34" y="34" width="732" height="532" fill="none" stroke="#a4844c" stroke-width="7"/><text x="400" y="200" text-anchor="middle" font-family="serif" font-size="46" fill="#40351f">Certificate</text><path d="M210 290h380M250 340h300" stroke="#40351f" stroke-width="6"/><circle cx="400" cy="460" r="46" fill="#a4844c"/></svg>';
   }
   const [width, height] = path.includes('/small-') ? [160, 160] : [960, 1200];
-  const face = path.includes('/small-') ? 'translate(-400 -352)' : '';
+  const face = path.includes('/small-') ? 'translate(-74 -50) scale(.32)' : '';
   return `<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${height}"><rect width="${width}" height="${height}" fill="#c3b49f"/><g transform="${face}"><path d="M150 1200c14-330 140-470 330-470s316 140 330 470z" fill="#4c5a50"/><circle cx="480" cy="432" r="170" fill="#c08f6e"/><path d="M300 420c0-150 70-220 180-220s180 70 180 220c-50-60-110-90-180-90s-130 30-180 90z" fill="#3a2b24"/></g></svg>`;
 }
 

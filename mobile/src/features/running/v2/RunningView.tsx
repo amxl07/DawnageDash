@@ -23,13 +23,12 @@ type Props = {
   running: Running;
   /** The strength sessions of this week, as Home counts them; null while they aren't known. */
   sessions: WeekSessions | null;
-  coachName: string | null;
   /** Another plan takes the place of this one: start at its top. */
   onJump?: () => void;
 };
 
 /** Training, Running: where the plan stands, its weeks, and the runs of the open week. */
-export function RunningView({ running, sessions, coachName, onJump }: Props) {
+export function RunningView({ running, sessions, onJump }: Props) {
   const today = useHomeDate();
   const [earlierId, setEarlierId] = useState<string | null>(null);
   if (running.state === 'error') return <StateCard icon="run" title="Your running plan didn’t load" message="Your runs are safe. Try again to see them." actionLabel="Try again" onAction={running.refresh} />;
@@ -41,14 +40,14 @@ export function RunningView({ running, sessions, coachName, onJump }: Props) {
     return (
       <>
         <BackToPlan onPress={() => show(null)} />
-        <Plan key={earlier.id} plan={earlier} running={running} sessions={null} coachName={coachName} today={today} />
+        <Plan key={earlier.id} plan={earlier} running={running} sessions={null} today={today} />
       </>
     );
   }
   return (
     <>
       <NotSent logs={running.logs} />
-      <Plan key={running.plan.id} plan={running.plan} running={running} sessions={sessions} coachName={coachName} today={today} />
+      <Plan key={running.plan.id} plan={running.plan} running={running} sessions={sessions} today={today} />
       {running.earlier.length ? (
         <>
           <SectionTitle title="Earlier plans" />
@@ -86,7 +85,7 @@ function BackToPlan({ onPress }: { onPress: () => void }) {
   );
 }
 
-function Plan({ plan, running, sessions, coachName, today }: Pick<Props, 'running' | 'sessions' | 'coachName'> & { plan: RunningPlan; today: string }) {
+function Plan({ plan, running, sessions, today }: Pick<Props, 'running' | 'sessions'> & { plan: RunningPlan; today: string }) {
   const router = useRouter();
   const { user } = useAuth();
   const { logs, replies } = running;
@@ -136,7 +135,7 @@ function Plan({ plan, running, sessions, coachName, today }: Pick<Props, 'runnin
           onRetry={() => { if (item.log && user) void saveRun(user.id, inputOf(item.log)); }}
         />
       )) : <RunCardSurface><Text tone="muted" style={LINE}>No runs in this week.</Text></RunCardSurface>}
-      {note ? <FromCoach name={coachName} kicker="Coach note" body={note} /> : null}
+      {note ? <FromCoach kicker="Coach note" body={note} /> : null}
       <FasterCard paces={easyPaces(logs.filter((log) => log.plan_id === plan.id))} />
     </>
   );

@@ -16,7 +16,7 @@ jest.mock('@/features/training/useTrainingPlanModel', () => ({
 
 const day = (number: number, state: PlanDayItem['state'], extra: Partial<PlanDayItem> = {}): PlanDayItem =>
   ({ key: `d${number}`, number, title: `Day ${number} — Upper`, meta: '6 exercises', state, onOpen: jest.fn(), onStart: jest.fn(), ...extra });
-const base: PlanViewProps = { state: { kind: 'ready' }, refreshErrors: [], changedNote: null, templateNote: false, resume: null, days: [], notes: { training: null, cardio: null, steps: null, coachName: 'Riya Shah' } };
+const base: PlanViewProps = { state: { kind: 'ready' }, refreshErrors: [], changedNote: null, templateNote: false, resume: null, days: [], notes: { training: null, cardio: null, steps: null } };
 const render = (props: Partial<PlanViewProps>) => {
   let tree!: ReturnType<typeof create>;
   act(() => { tree = create(<PlanView {...base} {...props} />); });
@@ -82,7 +82,7 @@ it('loading, empty and error states', () => {
 });
 
 it('coach notes show cardio and steps', () => {
-  const tree = render({ notes: { training: 'Controlled reps.', cardio: '20 min walk', steps: '8,000 a day', coachName: 'Riya Shah' } });
+  const tree = render({ notes: { training: 'Controlled reps.', cardio: '20 min walk', steps: '8,000 a day' } });
   expect(texts(tree)).toEqual(expect.arrayContaining(['Coach notes', 'Controlled reps.', 'Cardio', '20 min walk', 'Steps', '8,000 a day']));
 });
 

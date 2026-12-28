@@ -19,7 +19,7 @@ const ERROR_COPY = {
   progress: { missing: ['Training history couldn’t load', 'Retry to check which sessions are logged.'], stale: ['Training history couldn’t load', 'Retry to check which sessions are logged.'] },
 } as const;
 
-function planViewProps(model: TrainingPlanModel, coachName: string | null, openDay: (day: number) => void): PlanViewProps {
+function planViewProps(model: TrainingPlanModel, openDay: (day: number) => void): PlanViewProps {
   const missing = model.errors.find((error) => !error.hasData && error.key !== 'progress');
   const state: PlanViewProps['state'] = model.phase === 'loading' ? { kind: 'loading' }
     : model.phase === 'error' && missing ? { kind: 'error', title: ERROR_COPY[missing.key].missing[0], message: ERROR_COPY[missing.key].missing[1], onRetry: () => model.errors.forEach((error) => error.retry()) }
@@ -40,7 +40,7 @@ function planViewProps(model: TrainingPlanModel, coachName: string | null, openD
       onOpen: () => openDay(day.day_number),
       onStart: () => model.startDay(day),
     })),
-    notes: { ...model.notes, coachName },
+    notes: model.notes,
   };
 }
 
@@ -76,8 +76,8 @@ export function TrainingScreenV2({ initialView, onViewChange, history }: { initi
     <DesignScreen root scrollRef={scroll}>
       {header}
       {view === 'running'
-        ? <RunningView running={running} sessions={model.sessionsThisWeek()} coachName={coachName} onJump={() => scroll.current?.scrollTo({ y: 0, animated: false })} />
-        : <PlanView {...planViewProps(model, coachName, (day) => router.push({ pathname: '/(app)/training-day', params: { day: String(day) } }))} />}
+        ? <RunningView running={running} sessions={model.sessionsThisWeek()} onJump={() => scroll.current?.scrollTo({ y: 0, animated: false })} />
+        : <PlanView {...planViewProps(model, (day) => router.push({ pathname: '/(app)/training-day', params: { day: String(day) } }))} />}
     </DesignScreen>
   );
 }

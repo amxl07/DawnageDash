@@ -61,9 +61,9 @@ it('lists supplements with timing and serving', () => {
   expect(texts(tree)).toEqual(expect.arrayContaining(['Supplements', 'Creatine', 'With breakfast', '5 g']));
 });
 
-it('shows the coach note with the coach\'s initial', () => {
-  const tree = render({ coachNote: { text: 'Keep meals simple this week.', coachName: 'Riya Shah' } });
-  expect(texts(tree)).toEqual(expect.arrayContaining(['Coach notes', 'Keep meals simple this week.', 'R']));
+it('shows the coach note', () => {
+  const tree = render({ coachNote: 'Keep meals simple this week.' });
+  expect(texts(tree)).toEqual(expect.arrayContaining(['Coach notes', 'Keep meals simple this week.']));
 });
 
 it('loading, empty and error states', () => {

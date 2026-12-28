@@ -1,18 +1,15 @@
 import { format } from '@/lib/date-fns';
 
 import { DesignScreen } from '@/design';
-import { useCoach } from '@/hooks/useCoach';
 import { useMealPlan, useUserProfile } from '@/hooks/usePlans';
 import { useIsOnline } from '@/lib/query-client';
 import { readSupplements } from '@/lib/supplements';
 import { NutritionView, type NutritionViewProps } from './NutritionView';
 
-/** Maps the meal plan, profile and coach reads to the Nutrition view. Works offline from the gym-ready pack. */
+/** Maps the meal plan and profile reads to the Nutrition view. Works offline from the gym-ready pack. */
 export function NutritionScreenV2() {
   const profile = useUserProfile();
   const meal = useMealPlan();
-  const coach = useCoach();
-  const coachName = coach.data?.kind === 'assigned' ? coach.data.coach.full_name : null;
   const supplementResult = readSupplements(profile.data?.supplements_data ?? null);
 
   const state: NutritionViewProps['state'] =
@@ -36,7 +33,7 @@ export function NutritionScreenV2() {
         state={state}
         refreshError={refreshError}
         supplements={state.kind === 'ready' ? supplements : { kind: 'none' }}
-        coachNote={state.kind === 'ready' && note ? { text: note, coachName } : null}
+        coachNote={state.kind === 'ready' && note ? note : null}
       />
     </DesignScreen>
   );
