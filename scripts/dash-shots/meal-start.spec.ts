@@ -902,15 +902,15 @@ test('M7: a publish that fails under the coach’s finger never turns "Leave now
   await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
   await page.mouse.down();
   // The question that comes in its place: Discard can't be pressed until the coach has had a moment to see it.
-  const early = page.evaluate(() => new Promise<boolean | null>((resolve) => {
+  const watcher = await page.evaluateHandle(() => ({ early: new Promise<boolean | null>((resolve) => {
     new MutationObserver((_, o) => {
       const discard = Array.from(document.querySelectorAll('[role=dialog] button')).find((b) => b.textContent === 'Discard') as HTMLButtonElement | undefined;
       if (discard) { o.disconnect(); resolve(discard.disabled); }
     }).observe(document.body, { subtree: true, childList: true, characterData: true });
     setTimeout(() => resolve(null), 5000);
-  }));
+  }) }));
   release();
-  expect(await early).toBe(true);
+  expect(await watcher.evaluate(({ early }) => early)).toBe(true);
   await expect(prompt(page).getByRole('alert')).toContainText("Couldn't publish.");
   await page.mouse.up();
   await expect(prompt(page)).toBeVisible();
@@ -1191,15 +1191,16 @@ test('N3: for a moment after the question changes, nothing in it publishes or th
   coach.allow('rpc/save_meal_plan');
   const release = await leaveWithNewerEdits(page, 'fails');
   // Whether the two buttons can be pressed at the moment the message appears.
-  const early = page.evaluate(() => new Promise<Record<string, boolean>>((resolve) => {
+  // The watcher is in place before the answer is let go: after the message nothing else would wake it.
+  const watcher = await page.evaluateHandle(() => ({ early: new Promise<Record<string, boolean>>((resolve) => {
     new MutationObserver((_, o) => {
       if (!document.querySelector('[role=dialog] [role=alert]')) return;
       o.disconnect();
       resolve(Object.fromEntries(Array.from(document.querySelectorAll<HTMLButtonElement>('[role=dialog] button')).map((b) => [b.textContent!, b.disabled])));
     }).observe(document.body, { subtree: true, childList: true });
-  }));
+  }) }));
   release();
-  expect(await early).toMatchObject({ Discard: true, 'Keep for later': false, 'Publish now': true });
+  expect(await watcher.evaluate(({ early }) => early)).toMatchObject({ Discard: true, 'Keep for later': false, 'Publish now': true });
   await prompt(page).getByRole('button', { name: 'Publish now' }).click();      // and after that moment it works
   await expect(page).toHaveURL(/\/training$/);
   expect(coach.writes).toHaveLength(1);
@@ -1319,10 +1320,10 @@ test('N5: on a narrow phone the menu moves when a publish lands: it stays at its
   await expect(page.getByRole('menuitem', { name: 'Clear plan' })).toBeVisible();
   await page.getByRole('menu').evaluate((menu) => Promise.all(menu.getAnimations().map((a) => a.finished)));
   // As soon as the status has changed: how far the menu is from its button, and a press on "Clear plan", which has come under the coach's thumb.
-  const landed = page.evaluate(() => {
+  const watcher = await page.evaluateHandle(() => {
     const gap = () => Math.round(document.querySelector('[role=menu]')!.getBoundingClientRect().top - document.querySelector('[aria-label="More plan options"]')!.getBoundingClientRect().top);
     const before = gap();
-    return new Promise<{ before: number; after: number }>((resolve) => {
+    return { landed: new Promise<{ before: number; after: number }>((resolve) => {
       new MutationObserver((_, o) => {
         if (!document.body.textContent!.includes('Published just now')) return;
         o.disconnect();
@@ -1332,10 +1333,10 @@ test('N5: on a narrow phone the menu moves when a publish lands: it stays at its
           resolve({ before, after });
         }, 100);
       }).observe(document.body, { subtree: true, childList: true, characterData: true });
-    });
+    }) };
   });
   release();
-  const { before, after } = await landed;
+  const { before, after } = await watcher.evaluate(({ landed }) => landed);
   expect(after).toBe(before);
   await page.waitForTimeout(800);
   await expect(amount(page, 'Rice, raw')).toHaveValue('80');
