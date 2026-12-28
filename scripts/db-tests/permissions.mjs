@@ -15,7 +15,7 @@ const migration = migrationArg > 0 ? fs.readFileSync(process.argv[migrationArg +
 
 const id = { A: randomUUID(), B: randomUUID(), U: randomUUID(), C1: randomUUID(), C2: randomUUID(), ADM: randomUUID() };
 const roleOf = { A: 'client', B: 'client', U: 'client', C1: 'coach', C2: 'coach', ADM: 'admin' };
-const row = Object.fromEntries(['dA', 'dB', 'wA', 'wB', 'lA', 'mA', 'pA', 'qA', 'wpA', 'mpA', 'gT', 'pT', 'gMT', 'hA', 'payA', 'nA', 'rpA', 'rlA', 'rlFree'].map((k) => [k, randomUUID()]));
+const row = Object.fromEntries(['dA', 'dB', 'wA', 'wB', 'lA', 'mA', 'pA', 'qA', 'wpA', 'mpA', 'gT', 'pT', 'gMT', 'hA', 'payA', 'nA', 'rpA', 'rlA', 'rlFree', 'ccC1'].map((k) => [k, randomUUID()]));
 const objA = `${id.A}/2001-01-01/front_1.jpg`;
 
 async function fixtures(db) {
@@ -96,6 +96,38 @@ function runningChecks() {
   T('B', "B logs a run of their own for A's plan", RUN_LOG, [randomUUID(), id.B, row.rpA, plannedRuns[2].id, JSON.stringify(plannedRuns[2])], false);
   T('C1', 'C1 replies as C2', `insert into public.run_replies (run_log_id, client_id, coach_id, body) values ($1, $2, $3, 'x')`, [row.rlFree, id.A, id.C2], false);
   upd('A', 'run_logs', 'rlA', `planned = '{}'`, false, 'what was planned stays');
+}
+
+// Migration 25: a coach's profile and certificates (the coach and admins write them, the coach's own clients read them) and their pictures.
+const media = Object.fromEntries(['photo', 'small', 'certificate', 'unnamed', 'next'].map((k) => [k, `${id.C1}/${k === 'unnamed' || k === 'next' ? 'certificate' : k}-${randomUUID()}.jpg`]));
+async function profileFixtures(db) {
+  await db.query(`insert into public.coach_profiles (coach_id, title, photo, photo_small, face_x, face_y) values ($1, 'Fixture', $2, $3, 0.5, 0.5)`, [id.C1, media.photo, media.small]);
+  await db.query(`insert into public.coach_certificates (id, coach_id, name, picture) values ($1, $2, 'Fixture', $3)`, [row.ccC1, id.C1, media.certificate]);
+  for (const name of [media.photo, media.small, media.certificate, media.unnamed]) await db.query(`insert into storage.objects (bucket_id, name, owner, owner_id) values ('coach_media', $1, $2, $3)`, [name, id.C1, id.C1]);
+}
+function profileChecks() {
+  const readers = { A: true, B: false, U: false, C1: true, C2: false, ADM: true, anon: false };
+  for (const [who, reads] of Object.entries(readers)) {
+    const writes = who === 'C1' || who === 'ADM';
+    T(who, `${who} reads C1's profile`, 'select 1 from public.coach_profiles where coach_id = $1', [id.C1], reads);
+    see(who, 'coach_certificates', 'ccC1', reads);
+    T(who, `${who} changes C1's profile`, `update public.coach_profiles set title = 'x' where coach_id = $1`, [id.C1], writes);
+    T(who, `${who} deletes C1's profile`, 'delete from public.coach_profiles where coach_id = $1', [id.C1], false);
+    upd(who, 'coach_certificates', 'ccC1', `name = 'x'`, writes); del(who, 'coach_certificates', 'ccC1', writes);
+    T(who, `${who} adds a certificate for C1`, `insert into public.coach_certificates (coach_id, name) values ($1, 'x')`, [id.C1], writes);
+    // The seal: admins, through the function only.
+    upd(who, 'coach_certificates', 'ccC1', 'checked_at = now()', false);
+    T(who, `${who} checks C1's certificate`, 'select * from public.check_certificate($1, true, 1)', [row.ccC1], who === 'ADM');
+    // Pictures: a client's coach's, while the profile names them. Nobody deletes or renames one that is shown.
+    T(who, `${who} sees C1's photo`, `select 1 from storage.objects where bucket_id = 'coach_media' and name = $1`, [media.photo], reads);
+    T(who, `${who} sees a picture that nothing names`, `select 1 from storage.objects where bucket_id = 'coach_media' and name = $1`, [media.unnamed], writes);
+    T(who, `${who} uploads a picture for C1`, `insert into storage.objects (bucket_id, name) values ('coach_media', $1)`, [media.next], writes);
+    T(who, `${who} deletes the picture of the certificate`, `delete from storage.objects where bucket_id = 'coach_media' and name = $1`, [media.certificate], false);
+    T(who, `${who} renames the picture of the certificate`, `update storage.objects set name = $2 where bucket_id = 'coach_media' and name = $1`, [media.certificate, media.next], false);
+  }
+  T('A', 'A makes a profile of their own', 'insert into public.coach_profiles (coach_id) values ($1)', [id.A], false);
+  T('C2', 'C2 makes their own profile', 'insert into public.coach_profiles (coach_id) values ($1)', [id.C2], true);
+  T('C1', 'C1 makes a profile for C2', 'insert into public.coach_profiles (coach_id) values ($1)', [id.C2], false);
 }
 
 function matrix() {
@@ -279,9 +311,13 @@ try {
   // The same for migration 22: the running plans, the logged runs and the replies.
   const hasRuns = (await db.query(`select to_regclass('public.running_plans') is not null as ok`)).rows[0].ok;
   if (hasRuns) await runningFixtures(db);
+  // And for migration 25: the coach's profile, certificates and pictures.
+  const hasProfiles = (await db.query(`select to_regclass('public.coach_profiles') is not null as ok`)).rows[0].ok;
+  if (hasProfiles) await profileFixtures(db);
   matrix();
   if (hasSets) workoutSetChecks();
   if (hasRuns) runningChecks();
+  if (hasProfiles) profileChecks();
   const sql = suiteSql();
   const results = await db.query(sql);
   const rows = new Map(results.at(-1).rows.map((r) => [r.i, r]));

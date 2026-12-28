@@ -8,6 +8,6 @@ PORT=${LOCAL_PG_PORT:-55432}
 DIR=$(mktemp -d)
 cleanup() { "$PG_BIN/pg_ctl" -D "$DIR/data" -m fast -w stop >/dev/null 2>&1 || true; rm -rf "$DIR"; }
 trap cleanup EXIT INT TERM
-"$PG_BIN/initdb" -D "$DIR/data" -U postgres -A trust >/dev/null
+"$PG_BIN/initdb" -D "$DIR/data" -U postgres -A trust -E UTF8 >/dev/null   # as live: a length counts characters, not bytes
 "$PG_BIN/pg_ctl" -D "$DIR/data" -o "-p $PORT -k $DIR -c listen_addresses=localhost" -l "$DIR/log" -w start >/dev/null
 LOCAL_DATABASE_URL="postgres://postgres@localhost:$PORT/postgres" node "$@"

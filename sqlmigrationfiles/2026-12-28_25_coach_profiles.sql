@@ -1,12 +1,29 @@
--- Migration 25: coach profiles and their certificates. DRAFT for the builder, tried out on a throwaway local Postgres on 28 December 2026.
--- Move it to sqlmigrationfiles/2026-12-28_25_coach_profiles.sql and give it the header the other migrations have: why, what it does, how to
--- apply it, what it needs (03 is_coach, 14 the guard on users, 16 notifications), and its rollback. No begin/commit in the file.
+-- Migration 25: coach profiles, checked certificates and their pictures
+-- (design: docs/superpowers/specs/2026-12-28-coach-profile-design.md §5 and §6, approved by the owner on 28 December 2026).
+--
+-- Why. A client pays for a person, and the app shows only that person's name. After this a coach can say who they are, with a photo and
+-- their certificates, and the client can see it.
+--
+-- What it does. It only adds: no table, column or row that is there now changes.
+--   1. coach_profiles: one row per coach, every field optional. The coach and admins write it, the coach's own clients read it. `revision`
+--      goes up with every change, so the dashboard can refuse to overwrite somebody else's.
+--   2. coach_certificates: at most 12 per coach, with the same readers and writers.
+--   3. check_certificate(certificate, yes or no, the revision the admin saw): gives the seal or takes it away. Admins only.
+--   4. The private bucket coach_media: a JPEG of at most 1 MB each. A client sees a file only while the profile of their own coach names it.
+--   5. Alerts: every admin hears of a new certificate, once a day for each coach, and of each change of a checked one.
 --
 -- What is easy to lose when changing it:
 --   * The seal. Only check_certificate() gives it, for the revision the admin saw. Any change of the certificate takes it away. A picture that
 --     a profile or a certificate names can't be deleted, replaced or uploaded afterwards, or the coach could put another picture under it.
 --   * A client sees a file only while the profile of their own coach names it: not what was uploaded and never saved.
 --   * Blank text can't be stored, so "it is there" always means that there is something to show.
+--
+-- HOW TO APPLY: docs/review/2026-12-28-migration-25-runbook.md, BEFORE the pull request with the dashboard is merged: its page Coaches reads
+-- the new tables from then on. One run = one transaction, in the Supabase SQL editor or with `psql -1 -f`. Running it a second time is
+-- harmless. The file has no begin/commit on purpose, so a dry run can roll it back. It gives up after waiting 5 s for a lock.
+-- It needs migrations 03 (is_coach), 14 (the guard on users) and 16 (notifications).
+-- Tested on a throwaway local Postgres only: scripts/db-tests/coach-profiles.mjs.
+-- Rollback: sqlmigrationfiles/rollback/2026-12-28_25_coach_profiles.rollback.sql (it keeps a private copy of what was written).
 
 set local lock_timeout = '5s';
 create or replace function public.profile_text_ok(value text, most integer) returns boolean language sql immutable set search_path to ''
@@ -29,6 +46,8 @@ begin
 end $$;
 create or replace function public.profile_picture_ok(path text, owner uuid, kind text) returns boolean language sql immutable set search_path to ''
 as $$ select path is null or path ~ ('^' || owner || '/' || kind || '-[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\.jpg$') $$;
+revoke execute on function public.profile_text_ok(text, integer), public.profile_lines_ok(text[], integer, integer), public.profile_achievements_ok(jsonb), public.profile_picture_ok(text, uuid, text) from public, anon;
+grant execute on function public.profile_text_ok(text, integer), public.profile_lines_ok(text[], integer, integer), public.profile_achievements_ok(jsonb), public.profile_picture_ok(text, uuid, text) to authenticated;
 
 create table if not exists public.coach_profiles (
   coach_id uuid primary key references public.users (id) on delete cascade,
@@ -101,6 +120,8 @@ create policy "delete: the coach, admin" on public.coach_certificates for delete
 
 create or replace function public.coach_profile_touch() returns trigger language plpgsql set search_path to '' as $$
 begin
+  -- Nobody may set updated_by, so this is the account of the one who saved last being deleted. That is no change of the profile.
+  if tg_op = 'UPDATE' and new.updated_by is distinct from old.updated_by then return new; end if;
   new.revision := case when tg_op = 'UPDATE' then old.revision + 1 else 1 end;
   new.updated_at := now(); new.updated_by := (select auth.uid());
   return new;

@@ -209,3 +209,22 @@ create policy "read: owner, coach, admin" on public.weekly_check_ins for select 
 create policy "update: owner" on public.weekly_check_ins for update to authenticated
   using (user_id = (select auth.uid()))
   with check (user_id = (select auth.uid()));
+
+-- ---------------------------------------------------------------- migration 25 (coach profiles): files
+-- Storage as live, as far as its rules go: row security on, open to the API roles, and one file per name in a bucket.
+create schema if not exists storage;
+grant usage on schema storage to anon, authenticated;
+create table storage.buckets (
+  id text primary key, name text not null, public boolean default false, file_size_limit bigint, allowed_mime_types text[],
+  created_at timestamptz default now(), updated_at timestamptz default now()
+);
+create table storage.objects (
+  id uuid primary key default gen_random_uuid(), bucket_id text references storage.buckets (id), name text, owner uuid, owner_id text,
+  metadata jsonb, created_at timestamptz default now(), updated_at timestamptz default now()
+);
+create unique index bucketid_objname on storage.objects (bucket_id, name);
+alter table storage.buckets enable row level security;
+alter table storage.objects enable row level security;
+grant all on storage.buckets, storage.objects to anon, authenticated;
+insert into storage.buckets (id, name, public, file_size_limit, allowed_mime_types)
+  values ('progress_photos', 'progress_photos', false, 2097152, array['image/jpeg', 'image/webp']);
