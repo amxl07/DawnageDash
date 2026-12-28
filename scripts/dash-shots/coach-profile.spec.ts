@@ -871,8 +871,10 @@ test.describe('the preview on a phone', () => {
     await expect(dialog).toBeVisible();
     await expect(parts(page)).toContainText('Another title');
     await phone(page).getByRole('button', { name: /Certified Personal Trainer/ }).click();
+    const certificate = page.getByRole('dialog', { name: 'Certified Personal Trainer' });
+    await expect(certificate).toHaveCSS('pointer-events', 'auto');   // for its first 5 ms it doesn't know that it lies on top, and Escape closes neither
     await page.keyboard.press('Escape');   // closes the certificate, not the preview under it
-    await expect(page.getByRole('dialog', { name: 'Certified Personal Trainer' })).toHaveCount(0);
+    await expect(certificate).toHaveCount(0);
     await expect(dialog).toBeVisible();
     const close = dialog.getByRole('button', { name: 'Close' });
     const box = (await close.boundingBox())!;
