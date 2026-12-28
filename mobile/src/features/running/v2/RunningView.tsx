@@ -69,7 +69,7 @@ function NotSent({ logs }: { logs: ShownLog[] }) {
   return (
     <RunCardSurface>
       <View style={{ flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between' }}>
-        <Text tone="danger" style={{ ...LINE, flexShrink: 1 }}>A run couldn’t be sent. It is kept on this phone.</Text>
+        <Text tone="danger" style={{ ...LINE, flexShrink: 1 }}>A run couldn’t be sent.</Text>
         <RunButton label="View run" about={format(parseLocalDate(first.date), 'EEEE d MMMM')} onPress={() => router.push({ pathname: '/(app)/run', params: { plan: first.plan_id, run: first.run_id } })} />
       </View>
     </RunCardSurface>

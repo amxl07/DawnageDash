@@ -140,12 +140,12 @@ describe('a run on the phone', () => {
 
 it('a run that was refused is named at the top, whichever week is open', async () => {
   await open({ logs: [shown(1, 1), shown(1, 2, { delivery: 'blocked' }), shown(3, 1)] });
-  expect(screen.getByText('A run couldn’t be sent. It is kept on this phone.')).toBeOnTheScreen();
+  expect(screen.getByText('A run couldn’t be sent.')).toBeOnTheScreen();
   await press('View run, Thursday 3 December');
   expect(mockPush).toHaveBeenLastCalledWith({ pathname: '/(app)/run', params: { plan: PLAN, run: runId(1, 2) } });
   await screen.unmount();
   await open({ logs: [shown(3, 1, { delivery: 'queued' })] });
-  expect(screen.queryByText(/kept on this phone/)).toBeNull();
+  expect(screen.queryByText('A run couldn’t be sent.')).toBeNull();
 });
 
 it('a week has the check mark only when all its runs are done', async () => {
