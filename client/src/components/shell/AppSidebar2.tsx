@@ -1,5 +1,5 @@
 import type { LucideIcon } from "lucide-react";
-import { CalendarDays, IndianRupee, LayoutDashboard, LayoutTemplate, UserCheck, Users, Utensils, Wallet } from "lucide-react";
+import { AlertTriangle, CalendarDays, IndianRupee, LayoutDashboard, LayoutTemplate, UserCheck, Users, Utensils, Wallet } from "lucide-react";
 import { Link, useLocation } from "wouter";
 import logoUrl from "@assets/logo.png";
 import { useAuth } from "@/contexts/AuthContext";
@@ -33,6 +33,7 @@ const adminItems: Item[] = [
   { title: "Payouts", url: "/admin/payouts", icon: Wallet },
   { title: "Templates", url: "/admin/templates", icon: LayoutTemplate },
   { title: "Food list", url: "/foods", icon: Utensils },
+  { title: "Problems", url: "/admin/problems", icon: AlertTriangle },
 ];
 
 const isOn = (location: string, paths: string[]) => paths.some((p) => location === p || location.startsWith(`${p}/`));

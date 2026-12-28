@@ -1,6 +1,6 @@
 /** What the tests of the admin's Business and Payouts pages share: signing in, and every write with the address it went to. */
 import { expect, type Page, type Route } from '@playwright/test';
-import { fakeSupabase } from './fake-supabase';
+import { fakeSupabase, isReport } from './fake-supabase';
 import { NOW, authSession, type Row } from './fixtures';
 import { pageErrors } from './page-errors';
 
@@ -14,7 +14,7 @@ export async function asAdmin(page: Page) {
   const sent: [string, unknown][] = [];
   page.on('request', (request) => {
     const url = new URL(request.url());
-    if (url.hostname !== 'preview.invalid' || !url.pathname.startsWith('/rest/v1/') || ['GET', 'HEAD', 'OPTIONS'].includes(request.method())) return;
+    if (url.hostname !== 'preview.invalid' || !url.pathname.startsWith('/rest/v1/') || ['GET', 'HEAD', 'OPTIONS'].includes(request.method()) || isReport(url)) return;
     sent.push([`${request.method()} ${url.pathname.slice('/rest/v1/'.length)}${url.search}`, request.postData() ? JSON.parse(request.postData()!) : null]);
   });
   return { ...fake, errors, sent };

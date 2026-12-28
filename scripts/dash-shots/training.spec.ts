@@ -660,8 +660,6 @@ test('a copy that failed part way: those who got the plan show it', async ({ pag
   await page.goto(`/clients/${PRIYA_ID}/training`);
   await expect(plan(page).getByRole('combobox', { name: 'Level' })).toContainText('Intermediate');
   await go(ASHA_ID);
-  // The dialog is told of the failure by a rejection it doesn't catch; that is as it was, and not what this test is about.
-  await page.evaluate(() => window.addEventListener('unhandledrejection', (e) => e.preventDefault()));
   await copyTo(page, 'Priya Nair', 'Neha Kapoor');
   await expect(page.getByText('boom', { exact: true })).toBeVisible();
   await page.keyboard.press('Escape');
