@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useId, useRef, useState, type KeyboardEvent, type MouseEvent } from "react";
+import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState, type KeyboardEvent, type MouseEvent } from "react";
 import { ImagePlus } from "lucide-react";
 import type { CoachProfile } from "@shared/coach-profile";
 import { Button } from "@/components/ui/button";
@@ -23,7 +23,8 @@ const draftOf = (profile: CoachProfile | null): Draft => ({ chosen: null, change
 
 function useObjectUrl(blob: Blob | null): string | null {
   const [url, setUrl] = useState<string | null>(null);
-  useEffect(() => {
+  // Before anything is drawn, or a new photo would first be seen as none.
+  useLayoutEffect(() => {
     if (!blob) return setUrl(null);
     const made = URL.createObjectURL(blob);
     setUrl(made);
@@ -102,6 +103,8 @@ export function usePhoto(from: CoachProfile | null) {
     large,
     small: smallUrl ?? ((!draft.chosen && stored && from?.photo_small && media.get(from.photo_small)) || null),
     broken: isBroken,
+    /** The stored one has no address yet. */
+    waiting: !draft.chosen && !!stored && storedUrl === undefined,
     x: draft.x, y: draft.y, size: draft.size,
     changed: draft.change !== "none",
     opening, problem,

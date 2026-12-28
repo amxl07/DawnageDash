@@ -1,6 +1,6 @@
 import { Link } from "wouter";
 import { ArrowLeft } from "lucide-react";
-import { ProfileForm } from "@/components/coach-profile/ProfileForm";
+import { COLUMNS, ProfileForm } from "@/components/coach-profile/ProfileForm";
 import { PageHeader } from "@/components/dash/PageHeader";
 import { CARD, CardError, CardSkeleton } from "@/components/overview/OverviewCard";
 import { Button } from "@/components/ui/button";
@@ -26,20 +26,27 @@ export default function CoachProfilePage({ coachId, mine = false }: { coachId: s
       </div>
     );
   }
+  const header = (
+    <div className="space-y-1">
+      <PageHeader
+        eyebrow={mine ? undefined : "Coach profile"}
+        title={mine ? "My profile" : name ?? (ready ? "Coach without a name" : "Coach")}
+        subtitle={mine ? "Fill in what you like. Clients see only what is there." : "Clients see only what is filled in."}
+        actions={mine ? undefined : coaches}
+      />
+      {PROFILE_LIVE ? null : <p className="text-sm text-muted-foreground">{NOT_YET}</p>}
+    </div>
+  );
+  if (ready && profile !== undefined && certificates) {
+    return <ProfileForm key={coachId} coachId={coachId} name={name} mine={mine} accountPhone={accountPhone} profile={profile} certificates={certificates} header={header} />;
+  }
   return (
-    <div className="mx-auto max-w-3xl space-y-6">
-      <div className="space-y-1">
-        <PageHeader
-          eyebrow={mine ? undefined : "Coach profile"}
-          title={mine ? "My profile" : name ?? (ready ? "Coach without a name" : "Coach")}
-          subtitle={mine ? "Fill in what you like. Clients see only what is there." : "Clients see only what is filled in."}
-          actions={mine ? undefined : coaches}
-        />
-        {PROFILE_LIVE ? null : <p className="text-sm text-muted-foreground">{NOT_YET}</p>}
+    <div className={COLUMNS}>
+      <div className="min-w-0 space-y-6">
+        {header}
+        {failed ? <CardError what={mine ? "your profile" : "the profile"} onRetry={retry} />
+          : <><CardSkeleton label="Loading the profile" /><CardSkeleton label="Loading the profile" lines={4} /></>}
       </div>
-      {ready && profile !== undefined && certificates ? <ProfileForm key={coachId} coachId={coachId} name={name} mine={mine} accountPhone={accountPhone} profile={profile} />
-        : failed ? <CardError what={mine ? "your profile" : "the profile"} onRetry={retry} />
-        : <><CardSkeleton label="Loading the profile" /><CardSkeleton label="Loading the profile" lines={4} /></>}
     </div>
   );
 }

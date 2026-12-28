@@ -1,13 +1,16 @@
 import { useEffect, useMemo, useRef, useState, type DragEvent, type ReactNode } from "react";
 import { flushSync } from "react-dom";
 import { useQueryClient } from "@tanstack/react-query";
-import { LIMITS, REPLY_HOURS } from "@shared/coach-profile";
+import { format } from "date-fns";
+import { coachView, LIMITS, REPLY_HOURS, type CoachCertificate } from "@shared/coach-profile";
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from "@/components/ui/alert-dialog";
 import { Button } from "@/components/ui/button";
+import { Dialog, DialogContent, DialogTitle } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { ListField } from "@/components/coach-profile/ListField";
 import { PhotoField, usePhoto } from "@/components/coach-profile/PhotoField";
+import { LARGE_CLOSE, ProfilePreview } from "@/components/coach-profile/ProfilePreview";
 import { OverviewCard } from "@/components/overview/OverviewCard";
 import { Field, SELECT } from "@/components/running/RunFields";
 import { useAuth } from "@/contexts/AuthContext";
@@ -35,15 +38,22 @@ export interface ProfileFormProps {
   accountPhone: string | null;
   /** The profile as it is stored now, null when there is none. The form keeps the one it began with until it is saved. */
   profile: StoredProfile | null;
+  certificates: CoachCertificate[];
+  /** Stands above the form, beside the preview. */
+  header: ReactNode;
 }
 
+/** The form, and beside it what clients will see, as wide as their phone. */
+export const COLUMNS = "mx-auto max-w-3xl xl:grid xl:max-w-[1240px] xl:grid-cols-[minmax(0,1fr)_406px] xl:items-start xl:gap-8";
+
 /** Everything of a coach's profile but the certificates, which are saved one by one. Nothing is stored before "Save". */
-export function ProfileForm({ coachId, name, mine, accountPhone, profile }: ProfileFormProps) {
+export function ProfileForm({ coachId, name, mine, accountPhone, profile, certificates, header }: ProfileFormProps) {
   const { user } = useAuth();
   const { toast } = useToast();
   const queryClient = useQueryClient();
   const saveProfile = useSaveProfile(coachId);
-  const thisYear = useToday().getFullYear();
+  const today = useToday();
+  const thisYear = today.getFullYear();
   const [base, setBase] = useState(profile);
   const [first, setFirst] = useState(() => textOf(profile, newId));
   const [text, setText] = useState(first);
@@ -134,6 +144,17 @@ export function ProfileForm({ coachId, name, mine, accountPhone, profile }: Prof
   const by = profile?.updated_by;
   const who = by === user?.id ? "You" : by === coachId ? name ?? "The coach" : by ? "An admin" : "Somebody";
 
+  // ---------------------------------------------------------------- what clients see
+  const { large, small, x, y } = photo;
+  const view = useMemo(
+    () => coachView(name, { coach_id: coachId, revision: 0, ...contentOf(text), photo: large, photo_small: small, face_x: x, face_y: y }, certificates, format(today, "yyyy-MM-dd")),
+    [name, coachId, text, large, small, x, y, certificates, today],
+  );
+  const seen = mine ? "What your clients see" : "What their clients see";
+  const preview = <ProfilePreview view={view} mine={mine} waiting={photo.waiting} />;
+  const [looking, setLooking] = useState(false);
+  const lookButton = useRef<HTMLButtonElement>(null);
+
   // ---------------------------------------------------------------- the fields
   const dropped = (event: DragEvent) => {
     if (!event.dataTransfer.types.includes("Files")) return;
@@ -163,72 +184,88 @@ export function ProfileForm({ coachId, name, mine, accountPhone, profile }: Prof
   const number = useRef<HTMLInputElement>(null);
 
   return (
-    <div ref={root} className="space-y-6">
-      {/* Nothing can be typed while it is on its way: it wouldn't be in what is saved. */}
-      <fieldset disabled={busy} className="min-w-0 space-y-6 [&_:is(input,select,textarea,button)]:scroll-mb-40 [&_:is(input,select,textarea,button)]:scroll-mt-6">
-        <div onDragOver={dropped} onDrop={dropped}>
-          <OverviewCard title="Photo and title">
-            <PhotoField photo={photo} alt={mine ? "Your photo" : `Photo of ${name ?? "the coach"}`} disabled={busy} />
-            {input("title", "Title", LIMITS.title, { placeholder: "Strength coach" })}
-          </OverviewCard>
-        </div>
-        <OverviewCard title="About">
-          <Field label="About" hideLabel error={wrong.get("about")} note={nearLimit(text.about, LIMITS.about)}>
-            {(own) => <Textarea {...own} rows={7} value={text.about} placeholder="Who you help, and how it is to train with you" onChange={(event) => set({ about: event.target.value })} className={cn(wrong.has("about") && "border-danger")} />}
-          </Field>
-        </OverviewCard>
-        <OverviewCard title="Quick facts">
-          <div className="grid gap-4 sm:grid-cols-3">
-            {input("coachingSince", "Coaching since", undefined, { inputMode: "numeric", placeholder: "Year", className: "tabular-nums" })}
-            {input("clients", "Clients coached", undefined, { inputMode: "numeric", className: "tabular-nums" })}
-            {select("replyHours", "Replies within", REPLY_HOURS.map((hours) => [String(hours), REPLY_WORDS[hours]]))}
+    <div ref={root} className={COLUMNS}>
+      <div className="min-w-0 space-y-6">
+        {header}
+        {/* Nothing can be typed while it is on its way: it wouldn't be in what is saved. */}
+        <fieldset disabled={busy} className="min-w-0 space-y-6 [&_:is(input,select,textarea,button)]:scroll-mb-40 [&_:is(input,select,textarea,button)]:scroll-mt-6">
+          <div onDragOver={dropped} onDrop={dropped}>
+            <OverviewCard title="Photo and title">
+              <PhotoField photo={photo} alt={mine ? "Your photo" : `Photo of ${name ?? "the coach"}`} disabled={busy} />
+              {input("title", "Title", LIMITS.title, { placeholder: "Strength coach" })}
+            </OverviewCard>
           </div>
-          <Group label="With Dawnage since">
-            <div className="grid max-w-md grid-cols-2 gap-4">
-              {select("sinceMonth", "Month", MONTHS.map((month, i) => [String(i + 1), month]))}
-              {select("sinceYear", "Year", years.map((year) => [year, year]))}
+          <OverviewCard title="About">
+            <Field label="About" hideLabel error={wrong.get("about")} note={nearLimit(text.about, LIMITS.about)}>
+              {(own) => <Textarea {...own} rows={7} value={text.about} placeholder="Who you help, and how it is to train with you" onChange={(event) => set({ about: event.target.value })} className={cn(wrong.has("about") && "border-danger")} />}
+            </Field>
+          </OverviewCard>
+          <OverviewCard title="Quick facts">
+            <div className="grid gap-4 sm:grid-cols-3">
+              {input("coachingSince", "Coaching since", undefined, { inputMode: "numeric", placeholder: "Year", className: "tabular-nums" })}
+              {input("clients", "Clients coached", undefined, { inputMode: "numeric", className: "tabular-nums" })}
+              {select("replyHours", "Replies within", REPLY_HOURS.map((hours) => [String(hours), REPLY_WORDS[hours]]))}
             </div>
-          </Group>
-        </OverviewCard>
-        <OverviewCard title="Specialties and how I coach">
-          {list("specialties", "Specialties", "specialty")}
-          {list("approach", "How I coach", "point")}
-        </OverviewCard>
-        <OverviewCard title="Achievements">{list("achievements", "Achievements", "achievement", "The year only if it is known.")}</OverviewCard>
-        <OverviewCard title="Languages, availability and WhatsApp">
-          <div className="grid gap-6 md:grid-cols-2">
-            {list("languages", "Languages", "language")}
-            <div className="space-y-4">
-              {input("availability", "Availability", LIMITS.availability, { placeholder: "Mon–Sat, 7 am – 8 pm" })}
-              <div className="space-y-2">
-                <Field label="WhatsApp number" error={wrong.get("whatsapp")} note="Clients get it only if you give it here.">
-                  {(own) => <Input {...own} ref={number} type="tel" autoComplete="off" value={text.whatsapp} onChange={(event) => set({ whatsapp: event.target.value })} className={cn("tabular-nums", wrong.has("whatsapp") && "border-danger")} />}
-                </Field>
-                {accountPhone && text.whatsapp.trim() !== accountPhone ? (
-                  <Button type="button" variant="ghost" className="-ml-3 h-auto whitespace-normal px-3 text-left text-brand-ink" onClick={() => { set({ whatsapp: accountPhone }); number.current?.focus(); }}>
-                    {mine ? "Use the number of my account" : `Use the number of ${name ?? "the coach"}’s account`}
-                  </Button>
-                ) : null}
+            <Group label="With Dawnage since">
+              <div className="grid max-w-md grid-cols-2 gap-4">
+                {select("sinceMonth", "Month", MONTHS.map((month, i) => [String(i + 1), month]))}
+                {select("sinceYear", "Year", years.map((year) => [year, year]))}
+              </div>
+            </Group>
+          </OverviewCard>
+          <OverviewCard title="Specialties and how I coach">
+            {list("specialties", "Specialties", "specialty")}
+            {list("approach", "How I coach", "point")}
+          </OverviewCard>
+          <OverviewCard title="Achievements">{list("achievements", "Achievements", "achievement", "The year only if it is known.")}</OverviewCard>
+          <OverviewCard title="Languages, availability and WhatsApp">
+            <div className="grid gap-6 md:grid-cols-2">
+              {list("languages", "Languages", "language")}
+              <div className="space-y-4">
+                {input("availability", "Availability", LIMITS.availability, { placeholder: "Mon–Sat, 7 am – 8 pm" })}
+                <div className="space-y-2">
+                  <Field label="WhatsApp number" error={wrong.get("whatsapp")} note="Clients get it only if you give it here.">
+                    {(own) => <Input {...own} ref={number} type="tel" autoComplete="off" value={text.whatsapp} onChange={(event) => set({ whatsapp: event.target.value })} className={cn("tabular-nums", wrong.has("whatsapp") && "border-danger")} />}
+                  </Field>
+                  {accountPhone && text.whatsapp.trim() !== accountPhone ? (
+                    <Button type="button" variant="ghost" className="-ml-3 h-auto whitespace-normal px-3 text-left text-brand-ink" onClick={() => { set({ whatsapp: accountPhone }); number.current?.focus(); }}>
+                      {mine ? "Use the number of my account" : `Use the number of ${name ?? "the coach"}’s account`}
+                    </Button>
+                  ) : null}
+                </div>
               </div>
             </div>
-          </div>
-        </OverviewCard>
-      </fieldset>
+          </OverviewCard>
+        </fieldset>
 
-      <div className="sticky bottom-0 z-10 space-y-3 rounded-lg bg-card p-4 shadow-float">
-        {conflict ? (
-          <div role="alert" className="flex flex-wrap items-center justify-between gap-3 rounded-md bg-warning-soft px-4 py-3">
-            <p className="text-sm text-foreground"><span className="font-semibold">{who} changed this profile meanwhile.</span> Nothing was overwritten.</p>
-            <Button type="button" variant="outline" onClick={(event) => { pressed.current = event.currentTarget; setLoading(true); }}>Load the newer one</Button>
+        <div className="sticky bottom-0 z-10 space-y-3 rounded-lg bg-card p-4 shadow-float">
+          {conflict ? (
+            <div role="alert" className="flex flex-wrap items-center justify-between gap-3 rounded-md bg-warning-soft px-4 py-3">
+              <p className="text-sm text-foreground"><span className="font-semibold">{who} changed this profile meanwhile.</span> Nothing was overwritten.</p>
+              <Button type="button" variant="outline" onClick={(event) => { pressed.current = event.currentTarget; setLoading(true); }}>Load the newer one</Button>
+            </div>
+          ) : null}
+          {failure ? <p role="alert" className="rounded-md bg-danger-soft px-4 py-3 text-sm text-danger">{failure}</p> : null}
+          <div className="flex items-center justify-end gap-3">
+            <p role="status" className="mr-auto text-sm text-muted-foreground">{said}</p>
+            <Button ref={lookButton} type="button" variant="outline" className="xl:hidden" onClick={() => setLooking(true)}>{seen}</Button>
+            {/* Not `disabled`, which would take the focus away from who pressed it. */}
+            <Button ref={saveButton} type="button" aria-disabled={busy || photo.opening} className="aria-disabled:opacity-50" onClick={() => void save()}>{busy ? "Saving…" : "Save"}</Button>
           </div>
-        ) : null}
-        {failure ? <p role="alert" className="rounded-md bg-danger-soft px-4 py-3 text-sm text-danger">{failure}</p> : null}
-        <div className="flex items-center justify-end gap-3">
-          <p role="status" className="mr-auto text-sm text-muted-foreground">{said}</p>
-          {/* Not `disabled`, which would take the focus away from who pressed it. */}
-          <Button ref={saveButton} type="button" aria-disabled={busy || photo.opening} className="aria-disabled:opacity-50" onClick={() => void save()}>{busy ? "Saving…" : "Save"}</Button>
         </div>
+
       </div>
+
+      <section aria-label={seen} className="sticky top-0 hidden max-h-[calc(100dvh-7rem)] flex-col gap-3 xl:flex">
+        <h2 className="font-display text-lg font-medium leading-6 text-foreground">{seen}</h2>
+        {preview}
+      </section>
+      <Dialog open={looking} onOpenChange={setLooking}>
+        <DialogContent aria-describedby={undefined} onCloseAutoFocus={(event) => { event.preventDefault(); lookButton.current?.focus(); }} className={cn("flex max-h-[94dvh] w-full max-w-[454px] flex-col gap-3 max-sm:h-dvh max-sm:max-h-none max-sm:gap-2 max-sm:p-0", LARGE_CLOSE)}>
+          <DialogTitle className="flex min-h-11 items-center pr-12 max-sm:px-4 max-sm:pt-2">{seen}</DialogTitle>
+          {preview}
+        </DialogContent>
+      </Dialog>
 
       <AlertDialog open={loading} onOpenChange={setLoading}>
         <AlertDialogContent onCloseAutoFocus={(event) => { event.preventDefault(); backToPressed(); }}>

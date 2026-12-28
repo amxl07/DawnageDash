@@ -353,6 +353,7 @@ export const ROUTES: Route[] = [
   },
   // A coach's profile: with everything, about half, and nothing yet.
   { name: '88-coach-profile-full', path: '/coach/profile', role: 'coach', waitFor: 'Add an achievement', before: (page) => expect(page.getByRole('img', { name: 'Your photo' })).toBeVisible() },
+  { name: '91-coach-profile-preview', path: '/coach/profile', role: 'coach', waitFor: 'Add an achievement', before: async (page) => { const show = page.getByRole('main').getByRole('button', { name: 'What your clients see' }); if (await show.isVisible()) await show.click(); await expect(page.getByTestId('phone').locator('visible=true').locator('img')).toHaveCount(2); } },
   { name: '89-coach-profile-half', path: `/admin/coaches/${OTHER_COACH_IDS[0]}/profile`, role: 'admin', waitFor: 'Add an achievement' },
   { name: '90-coach-profile-none', path: '/coach/profile', role: 'coach', waitFor: 'Add an achievement', data: (tables) => { tables.coach_profiles = []; tables.coach_certificates = []; } },
   { name: '56-foods-coach', path: '/foods', role: 'coach', waitFor: 'Besan chilla', data: addFoods },

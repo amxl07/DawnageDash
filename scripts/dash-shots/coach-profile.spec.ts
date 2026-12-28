@@ -2,7 +2,7 @@
 import { expect, test, type Page, type Route } from '@playwright/test';
 import type { FakeFile } from './fake-coach-profiles';
 import { fakeSupabase, type FakeFaults, type FakeWrite } from './fake-supabase';
-import { ADMIN_ID, ASHA_ID, COACH_ID, NOW, OTHER_COACH_IDS, RIYA_PROFILE, authSession, type Row } from './fixtures';
+import { ADMIN_ID, ASHA_ID, COACH_ID, NOW, OTHER_COACH_IDS, RIYA_CERTIFICATES, RIYA_PROFILE, authSession, type Row } from './fixtures';
 import { pageErrors } from './page-errors';
 import { CORNERS, draw, fromPhone, look } from './pictures';
 
@@ -647,4 +647,268 @@ test.describe('pictures from phones', () => {
     await expect(face(page)).toBeVisible();
     await expect(main(page)).not.toContainText('The photo couldn\'t be loaded.');
   });
+});
+
+// ---------------------------------------------------------------------------------------------------------
+// What your clients see
+// ---------------------------------------------------------------------------------------------------------
+
+/** The phone in the page: beside the form when there is room, else in the dialog. */
+const phone = (page: Page) => page.getByTestId('phone').locator('visible=true');
+const parts = (page: Page) => phone(page).getByTestId('profile-parts');
+const checked = (certificate: Row): Row => ({ ...certificate, checked_at: '2026-11-12T06:30:00+00:00', checked_by: ADMIN_ID });
+const onlyThis = (profile: Row | null, certificates: Row[] = []) => () => {
+  tables.coach_profiles = profile ? [{ ...RIYA_PROFILE, ...EMPTY, ...profile }] : [];
+  tables.coach_certificates = certificates;
+};
+/** Every element of the phone that reaches out of it, or is cut off at its side. */
+const sticksOut = (page: Page) => phone(page).evaluate((screen) => {
+  const { left, right } = screen.getBoundingClientRect();
+  const out = Array.from(screen.querySelectorAll<HTMLElement>('*')).filter((one) => {
+    const box = one.getBoundingClientRect();
+    if (one.closest('.sr-only') || !box.width) return false;
+    return box.left < left - 0.5 || box.right > right + 0.5 || (one.scrollWidth > one.clientWidth + 1 && getComputedStyle(one).display !== 'inline');
+  });
+  return out.map((one) => `${one.tagName} ${one.textContent?.slice(0, 30)}`);
+});
+const sideways = (page: Page) => page.evaluate(() => Math.max(document.documentElement.scrollWidth, document.querySelector('main')!.scrollWidth + (window.innerWidth - document.querySelector('main')!.clientWidth)) - window.innerWidth);
+
+const MIXES: { mix: string; profile: Row | null; certificates?: Row[]; headings: string[]; says: string[]; photo?: boolean }[] = [
+  {
+    mix: 'everything', profile: { ...RIYA_PROFILE, availability: 'Monday to Saturday' }, certificates: RIYA_CERTIFICATES.map(checked), photo: true,
+    headings: ['Riya Menon', 'Specialties', 'About', 'How I coach', 'Certifications', 'Achievements', 'Languages', 'Availability'],
+    says: ['Strength & nutrition coach', 'Credentials checked by Dawnage', '6 yrs', '140+', '~4 hrs', 'Fat loss', 'One small change every week', 'First aid and CPR', 'English · Hindi · Malayalam', 'Message on WhatsApp', 'Coaching with Dawnage since March 2025'],
+  },
+  {
+    mix: 'about half', profile: { title: 'Running coach', about: 'From your first 5 km to your first marathon.', specialties: ['Running', 'Mobility'], coaching_since: 2023, reply_hours: 24, achievements: [{ year: 2024, text: 'Ran a marathon' }, { year: null, text: 'Built a running club' }], languages: ['English'] },
+    headings: ['Riya Menon', 'Specialties', 'About', 'Achievements', 'Languages'], says: ['Running coach', '3 yrs', '~1 day', '2024', 'Built a running club'],
+  },
+  { mix: 'only a photo', profile: { photo: RIYA_PROFILE.photo, photo_small: RIYA_PROFILE.photo_small, face_x: 0.5, face_y: 0.36 }, headings: ['Riya Menon'], says: [], photo: true },
+  { mix: 'only a title', profile: { title: 'Strength coach' }, headings: ['Riya Menon'], says: ['Strength coach'] },
+  { mix: 'one fact', profile: { clients_coached: 140 }, headings: ['Riya Menon'], says: ['140+ clients coached'] },
+  { mix: 'one certificate', profile: null, certificates: [RIYA_CERTIFICATES[2]], headings: ['Riya Menon', 'Certifications'], says: ['First aid and CPR', '2024'] },
+  { mix: 'only WhatsApp', profile: { whatsapp: '+919800000000' }, headings: ['Riya Menon'], says: ['Message on WhatsApp'] },
+  { mix: 'only a name', profile: null, headings: [], says: [] },
+];
+
+test.describe('the preview in every mix', () => {
+  test.use({ viewport: { width: 1440, height: 900 } });
+  for (const { mix, profile, certificates, headings, says, photo } of MIXES) {
+    test(mix, async ({ page }) => {
+      await open(page, 'coach', MINE, onlyThis(profile, certificates));
+      await expect(phone(page)).toContainText(/Your coach\s*Riya Menon/);
+      const opens = mix !== 'only a name';
+      await expect(parts(page)).toHaveCount(opens ? 1 : 0);
+      await expect(main(page).getByText('With only your name there is nothing more to open.')).toHaveCount(opens ? 0 : 1);
+      await expect(phone(page).getByTestId('home-arrow')).toHaveCount(opens ? 1 : 0);
+      await expect(phone(page).getByRole('heading')).toHaveText(headings);
+      for (const words of says) await expect(parts(page)).toContainText(words);
+      await expect(phone(page).locator('img')).toHaveCount(photo ? 2 : 0);   // on Home, and on the profile
+
+      // Nothing says that something is missing, and that sentence is not in the phone.
+      expect(await phone(page).innerText()).not.toMatch(/[–—]|\badd(ed)?\b|\byet\b|missing|nothing/i);
+      expect(await sticksOut(page)).toEqual([]);
+      if (!opens) return;
+      const seen = await parts(page).evaluate((all) => ({
+        // How far below the top of its part the first thing in it begins: a space there would add to the gap.
+        lower: Array.from(all.children).map((one) => {
+          let first = one;
+          const drawn = ({ backgroundColor, borderTopWidth }: CSSStyleDeclaration) => backgroundColor !== 'rgba(0, 0, 0, 0)' || borderTopWidth !== '0px';
+          while (first.firstElementChild && !drawn(getComputedStyle(first))) first = first.firstElementChild;
+          return Math.round(first.getBoundingClientRect().top - one.getBoundingClientRect().top);
+        }),
+        boxes: Array.from(all.children).map((one) => { const { top, bottom } = one.getBoundingClientRect(); return { top, bottom, empty: !(one as HTMLElement).innerText.trim() && !one.querySelector('img') }; }),
+        // What stands under each heading, up to the end of its part.
+        under: Array.from(all.querySelectorAll('h4')).map((heading) => ((heading.parentElement as HTMLElement).innerText.slice(heading.innerText.length).trim() ? '' : heading.innerText)).filter(Boolean),
+      }));
+      expect(seen.under, 'a heading with nothing under it').toEqual([]);
+      expect(seen.boxes.filter((one) => one.empty || one.bottom - one.top < 16), 'an empty part').toEqual([]);
+      expect(seen.boxes.slice(1).map((one, i) => Math.round(one.top - seen.boxes[i].bottom)), 'the gaps').toEqual(seen.boxes.slice(1).map(() => 24));
+      expect(seen.lower.filter((by) => by > 1), 'a space on top of a part').toEqual([]);
+    });
+  }
+
+  test('the seal over all stands only when every certificate is checked', async ({ page }) => {
+    await open(page, 'coach', MINE);
+    await expect(phone(page).getByText('First aid and CPR')).toBeVisible();
+    await expect(phone(page).getByText('Credentials checked by Dawnage')).toHaveCount(0);
+    await expect(phone(page).getByRole('img', { name: 'Checked by Dawnage' })).toHaveCount(2);
+  });
+});
+
+test.describe('the preview', () => {
+  test.use({ viewport: { width: 1440, height: 900 } });
+
+  test('changes while it is typed, and stays in sight', async ({ page }) => {
+    await open(page, 'coach', MINE, nothingYet);
+    await expect(main(page).getByRole('heading', { name: 'What your clients see' })).toBeVisible();
+    await expect(parts(page)).toHaveCount(0);
+    await field(page, 'Title').fill('Strength coach');
+    await expect(parts(page)).toContainText('Strength coach');
+    await field(page, 'Specialty 1').fill('Fat loss');
+    await expect(phone(page).getByRole('heading')).toHaveText(['Riya Menon', 'Specialties']);
+    await field(page, 'Specialty 1').fill('   ');
+    await expect(phone(page).getByRole('heading')).toHaveText(['Riya Menon']);
+    await field(page, 'Clients coached').fill('many');   // not a number: clients see nothing of it
+    await expect(parts(page)).not.toContainText('many');
+    await field(page, 'Clients coached').fill('30');
+    await expect(parts(page)).toContainText('30+ clients coached');
+
+    await choose(page, await draw(page, { width: 400, height: 500 }));
+    await expect(phone(page).locator('img')).toHaveCount(2);
+    await button(page, 'Remove photo').click();
+    await expect(phone(page).locator('img')).toHaveCount(0);
+
+    await field(page, 'WhatsApp number').fill('+91 98000 00000');
+    await field(page, 'WhatsApp number').scrollIntoViewIfNeeded();
+    await expect(phone(page)).toBeInViewport({ ratio: 0.99 });
+    expect(writes, 'nothing is stored before Save').toEqual([]);
+  });
+
+  test('a photo that can’t be loaded: the layout without one', async ({ page }) => {
+    await open(page, 'coach', MINE, onlyThis({ ...RIYA_PROFILE, photo: `${COACH_ID}/photo-00000000-0000-4000-0025-000000000099.jpg`, photo_small: `${COACH_ID}/small-00000000-0000-4000-0025-000000000099.jpg` }));
+    await expect(main(page)).toContainText('The photo couldn\'t be loaded.');
+    await expect(phone(page).getByRole('heading', { name: 'Riya Menon' })).toBeVisible();
+    await expect(phone(page).locator('img')).toHaveCount(0);
+  });
+
+  test('nothing in the phone can be pressed but the certificates and "Read more"', async ({ page }) => {
+    const about = 'I start with what you already eat, and with how much time you really have. '.repeat(6).trim();
+    await open(page, 'coach', MINE, onlyThis({ ...RIYA_PROFILE, about }, RIYA_CERTIFICATES));
+    // The second has neither a picture nor an ID: there is nothing more to see of it.
+    await expect(phone(page).locator('a, button, input, [role="button"]')).toHaveText([/Read more/, /First aid and CPR/, /Certified Personal Trainer/]);
+
+    const more = phone(page).getByRole('button', { name: 'Read more' });
+    const words = phone(page).getByText(about);
+    const lines = () => words.evaluate((one) => Math.round(one.getBoundingClientRect().height / parseFloat(getComputedStyle(one).lineHeight)));
+    expect(await lines()).toBe(5);
+    await more.click();
+    expect(await lines()).toBeGreaterThan(5);
+    await phone(page).getByRole('button', { name: 'Read less' }).click();
+    expect(await lines()).toBe(5);
+    await field(page, 'About').fill('One line.\nTwo.\nThree.\nFour.\nFive.');
+    await expect(more).toHaveCount(0);
+    await field(page, 'About').fill('One line.\nTwo.\nThree.\nFour.\nFive.\nSix.');
+    await expect(more).toBeVisible();
+
+    const certificate = phone(page).getByRole('button', { name: /Certified Personal Trainer/ });
+    await certificate.click();
+    const view = page.getByRole('dialog', { name: 'Certified Personal Trainer' });
+    await expect(view.getByRole('img', { name: 'Certified Personal Trainer, certificate' })).toBeVisible();
+    for (const said of ['Example Council on Exercise · 2019', 'T-000001', 'Checked by Dawnage on 12 Nov 2026']) await expect(view).toContainText(said);
+    await page.keyboard.press('Escape');
+    await expect(view).toHaveCount(0);
+    await expect(certificate).toBeFocused();
+
+    await phone(page).getByRole('button', { name: /First aid and CPR/ }).click();
+    const unchecked = page.getByRole('dialog', { name: 'First aid and CPR' });
+    await expect(unchecked.getByRole('img', { name: 'First aid and CPR, certificate' })).toBeVisible();
+    await expect(unchecked).not.toContainText(/Checked|ID/);
+  });
+
+  test('an admin reads whose clients it is about', async ({ page }) => {
+    await open(page, 'admin', OF(MEERA));
+    await expect(main(page).getByRole('heading', { name: 'What their clients see' })).toBeVisible();
+    await expect(main(page).getByText('With only the name there is nothing more to open.')).toBeVisible();
+  });
+
+  test('without a name clients see nothing, and the page says so', async ({ page }) => {
+    await open(page, 'admin', OF(DEV), () => { tables.users = tables.users.map((row) => (row.id === DEV ? { ...row, full_name: null } : row)); });
+    await expect(main(page).getByText('Clients see nothing while the account has no name.')).toBeVisible();
+    await expect(page.getByTestId('phone')).toHaveCount(0);
+  });
+
+  for (const [what, name, title] of [['a short name', 'Riya Menon', null], ['a long name and title', 'Riya Lakshmi Parvathy Menon Krishnankutty', 'Strength, nutrition and running coach for busy working people']] as const) {
+    test(`${what} on a white photo can be read`, async ({ page }) => {
+      await open(page, 'coach', MINE, () => {
+        onlyThis(null)();
+        tables.users = tables.users.map((row) => (row.id === COACH_ID ? { ...row, full_name: name } : row));
+      });
+      const white = await page.evaluate(async () => {
+        const canvas = Object.assign(document.createElement('canvas'), { width: 400, height: 500 });
+        const context = canvas.getContext('2d')!;
+        context.fillStyle = 'white';
+        context.fillRect(0, 0, 400, 500);
+        return canvas.toDataURL('image/jpeg').split(',')[1];
+      });
+      await choose(page, Buffer.from(white, 'base64'));
+      if (title) await field(page, 'Title').fill(title);
+      await expect(phone(page).locator('img')).toHaveCount(2);
+      const top = parts(page).locator('> *').first();
+      for (const words of [name, ...(title ? [title] : [])]) {
+        const line = top.getByText(words, { exact: true });
+        await line.scrollIntoViewIfNeeded();
+        const ink = await line.evaluate((one) => { const was = getComputedStyle(one).color; one.style.color = 'transparent'; return was; });
+        const behind = await line.screenshot();
+        const contrast = await page.evaluate(async ([base64, colour]) => {
+          const image = await createImageBitmap(new Blob([Uint8Array.from(atob(base64), (one) => one.charCodeAt(0))]));
+          const canvas = Object.assign(document.createElement('canvas'), { width: image.width, height: image.height });
+          const context = canvas.getContext('2d')!;
+          context.drawImage(image, 0, 0);
+          const light = (rgb: number[]) => rgb.slice(0, 3).map((one) => one / 255).map((one) => (one <= 0.04045 ? one / 12.92 : ((one + 0.055) / 1.055) ** 2.4)).reduce((sum, one, i) => sum + one * [0.2126, 0.7152, 0.0722][i], 0);
+          const { data } = context.getImageData(0, 0, image.width, image.height);
+          let most = 0;
+          for (let i = 0; i < data.length; i += 4) most = Math.max(most, light([data[i], data[i + 1], data[i + 2]]));
+          return (light(colour.match(/\d+/g)!.map(Number)) + 0.05) / (most + 0.05);
+        }, [behind.toString('base64'), ink] as const);
+        expect(contrast, words).toBeGreaterThanOrEqual(4.5);
+      }
+    });
+  }
+});
+
+test.describe('the preview on a phone', () => {
+  test.use({ viewport: { width: 390, height: 844 }, hasTouch: true });
+
+  test('opens from a button, shows what is typed, and gives the focus back', async ({ page }) => {
+    await open(page, 'coach', MINE, onlyThis(RIYA_PROFILE, RIYA_CERTIFICATES));
+    await field(page, 'Title').fill('Another title');
+    await expect(phone(page)).toHaveCount(0);
+    const show = button(page, 'What your clients see');
+    expect((await show.boundingBox())!.height).toBeGreaterThanOrEqual(44);
+    await show.click();
+    const dialog = page.getByRole('dialog', { name: 'What your clients see' });
+    await expect(dialog).toBeVisible();
+    await expect(parts(page)).toContainText('Another title');
+    await phone(page).getByRole('button', { name: /Certified Personal Trainer/ }).click();
+    await page.keyboard.press('Escape');   // closes the certificate, not the preview under it
+    await expect(page.getByRole('dialog', { name: 'Certified Personal Trainer' })).toHaveCount(0);
+    await expect(dialog).toBeVisible();
+    const close = dialog.getByRole('button', { name: 'Close' });
+    const box = (await close.boundingBox())!;
+    expect(Math.min(box.width, box.height)).toBeGreaterThanOrEqual(44);
+    await close.click();
+    await expect(dialog).toHaveCount(0);
+    await expect(show).toBeFocused();
+    await expect(field(page, 'Title')).toHaveValue('Another title');
+  });
+});
+
+test.describe('at 320', () => {
+  test.use({ viewport: { width: 320, height: 640 }, hasTouch: true });
+
+  for (const [what, word] of [['usual words', null], ['a word of 60 letters', 'Kraftausdauertrainingswissenschaftlerinnenvereinigungsmitglied'.slice(0, 60)], ['Malayalam', 'ശക്തിപരിശീലനവുംപോഷകാഹാരവുംഓട്ടവുംപഠിപ്പിക്കുന്നപരിശീലക']] as const) {
+    test(`nothing scrolls sideways, with ${what}`, async ({ page }) => {
+      const all = word ? {
+        title: word, about: word, specialties: [word], approach: [word], languages: [word], availability: word, achievements: [{ year: 2020, text: word }, { year: null, text: word }],
+      } : {};
+      const certificates = RIYA_CERTIFICATES.map((row) => (word ? { ...row, name: word, issuer: word, credential_id: word } : row));
+      await open(page, 'coach', MINE, () => {
+        onlyThis({ ...RIYA_PROFILE, ...all }, certificates)();
+        if (word) tables.users = tables.users.map((row) => (row.id === COACH_ID ? { ...row, full_name: word } : row));
+      });
+      await expect(button(page, 'What your clients see')).toBeVisible();
+      expect(await sideways(page), 'the form').toBeLessThanOrEqual(0);
+      await button(page, 'What your clients see').click();
+      await expect(parts(page)).toBeVisible();
+      await expect(phone(page).locator('img')).toHaveCount(2);
+      expect(await sticksOut(page)).toEqual([]);
+      const dialog = page.getByRole('dialog');
+      expect(await dialog.evaluate((one) => one.scrollWidth - one.clientWidth), 'the preview').toBeLessThanOrEqual(0);
+      await phone(page).getByRole('button', { name: word ?? /Certified Personal Trainer/ }).first().click();
+      const certificate = page.getByRole('dialog', { name: word ?? 'Certified Personal Trainer' });
+      await expect(certificate).toBeVisible();
+      expect(await certificate.evaluate((one) => one.scrollWidth - one.clientWidth), 'the certificate').toBeLessThanOrEqual(0);
+    });
+  }
 });
