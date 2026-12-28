@@ -36,6 +36,13 @@ test('reading and signing in are not changes', async () => {
   }
 });
 
+test('a report of a problem is not work that holds back a reload', async () => {
+  const asked = countedFetch(answer)('https://preview.invalid/rest/v1/rpc/report_problem', { method: 'POST' });
+  assert.equal(workGoing(), false);
+  await asked;
+  assert.equal(workGoing(), false);
+});
+
 test('photo links and lists of files only read, although they are asked for with POST', async () => {
   const send = countedFetch(answer);
   const storage = 'https://preview.invalid/storage/v1/object';

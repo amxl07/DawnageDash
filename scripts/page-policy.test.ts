@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import test from 'node:test';
-import { pagePolicy, withPolicy } from './page-policy';
+import { pagePolicy, withPolicy, withVersion } from './page-policy';
 
 const URL_OF_DATA = 'https://project-ref.supabase.co';
 const rule = (policy: string, name: string) => policy.split('; ').find((part) => part.split(' ')[0] === name)?.split(' ').slice(1);
@@ -57,4 +57,13 @@ test('the headers only a server can send', () => {
   assert.equal(all['X-Content-Type-Options'], 'nosniff');
   assert.equal(all['Referrer-Policy'], 'strict-origin-when-cross-origin');
   assert.equal(all['Permissions-Policy'], 'camera=(), microphone=(), geolocation=()');
+});
+
+test('the page says which version it is, in the page and not in the code, or every release would rename every file', () => {
+  const page = readFileSync('client/index.html', 'utf8');
+  const html = withVersion(page, '0a1b2c3d4e5f60718293a4b5c6d7e8f901234567');
+  assert.match(html, /<meta name="app-version" content="0a1b2c3">\s*<\/head>/);
+  assert.equal(html.replace(/\s*<meta name="app-version" content="0a1b2c3">/, '').replace(/\s/g, ''), page.replace(/\s/g, ''));
+  // Built somewhere without a commit, or with something else in its place: the page is as it was.
+  for (const none of [undefined, '', 'main', '"><script>']) assert.equal(withVersion(page, none), page);
 });

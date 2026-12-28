@@ -208,6 +208,7 @@ export const ROUTES: Route[] = [
     before: async (page) => { await page.getByRole('tab', { name: 'Commissions' }).click(); await expect(page.getByRole('main')).toContainText('All deals'); },
   },
   { name: '15-admin-payouts', path: '/admin/payouts', role: 'admin', waitFor: 'Riya Menon' },
+  { name: '56-admin-problems', path: '/admin/problems', role: 'admin', waitFor: 'Riya Menon and 1 other' },
   {
     name: '55-admin-payout-dialog', path: '/admin/payouts', role: 'admin', waitFor: 'Riya Menon',
     before: async (page) => { await page.getByRole('button', { name: 'Mark as paid: Riya Menon' }).click(); await expect(page.getByRole('dialog')).toBeVisible(); },

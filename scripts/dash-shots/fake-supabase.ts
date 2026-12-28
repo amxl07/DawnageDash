@@ -119,12 +119,16 @@ const mayChangePlan = (was: Row, change: Row, logs: Row[]): boolean => {
   return (was.weeks as Row[]).every((_, i) => runs(was.weeks, i).filter((run) => logged.has(run.id)).every((run) => runs(change.weeks, i).some((still) => sameJson(still, run))));
 };
 
+/** A report of a problem goes with whatever the database refuses. It isn't something the page saves. */
+export const isReport = (url: URL): boolean => url.pathname.endsWith('/rpc/report_problem');
 export interface FakeWrite { table: string; method: string; body: unknown }
 /** A call to Supabase auth: `path` is what follows /auth/v1/, `query` its address parameters. */
 export interface FakeAuthCall { path: string; method: string; query: Record<string, string>; body: unknown }
-/** What a test can tell the fake to get wrong: mark_weekly_reviewed refused (42501), or its connection dropped. */
+/** What a test can tell the fake to get wrong: mark_weekly_reviewed refused (42501), a report of a problem not taken, or the connection dropped. */
 export interface FakeFaults {
   markReviewed?: 'refuse' | 'drop';
+  /** missing: before migration 23; hang: it never answers. */
+  reportProblem?: 'missing' | 'drop' | 'hang';
   /** The next write to this table or function is made, but its answer never arrives. */
   loseAnswer?: string;
 }
@@ -134,9 +138,10 @@ export interface FakeFaults {
  * Published meal plans and inserted, changed or deleted rows are kept for this page only, so a later read returns them; the fixtures never change.
  * `tables` is this page's copy: a test may replace a table before it opens the page.
  */
-export async function fakeSupabase(page: Page, role: 'coach' | 'admin' | 'client'): Promise<{ writes: FakeWrite[]; external: string[]; tables: Record<string, Row[]>; faults: FakeFaults; auth: FakeAuthCall[] }> {
+export async function fakeSupabase(page: Page, role: 'coach' | 'admin' | 'client'): Promise<{ writes: FakeWrite[]; /** What the dashboard reported about itself (migration 23): the arguments of each call. */ problems: Row[]; external: string[]; tables: Record<string, Row[]>; faults: FakeFaults; auth: FakeAuthCall[] }> {
   const faults: FakeFaults = {};
   const writes: FakeWrite[] = [];
+  const problems: Row[] = [];
   const tables: Record<string, Row[]> = { ...TABLES };
   const external: string[] = [];
   const auth: FakeAuthCall[] = [];
@@ -214,6 +219,13 @@ export async function fakeSupabase(page: Page, role: 'coach' | 'admin' | 'client
       tables.weekly_check_in_reviews = [...tables.weekly_check_in_reviews, ...marked];
       return reply(route, 200, marked.length);
     }
+    if (isReport(url)) {
+      problems.push(JSON.parse(request.postData() ?? '{}'));
+      if (faults.reportProblem === 'hang') return;
+      if (faults.reportProblem === 'drop') return route.abort('failed');
+      if (faults.reportProblem === 'missing') return reply(route, 404, { code: 'PGRST202', details: null, hint: null, message: 'Could not find the function public.report_problem in the schema cache' });
+      return reply(route, 204, undefined);
+    }
     if (url.pathname === '/rest/v1/rpc/start_running_plan') {
       // As the function of migration 22: the client's coach or an admin; the active plan ends and the new one is added, both or neither,
       // and only if the active plan is the one the page saw.
@@ -269,7 +281,9 @@ export async function fakeSupabase(page: Page, role: 'coach' | 'admin' | 'client
           echoed = method === 'DELETE' ? Array.from(found) : [];
           tables[table] = method === 'DELETE' ? all.filter((row) => !found.has(row)) : all.map((row) => {
             if (!found.has(row)) return row;
-            const changed = table === 'running_plans' ? changedPlan(row, sent[0], new Date(NOW.getTime() + writes.length * 1000).toISOString()) : { ...row, ...sent[0] };
+            const now = new Date(NOW.getTime() + writes.length * 1000).toISOString();
+            const change = Object.fromEntries(Object.entries(sent[0]).map(([column, value]) => [column, value === 'now' && column.endsWith('_at') ? now : value]));
+            const changed = table === 'running_plans' ? changedPlan(row, change, now) : { ...row, ...change };
             echoed.push(changed);
             return changed;
           });
@@ -293,5 +307,5 @@ export async function fakeSupabase(page: Page, role: 'coach' | 'admin' | 'client
     return reply(route, 404, { message: 'Unknown fake Supabase path' });
   });
 
-  return { writes, external, tables, faults, auth };
+  return { writes, problems, external, tables, faults, auth };
 }

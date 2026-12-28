@@ -1,7 +1,7 @@
 /** Templates → Workouts: what each action sends (pinned against the page as it was), what each role sees, and failed reads. */
 import { expect, test, type Page } from '@playwright/test';
 import { coachPage } from './meal-page';
-import { fakeSupabase } from './fake-supabase';
+import { fakeSupabase, isReport } from './fake-supabase';
 import { ADMIN_ID, COACH_ID, NOW, PRIYA_ID, authSession, type Row } from './fixtures';
 
 const coach = coachPage();
@@ -21,7 +21,7 @@ const sent = async (page: Page) => {
   const all: { method: string; table: string; where: Record<string, string>; body: unknown }[] = [];
   page.on('request', (request) => {
     const url = new URL(request.url());
-    if (!url.pathname.startsWith('/rest/v1/') || ['GET', 'HEAD', 'OPTIONS'].includes(request.method())) return;
+    if (!url.pathname.startsWith('/rest/v1/') || ['GET', 'HEAD', 'OPTIONS'].includes(request.method()) || isReport(url)) return;
     all.push({ method: request.method(), table: url.pathname.split('/').at(-1)!, where: Object.fromEntries([...url.searchParams].filter(([k]) => k !== 'columns' && k !== 'select')), body: request.postData() ? JSON.parse(request.postData()!) : null });
   });
   return all;

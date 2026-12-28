@@ -1,4 +1,5 @@
-import { QueryClient, QueryFunction } from "@tanstack/react-query";
+import { MutationCache, QueryCache, QueryClient, QueryFunction } from "@tanstack/react-query";
+import { noticeHidden } from "@/lib/problems";
 
 async function throwIfResNotOk(res: Response) {
   if (!res.ok) {
@@ -42,6 +43,9 @@ export const getQueryFn: <T>(options: {
   };
 
 export const queryClient = new QueryClient({
+  // A page that can't read or save something says only that. If the cause is a mistake in the code, an admin finds out.
+  queryCache: new QueryCache({ onError: noticeHidden }),
+  mutationCache: new MutationCache({ onError: noticeHidden }),
   defaultOptions: {
     queries: {
       queryFn: getQueryFn({ on401: "throw" }),
