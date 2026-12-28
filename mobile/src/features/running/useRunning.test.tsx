@@ -158,12 +158,9 @@ describe('after a delivery', () => {
     const { result } = await open();
     await waitFor(() => expect(result.current.state).toBe('ready'));
     mockBroken.add('run_logs');
-    const seen: boolean[] = [];
-    const watch = client.getQueryCache().subscribe(() => seen.push(result.current.logs.some((each) => each.run_id === runId(2, 1))));
     await act(async () => { afterRunDelivery(client, { status: 'synced', userId: CLIENT, run: input(2, 1), id: logId(2, 1) }); });
     await waitFor(() => expect(client.getQueryState(['running', CLIENT, 'logs'])?.status).toBe('error'));
-    watch();
-    expect(result.current.logs.at(-1)).toMatchObject({ id: logId(2, 1), run_id: runId(2, 1), distance_km: 4.1, delivery: 'synced' });
+    await waitFor(() => expect(result.current.logs.at(-1)).toMatchObject({ id: logId(2, 1), run_id: runId(2, 1), distance_km: 4.1, delivery: 'synced' }));
   });
 
   it('a sent change is put on the run that is there', async () => {
@@ -171,8 +168,8 @@ describe('after a delivery', () => {
     await waitFor(() => expect(result.current.state).toBe('ready'));
     mockBroken.add('run_logs');
     await act(async () => { afterRunDelivery(client, { status: 'synced', userId: CLIENT, run: input(1, 1, { id: 'another', distance_km: 5 }), id: logId(1, 1) }); });
+    await waitFor(() => expect(result.current.logs[0]).toMatchObject({ id: logId(1, 1), distance_km: 5, created_at: log(1, 1).created_at }));
     expect(result.current.logs).toHaveLength(2);
-    expect(result.current.logs[0]).toMatchObject({ id: logId(1, 1), distance_km: 5, created_at: log(1, 1).created_at });
   });
 
   it('reads the runs again, and the profile, as a first run can start the program', () => {
