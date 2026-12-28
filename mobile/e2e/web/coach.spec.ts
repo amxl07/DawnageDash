@@ -208,7 +208,8 @@ test('the longest words stay within a small phone, in the profile and in a certi
 test('without a connection the words of the profile are there, and no picture', async ({ page, context }) => {
   const server = await fakeSupabase(page, undefined, full());
   await signIn(page);
-  await expect(line(page)).toBeVisible();
+  // The small photo has to be there before the connection goes: one still on its way rightly leaves the letter.
+  await expect.poll(() => line(page).locator('img').evaluateAll((all) => all.map((img) => (img as HTMLImageElement).complete && (img as HTMLImageElement).naturalWidth > 0))).toEqual([true]);
   server.offline = true;
   await context.setOffline(true);
   await openProfile(page);
