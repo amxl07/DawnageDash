@@ -24,12 +24,14 @@ const LIST_SNAP = ['85%'];
  * outside or the close button closes it. Fits its content up to 90% of the screen. Behaviour is shared
  * with the v1 Sheet through useSheetModal.
  */
-export function DesignSheet({ visible, onClose, kicker, title, children, dismissible = true, list = false, smallTitle = false, ground = 'raised', returnFocusRef }: {
+export function DesignSheet({ visible, onClose, kicker, title, children, dismissible = true, list = false, smallTitle = false, ground = 'raised', over = false, returnFocusRef }: {
   visible: boolean; onClose: () => void; kicker?: string; title: string; children: ReactNode;
   /** The title as small as a kicker: what is in the sheet has a larger one of its own. */
   smallTitle?: boolean;
   /** `canvas` for a sheet with raised cards in it, like a page. */
   ground?: 'raised' | 'canvas';
+  /** Stands over the sheet that is open; otherwise that one makes room and comes back afterwards. */
+  over?: boolean;
   /** What the reader returns to when it closes. */
   returnFocusRef?: RefObject<View | null>;
   /** For a virtualised list child (a `BottomSheetFlatList`): a fixed 85% height and no outer scroll view. */
@@ -48,8 +50,9 @@ export function DesignSheet({ visible, onClose, kicker, title, children, dismiss
   const well = ground === 'canvas' ? colors.raised : colors.sunken;
 
   const renderBackdrop = useCallback((props: BottomSheetBackdropProps) => (
-    <BottomSheetBackdrop {...props} appearsOnIndex={0} disappearsOnIndex={-1} opacity={0.4} pressBehavior="close" style={[props.style, { backgroundColor: colors.ink }]} />
-  ), [colors.ink]);
+    <BottomSheetBackdrop {...props} appearsOnIndex={0} disappearsOnIndex={-1} opacity={ground === 'canvas' ? 1 : 0.4} pressBehavior="close"
+      style={[props.style, { backgroundColor: ground === 'canvas' ? colors.scrim : colors.ink }]} />
+  ), [colors.ink, colors.scrim, ground]);
 
   const renderHandle = useCallback(() => (
     <View style={{ paddingTop: 10, paddingHorizontal: 20 }}>
@@ -83,6 +86,7 @@ export function DesignSheet({ visible, onClose, kicker, title, children, dismiss
       enableDynamicSizing={!list}
       snapPoints={list ? LIST_SNAP : undefined}
       maxDynamicContentSize={height * 0.9}
+      stackBehavior={over ? 'push' : 'switch'}
       enablePanDownToClose
       animationConfigs={animationConfigs}
       backgroundStyle={{ backgroundColor: colors[ground], borderTopLeftRadius: designRadius.sheet, borderTopRightRadius: designRadius.sheet }}

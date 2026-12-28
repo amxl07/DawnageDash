@@ -133,3 +133,64 @@ test('the reader comes to the title of the sheet, and back to what opened it', a
   await closeProfile(page);
   await expect(line(page)).toBeFocused();
 });
+
+for (const width of [390, 320]) {
+  test(`from Home to the profile, a certificate and back, ${width} wide`, async ({ page, context, browserName }) => {
+    if (browserName === 'chromium') await context.grantPermissions(['clipboard-read', 'clipboard-write']);
+    await page.setViewportSize({ width, height: width === 320 ? 568 : 844 });
+    await fakeSupabase(page, undefined, full());
+    await signIn(page);
+    await openProfile(page);
+    const row = page.getByRole('button', { name: /^Certified Personal Trainer/ });
+    await row.click();
+    const title = page.getByText('Certificate', { exact: true });
+    await expect(title).toBeInViewport();
+    await expect.poll(() => page.evaluate(() => document.activeElement?.textContent)).toBe('Certificate');
+    await expect(page.getByText('Checked by Dawnage on 12 Nov 2026')).toBeVisible();
+    // The picture whole, in its place and large.
+    const open = page.getByRole('button', { name: 'Open the picture large' });
+    await expect(open).toBeVisible();
+    expect(await open.locator('img').evaluate((img: HTMLImageElement) => [img.naturalWidth > 0, getComputedStyle(img).objectFit])).toEqual([true, 'contain']);
+    expect(await beyondTheEdge(page)).toEqual([]);
+    await open.click();
+    const large = page.getByTestId('picture-large');
+    await expect(large).toBeInViewport({ ratio: 1 });
+    const whole = (await large.boundingBox())!;
+    expect(whole.width).toBeCloseTo(width, 0);
+    await page.getByRole('button', { name: 'Larger' }).click();
+    await expect.poll(async () => (await large.boundingBox())!.width).toBeCloseTo(width * 2.5, 0);
+    // It begins in the middle.
+    await expect.poll(async () => Math.abs((await large.boundingBox())!.x + width * 0.75)).toBeLessThan(2);
+    await page.getByRole('button', { name: 'Close picture' }).click();
+    await expect(large).toHaveCount(0);
+    await expect(open).toBeFocused();
+    if (browserName === 'chromium') {
+      await page.getByRole('button', { name: 'Copy ID' }).click();
+      await expect(page.getByText('Copied', { exact: true })).toBeVisible();
+      expect(await page.evaluate(() => navigator.clipboard.readText())).toBe('T-000001');
+    }
+    // Back to the same place in the profile, and from there to Home.
+    await page.getByRole('button', { name: 'Close Certificate' }).click();
+    await expect(title).toHaveCount(0);
+    await expect(row).toBeFocused();
+    await expect(row).toBeInViewport();
+    await closeProfile(page);
+    await expect(line(page)).toBeFocused();
+  });
+}
+
+test('without a connection the words of the profile are there, and no picture', async ({ page, context }) => {
+  const server = await fakeSupabase(page, undefined, full());
+  await signIn(page);
+  await expect(line(page)).toBeVisible();
+  server.offline = true;
+  await context.setOffline(true);
+  await openProfile(page);
+  const sheet = page.getByTestId('coach-profile');
+  await expect(sheet.getByRole('heading')).toHaveText(MIXES[0].headings);
+  await expect(page.getByTestId('coach-photo')).toHaveCount(0);
+  await page.getByRole('button', { name: /^Certified Personal Trainer/ }).click();
+  await expect(page.getByText('T-000001')).toBeInViewport();
+  await expect(page.getByTestId('certificate-picture')).toHaveCount(0);
+  await expect(page.locator('img[src*="/coach_media/"]:visible')).toHaveCount(1);
+});

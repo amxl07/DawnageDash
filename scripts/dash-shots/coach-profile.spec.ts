@@ -71,7 +71,7 @@ for (const width of [1440, 390]) {
       await page.getByRole('menuitem', { name: 'My profile' }).click();
       await expect(page).toHaveURL(new RegExp(`${MINE}$`));
       await expect(main(page).getByRole('heading', { level: 1, name: 'My profile' })).toBeVisible();
-      await expect(main(page)).toContainText('Clients can\'t see profiles yet. What you save now is there when they can.');
+      await expect(main(page)).toContainText('Clients see it in the web app. The phone app shows it from its next version on.');
 
       await choose(page, await draw(page, { width: 800, height: 1000 }));
       await expect(face(page)).toBeVisible();

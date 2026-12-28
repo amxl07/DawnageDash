@@ -1,4 +1,4 @@
-import { BackHandler, StyleSheet, Text as RNText, type HardwareBackPressEvent } from 'react-native';
+import { BackHandler, StyleSheet, Text as RNText, type HardwareBackPressEvent, type ViewStyle } from 'react-native';
 import { act, create } from 'react-test-renderer';
 
 import { designPalettes } from '@/theme/colors';
@@ -61,6 +61,20 @@ it('a title can be as small as a kicker, on the ground of the page', () => {
   expect(mockProps.backgroundStyle).toMatchObject({ backgroundColor: designPalettes.light.canvas });
   render();
   expect(mockProps.backgroundStyle).toMatchObject({ backgroundColor: designPalettes.light.raised });
+});
+
+it('on the ground of the page, the scrim of the theme is behind it: dark in the dark too', () => {
+  const behind = () => (mockProps.backdropComponent as (props: object) => { props: { style: ViewStyle[]; opacity: number } })({ style: {} }).props;
+  act(() => { create(<DesignSheet visible onClose={jest.fn()} title="Your coach" ground="canvas"><RNText>Body</RNText></DesignSheet>); });
+  expect(StyleSheet.flatten(behind().style).backgroundColor).toBe(designPalettes.light.scrim);
+  expect(behind().opacity).toBe(1);
+});
+
+it('takes the place of an open sheet, or stands over it', () => {
+  render();
+  expect(mockProps.stackBehavior).toBe('switch');
+  act(() => { create(<DesignSheet visible onClose={jest.fn()} title="Certificate" over><RNText>Body</RNText></DesignSheet>); });
+  expect(mockProps.stackBehavior).toBe('push');
 });
 
 it('the close button calls onClose', () => {
