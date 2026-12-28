@@ -1,6 +1,6 @@
 # Coach profile: design
 
-**Status:** proposed on 28 December 2026, for the owner to approve. Then come the plans to build it.
+**Status:** approved by the owner on 28 December 2026. Plans: `docs/superpowers/plans/2026-12-28-coach-profile-1-dashboard.md` (database and dashboard) and `…-2-client.md` (the client's app).
 
 ## 1. Why
 
@@ -59,7 +59,7 @@ A client pays for a person, and today the app shows only that person's name. Wit
 | "Coaching with Dawnage since" | The last line | Left out |
 
 - **A heading never stands without something under it,** and the space between two parts is always the same, whatever was left out between them.
-- **The sheet is as high as its content.** With little in it, it is a small card at the bottom of the screen, not a tall empty page. With more, it can be pulled up to full height.
+- **The sheet is as high as its content.** With little in it, it is a small card at the bottom of the screen, not a tall empty page. With more, it grows to 90% of the screen and scrolls, like the app's other sheets.
 - **Only a name:** Home shows "Your coach Riya Menon" as text. There is no arrow and nothing opens, because there would be nothing new to see.
 - **No coach yet:** the line isn't there.
 - **A photo that can't be loaded,** or no connection: the layout without a photo. No broken picture and no error.
@@ -73,7 +73,7 @@ A client pays for a person, and today the app shows only that person's name. Wit
 
 - **Every field is optional.** No red stars, and no percentage that says how complete it is.
 - **"What your clients see"** stands beside the form, and on a phone behind a button. It follows the same rules, so a coach sees at once how it looks with what they typed.
-- **Photo:** choose a picture, then tap the face. Both the large photo and the small round one keep the face in view.
+- **Photo:** choose a picture, then tap the face. Both the large photo and the small round one keep the face in view, and a slider sets how close the small one is.
 - **WhatsApp:** the number is typed in or taken over from the account with one tap. Until then clients don't get it. Today they can't see a coach's number, and that stays so unless the coach gives it.
 - **Years** are a starting year ("since 2020"), so they stay right by themselves. **Reply time** is chosen from a list: 1, 4 or 12 hours, 1 or 2 days.
 - **Save** puts it live at once. If somebody else saved the same profile meanwhile, it says so and overwrites nothing.
@@ -102,7 +102,7 @@ One migration, with a backup first and the owner's OK. It only adds. Its number 
 
 - **`coach_profiles`**, one row per coach: the fields above, the photo's place and the point of the face, who saved it last and when.
 - **`coach_certificates`**, one row each: name, issuer, year, ID, the picture's place, when it was checked and by whom.
-- **`coach_media`**, a private place for photos and certificate pictures, made small in the browser: at most 1,600 pixels and 1 MB.
+- **`coach_media`**, a private place for photos and certificate pictures, made small in the browser: a JPEG of at most 1,600 pixels and 1 MB, without the place where it was taken. A picture that a profile or a certificate shows can't be exchanged under the same name, so the seal always belongs to the picture the admin saw. Clients see only files that the profile names.
 
 | | The coach's own clients | The coach | Admin | Everybody else |
 |---|---|---|---|---|

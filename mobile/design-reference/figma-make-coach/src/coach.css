@@ -1,0 +1,38 @@
+.coach-trigger:focus-visible { outline:2px solid var(--ink); outline-offset:3px; }
+.coach-avatar.coach-trigger:focus-visible { outline-color:var(--canvas); }
+.coach-avatar-small.coach-trigger { min-width:44px; min-height:44px; }
+.coach-name { position:relative; text-decoration:underline; text-decoration-color:color-mix(in srgb,currentColor 38%,transparent); text-underline-offset:3px; }
+button.coach-name::after { content:""; position:absolute; left:50%; top:50%; width:max(100%,44px); height:44px; transform:translate(-50%,-50%); }
+.coach-dialog {
+  --coach-phone-height:min(844px,100dvh);
+  position:fixed; inset:auto 0 max(0px,calc(100dvh - 844px)); margin:0 auto;
+  width:min(100%,390px); max-width:none; max-height:none; height:calc(var(--coach-phone-height) * .9);
+  overflow:hidden; border:0; border-radius:30px 30px 0 0; padding:0;
+  color:var(--ink); background:var(--canvas); box-shadow:0 -20px 48px #0003;
+  transform:translateY(var(--coach-drag,0px)); transition:height 270ms cubic-bezier(.24,.78,.32,1),border-radius 250ms,transform 250ms cubic-bezier(.2,.8,.3,1);
+}
+.coach-dialog[open] { animation:coach-rise 350ms cubic-bezier(.2,.78,.22,1) backwards; }
+.coach-dialog::backdrop { background:#0007; animation:meal-fade 150ms ease both; }
+.coach-dialog.is-viewer { height:auto; max-height:calc(var(--coach-phone-height) * .86); overflow-y:auto; }
+.coach-dialog.is-full { height:var(--coach-phone-height); border-radius:0; padding-top:env(safe-area-inset-top); }
+.coach-dialog.is-dragging { transition:none; }
+.coach-scroll { scrollbar-width:thin; overscroll-behavior:contain; }
+.coach-kicker { color:var(--muted); font-size:12px; line-height:1.35; font-weight:600; letter-spacing:.13em; text-transform:uppercase; }
+.coach-seal { flex:none; color:var(--brand-ink); }
+.coach-first-open .coach-reveal { animation:coach-section-in 300ms ease both; animation-delay:calc(135ms + 40ms * var(--coach-order,0)); }
+.coach-portrait-scale { transform:scale(var(--portrait-scale,1)); }
+.coach-avatar-arrival { animation:coach-portrait-in 350ms cubic-bezier(.18,.78,.24,1) both; }
+.coach-press { transition:transform 140ms ease; }
+.coach-press:active { transform:scale(.97); }
+.coach-about { max-height:72px; max-width:305px; overflow:hidden; opacity:.93; transition:max-height 220ms ease,opacity 220ms ease; }
+.coach-about.is-expanded { max-height:180px; opacity:1; }
+.coach-message { min-height:52px; display:flex; align-items:center; justify-content:center; gap:9px; border:1px solid var(--ink); border-radius:99px; padding:0 12px; font-size:14px; font-weight:600; }
+@media (max-width:499px) { .coach-dialog { --coach-phone-height:100dvh; inset-block-end:0; width:100%; } }
+@keyframes coach-rise { from { transform:translateY(100%); } }
+@keyframes coach-section-in { from { transform:translateY(8px); opacity:0; } to { transform:translateY(0); opacity:1; } }
+@keyframes coach-portrait-in { from { transform:scale(.13); border-radius:50%; opacity:.3; } to { transform:scale(1); border-radius:0; opacity:1; } }
+@media (prefers-reduced-motion:reduce) {
+  .coach-dialog,.coach-press,.coach-about { transition:none; }
+  .coach-dialog[open],.coach-first-open .coach-reveal,.coach-avatar-arrival,.coach-about.is-expanded { animation:meal-fade 150ms ease both; }
+  .coach-portrait-scale,.coach-press:active { transform:none; }
+}
