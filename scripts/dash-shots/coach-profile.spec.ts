@@ -318,7 +318,7 @@ test.describe('what goes wrong', () => {
     await field(page, 'Title').fill('Typed');
     faults.upload = 'refuse';
     await save(page);
-    await expect(main(page).getByRole('alert')).toContainText('Couldn\'t save your profile. Everything you typed is still here.');
+    await expect(main(page).getByRole('alert')).toHaveText('Couldn\'t save your profile. Everything you typed is still here. Try again in a moment.');   // it was refused: the connection is fine
     await expect(field(page, 'Title')).toHaveValue('Typed');
     expect(rowWrites()).toEqual([]);
     expect(profileOf(COACH_ID)).toEqual(RIYA_PROFILE);
@@ -354,7 +354,7 @@ test.describe('what goes wrong', () => {
     await page.route('**/rest/v1/coach_profiles?*', (route) => (route.request().method() === 'PATCH'
       ? route.fulfill({ status: 400, contentType: 'application/json', headers: { 'access-control-allow-origin': '*' }, body: JSON.stringify({ code: '23514', message: 'violates check constraint' }) }) : route.fallback()));
     await save(page);
-    await expect(main(page).getByRole('alert')).toContainText('Couldn\'t save your profile');
+    await expect(main(page).getByRole('alert')).toHaveText('Couldn\'t save your profile. Everything you typed is still here. Try again in a moment.');
     await expect.poll(() => Array.from(files.keys()).sort()).toEqual(before);
     await expect(face(page)).toBeVisible();   // the chosen picture is still in the form
   });
@@ -1275,6 +1275,27 @@ test.describe('certificates', () => {
     await press(page, 'First aid and CPR', 'Mark as checked');
     await expect(view).toContainText('Checked on 19 Dec 2026');
     await expect(view.getByRole('alert')).toHaveCount(0);
+  });
+
+  test('what the database refuses isn’t blamed on the connection', async ({ page }) => {
+    await open(page, 'admin', OF(COACH_ID));
+    await lineOf(page, 'First aid and CPR').click();
+    const view = dialogOf(page, 'First aid and CPR');
+    await expect(view.getByRole('img', { name: 'First aid and CPR, certificate' })).toBeVisible();
+    await page.route(/rest\/v1\/(rpc\/check_certificate|coach_certificates)/, (route) => (route.request().method() === 'GET' ? route.fallback()
+      : route.fulfill({ status: 403, contentType: 'application/json', headers: { 'access-control-allow-origin': '*' }, body: JSON.stringify({ code: '42501', message: 'permission denied' }) })));
+    await press(page, 'First aid and CPR', 'Mark as checked');
+    await expect(view.getByRole('alert')).toHaveText('Couldn\'t mark it. Try again in a moment.');
+    await press(page, 'First aid and CPR', 'Remove certificate');
+    await page.getByRole('alertdialog').getByRole('button', { name: 'Remove' }).click();
+    await expect(view.getByRole('alert')).toHaveText('Couldn\'t remove the certificate. Try again in a moment.');
+    await view.getByRole('button', { name: 'Close' }).click();
+    await addOne(page).click();
+    const adding = dialogOf(page, 'Add a certificate');
+    await fieldIn(adding, 'Name').fill('Refused');
+    await press(page, 'Add a certificate', 'Save');
+    await expect(adding.getByRole('alert')).toHaveText('Couldn\'t save the certificate. What you typed is still here. Try again in a moment.');
+    await expect(fieldIn(adding, 'Name')).toHaveValue('Refused');
   });
 
   test('what is typed into the profile stays while a certificate is saved, and the other way round', async ({ page }) => {
