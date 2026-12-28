@@ -63,7 +63,7 @@ const nutrition: NutritionViewProps = {
     { id: '2', name: 'Vitamin D3', serving: '1 capsule', timing: 'With lunch' },
     { id: '3', name: 'Magnesium', serving: '300 mg', timing: 'Before bed' },
   ] },
-  coachNote: { text: 'Keep meals simple this week. Aim to include a protein source each time you eat, and drink water with every meal.', coachName: 'Riya' },
+  coachNote: 'Keep meals simple this week. Aim to include a protein source each time you eat, and drink water with every meal.',
 };
 
 const you: YouViewProps = {
@@ -75,7 +75,7 @@ const planDay = (number: number, title: string, meta: string, state: PlanDayItem
 const plan: PlanViewProps = {
   state: { kind: 'ready' }, refreshErrors: [], changedNote: null, templateNote: false, resume: null,
   days: [planDay(1, 'Day 1 — Upper', '6 exercises', 'done'), planDay(2, 'Day 2 — Lower', '5 exercises', 'done'), planDay(3, 'Day 3 — Full body', '6 exercises', 'next'), planDay(4, 'Day 4 — Conditioning', '5 exercises', 'later')],
-  notes: { training: null, cardio: null, steps: null, coachName: 'Riya' },
+  notes: { training: null, cardio: null, steps: null },
 };
 const loggerExercises: PlanExercise[] = [
   { name: 'Back squat', sets: 4, reps: '8', warmupSets: 1, restSeconds: 90, notes: 'Brace before every rep. Move smoothly and stop if your position changes.', videoLink: 'https://example.com/technique', substitutions: [] },

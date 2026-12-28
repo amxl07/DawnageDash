@@ -6,7 +6,7 @@ import { CARD, CardError, CardSkeleton } from "@/components/overview/OverviewCar
 import { Button } from "@/components/ui/button";
 import { PROFILE_LIVE, useCoachProfile } from "@/hooks/useCoachProfile";
 
-const NOT_YET = "Clients can't see profiles yet. What you save now is there when they can.";
+const WHERE = "Clients see it in the web app. The phone app shows it from its next version on.";
 
 /** A coach's profile, to fill in: their own ("My profile"), or for an admin any coach's. */
 export default function CoachProfilePage({ coachId, mine = false }: { coachId: string; mine?: boolean }) {
@@ -34,7 +34,7 @@ export default function CoachProfilePage({ coachId, mine = false }: { coachId: s
         subtitle={mine ? "Fill in what you like. Clients see only what is there." : "Clients see only what is filled in."}
         actions={mine ? undefined : coaches}
       />
-      {PROFILE_LIVE ? null : <p className="text-sm text-muted-foreground">{NOT_YET}</p>}
+      {PROFILE_LIVE ? <p className="text-sm text-muted-foreground">{WHERE}</p> : null}
     </div>
   );
   if (ready && profile !== undefined && certificates) {

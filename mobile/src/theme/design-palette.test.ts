@@ -1,4 +1,5 @@
 import { designPalettes } from './colors';
+import { designPhoto } from './tokens';
 
 function luminance(color: string): number {
   const hex = color.replace('#', '');
@@ -18,10 +19,18 @@ it.each(['light', 'dark'] as const)('design palette meets contrast in both theme
   expect(contrast(c.muted, c.raised)).toBeGreaterThanOrEqual(4.5);
   expect(contrast(c.muted, c.sunken)).toBeGreaterThanOrEqual(4.5);
   expect(contrast(c.brandInk, c.raised)).toBeGreaterThanOrEqual(4.5);
+  expect(contrast(c.muted, c.canvas)).toBeGreaterThanOrEqual(4.5); // a sheet on the page's ground: the coach's profile
+  expect(contrast(c.brandInk, c.canvas)).toBeGreaterThanOrEqual(4.5);
   expect(contrast(c.ink, c.canvas)).toBeGreaterThanOrEqual(7);
   expect(contrast(c.inputEdge, c.sunken)).toBeGreaterThanOrEqual(3); // WCAG 1.4.11 control boundary
   expect(contrast(c.tabInk, c.tab)).toBeGreaterThanOrEqual(4.5); // inactive tab icons and large-text labels on the capsule
   expect(contrast(c.brand, c.tabActive)).toBeGreaterThanOrEqual(3); // coral icon on the active pill
+});
+
+it('words on a photo are read on a white one too', () => {
+  const left = 1 - Number(/([\d.]+)\)$/.exec(designPhoto.fade)![1]);
+  const grey = Math.round(255 * left).toString(16).padStart(2, '0');
+  expect(contrast(designPhoto.onPhoto, `#${grey.repeat(3)}`)).toBeGreaterThanOrEqual(4.5);
 });
 
 it('keeps the prototype values for surfaces and coral', () => {

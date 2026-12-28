@@ -1,6 +1,7 @@
 import { Pressable, View } from 'react-native';
 
-import { Avatar, Icon, SectionTitle, Skeleton, StateCard, Surface, Text, useDesignTheme } from '@/design';
+import { Icon, SectionTitle, Skeleton, StateCard, Surface, Text, useDesignTheme } from '@/design';
+import { CoachAvatar } from '@/features/coach/CoachAvatar';
 import { designRadius } from '@/theme/tokens';
 import type { DayCardState } from '../plan-labels';
 
@@ -13,7 +14,7 @@ export type PlanViewProps = {
   templateNote: boolean;
   resume: { title: string; onPress: () => void } | null;
   days: PlanDayItem[];
-  notes: { training: string | null; cardio: string | null; steps: string | null; coachName: string | null };
+  notes: { training: string | null; cardio: string | null; steps: string | null };
 };
 
 const STATE_WORDS: Record<DayCardState, string | null> = { done: 'logged this week', next: 'up next', active: 'in progress', later: 'later this week', preview: 'preview', unknown: null };
@@ -128,7 +129,7 @@ function CoachNotes({ notes }: { notes: PlanViewProps['notes'] }) {
     <>
       <SectionTitle title="Coach notes" />
       <Surface variant="raised" style={{ padding: 18, flexDirection: 'row', gap: 13, alignItems: 'flex-start' }}>
-        <Avatar name={notes.coachName} size="small" />
+        <CoachAvatar size="small" opens />
         <View style={{ flex: 1, gap: 10 }}>
           {notes.training ? <Text>{notes.training}</Text> : null}
           {notes.cardio ? <View><Text variant="kicker" tone="muted">Cardio</Text><Text>{notes.cardio}</Text></View> : null}

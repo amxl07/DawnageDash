@@ -3,7 +3,8 @@ import { Pressable, View } from 'react-native';
 import Animated from 'react-native-reanimated';
 import Svg, { Circle } from 'react-native-svg';
 
-import { Avatar, Icon, PageHeading, SectionTitle, Skeleton, StateCard, Surface, Text, useDesignTheme } from '@/design';
+import { Icon, PageHeading, SectionTitle, Skeleton, StateCard, Surface, Text, useDesignTheme } from '@/design';
+import { CoachAvatar } from '@/features/coach/CoachAvatar';
 import type { Meal } from '@/hooks/usePlans';
 import type { Supplement } from '@/lib/supplements';
 import { useMotion } from '@/theme';
@@ -18,7 +19,7 @@ export type NutritionViewProps = {
   /** Data is showing but its refresh failed. */
   refreshError: { title: string; onRetry: () => void } | null;
   supplements: { kind: 'none' } | { kind: 'ready'; items: Supplement[] } | { kind: 'invalid'; onRetry: () => void };
-  coachNote: { text: string; coachName: string | null } | null;
+  coachNote: string | null;
 };
 
 /** The prototype's Nutrition tab (inventory §1.8), on the meal plan the coach prescribed. */
@@ -37,8 +38,8 @@ export function NutritionView({ kicker, state, refreshError, supplements, coachN
         <>
           <SectionTitle title="Coach notes" />
           <Surface variant="raised" style={{ padding: 18, flexDirection: 'row', gap: 13, alignItems: 'flex-start' }}>
-            <Avatar name={coachNote.coachName} size="small" />
-            <Text style={{ flex: 1 }}>{coachNote.text}</Text>
+            <CoachAvatar size="small" opens />
+            <Text style={{ flex: 1 }}>{coachNote}</Text>
           </Surface>
         </>
       ) : null}

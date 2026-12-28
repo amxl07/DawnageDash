@@ -22,6 +22,7 @@ import { useToday } from "@/hooks/useToday";
 import { PictureError } from "@/lib/coach-media";
 import { contentOf, nearLimit, problemsOf, sameText, textOf, type ProfileText } from "@/lib/coach-profile-draft";
 import { leavingNow, onBack } from "@/lib/leave-guard";
+import { tryAgain } from "@/lib/refusal";
 import { cn } from "@/lib/utils";
 
 const newId = () => crypto.randomUUID();
@@ -135,7 +136,7 @@ export function ProfileForm({ coachId, name, mine, accountPhone, profile, certif
       toast({ title: "Profile saved", description: PROFILE_LIVE ? (mine ? "Your clients see it now." : "Their clients see it now.") : undefined });
       if (asking.current) leave();   // asked about leaving meanwhile: it is saved, so go there
     } catch (error) {
-      setFailure(`Couldn't save ${mine ? "your" : "the"} profile. Everything you typed is still here. ${error instanceof PictureError ? "Choose the photo again." : "Check your connection and try again."}`);
+      setFailure(`Couldn't save ${mine ? "your" : "the"} profile. Everything you typed is still here. ${error instanceof PictureError ? "Choose the photo again." : tryAgain(error)}`);
     } finally {
       setBusy(false);
     }

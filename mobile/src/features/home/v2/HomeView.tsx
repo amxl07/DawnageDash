@@ -2,6 +2,8 @@ import { Pressable, View } from 'react-native';
 
 import { Icon, PillButton, SectionTitle, Skeleton, StateCard, Surface, Text, useDesignTheme, type IconName } from '@/design';
 import { initial } from '@/design/Avatar';
+import { CoachAvatar } from '@/features/coach/CoachAvatar';
+import { CoachLine } from '@/features/coach/CoachLine';
 import { designRadius, designShadow } from '@/theme/tokens';
 
 export type WeekDayState = 'done' | 'miss' | 'today' | 'future' | 'attention';
@@ -62,6 +64,7 @@ function Header({ props }: { props: HomeViewProps }) {
             <Text tone="muted">{`Day ${props.dayNumber}`}</Text>
           </Surface>
         ) : null}
+        <CoachLine />
       </View>
     </>
   );
@@ -122,11 +125,9 @@ function CoachCard({ coach }: { coach: NonNullable<HomeViewProps['coach']> }) {
   const { colors } = useDesignTheme();
   const white = colors.onBrandFill;
   return (
-    <View style={{ backgroundColor: colors.brand, borderRadius: designRadius.card, paddingTop: 40, paddingHorizontal: 22, paddingBottom: 20, alignItems: 'center', marginTop: 25, marginBottom: 8, overflow: 'visible' }}>
-      <View accessibilityElementsHidden importantForAccessibility="no-hide-descendants"
-        style={{ position: 'absolute', top: -25, width: 50, height: 50, borderRadius: 25, backgroundColor: colors.ink, borderWidth: 6, borderColor: colors.canvas, alignItems: 'center', justifyContent: 'center' }}>
-        <Text variant="bodyStrong" style={{ color: colors.canvas, fontSize: 17 }}>{initial(coach.name)}</Text>
-      </View>
+    // The photo stands half over the card, but within what holds both: Android passes on no touch from beyond it.
+    <View style={{ paddingTop: 25, marginBottom: 8, alignItems: 'center' }}>
+    <View style={{ backgroundColor: colors.brand, borderRadius: designRadius.card, paddingTop: 40, paddingHorizontal: 22, paddingBottom: 20, alignItems: 'center', alignSelf: 'stretch' }}>
       <View style={{ backgroundColor: white, borderRadius: designRadius.pill, minHeight: 29, paddingHorizontal: 12, justifyContent: 'center' }}>
         <Text variant="bodyStrong" style={{ color: colors.tabActiveInk }}>{`${coach.name}, your coach`}</Text>
       </View>
@@ -143,6 +144,10 @@ function CoachCard({ coach }: { coach: NonNullable<HomeViewProps['coach']> }) {
           style={{ flex: 1, minHeight: 44, borderRadius: designRadius.pill, backgroundColor: white, alignItems: 'center', justifyContent: 'center' }}>
           <Text variant="bodyStrong" style={{ color: colors.tabActiveInk }}>Open plan</Text>
         </Pressable>
+      </View>
+    </View>
+      <View style={{ position: 'absolute', top: 0, width: 50, height: 50, borderRadius: 25, backgroundColor: colors.canvas, alignItems: 'center', justifyContent: 'center' }}>
+        <CoachAvatar size="small" opens />
       </View>
     </View>
   );

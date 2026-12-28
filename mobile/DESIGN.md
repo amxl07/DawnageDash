@@ -303,6 +303,15 @@ The app is being rebuilt to the owner's Figma Make design. A reference copy is i
 - v2 builds (`EXPO_PUBLIC_DESIGN=v2`): widgets use ink, muted, brand ink and raised; the splash uses the canvas (`#e8e8e8` light, `#151515` dark). The Live Activity and the icon are unchanged.
 - Part B (delete v1, move `v2/` up) waits for the owner's sign-off on a device.
 
+**The coach's profile (2026-12-28, spec `docs/superpowers/specs/2026-12-28-coach-profile-design.md`):**
+- **Nothing says that something is missing.** `coachView` in `shared/coach-profile.ts` decides which parts there are, for the app and for the dashboard's preview; no screen asks again. A read that fails, or a coach who filled in nothing, leaves the name alone, as text.
+- `CoachLine` on Home (picture or letter, "Your coach", the name) and `CoachAvatar` beside the coach's notes open the one `CoachSheet`, mounted once in the signed-in layout. Inside another sheet the avatar opens nothing. Sheets are drawn outside the screens, so a sheet hands `CoachContext` on to what is in it.
+- The sheet: "Your coach" as small as a kicker, on the page's ground, as high as what is in it and at most 90 %. One space (24) between all parts, set by the list and never by a part. The photo is 4:5, cut at the face the coach marked, with name and title on a dark fade; while it loads they stand in the same place, and without it they are the top.
+- "Read more" only for more than five lines at the client's text size. The parts arrive one after the other the first time, at once under Reduce Motion.
+- WhatsApp opens the chat; when it can't, the number is there to copy.
+- A certificate opens only with a picture or an ID, over the profile (`DesignSheet over`). Its picture stands whole and opens large on black, where "Larger" is enough to read the small print.
+- The words are in the gym-ready pack; pictures and their addresses are not, and are asked for when the profile is opened.
+
 **Offline (gym-ready pack, see *Records, Offline and Sync*):**
 - No offline mode and no toggle. Pack screens (Training, the logger, Nutrition, the check-in) work normally offline; other screens show a calm "Connect to see your history" with Retry.
 - The v2 offline strip uses the same copy, sits under the logo on tabs, and takes its own space on stack screens.

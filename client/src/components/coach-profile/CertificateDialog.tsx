@@ -15,9 +15,8 @@ import { CERTIFICATES_KEY, useCertificates } from "@/hooks/useCoachProfile";
 import { useToday } from "@/hooks/useToday";
 import { PictureError, readPicture, useCoachMedia } from "@/lib/coach-media";
 import { certificateContentOf, certificateProblemsOf, certificateTextOf, nearLimit, type CertificateText } from "@/lib/coach-profile-draft";
+import { tryAgain } from "@/lib/refusal";
 import { cn } from "@/lib/utils";
-
-const TRY_AGAIN = "Check your connection and try again.";
 
 export interface CertificateDialogProps {
   coachId: string;
@@ -109,10 +108,10 @@ export function CertificateDialog({ coachId, admin, certificate, onClosed }: Cer
 
   // ---------------------------------------------------------------- what is done with it
   /** One thing at a time. Returns what the work returns, or null when it failed, and says so then. */
-  const run = async <T,>(work: () => Promise<T>, failure: () => string): Promise<T | null> => {
+  const run = async <T,>(work: () => Promise<T>, failure: (error: unknown) => string): Promise<T | null> => {
     setBusy(true);
     setAlert(null);
-    try { return await work(); } catch { setAlert(failure()); return null; } finally { setBusy(false); }
+    try { return await work(); } catch (error) { setAlert(failure(error)); return null; } finally { setBusy(false); }
   };
   const submit = async (event: FormEvent) => {
     event.preventDefault();
@@ -125,7 +124,7 @@ export function CertificateDialog({ coachId, admin, certificate, onClosed }: Cer
     }
     setNewer(false);
     const done = await run(() => save({ from: base, ...certificateContentOf(text) }, picture),
-      () => (!base && latest().length >= LIMITS.certificates ? `${LIMITS.certificates} is the most. Remove one first.` : `Couldn't save the certificate. What you typed is still here. ${TRY_AGAIN}`));
+      (error) => (!base && latest().length >= LIMITS.certificates ? `${LIMITS.certificates} is the most. Remove one first.` : `Couldn't save the certificate. What you typed is still here. ${tryAgain(error)}`));
     if (done === "conflict") {
       if (latest().some((one) => one.id === base?.id)) return setNewer(true);
       setBase(null);
@@ -144,7 +143,7 @@ export function CertificateDialog({ coachId, admin, certificate, onClosed }: Cer
     const checked = !base.checked_at;
     if (checked && broken && !anyway) return setAnyway(true);
     if (checked && path && !broken && loaded !== path) return;   // not before they have seen it
-    const done = await run(() => check(base, checked), () => `${checked ? "Couldn't mark it." : "Couldn't take the check away."} ${TRY_AGAIN}`);
+    const done = await run(() => check(base, checked), (error) => `${checked ? "Couldn't mark it." : "Couldn't take the check away."} ${tryAgain(error)}`);
     if (!done) return;
     const now = latest().find((one) => one.id === base.id);
     if (!now) { setGone(true); setTimeout(() => content.current?.focus()); return; }
@@ -153,7 +152,7 @@ export function CertificateDialog({ coachId, admin, certificate, onClosed }: Cer
   };
   const removeIt = async () => {
     if (!base || busy) return;
-    if (await run(async () => { await remove(base); return true; }, () => `Couldn't remove the certificate. ${TRY_AGAIN}`)) { setBase(null); setPicture("none"); setFirst(text); setOpen(false); }
+    if (await run(async () => { await remove(base); return true; }, (error) => `Couldn't remove the certificate. ${tryAgain(error)}`)) { setBase(null); setPicture("none"); setFirst(text); setOpen(false); }
   };
   const close = () => {
     if (busy) return;

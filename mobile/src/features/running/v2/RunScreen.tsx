@@ -6,7 +6,6 @@ import { useWindowDimensions, View } from 'react-native';
 import { DesignScreen, Icon, PillButton, Skeleton, StateCard, SubpageHeading, Surface, Text, useDesignTheme } from '@/design';
 import { useAuth } from '@/contexts/AuthContext';
 import { useHomeDate } from '@/features/home/useHomeDate';
-import { useCoach } from '@/hooks/useCoach';
 import { format } from '@/lib/date-fns';
 import { parseLocalDate } from '@/lib/dates';
 import * as Haptics from '@/lib/haptics';
@@ -42,7 +41,6 @@ export function RunScreen() {
 
 function Run({ plan, id, logs, replies, asksToLog, onBack, missing }: Pick<Running, 'plan' | 'logs' | 'replies'> & { id: string; asksToLog: boolean; onBack: () => void; missing: ReactNode }) {
   const { user } = useAuth();
-  const { data: coach } = useCoach();
   const today = useHomeDate();
   const scroll = useRef<ScrollView>(null);
   const run = plan && findRun(plan, id, logs, replies, today);
@@ -64,7 +62,6 @@ function Run({ plan, id, logs, replies, asksToLog, onBack, missing }: Pick<Runni
     scroll.current?.scrollTo({ y: 0, animated: false });
     void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success).catch(() => undefined);
   };
-  const coachName = coach?.kind === 'assigned' ? coach.coach.full_name : null;
   const kicker = number === null ? day(item.date, 'EEEE d MMM') : `Run ${number} · ${day(item.date, 'EEEE d MMM')}`;
 
   return (
@@ -76,14 +73,14 @@ function Run({ plan, id, logs, replies, asksToLog, onBack, missing }: Pick<Runni
             <Delivery log={log} onRetry={() => { if (user) void saveRun(user.id, inputOf(log)); }} />
             <Done log={log} gone={Boolean(item.gone)} onEdit={openSheet} />
             <RunCardSurface><CardTitle>{`Runs ${week.done} of ${week.planned} ${item.week === weekNow(shown.plan, today) && shown.plan.status === 'active' ? 'this week' : `in week ${item.week}`}`}</CardTitle></RunCardSurface>
-            {reply ? <FromCoach name={coachName} kicker="Coach feedback" body={reply} /> : log.delivery === 'blocked' ? null : <RunCardSurface><CardTitle>Coach feedback</CardTitle><Text style={{ ...LINE, marginTop: 5 }}>Your coach will see this run.</Text></RunCardSurface>}
+            {reply ? <FromCoach kicker="Coach feedback" body={reply} /> : log.delivery === 'blocked' ? null : <RunCardSurface><CardTitle>Coach feedback</CardTitle><Text style={{ ...LINE, marginTop: 5 }}>Your coach will see this run.</Text></RunCardSurface>}
           </>
         ) : (
           <>
             {loggable ? null : (
               <Text tone="muted" style={{ ...LINE, marginBottom: 14 }}>{shown.plan.status === 'ended' ? 'Your coach ended this plan.' : `You can log this run from ${day(weekRange(shown.plan.first_monday, item.week).from, 'EEEE d MMMM')}.`}</Text>
             )}
-            <Planned run={item.run} coachName={coachName} last={lastOfType(logs, item.run)} />
+            <Planned run={item.run} last={lastOfType(logs, item.run)} />
           </>
         )}
       </DesignScreen>
@@ -152,7 +149,7 @@ function Done({ log, gone, onEdit }: { log: ShownLog; gone: boolean; onEdit: () 
   );
 }
 
-function Planned({ run, coachName, last }: { run: PlannedRun; coachName: string | null; last: ShownLog | null }) {
+function Planned({ run, last }: { run: PlannedRun; last: ShownLog | null }) {
   return (
     <>
       <RunCardSurface>
@@ -161,7 +158,7 @@ function Planned({ run, coachName, last }: { run: PlannedRun; coachName: string 
         {run.intensity ? <Row name="Intensity" value={run.intensity} /> : null}
       </RunCardSurface>
       {run.effort === null ? null : <TargetEffort effort={run.effort} />}
-      {run.note?.trim() ? <FromCoach name={coachName} kicker="Coach note" body={run.note.trim()} /> : null}
+      {run.note?.trim() ? <FromCoach kicker="Coach note" body={run.note.trim()} /> : null}
       {last ? (
         <RunCardSurface>
           <CardTitle>Last time</CardTitle>

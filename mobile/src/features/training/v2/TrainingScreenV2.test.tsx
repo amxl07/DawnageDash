@@ -52,7 +52,7 @@ it('with one it has three views', async () => {
   expect(options()).toEqual(['Strength', 'Running', 'History']);
   await fireEvent.press(screen.getByRole('button', { name: 'Running' }));
   expect(onViewChange).toHaveBeenCalledWith('running');
-  expect(mockViewProps.at(-1)).toMatchObject({ running: READY, sessions: { done: 2, planned: 4 }, coachName: 'Riya Shah' });
+  expect(mockViewProps.at(-1)).toMatchObject({ running: READY, sessions: { done: 2, planned: 4 } });
   expect(screen.queryByText('No sessions in this plan')).toBeNull();
 });
 

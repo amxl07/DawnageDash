@@ -32,6 +32,7 @@ export function isPackQuery(key: readonly unknown[]): boolean {
     case 'onboardingStep':
       return key.length === 2;
     case 'mealPlan':
+    case 'coach-profile':
       return key.length === 3;
     case 'workoutPlanDays':
       return key.length === 4;
@@ -77,6 +78,13 @@ function sanitize(stored: PackQuery): PackQuery {
   return query;
 }
 
+/** What was kept of a coach stays only while they may still be the client's: not after another one, or none, took their place. */
+function ofThisCoach(queries: PackQuery[]): PackQuery[] {
+  const lookup = queries.find((query) => rootOf(query) === 'coach')?.state.data as { kind?: string; coach?: { id?: unknown } } | undefined;
+  if (lookup?.kind !== 'assigned' && lookup?.kind !== 'unassigned') return queries;
+  return queries.filter((query) => rootOf(query) !== 'coach-profile' || query.queryKey[2] === lookup.coach?.id);
+}
+
 type Exercise = { notes?: unknown; substitutions?: Exercise[] };
 const withoutNotes = (exercise: Exercise): Exercise => ({ ...exercise, notes: undefined, substitutions: exercise.substitutions?.map(withoutNotes) });
 
@@ -88,7 +96,7 @@ function stripExerciseNotes(query: PackQuery): PackQuery {
   return { ...query, state: { ...query.state, data: { ...plan, days } } };
 }
 
-export type PackedClient = { json: string; bytes: number; trimmed: 'none' | 'meal-plan' | 'exercise-notes' | 'running' };
+export type PackedClient = { json: string; bytes: number; trimmed: 'none' | 'coach-profile' | 'meal-plan' | 'exercise-notes' | 'running' };
 
 /** The signed-in account. The pack only ever holds this account's queries; with nobody signed in it holds nothing. */
 let packOwner: string | null = null;
@@ -98,12 +106,12 @@ export function setPackOwner(userId: string | null): void {
 
 /**
  * The bytes to write, or null when even the trimmed pack is over the cap (or holds nothing). Over the cap
- * it drops the meal plan, then the exercise notes, then the running plan with its runs (they grow with the years), and records a
- * diagnostic when it had to trim and when that wasn't enough.
+ * it drops the coach's profile (nobody trains by it), then the meal plan, then the exercise notes, then the running plan with its runs
+ * (they grow with the years), and records a diagnostic when it had to trim and when that wasn't enough.
  */
 export function packForDisk(client: PersistedClient, maxBytes = PACK_MAX_BYTES, owner: string | null = packOwner): PackedClient | null {
   if (!owner) return null;
-  let queries = client.clientState.queries.filter((query) => query.queryKey[1] === owner && isPackQuery(query.queryKey)).map(sanitize);
+  let queries = ofThisCoach(client.clientState.queries.filter((query) => query.queryKey[1] === owner && isPackQuery(query.queryKey))).map(sanitize);
   if (!queries.some((query) => query.state.data !== undefined)) return null;
   const encode = () => {
     const json = JSON.stringify({ ...client, clientState: { mutations: [], queries } });
@@ -113,6 +121,10 @@ export function packForDisk(client: PersistedClient, maxBytes = PACK_MAX_BYTES, 
   if (packed.bytes <= maxBytes) return { ...packed, trimmed: 'none' };
 
   recordDiagnostic({ event: 'offline_pack', area: 'app', outcome: 'error', reason: 'size', sizeKb: packed.bytes / 1024 });
+  queries = queries.filter((query) => rootOf(query) !== 'coach-profile');
+  packed = encode();
+  if (packed.bytes <= maxBytes) return { ...packed, trimmed: 'coach-profile' };
+
   queries = queries.filter((query) => rootOf(query) !== 'mealPlan');
   packed = encode();
   if (packed.bytes <= maxBytes) return { ...packed, trimmed: 'meal-plan' };

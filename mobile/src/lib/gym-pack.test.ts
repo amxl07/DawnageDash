@@ -37,9 +37,12 @@ const largePlan = { source: 'user', days: Array.from({ length: 6 }, (_, d) => ({
 const largeMeals = { pointer: { calories: 2100, dietType: 'Vegetarian' }, meals: Array.from({ length: 40 }, (_, i) => ({ meal_type: `Meal ${i}`, description: `Item ${i}, ${note(18)}\nSecond line ${i}`, calories: 400, protein: 30, carbs: 40, fats: 12 })) };
 const profile = { id: USER, full_name: 'Asha Rao', email: 'asha@example.com', phone_number: '+91 98765 43210', profile_data: { injuries: 'knee' }, package_start_date: '2026-11-20', package_duration: 3, active_workout_plan: POINTER, active_meal_plan: MEAL_POINTER, training_note: note(30), cardio_note: null, steps_note: null, nutrition_note: note(30), supplements_data: '[{"name":"Creatine"}]' };
 
+const coachWords = { profile: { coach_id: 'c', title: 'Strength coach', about: note(80), photo: 'c/photo-1.jpg' }, certificates: [{ id: 'one', name: 'First aid' }] };
+
 function seed(client: QueryClient) {
   client.setQueryData(['userProfile', USER], profile);
   client.setQueryData(['coach', USER], { kind: 'assigned', coach: { id: 'c', full_name: 'Riya Shah', avatar_url: 'https://cdn.example.com/a.png' } });
+  client.setQueryData(['coach-profile', USER, 'c'], coachWords);
   client.setQueryData(['onboardingStep', USER], 3);
   client.setQueryData(['workoutPlanDays', USER, POINTER, undefined], largePlan);
   client.setQueryData(['workoutPlanDays', USER, POINTER, true], largePlan);
@@ -52,6 +55,7 @@ function seed(client: QueryClient) {
   client.setQueryData(['running', USER, 'replies'], [{ run_log_id: 'run', body: 'Good.' }]);
   // Never in the pack:
   client.setQueryData(['running', USER, 'waiting'], [{ id: 'on the phone already' }]);
+  client.setQueryData(['coach-media', USER, 'c', ['c/photo-1.jpg']], { 'c/photo-1.jpg': { url: 'https://signed.example.com/coach?token=t' } });
   client.setQueryData(['workoutLogs', USER], { pages: [{ rows: [{ id: 'old', content: note(500) }], total: 1 }] });
   client.setQueryData(['dailyCheckIns', USER], [{ id: 'history' }]);
   client.setQueryData(['dailyCheckIns', USER, 'recent'], [{ id: 'recent' }]);
@@ -91,7 +95,7 @@ it('contains only the allowlisted queries', async () => {
   const client = new QueryClient();
   seed(client);
   await saveWith(client);
-  expect(storedKeys()).toEqual(['coach', 'dailyCheckIns:latest', 'mealPlan', 'onboardingStep', 'running', 'running', 'running', 'userProfile', 'workoutLogs:last-sets', 'workoutLogs:pack-days', 'workoutPlanDays', 'workoutPlanDays']);
+  expect(storedKeys()).toEqual(['coach', 'coach-profile', 'dailyCheckIns:latest', 'mealPlan', 'onboardingStep', 'running', 'running', 'running', 'userProfile', 'workoutLogs:last-sets', 'workoutLogs:pack-days', 'workoutPlanDays', 'workoutPlanDays']);
   expect(isPackQuery(['workoutLogs', USER])).toBe(false);
   expect(isPackQuery(['dailyCheckIns', USER, 'recent'])).toBe(false);
 });
@@ -115,6 +119,26 @@ it('keeps only the profile basics, and no coach photo link', async () => {
   expect(JSON.stringify(stored())).not.toMatch(/asha@example\.com|98765|injuries|cdn\.example\.com/);
 });
 
+it('keeps the words of the coach’s profile, and no address of a picture', async () => {
+  const client = new QueryClient();
+  seed(client);
+  await saveWith(client);
+  expect(stored()!.clientState.queries.find((query) => query.queryKey[0] === 'coach-profile')!.state.data).toEqual(coachWords);
+  expect(JSON.stringify(stored())).not.toMatch(/signed\.example|token=/);
+});
+
+it.each([
+  ['another coach', { kind: 'assigned', coach: { id: 'd', full_name: 'Dev Nair', avatar_url: null } }, false],
+  ['no coach any more', { kind: 'unassigned' }, false],
+  ['a coach who couldn’t be asked for', { kind: 'unavailable' }, true],
+])('with %s, the profile that was kept stays only when it may still be theirs', async (_name, lookup, stays) => {
+  const client = new QueryClient();
+  seed(client);
+  client.setQueryData(['coach', USER], lookup);
+  await saveWith(client);
+  expect(storedKeys()!.includes('coach-profile')).toBe(stays);
+});
+
 it('stays under 256 KB with a six-day plan and 40 meals, without trimming', async () => {
   const client = new QueryClient();
   seed(client);
@@ -127,12 +151,15 @@ it('stays under 256 KB with a six-day plan and 40 meals, without trimming', asyn
   process.stdout.write(`gym-ready pack, large fixture: ${(bytes / 1024).toFixed(1)} KB\n`);
 });
 
-it('over the cap drops the meal plan, then the exercise notes, and records a diagnostic', () => {
+it('over the cap drops the coach’s profile, the meal plan, then the exercise notes, and records a diagnostic', () => {
   const client = new QueryClient();
   seed(client);
   const dehydrated: PersistedClient = { timestamp: Date.now(), buster: 'b', clientState: { mutations: [], queries: client.getQueryCache().getAll().filter(shouldDehydratePackQuery).map((query) => ({ queryKey: query.queryKey, queryHash: query.queryHash, state: query.state })) } } as PersistedClient;
   const full = packForDisk(dehydrated)!;
-  const withoutMeals = packForDisk(dehydrated, full.bytes - 1)!;
+  const withoutCoach = packForDisk(dehydrated, full.bytes - 1)!;
+  expect(withoutCoach.trimmed).toBe('coach-profile');
+  expect(withoutCoach.json).toContain('Meal 0');
+  const withoutMeals = packForDisk(dehydrated, withoutCoach.bytes - 1)!;
   expect(withoutMeals.trimmed).toBe('meal-plan');
   expect(withoutMeals.json).not.toContain('Meal 0');
   const withoutNotes = packForDisk(dehydrated, withoutMeals.bytes - 1)!;

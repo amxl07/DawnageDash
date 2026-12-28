@@ -14,6 +14,7 @@ import { useTheme } from '@/theme';
 import { Button, Screen, Text } from '@/components/ui';
 import { useDesignTheme } from '@/design';
 import { useDesign } from '@/design/variant';
+import { CoachProvider } from '@/features/coach/CoachProvider';
 import { AccessRecoveryV2, BootingV2, ClientOnlyV2 } from '@/features/shell/v2/GateScreens';
 import { resolveAppGate } from '@/features/onboarding/routing';
 import { setupDestination, hydrateSetup } from '@/features/onboarding/setup-model';
@@ -111,6 +112,7 @@ export default function AppLayout() {
     <RestTimerProvider key={session.user.id} userId={session.user.id}>
       <NativeWorkoutRestBridge userId={session.user.id} />
       <GymReadyPack />
+      <CoachProvider>
       <Stack
         screenOptions={{ headerShown: Platform.OS !== 'web', headerTintColor: colors.foreground, headerStyle: { backgroundColor: colors.background }, headerShadowVisible: false, contentStyle: { backgroundColor: shellV2 ? design.colors.canvas : colors.background } }}
       >
@@ -127,6 +129,7 @@ export default function AppLayout() {
         <Stack.Screen name="workout-summary" options={{ headerShown: false }} />
         {Object.entries(subpages).map(([name, version]) => <Stack.Screen key={name} name={name} options={version === 'v2' ? { headerShown: false } : {}} />)}
       </Stack>
+      </CoachProvider>
     </RestTimerProvider>
     </NativeHeaderContext>
   );

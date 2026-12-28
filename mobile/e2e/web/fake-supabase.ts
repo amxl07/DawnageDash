@@ -24,9 +24,27 @@ const session = {
 type Row = Record<string, unknown>;
 /** A client's running plan; the runs change as the app saves them. */
 export type RunningRows = { running_plans: Row[]; run_logs: Row[]; run_replies: Row[] };
+/** The client's coach. Without a word about them: the fixture coach, with a name and nothing else. `name: null` is a client without a coach. */
+export type CoachState = {
+  name?: string | null; profile?: object | null; certificates?: object[];
+  /** false: the pictures can't be had. */
+  pictures?: boolean;
+};
 
-function rowsFor(table: string, running: RunningRows): Row[] {
+/** A stand-in for a coach's picture: drawn here, so no photo and no certificate of anyone is in this repository. */
+function drawnPicture(path: string): string {
+  if (path.includes('/certificate-')) {
+    return '<svg xmlns="http://www.w3.org/2000/svg" width="800" height="600"><rect width="800" height="600" fill="#f5ecd9"/><rect x="34" y="34" width="732" height="532" fill="none" stroke="#a4844c" stroke-width="7"/><text x="400" y="200" text-anchor="middle" font-family="serif" font-size="46" fill="#40351f">Certificate</text><path d="M210 290h380M250 340h300" stroke="#40351f" stroke-width="6"/><circle cx="400" cy="460" r="46" fill="#a4844c"/></svg>';
+  }
+  const [width, height] = path.includes('/small-') ? [160, 160] : [960, 1200];
+  const face = path.includes('/small-') ? 'translate(-74 -50) scale(.32)' : '';
+  return `<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${height}"><rect width="${width}" height="${height}" fill="#c3b49f"/><g transform="${face}"><path d="M150 1200c14-330 140-470 330-470s316 140 330 470z" fill="#4c5a50"/><circle cx="480" cy="432" r="170" fill="#c08f6e"/><path d="M300 420c0-150 70-220 180-220s180 70 180 220c-50-60-110-90-180-90s-130 30-180 90z" fill="#3a2b24"/></g></svg>`;
+}
+
+function rowsFor(table: string, running: RunningRows, coach: CoachState): Row[] {
   switch (table) {
+    case 'coach_profiles': return coach.profile ? [coach.profile as Row] : [];
+    case 'coach_certificates': return (coach.certificates ?? []) as Row[];
     case 'running_plans': case 'run_logs': case 'run_replies': return running[table];
     case 'users': return [{ ...fixtures.profile, onboarding_step: 3 }];
     case 'daily_check_ins': return fixtures.checkIns;
@@ -38,11 +56,11 @@ function rowsFor(table: string, running: RunningRows): Row[] {
   }
 }
 
-function restResponse(request: Request, url: URL, running: RunningRows): unknown {
-  if (url.pathname.endsWith('/rpc/get_my_coach')) return [fixtures.coach];
-  let rows = rowsFor(url.pathname.split('/').at(-1) ?? '', running);
+function restResponse(request: Request, url: URL, running: RunningRows, coach: CoachState): unknown {
+  if (url.pathname.endsWith('/rpc/get_my_coach')) return coach.name === null ? [] : [{ ...fixtures.coach, full_name: coach.name ?? fixtures.coach.full_name }];
+  let rows = rowsFor(url.pathname.split('/').at(-1) ?? '', running, coach);
   for (const [key, expression] of url.searchParams) {
-    if (!['id', 'user_id', 'client_id', 'plan_id', 'run_id', 'date', 'day_number'].includes(key)) continue;
+    if (!['id', 'user_id', 'client_id', 'coach_id', 'plan_id', 'run_id', 'date', 'day_number'].includes(key)) continue;
     const split = expression.indexOf('.');
     const [op, value] = [expression.slice(0, split), expression.slice(split + 1)];
     if (op === 'eq') rows = rows.filter((row) => String(row[key]) === value);
@@ -72,13 +90,13 @@ function saveRun(request: Request, url: URL, logs: Row[]): { status: number; bod
 
 /**
  * Signed out until the sign-in form posts a password; then the fixture client "Alex", with a running plan if one is given.
- * Returns the writes the app made, the running rows as they are now, and `offline`: a request that is answered here doesn't
- * notice that the browser is offline.
+ * Returns the writes the app made, the running rows as they are now, their coach, and `offline`: a request that is answered here
+ * doesn't notice that the browser is offline.
  */
-export async function fakeSupabase(page: Page, running: RunningRows = { running_plans: [], run_logs: [], run_replies: [] }): Promise<{ writes: { table: string; method: string }[]; running: RunningRows; offline: boolean }> {
+export async function fakeSupabase(page: Page, running: RunningRows = { running_plans: [], run_logs: [], run_replies: [] }, coach: CoachState = {}): Promise<{ writes: { table: string; method: string }[]; running: RunningRows; coach: CoachState; offline: boolean }> {
   let signedIn = false;
   const writes: { table: string; method: string }[] = [];
-  const state = { writes, running, offline: false };
+  const state = { writes, running, coach, offline: false };
   const reply = (route: Route, status: number, body: unknown) => route.fulfill({
     status, contentType: 'application/json', body: body === undefined ? '' : JSON.stringify(body),
     headers: { 'access-control-allow-origin': '*', 'access-control-allow-headers': '*', 'access-control-allow-methods': 'GET,POST,PATCH,DELETE,OPTIONS', 'content-range': '0-9/10' },
@@ -96,10 +114,17 @@ export async function fakeSupabase(page: Page, running: RunningRows = { running_
       if (!signedIn) return reply(route, 401, { code: 401, error_code: 'no_authorization', msg: 'No session' });
       return reply(route, 200, url.pathname.endsWith('/user') ? user : session);
     }
+    if (url.pathname === '/storage/v1/object/sign/coach_media' && request.method() === 'POST') {
+      const { paths } = JSON.parse(request.postData() ?? '{}') as { paths: string[] };
+      return reply(route, 200, paths.map((path) => (state.coach.pictures === false ? { path, signedURL: null, error: 'Either the object does not exist or you do not have access to it' } : { path, signedURL: `/object/sign/coach_media/${path}?token=fictional`, error: null })));
+    }
+    if (url.pathname.startsWith('/storage/v1/object/sign/coach_media/') && url.searchParams.get('token')) {
+      return route.fulfill({ status: 200, contentType: 'image/svg+xml', body: drawnPicture(url.pathname), headers: { 'access-control-allow-origin': '*' } });
+    }
     const table = url.pathname.split('/').at(-1) ?? '';
     if (url.pathname.startsWith('/rest/v1/') && ['POST', 'PATCH', 'PUT', 'DELETE'].includes(request.method()) && !table.startsWith('get_my_coach')) writes.push({ table, method: request.method() });
     if (table === 'run_logs' && request.method() !== 'GET') { const saved = saveRun(request, url, running.run_logs); return reply(route, saved.status, saved.body); }
-    return reply(route, 200, restResponse(request, url, running));
+    return reply(route, 200, restResponse(request, url, running, state.coach));
   });
   return state;
 }

@@ -1,7 +1,8 @@
 import type { ReactNode } from 'react';
 import { Pressable, View } from 'react-native';
 
-import { Avatar, Icon, Surface, Text, useDesignTheme, type IconName } from '@/design';
+import { Icon, Surface, Text, useDesignTheme, type IconName } from '@/design';
+import { CoachAvatar } from '@/features/coach/CoachAvatar';
 import { designRadius } from '@/theme/tokens';
 
 /** The running screens are read outdoors: their lines are a step larger than the kit's, as in the owner's design. */
@@ -45,10 +46,10 @@ export function CardTitle({ children }: { children: string }) {
 }
 
 /** The coach's note on a week or a run, or their reply. */
-export function FromCoach({ name, kicker, body }: { name: string | null; kicker: string; body: string }) {
+export function FromCoach({ kicker, body }: { kicker: string; body: string }) {
   return (
     <Surface variant="raised" radius="list" style={{ ...CARD, flexDirection: 'row', gap: 12, alignItems: 'flex-start', marginBottom: 12 }}>
-      <Avatar name={name} size="small" />
+      <CoachAvatar size="small" opens />
       <View style={{ flex: 1, gap: 4 }}>
         <Text variant="kicker" tone="brandInk">{kicker}</Text>
         <Text style={LINE}>{body}</Text>

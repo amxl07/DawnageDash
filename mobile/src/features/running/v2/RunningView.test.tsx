@@ -21,7 +21,7 @@ jest.mock('@/lib/supabase', () => ({ supabase: {} }));
 const refresh = jest.fn();
 const shown = (week: number, place: number, change: Partial<ShownLog> = {}): ShownLog => ({ ...log(week, place), delivery: 'synced', ...change });
 const running = (change: Partial<Running> = {}): Running => ({ state: 'ready', plan: plan(), earlier: [], logs: [shown(1, 1), shown(1, 2), shown(2, 1), shown(3, 1)], replies: new Map([[logId(3, 1), 'Good.']]), refresh, ...change });
-const open = (change: Partial<Running> = {}, props: Partial<Parameters<typeof RunningView>[0]> = {}) => render(<RunningView running={running(change)} sessions={{ done: 2, planned: 4 }} coachName="Riya Shah" {...props} />);
+const open = (change: Partial<Running> = {}, props: Partial<Parameters<typeof RunningView>[0]> = {}) => render(<RunningView running={running(change)} sessions={{ done: 2, planned: 4 }} {...props} />);
 const press = (name: string | RegExp) => fireEvent.press(screen.getByRole('button', { name }));
 const buttons = () => screen.getAllByRole('button').map((button) => button.props.accessibilityLabel as string);
 
@@ -241,7 +241,7 @@ describe('earlier plans', () => {
 
 it('follows the calendar into the next week, unless the client opened another one', async () => {
   await open();
-  const nextDay = () => act(async () => { await screen.rerender(<RunningView running={running()} sessions={null} coachName={null} />); });
+  const nextDay = () => act(async () => { await screen.rerender(<RunningView running={running()} sessions={null} />); });
   mockToday = '2026-12-21';
   await nextDay();
   expect(screen.getByText('Week 4 of 8')).toBeOnTheScreen();

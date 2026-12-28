@@ -9,8 +9,8 @@ import { answered } from "@/lib/refusal";
 import { supabase } from "@/lib/supabase";
 import { withinTime } from "@/lib/time-limit";
 
-/** Whether the client's app shows profiles: from Part 2 on. */
-export const PROFILE_LIVE = false;
+/** Whether a client sees profiles: the web app does since Part 2, the phone app from its next version on. */
+export const PROFILE_LIVE = true;
 
 export interface StoredProfile extends CoachProfile { /** Who saved it last; null when their account is gone. */ updated_by: string | null }
 /** What is to be stored, and the profile it was made from: null when there was none. */
