@@ -12,8 +12,8 @@
 
 ## Before you start
 
-- **Part 1 (PR #33) must be on `main`.** If `shared/running-plan.ts` isn't there, stop and say so. Its migration, `sqlmigrationfiles/2026-12-27_22_running_plans.sql`, is applied by the owner's reviewer, not by you.
-- Branch `feat/running-plan-client` from the latest `main`. Bring this file and the design reference onto it if `main` doesn't have them.
+- **Part 1 is live:** PR #33 is on `main` since 28 December, and its migration is on the live database. If `shared/running-plan.ts` isn't on `main`, stop and say so.
+- Branch `feat/running-plan-client` from the latest `main`, then merge `docs/running-plan-design` into it. That brings this plan, the design reference and the runbook's new status.
 - One draft PR into `main`. Mark it ready after "Finish". Never merge.
 
 ## Global Constraints
