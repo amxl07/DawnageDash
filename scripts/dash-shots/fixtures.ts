@@ -131,6 +131,13 @@ export const NOT_CURRENT: Row[] = [
   { id: 'never-began', role: 'client', coach_id: COACH_ID, full_name: 'Leela Varma', email: 'leela.varma@example.invalid', phone_number: null, avatar_url: null, created_at: stamp(100), package_type: 'beginner', package_start_date: null, package_duration: null, profile_data: {}, active_workout_plan: null, active_meal_plan: null },
 ];
 
+/** On Riya's list with a package that ended 60 days ago, for a test to add: no check-ins and no workouts, only a run 3 days ago. */
+export const RUNNER: Row = { ...FINISHED[0], id: 'runner', coach_id: COACH_ID, full_name: 'Nitin Sawant', email: 'nitin.sawant@example.invalid', package_start_date: '2026-07-20' };
+export const RUNNER_LOG: Row = {
+  id: 'runner-log', user_id: 'runner', plan_id: 'runner-plan', run_id: 'runner-run', week_number: 1, planned: { id: 'runner-run', day: 3, type: 'Easy', minutes: 30, km: null, intensity: null, effort: 4, note: null },
+  date: daysAgo(3), distance_km: 4.5, duration_seconds: 1830, average_heart_rate: null, effort: 4, pain: 'none', pain_where: null, notes: null, created_at: stamp(3), updated_at: stamp(3),
+};
+
 // ---------------------------------------------------------------------------------------------------------
 // Per-client history
 // ---------------------------------------------------------------------------------------------------------
@@ -259,6 +266,39 @@ const workoutLogs: Row[] = [1, 3, 5, 8, 10, 12, 15, 17, 19, 22].map((gap, n) => 
     }),
   };
 });
+
+/**
+ * Asha's running plan: 8 weeks from Monday 7 December, a run on Tuesdays and Sundays. Today is the Saturday of week 2. Of the first
+ * three runs one was done a day late and has a reply, one was missed, and one was done with pain and waits for a reply.
+ */
+const plannedRun = (n: number, day: number, type: string, over: Row): Row => ({ id: uuid(21, n), day, type, minutes: null, km: null, intensity: null, effort: null, note: null, ...over });
+const EASY = { minutes: 25, intensity: 'Easy enough to talk', effort: 4, note: 'Flat route. Walk when you need to.' };
+const runningWeeks: Row[] = [25, 25, 30, 30, 35, 25, 40, 40].map((minutes, i) => ({
+  note: i === 1 ? 'Same as last week. Slow down before you skip a run.' : null,
+  runs: [plannedRun(i * 2 + 1, 2, 'Zone 2', { ...EASY, minutes }), plannedRun(i * 2 + 2, 7, 'Long', { km: 5 + Math.floor(i / 2), effort: 5 })],
+}));
+export const RUN_ID = (week: number, n: 1 | 2) => uuid(21, (week - 1) * 2 + n);
+export const RUNNING_PLAN: Row = {
+  id: uuid(20, 1), user_id: ASHA_ID, created_by: COACH_ID, first_monday: '2026-12-07', weeks: runningWeeks, status: 'active', ended_on: null,
+  revision: 1, created_at: stamp(14), updated_at: stamp(14),
+};
+const runLog = (n: number, week: number, over: Row): Row => ({
+  id: uuid(22, n), user_id: ASHA_ID, plan_id: RUNNING_PLAN.id, run_id: RUN_ID(week, 1), week_number: week, planned: (runningWeeks[week - 1].runs as Row[])[0],
+  average_heart_rate: null, pain: 'none', pain_where: null, notes: null, ...over,
+});
+/** The first without pain and with a reply, the second with pain and without one. */
+export const RUN_LOGS: Row[] = [
+  runLog(1, 1, { date: isoDate(10), distance_km: 3.5, duration_seconds: 1510, effort: 4, created_at: stamp(10, '07:10:00'), updated_at: stamp(10, '07:10:00') }),
+  runLog(2, 2, { date: isoDate(4), distance_km: 4, duration_seconds: 1620, effort: 5, average_heart_rate: 148, pain: 'moderate', pain_where: 'Left shin', notes: 'Fine until the last kilometre, then the shin got sore.', created_at: stamp(4, '07:05:00'), updated_at: stamp(4, '07:05:00') }),
+];
+/** The coach's alert about a logged run, exactly as notify_coach_run (migration 22) writes it: its address has the planned run's id. */
+export const runAlert = (log: Row): Row => ({
+  id: `alert-${log.id}`, user_id: COACH_ID, kind: 'run_logged', title: 'Asha Rao logged a run', body: '', created_at: stamp(0), read_at: null,
+  data: { client_id: log.user_id, run_log_id: log.id, url: `/clients/${log.user_id}/training?view=running&run=${log.run_id}` },
+});
+export const RUN_REPLIES: Row[] = [
+  { run_log_id: RUN_LOGS[0].id, client_id: ASHA_ID, coach_id: COACH_ID, body: 'Good start. Keep this pace next week too.', created_at: stamp(9), updated_at: stamp(9) },
+];
 
 const onboardingQuestionnaire: Row[] = clientRows.map((row, n) => ({
   id: uuid(13, n + 1), user_id: row.id, answers: JSON.stringify({}), completed_sections: JSON.stringify([]), status: 'completed', created_at: row.created_at,
@@ -423,6 +463,9 @@ export const TABLES: Record<string, Row[]> = {
   food_items: FOOD_ITEMS,
   workout_plans: workoutPlans,
   workout_logs: workoutLogs,
+  running_plans: [RUNNING_PLAN],
+  run_logs: RUN_LOGS,
+  run_replies: RUN_REPLIES,
   workout_templates: COACH_WORKOUT_TEMPLATES,
   onboarding_questionnaire: onboardingQuestionnaire,
   client_payments: clientPayments,

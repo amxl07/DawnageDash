@@ -36,12 +36,12 @@ type LinkTo = Pick<HTMLAnchorElement, 'href' | 'target' | 'download'>;
 
 /**
  * The page of this app that a click on a link goes to, or null when this page stays: a new tab or window, a download, the page
- * already open, or another site (which is like closing the tab).
+ * already open, or another site (which is like closing the tab). With `views`, another view of this page (`?view=…`) is left too.
  */
-export function leavingPath(click: Click, link: LinkTo, here: string): string | null {
+export function leavingPath(click: Click, link: LinkTo, here: string, views = false): string | null {
   if (click.button !== 0 || click.metaKey || click.ctrlKey || click.shiftKey || click.altKey) return null;
   if ((link.target && link.target !== '_self') || link.download) return null;
   const [to, from] = [new URL(link.href, here), new URL(here)];
-  if (to.origin !== from.origin || to.pathname === from.pathname) return null;
+  if (to.origin !== from.origin || (to.pathname === from.pathname && !(views && to.search !== from.search))) return null;
   return to.pathname + to.search + to.hash;
 }

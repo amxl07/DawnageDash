@@ -1,7 +1,7 @@
 /** What the coach's roster reads and listens to: whole lists, however long, and changes on every visit. */
 import { expect, test, type Page } from '@playwright/test';
 import { FAKE_SUPABASE } from './fake-supabase';
-import { ASHA_ID, COACH_ID, OTHER_COACH_IDS, authSession, clientId, daysAgo, type Row } from './fixtures';
+import { ASHA_ID, COACH_ID, OTHER_COACH_IDS, RUNNER, RUNNER_LOG, authSession, clientId, daysAgo, type Row } from './fixtures';
 import { coachPage } from './meal-page';
 import { addNotCurrent, designRoster, DHRUV, ISHAAN, takeOn, ZOYA } from './today-data';
 
@@ -58,10 +58,10 @@ async function listen(page: Page) {
 
 test('coming back to the page listens again, and no channel asks for the reviews', async ({ page }) => {
   const { joins } = await listen(page);
-  const six = ['body_measurements', 'daily_check_ins', 'users', 'weekly_check_ins', 'weekly_progress_photos', 'workout_logs'];
+  const seven = ['body_measurements', 'daily_check_ins', 'run_logs', 'users', 'weekly_check_ins', 'weekly_progress_photos', 'workout_logs'];
   const roster = () => joins.filter((j) => j.tables.includes('daily_check_ins') || j.tables.includes('weekly_check_in_reviews'));
   const tables = () => roster().map((j) => j.tables.join()).sort();
-  const once = [six.join()];
+  const once = [seven.join()];
 
   await page.goto('/coach/clients');
   await expect.poll(tables).toEqual(once);
@@ -143,6 +143,44 @@ test('a workout that arrives brings a finished client back', async ({ page }) =>
   await expect(rowOf(page, 'Ishaan Bhat')).toContainText('Not started');
 });
 
+test('a client who only runs is current', async ({ page }) => {
+  coach.tables.users = [...coach.tables.users, { ...RUNNER }];
+  const { joins, changed } = await listen(page);
+  await page.goto('/coach/clients');
+  await expect(rowOf(page, 'Nitin Sawant')).toContainText('Finished');
+  await expect.poll(() => joins.length).toBeGreaterThan(0);
+  coach.tables.run_logs = [{ ...RUNNER_LOG }];
+  changed('run_logs');
+  await expect(rowOf(page, 'Nitin Sawant')).toContainText('Needs attention');
+  await expect(rowOf(page, 'Nitin Sawant')).not.toContainText('Finished');
+  // Also in the header of their page.
+  await page.goto('/clients/runner/profile');
+  const header = page.getByTestId('client-header');
+  await expect(header.getByRole('heading', { name: 'Nitin Sawant' })).toBeVisible();
+  await expect(header.getByText('Needs attention')).toBeVisible();
+  await expect(header).not.toContainText('Finished');
+});
+
+test('a run counts for 14 days, as a workout does', async ({ page }) => {
+  coach.tables.users = [...coach.tables.users, { ...RUNNER }, { ...RUNNER, id: 'runner-2', full_name: 'Omkar Lele' }];
+  coach.tables.run_logs = [{ ...RUNNER_LOG, date: daysAgo(14) }, { ...RUNNER_LOG, id: 'too-long-ago', user_id: 'runner-2', date: daysAgo(15) }];
+  await page.goto('/coach/clients');
+  await expect(rowOf(page, 'Nitin Sawant')).toContainText('Needs attention');
+  await expect(rowOf(page, 'Omkar Lele')).toContainText('Finished');
+});
+
+test('runs that can’t be read: nobody is called finished, and Retry brings them', async ({ page }) => {
+  coach.tables.users = [...coach.tables.users, { ...RUNNER }];
+  coach.tables.run_logs = [{ ...RUNNER_LOG }];
+  await page.route(/\/rest\/v1\/run_logs\b/, (route) => route.abort('failed'));
+  await page.goto('/coach/clients');
+  await expect(page.getByText('Couldn\'t load your clients')).toBeVisible();
+  await expect(page.getByRole('main')).not.toContainText('Finished');
+  await page.unroute(/\/rest\/v1\/run_logs\b/);
+  await page.getByRole('main').getByRole('button', { name: 'Retry' }).click();
+  await expect(rowOf(page, 'Nitin Sawant')).toContainText('Needs attention');
+});
+
 test('“This week” is about current clients: a workout today adds its client', async ({ page }) => {
   designRoster(coach.tables);
   addNotCurrent(coach.tables);
@@ -169,7 +207,7 @@ test('only this coach’s own record counts', async ({ page }) => {
   await expect(rowOf(page, 'Dhruv Pillai')).toContainText('Finished');
 });
 
-for (const table of ['workout_logs', 'coach_client_history']) {
+for (const table of ['workout_logs', 'run_logs', 'coach_client_history']) {
   test(`while ${table} can’t be read nobody is judged`, async ({ page }) => {
     designRoster(coach.tables);
     addNotCurrent(coach.tables);

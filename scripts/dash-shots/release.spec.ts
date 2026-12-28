@@ -26,7 +26,7 @@ const countLoads = (page: Page, onLoad?: () => Promise<void>) => {
   return loads;
 };
 const clientsLink = (page: Page) => page.getByRole('navigation').getByRole('link', { name: 'Clients', exact: true });
-const tab = (page: Page, name: string) => page.getByRole('tab', { name, exact: true });
+const tab = (page: Page, name: string) => page.getByRole('tab', { name: new RegExp(`^${name}(,|$)`) });   // with or without a dot
 const roster = (page: Page) => page.getByText('Vikram Shah').first();
 const notice = (page: Page) => page.getByRole('main').getByRole('alert');
 const editRice = async (page: Page) => {

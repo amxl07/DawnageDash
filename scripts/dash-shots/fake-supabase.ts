@@ -104,13 +104,34 @@ const foodRules = (role: 'coach' | 'admin' | 'client', userId: string) => ({
 });
 const FOOD_REFUSED = { code: '42501', details: null, hint: null, message: 'new row violates row-level security policy for table "food_items"' };
 
+/** A changed running plan, as the trigger running_plans_guard (migration 22) leaves it. */
+const changedPlan = (was: Row, change: Row, now: string): Row => {
+  const row = { ...was, ...change };
+  return { ...row, revision: Number(was.revision) + 1, updated_at: now, ended_on: row.status === 'ended' ? was.ended_on ?? now.slice(0, 10) : null };
+};
+
+const mayChangePlan = (was: Row, change: Row, logs: Row[]): boolean => {
+  if (was.status === 'ended') return false;
+  const logged = new Set(logs.filter((log) => log.plan_id === was.id).map((log) => log.run_id));
+  if (logged.size && change.first_monday && change.first_monday !== was.first_monday) return false;
+  if (!change.weeks) return true;
+  const runs = (weeks: unknown, i: number) => ((weeks as { runs: Row[] }[])[i]?.runs ?? []);
+  return (was.weeks as Row[]).every((_, i) => runs(was.weeks, i).filter((run) => logged.has(run.id)).every((run) => runs(change.weeks, i).some((still) => sameJson(still, run))));
+};
+
 /** A report of a problem goes with whatever the database refuses. It isn't something the page saves. */
 export const isReport = (url: URL): boolean => url.pathname.endsWith('/rpc/report_problem');
 export interface FakeWrite { table: string; method: string; body: unknown }
 /** A call to Supabase auth: `path` is what follows /auth/v1/, `query` its address parameters. */
 export interface FakeAuthCall { path: string; method: string; query: Record<string, string>; body: unknown }
 /** What a test can tell the fake to get wrong: mark_weekly_reviewed refused (42501), a report of a problem not taken, or the connection dropped. */
-export interface FakeFaults { markReviewed?: 'refuse' | 'drop'; /** missing: before migration 22; hang: it never answers. */ reportProblem?: 'missing' | 'drop' | 'hang' }
+export interface FakeFaults {
+  markReviewed?: 'refuse' | 'drop';
+  /** missing: before migration 22; hang: it never answers. */
+  reportProblem?: 'missing' | 'drop' | 'hang';
+  /** The next write to this table or function is made, but its answer never arrives. */
+  loseAnswer?: string;
+}
 
 /**
  * Signs in as the given role; every request is answered from the fixtures. Returns the writes the page made.
@@ -127,9 +148,14 @@ export async function fakeSupabase(page: Page, role: 'coach' | 'admin' | 'client
   const session = authSession(role);
   const food = foodRules(role, session.user.id);
 
-  const reply = (route: Route, status: number, body: unknown, headers: Record<string, string> = {}) => route.fulfill({
-    status, contentType: 'application/json', body: body === undefined ? '' : JSON.stringify(body), headers: { ...CORS, ...headers },
-  });
+  const reply = (route: Route, status: number, body: unknown, headers: Record<string, string> = {}) => {
+    const request = route.request();
+    if (faults.loseAnswer && status < 300 && !['GET', 'HEAD', 'OPTIONS'].includes(request.method()) && new URL(request.url()).pathname.endsWith(`/${faults.loseAnswer}`)) {
+      delete faults.loseAnswer;
+      return route.abort('failed');
+    }
+    return route.fulfill({ status, contentType: 'application/json', body: body === undefined ? '' : JSON.stringify(body), headers: { ...CORS, ...headers } });
+  };
 
   // Nothing may leave the machine: anything but the local server, the fake host and Google Fonts (Sora and Inter) is refused.
   await page.route((url) => !['127.0.0.1', 'localhost', 'preview.invalid', 'fonts.googleapis.com', 'fonts.gstatic.com'].includes(url.hostname) && url.protocol.startsWith('http'), (route) => {
@@ -200,6 +226,24 @@ export async function fakeSupabase(page: Page, role: 'coach' | 'admin' | 'client
       if (faults.reportProblem === 'missing') return reply(route, 404, { code: 'PGRST202', details: null, hint: null, message: 'Could not find the function public.report_problem in the schema cache' });
       return reply(route, 204, undefined);
     }
+    if (url.pathname === '/rest/v1/rpc/start_running_plan') {
+      // As the function of migration 22: the client's coach or an admin; the active plan ends and the new one is added, both or neither,
+      // and only if the active plan is the one the page saw.
+      const args = JSON.parse(request.postData() ?? '{}') as Row;
+      const client = tables.users.find((row) => row.id === args.p_client);
+      if (role !== 'admin' && !(role === 'coach' && client?.coach_id === session.user.id)) return reply(route, 403, { code: '42501', message: 'Only this client\'s coach or an admin can make their running plan' });
+      writes.push({ table: 'rpc/start_running_plan', method: 'POST', body: args });
+      const active = tables.running_plans.find((row) => row.user_id === args.p_client && row.status === 'active');
+      if (active && active.id !== args.p_replaces) return reply(route, 400, { code: '55000', details: null, hint: null, message: 'Another running plan is active than the one this was to replace' });
+      const now = new Date(NOW.getTime() + writes.length * 1000).toISOString();
+      const made: Row = {
+        id: `00000000-0000-4000-8000-${String(700 + writes.length).padStart(12, '0')}`, user_id: args.p_client, created_by: session.user.id,
+        first_monday: args.p_first_monday, weeks: args.p_weeks, status: 'active', ended_on: null, revision: 1, created_at: now, updated_at: now,
+      };
+      const ended = tables.running_plans.map((row) => (row.user_id === args.p_client && row.status === 'active' ? changedPlan(row, { status: 'ended' }, now) : row));
+      tables.running_plans = [...ended, made];
+      return reply(route, 200, made);
+    }
     if (url.pathname.startsWith('/rest/v1/rpc/')) return reply(route, 200, []);
     if (url.pathname.startsWith('/rest/v1/')) {
       const table = url.pathname.split('/').at(-1) ?? '';
@@ -230,10 +274,16 @@ export async function fakeSupabase(page: Page, role: 'coach' | 'admin' | 'client
           const found = new Set(select(tables, table, url).filter(mayChange));
           // A change that would leave the row as the caller may not write it is an error, and nothing is changed.
           if (table === 'food_items' && method !== 'DELETE' && !Array.from(found).every((row) => food.maySave({ ...row, ...sent[0] }))) return reply(route, 403, FOOD_REFUSED);
+          // As the trigger of migration 22: an ended plan stays as it is, and so does every run that is logged, and then the first Monday too.
+          if (table === 'running_plans' && method === 'PATCH' && Array.from(found).some((row) => !mayChangePlan(row, sent[0], tables.run_logs))) {
+            return reply(route, 400, { code: '55000', details: null, hint: null, message: 'A logged run can\'t be changed, moved or removed' });
+          }
           echoed = method === 'DELETE' ? Array.from(found) : [];
           tables[table] = method === 'DELETE' ? all.filter((row) => !found.has(row)) : all.map((row) => {
             if (!found.has(row)) return row;
-            const changed = { ...row, ...Object.fromEntries(Object.entries(sent[0]).map(([column, value]) => [column, value === 'now' && column.endsWith('_at') ? new Date(NOW.getTime() + writes.length * 1000).toISOString() : value])) };
+            const now = new Date(NOW.getTime() + writes.length * 1000).toISOString();
+            const change = Object.fromEntries(Object.entries(sent[0]).map(([column, value]) => [column, value === 'now' && column.endsWith('_at') ? now : value]));
+            const changed = table === 'running_plans' ? changedPlan(row, change, now) : { ...row, ...change };
             echoed.push(changed);
             return changed;
           });

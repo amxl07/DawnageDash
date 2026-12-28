@@ -372,7 +372,7 @@ test('a coach logs a first workout: the header shows week 1', async ({ page }) =
 test('a coach logs a workout of a finished client: the header no longer says “Finished”', async ({ page }) => {
   coach.allow('workout_logs');
   coach.tables.users = coach.tables.users.map((u) => (u.id === ASHA_ID ? { ...u, created_at: '2026-01-10T09:00:00+05:30', package_start_date: '2026-01-12', package_duration: 3 } : u));
-  for (const table of ['daily_check_ins', 'weekly_check_ins', 'workout_logs', 'coach_client_history']) coach.tables[table] = coach.tables[table].filter((r) => ![r.user_id, r.client_id].includes(ASHA_ID));
+  for (const table of ['daily_check_ins', 'weekly_check_ins', 'workout_logs', 'run_logs', 'coach_client_history']) coach.tables[table] = coach.tables[table].filter((r) => ![r.user_id, r.client_id].includes(ASHA_ID));
   await page.goto(tab);
   const header = page.getByTestId('client-header');
   await expect(header.getByText('Finished', { exact: true })).toBeVisible();

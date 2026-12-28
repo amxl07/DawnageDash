@@ -15,7 +15,7 @@ const migration = migrationArg > 0 ? fs.readFileSync(process.argv[migrationArg +
 
 const id = { A: randomUUID(), B: randomUUID(), U: randomUUID(), C1: randomUUID(), C2: randomUUID(), ADM: randomUUID() };
 const roleOf = { A: 'client', B: 'client', U: 'client', C1: 'coach', C2: 'coach', ADM: 'admin' };
-const row = Object.fromEntries(['dA', 'dB', 'wA', 'wB', 'lA', 'mA', 'pA', 'qA', 'wpA', 'mpA', 'gT', 'pT', 'gMT', 'hA', 'payA', 'nA'].map((k) => [k, randomUUID()]));
+const row = Object.fromEntries(['dA', 'dB', 'wA', 'wB', 'lA', 'mA', 'pA', 'qA', 'wpA', 'mpA', 'gT', 'pT', 'gMT', 'hA', 'payA', 'nA', 'rpA', 'rlA', 'rlFree'].map((k) => [k, randomUUID()]));
 const objA = `${id.A}/2001-01-01/front_1.jpg`;
 
 async function fixtures(db) {
@@ -63,6 +63,39 @@ function workoutSetChecks() {
     values ($1, $2, '2001-01-01', 'X', 'x', 9, 1, 'work', 'weight-reps', true)`, [row.lA, id.A], false);
   T('A', 'A reads own session summary', `select 1 from public.workout_session_summary where id = $1`, [row.lA], true);
   T('B', 'B reads A session summary', `select 1 from public.workout_session_summary where id = $1`, [row.lA], false);
+}
+
+// Migration 22: a client's running plan (their coach and admins write it), their logged runs (they do) and the replies (their coach does).
+const plannedRuns = [1, 3, 5].map((day) => ({ id: randomUUID(), day, type: 'Fixture', minutes: 25, km: null, intensity: null, effort: 4, note: null }));
+const RUN_WEEKS = JSON.stringify([{ note: null, runs: plannedRuns }]);
+const RUN_LOG = `insert into public.run_logs (id, user_id, plan_id, run_id, week_number, planned, date, distance_km, duration_seconds, effort)
+  values ($1, $2, $3, $4, 1, $5, '2001-01-02', 4, 1620, 5)`;
+async function runningFixtures(db) {
+  await db.query(`insert into public.running_plans (id, user_id, created_by, first_monday, weeks) values ($1, $2, $3, '2001-01-01', $4)`, [row.rpA, id.A, id.C1, RUN_WEEKS]);
+  for (const [n, key] of ['rlA', 'rlFree'].entries()) await db.query(RUN_LOG, [row[key], id.A, row.rpA, plannedRuns[n].id, JSON.stringify(plannedRuns[n])]);
+  await db.query(`insert into public.run_replies (run_log_id, client_id, coach_id, body) values ($1, $2, $3, 'Fixture')`, [row.rlA, id.A, id.C1]);
+}
+function runningChecks() {
+  const readers = { A: true, B: false, C1: true, C2: false, ADM: true, anon: false };
+  for (const [who, reads] of Object.entries(readers)) {
+    see(who, 'running_plans', 'rpA', reads); see(who, 'run_logs', 'rlA', reads);
+    T(who, `${who} reads A's run reply`, 'select 1 from public.run_replies where run_log_id = $1', [row.rlA], reads);
+    // A plan: their coach and admins. Nobody deletes one, and nobody deletes a logged run.
+    const plans = who === 'C1' || who === 'ADM';
+    upd(who, 'running_plans', 'rpA', `status = 'ended'`, plans); del(who, 'running_plans', 'rpA', false);
+    T(who, `${who} inserts a running plan for A`, `insert into public.running_plans (user_id, first_monday, weeks, status) values ($1, '2001-01-01', $2, 'ended')`, [id.A, RUN_WEEKS], plans);
+    T(who, `${who} publishes a running plan for A`, `select * from public.start_running_plan($1, '2001-01-01', $2, $3)`, [id.A, RUN_WEEKS, row.rpA], plans);
+    // A logged run: the client.
+    upd(who, 'run_logs', 'rlA', `notes = 'x'`, who === 'A'); del(who, 'run_logs', 'rlA', false);
+    T(who, `${who} logs a run for A`, RUN_LOG, [randomUUID(), id.A, row.rpA, plannedRuns[2].id, JSON.stringify(plannedRuns[2])], who === 'A');
+    // A reply: their coach, as themselves.
+    T(who, `${who} replies to A's run`, `insert into public.run_replies (run_log_id, client_id, coach_id, body) values ($1, $2, $3, 'x')`, [row.rlFree, id.A, id[who] ?? id.C1], who === 'C1');
+    T(who, `${who} edits the reply`, `update public.run_replies set body = 'x' where run_log_id = $1`, [row.rlA], who === 'C1');
+    T(who, `${who} deletes the reply`, 'delete from public.run_replies where run_log_id = $1', [row.rlA], who === 'C1');
+  }
+  T('B', "B logs a run of their own for A's plan", RUN_LOG, [randomUUID(), id.B, row.rpA, plannedRuns[2].id, JSON.stringify(plannedRuns[2])], false);
+  T('C1', 'C1 replies as C2', `insert into public.run_replies (run_log_id, client_id, coach_id, body) values ($1, $2, $3, 'x')`, [row.rlFree, id.A, id.C2], false);
+  upd('A', 'run_logs', 'rlA', `planned = '{}'`, false, 'what was planned stays');
 }
 
 function matrix() {
@@ -243,8 +276,12 @@ try {
     await db.query(`update public.workout_logs set content = $2 where id = $1`, [row.lA, '[{"exercise":"Row","sets":[{"setNumber":1,"reps":"8","weight":"40","rpe":""}]}]']);
     row.sA = (await db.query(`select id::text from public.workout_log_sets where log_id = $1 limit 1`, [row.lA])).rows[0].id;
   }
+  // The same for migration 22: the running plans, the logged runs and the replies.
+  const hasRuns = (await db.query(`select to_regclass('public.running_plans') is not null as ok`)).rows[0].ok;
+  if (hasRuns) await runningFixtures(db);
   matrix();
   if (hasSets) workoutSetChecks();
+  if (hasRuns) runningChecks();
   const sql = suiteSql();
   const results = await db.query(sql);
   const rows = new Map(results.at(-1).rows.map((r) => [r.i, r]));

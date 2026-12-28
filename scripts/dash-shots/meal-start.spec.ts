@@ -434,7 +434,7 @@ for (const how of ['template', 'client', 'blank'] as const) {
 // ------------------------------------------------------------------------------------------- leaving with unpublished changes (T11-11)
 
 const prompt = (page: Page) => page.getByRole('dialog', { name: /^(Unpublished changes|Still publishing)$/ });
-const tab = (page: Page, name: string) => page.getByRole('tab', { name, exact: true });
+const tab = (page: Page, name: string) => page.getByRole('tab', { name: new RegExp(`^${name}(,|$)`) });   // with or without a dot
 const rice80 = () => { const plan = structuredClone(ITEM_PLAN); plan.meals[2].items[0].quantity = 80; return plan; };
 const dirtyPlan = async (page: Page) => {
   await openItemPlan(page);

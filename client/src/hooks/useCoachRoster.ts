@@ -4,7 +4,8 @@ import { useQuery, useQueryClient, type QueryClient } from "@tanstack/react-quer
 import { format, subDays } from "date-fns";
 import { supabase } from "@/lib/supabase";
 import { readAll } from "@/lib/read-all";
-import { buildRosterEntry, CURRENT_DAYS, rosterCounts, rosterWeek, type RosterEntry } from "@/lib/coach-roster";
+import { readRecentTraining } from "@/lib/recent-training";
+import { buildRosterEntry, rosterCounts, rosterWeek, type RosterEntry } from "@/lib/coach-roster";
 import { rosterInputs, rosterState, takenOn, withPending, type RosterRows, type Shown } from "@/lib/roster-reads";
 import { useToday } from "@/hooks/useToday";
 import { useAllPendingMarks } from "@/hooks/useWeeklyReviews";
@@ -16,12 +17,14 @@ const TABLES = [
   ["body_measurements", "coach-client-measurements"],
   ["weekly_progress_photos", "coach-client-photos"],
   ["workout_logs", "coach-client-workouts"],
+  ["run_logs", "coach-client-workouts"],
 ] as const;
 const REVIEWS = "coach-client-reviews";
+const KEYS = Array.from(new Set<string>([...TABLES.map(([, key]) => key), REVIEWS]));
 
 /** Has every list of the roster read again. */
 export function rereadRoster(queryClient: QueryClient) {
-  [...TABLES.map(([, key]) => key), REVIEWS].forEach((key) => { queryClient.invalidateQueries({ queryKey: [key] }); });
+  KEYS.forEach((key) => { queryClient.invalidateQueries({ queryKey: [key] }); });
 }
 
 /** The app keeps what it read for good, and a roster goes stale: every visit reads it again. */
@@ -50,7 +53,7 @@ function useRosterRealtime(coachId: string | null) {
     const main = TABLES.reduce(
       (channel, [table, key]) => channel.on("postgres_changes", { event: "*", schema: "public", table }, () => reread(key)),
       supabase.channel(`coach-roster-${mount}`),
-    ).subscribe(onRejoin([...TABLES.map(([, key]) => key), REVIEWS]));
+    ).subscribe(onRejoin(KEYS));
 
     return () => {
       supabase.removeChannel(main);
@@ -104,9 +107,8 @@ function useCoachRosterData(coachId: string | null) {
     supabase.from("body_measurements").select("id, user_id, date").in("user_id", ids).order("date", { ascending: false }).order("id").range(from, to));
   const photos = useList<"photos">("coach-client-photos", (from, to) =>
     supabase.from("weekly_progress_photos").select("id, user_id, date").in("user_id", ids).order("date", { ascending: false }).order("id").range(from, to));
-  const workouts = useList<"workouts">("coach-client-workouts", (from, to) =>
-    supabase.from("workout_logs").select("id, user_id, date")
-      .in("user_id", ids).gte("date", format(subDays(new Date(), CURRENT_DAYS), "yyyy-MM-dd")).order("id").range(from, to));
+  // Runs count as workouts do.
+  const workouts = useQuery({ ...FRESH, queryKey: ["coach-client-workouts", ids], enabled: !!clients.data, queryFn: () => readRecentTraining(ids) });
   const reviews = useList<"reviews">(REVIEWS, (from, to) =>
     supabase.from("weekly_check_in_reviews").select("weekly_check_in_id, client_id").in("client_id", ids).order("weekly_check_in_id").range(from, to),
     { staleTime: 60_000, refetchOnWindowFocus: true });
