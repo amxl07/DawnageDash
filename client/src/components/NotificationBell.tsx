@@ -34,14 +34,14 @@ export function NotificationBell() {
     },
   });
 
-  /** An alert can be about something that the page "Problems" doesn't have yet, if that is what is open. */
-  const readProblems = () => void queryClient.invalidateQueries({ queryKey: ["admin-problems"] });
+  /** An alert can be about something that the page "Problems" or a coach's certificates don't have yet, if that is what is open. */
+  const readAgain = () => ["admin-problems", "coach-certificates", "coach-profiles"].forEach((key) => void queryClient.invalidateQueries({ queryKey: [key] }));
   useEffect(() => {
     if (!user?.id) return;
     const channel = supabase
       .channel(`notifications-${user.id}`)
       .on("postgres_changes", { event: "INSERT", schema: "public", table: "notifications", filter: `user_id=eq.${user.id}` },
-        () => { void queryClient.invalidateQueries({ queryKey: ["notifications", user.id] }); readProblems(); })
+        () => { void queryClient.invalidateQueries({ queryKey: ["notifications", user.id] }); readAgain(); })
       .subscribe();
     return () => { supabase.removeChannel(channel); };
   }, [user?.id, queryClient]);
@@ -74,7 +74,7 @@ export function NotificationBell() {
                 <button
                   type="button"
                   className={cn("w-full text-left px-4 py-3 hover:bg-secondary", !n.read_at && "bg-brand-soft")}
-                  onClick={() => { const url = n.data?.url; if (url) leavePage(() => { setLocation(url); readProblems(); }); }}
+                  onClick={() => { const url = n.data?.url; if (url) leavePage(() => { setLocation(url); readAgain(); }); }}
                 >
                   <p className="text-sm">{n.title}</p>
                   {n.body ? <p className="text-xs text-muted-foreground">{n.body}</p> : null}

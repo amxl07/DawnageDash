@@ -149,6 +149,8 @@ test('where an alert leads', () => {
   assert.equal(activityHref('run_logged', { client_id: 'abc' }), '/clients/abc/training?view=running');
   assert.equal(activityHref('run_logged', { client_id: 'abc', url: 'https://elsewhere.example/clients/abc' }), '/clients/abc/training?view=running');
   assert.equal(activityHref('run_logged', { url: 7 }), null);
+  assert.equal(activityHref('certificate', { coach_id: 'abc', url: '/admin/coaches/abc/profile' }), '/admin/coaches/abc/profile');
+  assert.equal(activityHref('certificate', { coach_id: 'abc', url: 'https://elsewhere.example/' }), null);
   assert.equal(activityHref('something_else', { url: '/coach/clients' }), null);
   assert.equal(activityHref(null, null), null);
 });

@@ -449,6 +449,36 @@ export const PROBLEMS: Row[] = [
     first_at: '2026-12-05T06:00:00+00:00', last_at: '2026-12-07T04:45:00+00:00', fixed_at: '2026-12-08T09:00:00+00:00' },
 ];
 
+// ---------------------------------------------------------------------------------------------------------
+// Coach profiles (migration 25). Riya's says everything, Dev's about half, and Meera has none.
+// ---------------------------------------------------------------------------------------------------------
+
+export const coachPicture = (coachId: string, kind: 'photo' | 'small' | 'certificate', n: number) => `${coachId}/${kind}-${uuid(25, n)}.jpg`;
+const profileRow = (coachId: string, extra: Row = {}): Row => ({
+  coach_id: coachId, title: null, photo: null, photo_small: null, face_x: null, face_y: null, coaching_since: null, clients_coached: null, reply_hours: null,
+  specialties: [], about: null, approach: [], achievements: [], languages: [], availability: null, whatsapp: null, with_dawnage_since: null,
+  revision: 1, updated_by: coachId, created_at: stamp(30), updated_at: stamp(30), ...extra,
+});
+const certificateRow = (n: number, coachId: string, extra: Row): Row => ({
+  id: uuid(26, n), coach_id: coachId, name: '', issuer: null, year: null, credential_id: null, picture: null, checked_at: null, checked_by: null,
+  revision: 1, created_at: stamp(30), updated_at: stamp(30), ...extra,
+});
+export const RIYA_PROFILE: Row = profileRow(COACH_ID, {
+  title: 'Strength & nutrition coach', photo: coachPicture(COACH_ID, 'photo', 1), photo_small: coachPicture(COACH_ID, 'small', 1), face_x: 0.5, face_y: 0.36,
+  coaching_since: 2020, clients_coached: 140, reply_hours: 4, specialties: ['Fat loss', 'Strength', 'Women\u2019s training', 'Running base'],
+  about: 'I help busy people get strong without living in the gym. We start with what you already eat and how much time you really have, and change one thing at a time.\n\nMost of my clients train three days a week. Nobody has to give up rice, and nobody has to train before six in the morning.',
+  approach: ['One small change every week', 'Food you already cook at home', 'Every set counted, so you see yourself get stronger'],
+  achievements: [{ year: 2025, text: 'Dawnage coach of the year' }, { year: 2023, text: 'State powerlifting meet, first in the 63 kg class' }, { year: null, text: 'Ran twelve half marathons' }],
+  languages: ['English', 'Hindi', 'Malayalam'], availability: 'Mon\u2013Sat, 7 am \u2013 8 pm', whatsapp: '+919800000000', with_dawnage_since: '2025-03-01', revision: 3,
+});
+export const DEV_PROFILE: Row = profileRow(OTHER_COACH_IDS[0], { title: 'Running coach', about: 'From your first 5 km to your first marathon.', specialties: ['Running', 'Mobility'], coaching_since: 2023 });
+export const RIYA_CERTIFICATES: Row[] = [
+  certificateRow(1, COACH_ID, { name: 'Certified Personal Trainer', issuer: 'Example Council on Exercise', year: 2019, credential_id: 'T-000001', picture: coachPicture(COACH_ID, 'certificate', 1), checked_at: '2026-11-12T06:30:00+00:00', checked_by: ADMIN_ID }),
+  certificateRow(2, COACH_ID, { name: 'Sports nutrition, level 1', issuer: 'Example Nutrition School', year: 2021, checked_at: '2026-11-12T06:40:00+00:00', checked_by: ADMIN_ID }),
+  certificateRow(3, COACH_ID, { name: 'First aid and CPR', year: 2024, picture: coachPicture(COACH_ID, 'certificate', 3) }),
+];
+export const DEV_CERTIFICATES: Row[] = [certificateRow(4, OTHER_COACH_IDS[0], { name: 'Running coach, level 2' })];
+
 export const TABLES: Record<string, Row[]> = {
   users: USERS,
   daily_check_ins: dailyCheckIns,
@@ -474,6 +504,8 @@ export const TABLES: Record<string, Row[]> = {
   coach_payouts: coachPayouts,
   notifications,
   app_problems: PROBLEMS,
+  coach_profiles: [RIYA_PROFILE, DEV_PROFILE],
+  coach_certificates: [...RIYA_CERTIFICATES, ...DEV_CERTIFICATES],
 };
 
 // ---------------------------------------------------------------------------------------------------------

@@ -1,4 +1,5 @@
 import type { Page, Request, Route } from '@playwright/test';
+import { fakeCoachProfiles, fileOf, type FakeFile } from './fake-coach-profiles';
 import { NOW, TABLES, authSession, authUser, type Row } from './fixtures';
 
 /**
@@ -131,6 +132,8 @@ export interface FakeFaults {
   reportProblem?: 'missing' | 'drop' | 'hang';
   /** The next write to this table or function is made, but its answer never arrives. */
   loseAnswer?: string;
+  /** Uploads of a coach's picture: refused, never arrived, or stored without an answer. */
+  upload?: 'refuse' | 'drop' | 'lose';
 }
 
 /**
@@ -138,7 +141,7 @@ export interface FakeFaults {
  * Published meal plans and inserted, changed or deleted rows are kept for this page only, so a later read returns them; the fixtures never change.
  * `tables` is this page's copy: a test may replace a table before it opens the page.
  */
-export async function fakeSupabase(page: Page, role: 'coach' | 'admin' | 'client'): Promise<{ writes: FakeWrite[]; /** What the dashboard reported about itself (migration 23): the arguments of each call. */ problems: Row[]; external: string[]; tables: Record<string, Row[]>; faults: FakeFaults; auth: FakeAuthCall[] }> {
+export async function fakeSupabase(page: Page, role: 'coach' | 'admin' | 'client'): Promise<{ writes: FakeWrite[]; /** What the dashboard reported about itself (migration 23): the arguments of each call. */ problems: Row[]; external: string[]; tables: Record<string, Row[]>; faults: FakeFaults; auth: FakeAuthCall[]; /** The coaches' pictures, by their path. */ files: Map<string, FakeFile> }> {
   const faults: FakeFaults = {};
   const writes: FakeWrite[] = [];
   const problems: Row[] = [];
@@ -147,6 +150,7 @@ export async function fakeSupabase(page: Page, role: 'coach' | 'admin' | 'client
   const auth: FakeAuthCall[] = [];
   const session = authSession(role);
   const food = foodRules(role, session.user.id);
+  const coaches = fakeCoachProfiles(role, session.user.id, tables);
 
   const reply = (route: Route, status: number, body: unknown, headers: Record<string, string> = {}) => {
     const request = route.request();
@@ -184,6 +188,26 @@ export async function fakeSupabase(page: Page, role: 'coach' | 'admin' | 'client
       const path = url.pathname.slice('/storage/v1'.length);
       if (request.method() === 'POST') return reply(route, 200, { signedURL: `${path}?token=fictional` });
       return route.fulfill({ status: 200, contentType: 'image/svg+xml', headers: CORS, body: '<svg xmlns="http://www.w3.org/2000/svg" width="300" height="400"><rect width="300" height="400" fill="#b9b9b9"/><circle cx="150" cy="120" r="44" fill="#7a7a7a"/><path d="M70 400c0-130 30-200 80-200s80 70 80 200z" fill="#7a7a7a"/></svg>' });
+    }
+    // The coaches' pictures. An upload and a delete are writes too, named by their paths.
+    if (url.pathname === '/storage/v1/object/sign/coach_media') return reply(route, 200, coaches.sign((JSON.parse(request.postData() ?? '{}') as { paths: string[] }).paths));
+    if (url.pathname.startsWith('/storage/v1/object/sign/coach_media/')) {
+      const file = coaches.files.get(url.pathname.slice('/storage/v1/object/sign/coach_media/'.length));
+      return file ? route.fulfill({ status: 200, contentType: file.type, headers: CORS, body: file.body }) : reply(route, 400, { statusCode: '404', error: 'not_found', message: 'Object not found' });
+    }
+    if (url.pathname === '/storage/v1/object/coach_media' && request.method() === 'DELETE') {
+      const { prefixes } = JSON.parse(request.postData() ?? '{}') as { prefixes: string[] };
+      writes.push({ table: 'coach_media', method: 'DELETE', body: prefixes });
+      return reply(route, 200, coaches.deleteFiles(prefixes));
+    }
+    if (url.pathname.startsWith('/storage/v1/object/coach_media/') && request.method() === 'POST') {
+      const path = url.pathname.slice('/storage/v1/object/coach_media/'.length);
+      writes.push({ table: 'coach_media', method: 'POST', body: path });
+      if (faults.upload === 'drop') return route.abort('failed');
+      if (faults.upload === 'refuse') return reply(route, 400, { statusCode: '403', error: 'Unauthorized', message: 'new row violates row-level security policy' });
+      const no = coaches.upload(path, fileOf(request.headers()['content-type'] ?? '', request.postDataBuffer() ?? Buffer.alloc(0)));
+      if (faults.upload === 'lose') return route.abort('failed');
+      return no ? reply(route, no.status, no.body) : reply(route, 200, { Id: 'fictional', Key: `coach_media/${path}` });
     }
     if (url.pathname.startsWith('/storage/v1/')) return reply(route, 404, { message: 'Not found' });
 
@@ -244,6 +268,14 @@ export async function fakeSupabase(page: Page, role: 'coach' | 'admin' | 'client
       tables.running_plans = [...ended, made];
       return reply(route, 200, made);
     }
+    if (url.pathname === '/rest/v1/rpc/check_certificate') {
+      const args = JSON.parse(request.postData() ?? '{}') as Row;
+      writes.push({ table: 'rpc/check_certificate', method: 'POST', body: args });
+      const done = coaches.check(args, new Date(NOW.getTime() + writes.length * 1000).toISOString());
+      if ('status' in done) return reply(route, done.status, done.body);
+      tables.coach_certificates = done.rows;
+      return reply(route, 200, done.echoed);
+    }
     if (url.pathname.startsWith('/rest/v1/rpc/')) return reply(route, 200, []);
     if (url.pathname.startsWith('/rest/v1/')) {
       const table = url.pathname.split('/').at(-1) ?? '';
@@ -254,7 +286,14 @@ export async function fakeSupabase(page: Page, role: 'coach' | 'admin' | 'client
         const sent = (Array.isArray(body) ? body : [body]) as Row[];
         const all = tables[table] ?? [];
         let echoed: Row[];
-        if (method === 'POST') {
+        if (coaches.owns(table)) {
+          const now = new Date(NOW.getTime() + writes.length * 1000).toISOString();
+          const done = method === 'POST' ? coaches.insert(table, sent[0], now, `00000000-0000-4000-9000-${String(writes.length * 100).padStart(12, '0')}`)
+            : method === 'DELETE' ? coaches.remove(table, select(tables, table, url)) : coaches.update(table, select(tables, table, url), sent[0], now);
+          if ('status' in done) return reply(route, done.status, done.body);
+          tables[table] = done.rows;
+          echoed = done.echoed;
+        } else if (method === 'POST') {
           if (table === 'food_items' && !sent.every(food.maySave)) return reply(route, 403, FOOD_REFUSED);
           // "now" is the database's own time. An upsert changes the row that is already there and keeps what it isn't given.
           const now = new Date(NOW.getTime() + writes.length * 1000).toISOString();
@@ -294,7 +333,8 @@ export async function fakeSupabase(page: Page, role: 'coach' | 'admin' | 'client
         const counted: Record<string, string> = prefer.includes('count=exact') ? { 'content-range': echoed.length ? `0-${echoed.length - 1}/${echoed.length}` : '*/0' } : {};
         return wantsRows ? reply(route, method === 'POST' ? 201 : 200, (request.headers().accept ?? '').includes('vnd.pgrst.object') ? echoed[0] : echoed, counted) : reply(route, method === 'POST' ? 201 : 204, undefined, counted);
       }
-      const readable = table === 'food_items' ? { ...tables, food_items: (tables.food_items ?? []).filter(food.mayRead) } : tables;
+      const readable = table === 'food_items' ? { ...tables, food_items: (tables.food_items ?? []).filter(food.mayRead) }
+        : coaches.owns(table) ? { ...tables, [table]: coaches.readable(tables[table] ?? []) } : tables;
       const rows = select(readable, table, url).slice(0, MAX_ROWS);
       const total = rows.length;
       const headers = { 'content-range': total ? `0-${total - 1}/${total}` : '*/0' };
@@ -307,5 +347,5 @@ export async function fakeSupabase(page: Page, role: 'coach' | 'admin' | 'client
     return reply(route, 404, { message: 'Unknown fake Supabase path' });
   });
 
-  return { writes, problems, external, tables, faults, auth };
+  return { writes, problems, external, tables, faults, auth, files: coaches.files };
 }

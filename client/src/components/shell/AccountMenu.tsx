@@ -1,6 +1,6 @@
 import { useLocation } from "wouter";
 import { queryClient } from "@/lib/queryClient";
-import { ChevronDown, LogOut } from "lucide-react";
+import { ChevronDown, LogOut, UserRound } from "lucide-react";
 import { useAuth } from "@/contexts/AuthContext";
 import {
   DropdownMenu, DropdownMenuContent, DropdownMenuLabel, DropdownMenuRadioGroup, DropdownMenuRadioItem,
@@ -42,6 +42,15 @@ export function AccountMenu({ canSignOut = true }: { canSignOut?: boolean }) {
           <span className="block truncate text-sm font-semibold">{name}</span>
           <span className="block text-xs text-muted-foreground">{roleLabel}</span>
         </DropdownMenuLabel>
+        {role === "coach" ? (
+          <>
+            <DropdownMenuSeparator />
+            <DropdownMenuItem className="min-h-11 md:min-h-0" onSelect={() => leavePage(() => setLocation("/coach/profile"))}>
+              <UserRound className="mr-2 h-4 w-4" aria-hidden />
+              My profile
+            </DropdownMenuItem>
+          </>
+        ) : null}
         <DropdownMenuSeparator />
         <DropdownMenuLabel className="text-xs text-muted-foreground">Appearance</DropdownMenuLabel>
         <DropdownMenuRadioGroup value={appearance} onValueChange={(v) => setAppearance(v as Appearance)}>

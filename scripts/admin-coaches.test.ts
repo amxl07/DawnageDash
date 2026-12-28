@@ -1,9 +1,10 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { format, subDays } from 'date-fns';
-import { calculateCoachMetrics, coachTotals, type CoachFacts } from '../client/src/lib/admin-coaches';
+import { calculateCoachMetrics, coachTotals, profileWords, type CoachFacts } from '../client/src/lib/admin-coaches';
 import { wholeShares } from '../client/src/lib/admin-overview';
 import type { Standing } from '../client/src/lib/admin-standings';
+import { coachView, type CoachCertificate, type CoachProfile } from '../shared/coach-profile';
 
 const coach = (over: Partial<CoachFacts> = {}): CoachFacts => ({
   totalClients: 2, avgCompliance: 60, clientsNeedingAttention: 1, expiringPackages: 1, avgWorkoutRate: 50, hasWorkouts: true,
@@ -75,4 +76,22 @@ test('a coach without any client has no compliance or attention either', () => {
 test('such a coach doesn’t count in the totals', () => {
   assert.equal(coachTotals([coach({ avgCompliance: 60 }), coach({ avgCompliance: null, clientsNeedingAttention: 0 })]).compliance, 60);
   assert.equal(coachTotals([coach({ avgCompliance: null })]).compliance, null);
+});
+
+test('what there is of a profile, in words', () => {
+  const none: CoachProfile = {
+    coach_id: 'c', title: null, photo: null, photo_small: null, face_x: null, face_y: null, coaching_since: null, clients_coached: null, reply_hours: null,
+    specialties: [], about: null, approach: [], achievements: [], languages: [], availability: null, whatsapp: null, with_dawnage_since: null, revision: 1,
+  };
+  const certificate = (n: number): CoachCertificate => ({ id: String(n), coach_id: 'c', name: `Course ${n}`, issuer: null, year: null, credential_id: null, picture: null, checked_at: null, revision: 1 });
+  const words = (profile: Partial<CoachProfile> | null, certificates = 0) =>
+    profileWords(coachView('Riya', profile && { ...none, ...profile }, Array.from({ length: certificates }, (_, n) => certificate(n + 1)), '2026-12-19'));
+  assert.equal(words(null), 'No profile yet');
+  assert.equal(words({}), 'No profile yet');   // saved, and empty again
+  assert.equal(words({ about: ' ' }), 'No profile yet');
+  assert.equal(words({ photo: 'c/photo-1.jpg', photo_small: 'c/small-1.jpg' }, 3), 'Photo · 3 certificates');
+  assert.equal(words({ photo: 'c/photo-1.jpg', about: 'Hello' }, 2), 'Photo · about · 2 certificates');
+  assert.equal(words({ about: 'Hello' }, 1), 'No photo · about · 1 certificate');
+  assert.equal(words(null, 1), 'No photo · 1 certificate');
+  assert.equal(words({ title: 'Strength coach' }), 'No photo');
 });

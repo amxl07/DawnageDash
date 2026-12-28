@@ -2,7 +2,7 @@
 import { expect, test, type Page, type Route } from '@playwright/test';
 import { EMPTY_CLIENT } from '../fixtures/roster';
 import { fakeSupabase, type FakeWrite } from './fake-supabase';
-import { COACH_ID, FINISHED, NOT_CURRENT, NOW, authSession, type Row } from './fixtures';
+import { ADMIN_ID, COACH_ID, FINISHED, NOT_CURRENT, NOW, OTHER_COACH_IDS, authSession, type Row } from './fixtures';
 import { pageErrors } from './page-errors';
 
 const PATH = '/admin/coaches';
@@ -252,7 +252,7 @@ test('coming back to the tab reads everything the numbers rest on again, at most
   await comeBack();
   await expect(said).toHaveText(/^4 clients/);
   await expect(value(page, 'Coaches')).toHaveText('4');
-  await expect.poll(() => [...read].sort()).toEqual(['body_measurements', 'coach_client_history', 'daily_check_ins', 'run_logs', 'users', 'weekly_check_ins', 'weekly_progress_photos', 'workout_logs']);
+  await expect.poll(() => [...read].sort()).toEqual(['body_measurements', 'coach_certificates', 'coach_client_history', 'coach_profiles', 'daily_check_ins', 'run_logs', 'users', 'weekly_check_ins', 'weekly_progress_photos', 'workout_logs']);
 });
 
 test('past midnight everything the attention rests on is read again, not only who is current', async ({ page }) => {
@@ -443,4 +443,77 @@ test('a phone: cards, 44px buttons, sorting from a list, nothing scrolls sideway
   expect(overflow).toBe(0);
   await main(page).getByRole('article', { name: 'Riya Menon' }).getByRole('button', { name: 'View as coach Riya Menon' }).click();
   await expect(page).toHaveURL(/\/coach\/today$/);
+});
+
+test('who has a profile, and whose certificates wait for a check', async ({ page }) => {
+  await page.goto(PATH);
+  await expect(row(page, 'Riya Menon')).toContainText('Photo · about · 3 certificates');
+  await expect(row(page, 'Riya Menon')).toContainText('1 to check');
+  await expect(row(page, 'Dev Patel')).toContainText('No photo · about · 1 certificate');
+  await expect(row(page, 'Dev Patel')).toContainText('1 to check');
+  await expect(row(page, 'Meera Joshi')).toContainText('No profile yet');
+  await expect(row(page, 'Meera Joshi')).not.toContainText('to check');
+  await row(page, 'Dev Patel').getByRole('link', { name: 'Profile of Dev Patel' }).click();
+  await expect(page).toHaveURL(new RegExp(`${PATH}/${OTHER_COACH_IDS[0]}/profile$`));
+  expect(await page.evaluate(() => sessionStorage.getItem('dawnage_viewed_coach_id'))).toBeNull();   // not "View as coach"
+  // Checked there, it no longer waits here.
+  await main(page).getByRole('region', { name: 'Certifications' }).getByRole('button', { name: /^Running coach, level 2/ }).click();
+  await page.getByRole('dialog').getByRole('button', { name: 'Mark as checked' }).click();
+  await expect(page.getByRole('dialog')).toContainText('Checked on 19 Dec 2026');
+  await page.keyboard.press('Escape');
+  await page.getByRole('navigation', { name: 'Main' }).getByRole('link', { name: 'Coaches' }).click();
+  await expect(row(page, 'Dev Patel')).toContainText('1 certificate');
+  await expect(row(page, 'Dev Patel')).not.toContainText('to check');
+});
+
+test('a coach without a name, but with a profile, isn’t called one without', async ({ page }) => {
+  tables.users = tables.users.map((user) => (user.id === OTHER_COACH_IDS[0] ? { ...user, full_name: null } : user));
+  await page.goto(PATH);
+  await expect(row(page, 'dev.patel@')).toContainText('No photo · about · 1 certificate');
+});
+
+for (const read of ['coach_profiles', 'coach_certificates']) {
+  test(`${read} that can’t be read, or aren’t there yet: “–” under each coach, and the rest of the page as it is`, async ({ page }) => {
+    let answer = () => {};
+    const held = new Promise<void>((resolve) => { answer = resolve; });
+    await page.route(new RegExp(`/rest/v1/${read}`), async (route) => { await held; await route.abort('failed'); });
+    await page.goto(PATH);
+    await expectNumbers(page);   // they don't wait for it
+    const under = row(page, 'Riya Menon').getByTestId('coach-profile');
+    await expect(under.getByRole('status', { name: 'Loading' })).toBeVisible();
+    await expect(main(page)).not.toContainText(/No profile yet|to check/);
+    answer();
+    await expect(under).toHaveText('–');
+    await expect(main(page)).not.toContainText(/No profile yet|to check|Couldn't load/);
+    await expectNumbers(page);
+    await expect(row(page, 'Riya Menon').getByRole('link', { name: 'Profile of Riya Menon' })).toBeVisible();
+  });
+}
+
+for (const width of [390, 320]) {
+  test(`a card at ${width}: the profile’s line, the chip and a button of 44 px`, async ({ page }) => {
+    await page.setViewportSize({ width, height: 844 });
+    await page.goto(PATH);
+    const card = main(page).getByRole('article', { name: 'Riya Menon' });
+    await expect(card).toContainText('Photo · about · 3 certificates');
+    await expect(card).toContainText('1 to check');
+    expect((await card.getByRole('link', { name: 'Profile of Riya Menon' }).boundingBox())!.height).toBeGreaterThanOrEqual(44);
+    expect(await page.evaluate(() => document.querySelector('main')!.scrollWidth - document.querySelector('main')!.clientWidth)).toBe(0);
+    await card.getByRole('link', { name: 'Profile of Riya Menon' }).click();
+    await expect(page).toHaveURL(new RegExp(`${COACH_ID}/profile$`));
+  });
+}
+
+test('an alert about a certificate, pressed on this page, brings what waits', async ({ page }) => {
+  const alert = { id: '00000000-0000-4000-0027-000000000001', user_id: ADMIN_ID, kind: 'certificate', title: 'Meera Joshi added a certificate', body: '', data: { url: `${PATH}/${OTHER_COACH_IDS[1]}/profile`, coach_id: OTHER_COACH_IDS[1] }, created_at: NOW.toISOString(), read_at: null };
+  tables.notifications = [alert];
+  await page.goto(PATH);
+  await expect(row(page, 'Meera Joshi')).toContainText('No profile yet');
+  tables.coach_certificates = [...tables.coach_certificates, { ...tables.coach_certificates.at(-1)!, id: '00000000-0000-4000-0026-000000000060', coach_id: OTHER_COACH_IDS[1] }];
+  await page.getByTestId('button-notifications').click();
+  await page.getByRole('button', { name: /Meera Joshi added a certificate/ }).click();
+  await expect(page).toHaveURL(new RegExp(`${OTHER_COACH_IDS[1]}/profile$`));
+  await page.goBack();
+  await expect(row(page, 'Meera Joshi')).toContainText('No photo · 1 certificate');
+  await expect(row(page, 'Meera Joshi')).toContainText('1 to check');
 });
