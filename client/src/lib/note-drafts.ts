@@ -5,7 +5,7 @@
 export interface NoteDraft { draft: string; base: string }
 
 const drafts = new Map<string, NoteDraft>();
-/** By who is signed in and which client the note is about. */
+/** By who is signed in and what the words are about: a client, or a run that a coach replies to. */
 const key = (userId: string | undefined, clientId: string) => `${userId}:${clientId}`;
 
 export const noteDraft = (userId: string | undefined, clientId: string) => drafts.get(key(userId, clientId));

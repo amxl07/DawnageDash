@@ -4,6 +4,7 @@ import { firstName } from './client-facts';
 import { clientPath } from './client-routes';
 import { filterView, LOADED_DAYS, type RosterEntry } from './coach-roster';
 import { soonDay } from './day-words';
+import { runningPath } from './running';
 
 const NAMES_SHOWN = 2;
 
@@ -89,7 +90,10 @@ export function activityTime(iso: string, now: Date): string {
 }
 
 /** The page an alert is about, or null. */
-export function activityHref(kind: string | null | undefined, data: { client_id?: unknown } | null | undefined): string | null {
+export function activityHref(kind: string | null | undefined, data: { client_id?: unknown; url?: unknown } | null | undefined): string | null {
+  // A logged run's own address opens it in its week.
+  if (kind === 'run_logged' && typeof data?.url === 'string' && data.url.startsWith('/clients/')) return data.url;
+  if (kind === 'run_logged' && typeof data?.client_id === 'string') return runningPath(data.client_id);
   if (typeof data?.client_id === 'string') return clientPath(data.client_id);
   if (kind === 'clients_silent') return '/coach/clients?view=silent';
   return kind === 'packages_ending' ? '/coach/clients?view=ending' : null;

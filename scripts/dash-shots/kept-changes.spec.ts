@@ -10,7 +10,7 @@ const coach = coachPage();
 const publish = (page: Page) => page.getByRole('button', { name: 'Publish to Priya' });
 const notice = (page: Page) => page.getByRole('alert').filter({ hasText: 'Keep my changes' });
 const button = (page: Page, name: string) => notice(page).getByRole('button', { name });
-const tab = (page: Page, name: string) => page.getByRole('tab', { name, exact: true });
+const tab = (page: Page, name: string) => page.getByRole('tab', { name: new RegExp(`^${name}(,|$)`) });   // with or without a dot
 const prompt = (page: Page) => page.getByRole('dialog', { name: 'Unpublished changes' });
 const AGAIN = 'This plan was published again on 19 Dec, after you started these changes. Publishing yours replaces it.';
 const UNPUBLISHED = 'Unpublished changes · kept on this device';
