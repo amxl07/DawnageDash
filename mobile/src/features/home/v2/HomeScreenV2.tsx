@@ -2,10 +2,13 @@ import { format, subDays } from '@/lib/date-fns';
 import { useRouter } from 'expo-router';
 
 import { DesignScreen } from '@/design';
+import { todaysRun } from '@/features/running/running-model';
+import { useRunning } from '@/features/running/useRunning';
 import { dayTitle } from '@/features/training/plan-labels';
 import { weekSessions } from '@/features/training/week-sessions';
 import { parseLocalDate } from '@/lib/dates';
 import { num } from '@/types/db';
+import { targetText } from '../../../../../shared/running-plan';
 import { pendingRecordRoute } from '../home-state';
 import { useCoachPlanNotice } from '../useCoachPlanNotice';
 import { useHomeModel } from '../useHomeModel';
@@ -20,6 +23,9 @@ export function HomeScreenV2() {
   const model = useHomeModel();
   const { today, data, profile, rows, assigned, needsAttention, pendingDays, trainingCurrent, nextSession, action, program, week, refresh } = model;
   const plan = useCoachPlanNotice();
+  const running = useRunning();
+  // While the runs are read, or when that failed, today's may be logged already: no card then.
+  const run = running.state === 'ready' && running.plan ? todaysRun(running.plan, running.logs, today)?.run : undefined;
   const openTraining = () => router.push({ pathname: '/(app)/(tabs)/plans', params: { view: 'plan' } });
   const openCheckIn = () => router.push('/(app)/(tabs)/check-in');
 
@@ -55,7 +61,7 @@ export function HomeScreenV2() {
       : { kind: 'ready' };
 
   return (
-    <DesignScreen root refreshing={data.refreshing} onRefresh={refresh} testID="home-screen">
+    <DesignScreen root refreshing={data.refreshing} onRefresh={() => { refresh(); running.refresh(); }} testID="home-screen">
       <InstallCard />
       <HomeView
         state={state}
@@ -73,6 +79,7 @@ export function HomeScreenV2() {
           detail: `${nextSession.exercises.length} ${nextSession.exercises.length === 1 ? 'exercise' : 'exercises'}`,
           onStart: () => router.push({ pathname: '/(app)/logger', params: { day: String(nextSession.day_number) } }),
         } : null}
+        run={run && running.plan ? { type: run.type, target: targetText(run), onLog: () => router.push({ pathname: '/(app)/run', params: { plan: running.plan!.id, run: run.id } }) } : null}
         week={weekDays}
         metrics={{
           steps: stepsRow && stepsRow.daily_steps !== null ? { value: stepsRow.daily_steps, when: stepsRow.date === today ? 'Today' : stepsRow.date === yesterday ? 'Yesterday' : format(parseLocalDate(stepsRow.date), 'EEE d MMM') } : null,

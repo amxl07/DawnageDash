@@ -24,10 +24,12 @@ const ROUTES: Record<string, string> = {
 };
 
 function notificationRoute(data: unknown): Href | null {
-  const url = (data as { url?: string } | null)?.url;
+  const { url, view } = (data ?? {}) as { url?: string; view?: unknown };
   if (url === '/check-in') {
     return { pathname: '/(app)/daily-check-in', params: { date: localDateString() } };
   }
+  // The coach's reply to a run. No other view is taken from a notification.
+  if (url === '/plans' && view === 'running') return { pathname: '/(app)/(tabs)/plans', params: { view } };
   return url && ROUTES[url] ? ROUTES[url] as Href : null;
 }
 

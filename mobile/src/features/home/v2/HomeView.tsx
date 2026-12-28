@@ -19,6 +19,8 @@ export type HomeViewProps = {
   problems?: { title: string; onRetry: () => void }[];
   coach: { name: string; onDismiss: () => void; onOpen: () => void } | null;
   session: { title: string; detail: string; onStart: () => void } | null;
+  /** The run planned for today, until it is logged. */
+  run?: { type: string; target: string; onLog: () => void } | null;
   week: { label: string; short: string; date: number; state: WeekDayState }[];
   metrics: { steps: { value: number; when: string } | null; weight: { value: number; bars: number[] } | null };
   weekly: { sessions: { done: number; planned: number } | null; checkIns: { done: number; elapsed: number } };
@@ -263,16 +265,22 @@ export function HomeView(props: HomeViewProps) {
       <GoalCard props={props} />
       <QuickActions props={props} />
       {props.coach ? <CoachCard coach={props.coach} /> : null}
+      {props.session || props.run ? <SectionTitle title="Your training" /> : null}
       {props.session ? (
-        <>
-          <SectionTitle title="Your training" />
-          <Surface variant="sunken" style={{ padding: 20 }}>
-            <Text variant="kicker" tone="brandInk">Next session</Text>
-            <Text variant="section" style={{ fontSize: 19, marginTop: 6 }}>{props.session.title}</Text>
-            <Text tone="muted" style={{ marginBottom: 16 }}>{props.session.detail}</Text>
-            <PillButton label="Start session" onPress={props.session.onStart} />
-          </Surface>
-        </>
+        <Surface variant="sunken" style={{ padding: 20 }}>
+          <Text variant="kicker" tone="brandInk">Next session</Text>
+          <Text variant="section" style={{ fontSize: 19, marginTop: 6 }}>{props.session.title}</Text>
+          <Text tone="muted" style={{ marginBottom: 16 }}>{props.session.detail}</Text>
+          <PillButton label="Start session" onPress={props.session.onStart} />
+        </Surface>
+      ) : null}
+      {props.run ? (
+        <Surface variant="sunken" style={{ padding: 20, marginTop: props.session ? 12 : 0 }}>
+          <Text variant="kicker" tone="brandInk">Today’s run</Text>
+          <Text variant="section" style={{ fontSize: 19, marginTop: 6 }}>{props.run.type}</Text>
+          <Text tone="muted" style={{ marginBottom: 16 }}>{props.run.target}</Text>
+          <PillButton label="Log run" onPress={props.run.onLog} />
+        </Surface>
       ) : null}
       <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }}>
         <SectionTitle title="This week" />

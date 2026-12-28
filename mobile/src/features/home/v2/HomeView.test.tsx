@@ -61,3 +61,20 @@ test('loading and error states replace the page', async () => {
   await fireEvent.press(screen.getByRole('button', { name: 'Try again' }));
   expect(onRetry).toHaveBeenCalled();
 });
+
+test('today’s run stands under the next session, and alone when there is no session', async () => {
+  const onLog = jest.fn();
+  const run = { type: 'Zone 2', target: '25 min', onLog };
+  const { rerender } = await render(<HomeView {...homeFixture} run={run} />);
+  const texts = screen.getAllByText(/./).map((node) => node.props.children).filter((text): text is string => typeof text === 'string');
+  expect(texts.indexOf('Next session')).toBeLessThan(texts.indexOf('Today’s run'));
+  expect(screen.getByText('Zone 2')).toBeTruthy();
+  expect(screen.getByText('25 min')).toBeTruthy();
+  await fireEvent.press(screen.getByRole('button', { name: 'Log run' }));
+  expect(onLog).toHaveBeenCalledTimes(1);
+  await rerender(<HomeView {...homeFixture} session={null} run={run} />);
+  expect(screen.getAllByText('Your training')).toHaveLength(1);
+  await rerender(<HomeView {...homeFixture} session={null} run={null} />);
+  expect(screen.queryByText('Your training')).toBeNull();
+  expect(screen.queryByText('Today’s run')).toBeNull();
+});

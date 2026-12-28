@@ -22,7 +22,7 @@ jest.mock('expo-notifications', () => ({
 jest.mock('@/lib/reminders', () => ({ reconcile: jest.fn(async () => undefined) }));
 jest.mock('@/lib/dates', () => ({ localDateString: () => mockToday }));
 
-const response = (url: string) => ({ notification: { request: { content: { data: { url } } } } });
+const response = (url: string, more: Record<string, unknown> = {}) => ({ notification: { request: { content: { data: { url, ...more } } } } });
 
 beforeEach(() => {
   jest.clearAllMocks();
@@ -58,6 +58,26 @@ it('retains the live daily reminder date through a delayed editor exit', async (
 
   expect(mockPush).not.toHaveBeenCalled();
   unregister();
+  await view.unmount();
+});
+
+it('opens Running for a reply to a run, and Training as before for anything else', async () => {
+  const view = await renderHook(() => useNotificationRouting(true));
+  await act(async () => { responseListener?.(response('/plans', { view: 'running' })); });
+  expect(mockPush).toHaveBeenLastCalledWith({ pathname: '/(app)/(tabs)/plans', params: { view: 'running' } });
+  for (const other of [undefined, 'history', 'RUNNING', { view: 'running' }, ['running'], '/(app)/settings']) {
+    await act(async () => { responseListener?.(response('/plans', { view: other })); });
+    expect(mockPush).toHaveBeenLastCalledWith('/(app)/(tabs)/plans');
+  }
+  await act(async () => { responseListener?.(response('/weekly-feedback', { view: 'running' })); });
+  expect(mockPush).toHaveBeenLastCalledWith('/(app)/weekly-feedback');
+  await view.unmount();
+});
+
+it('opens Running from a cold start', async () => {
+  mockLastResponse.mockResolvedValue(response('/plans', { view: 'running' }));
+  const view = await renderHook(() => useNotificationRouting(true));
+  await waitFor(() => expect(mockPush).toHaveBeenCalledWith({ pathname: '/(app)/(tabs)/plans', params: { view: 'running' } }));
   await view.unmount();
 });
 

@@ -9,6 +9,7 @@ const PROJECT = 'https://abcdefghij.supabase.co';
 let mockRows: Record<string, Record<string, unknown>[]>;
 let mockFailTable: string | null;
 const mockFilters: { table: string; column: string; value: unknown }[] = [];
+const mockOrders: Record<string, string> = {};
 const mockSign = jest.fn(async (paths: string[], seconds: number) => ({ data: paths.map((path) => ({ path, signedUrl: `${PROJECT}/storage/v1/object/sign/progress_photos/${path}?token=t&ttl=${seconds}`, error: null })), error: null }));
 
 jest.mock('@/lib/env', () => ({ supabaseUrl: 'https://abcdefghij.supabase.co' }));
@@ -25,7 +26,7 @@ jest.mock('@/lib/supabase', () => ({
       const builder: Record<string, unknown> = {
         select: () => builder,
         eq: (column: string, value: unknown) => { mockFilters.push({ table, column, value }); return builder; },
-        order: () => builder,
+        order: (column: string) => { mockOrders[table] = column; return builder; },
         range: (from: number, to: number) => { range = [from, to]; return builder; },
         maybeSingle: async () => result(true),
         then: (resolve: (value: unknown) => unknown) => Promise.resolve(result(false)).then(resolve),
@@ -77,10 +78,22 @@ it('collects every table for the signed-in user only', async () => {
   const data = await collectMyData(USER, new Date('2026-12-02T10:00:00Z'));
   expect(Object.keys(data.tables).sort()).toEqual([...EXPORT_TABLES].sort());
   expect(data.profile).toEqual({ id: USER, full_name: 'Asha Rao' });
-  for (const table of EXPORT_TABLES) expect(mockFilters).toContainEqual({ table, column: 'user_id', value: USER });
+  for (const table of EXPORT_TABLES) expect(mockFilters).toContainEqual({ table, column: table === 'run_replies' ? 'client_id' : 'user_id', value: USER });
   expect(mockFilters).toContainEqual({ table: 'users', column: 'id', value: USER });
   expect(mockFilters.every((filter) => filter.value === USER)).toBe(true);
   expect(data).toMatchObject({ format: 'dawnage-export', version: 1, exportedAt: '2026-12-02T10:00:00.000Z', photoLinksExpireAt: '2026-12-03T10:00:00.000Z' });
+});
+
+it('has the running plans, the runs and the coach’s replies, page by page', async () => {
+  mockRows.running_plans = [{ id: 'plan', user_id: USER, weeks: [] }];
+  mockRows.run_logs = Array.from({ length: 1001 }, (_, i) => ({ id: `r${i}`, user_id: USER }));
+  mockRows.run_replies = Array.from({ length: 1001 }, (_, i) => ({ run_log_id: `r${i}`, client_id: USER, body: 'Good.' }));
+  const { tables } = await collectMyData(USER);
+  expect(tables.running_plans).toEqual(mockRows.running_plans);
+  expect([tables.run_logs, tables.run_replies].map((rows) => rows.length)).toEqual([1001, 1001]);
+  // A reply has no id of its own, and says "client" for whom it is.
+  expect(mockFilters.filter((filter) => filter.table === 'run_replies')).toEqual([{ table: 'run_replies', column: 'client_id', value: USER }, { table: 'run_replies', column: 'client_id', value: USER }]);
+  expect([mockOrders.running_plans, mockOrders.run_logs, mockOrders.run_replies]).toEqual(['id', 'id', 'run_log_id']);
 });
 
 it('pages past 1000 rows', async () => {
