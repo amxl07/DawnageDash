@@ -34,7 +34,6 @@ const beyondTheEdge = (page: Page) => page.evaluate(() => {
 });
 
 async function fillIn(page: Page, km = '4,2') {
-  // A tap waits until the sheet has come to rest, as a client would.
   await page.getByRole('textbox', { name: 'Distance in kilometres' }).click();
   await page.getByRole('textbox', { name: 'Distance in kilometres' }).fill(km);
   await page.getByRole('textbox', { name: 'Minutes' }).fill('26');
@@ -110,6 +109,23 @@ test('without a connection a run waits on the phone, and is sent once when the c
   await expect(page.getByText('Saved on this phone. It will be sent when you’re online.')).toBeHidden();
   await expect(page.getByRole('heading', { name: 'Nice and easy.' })).toBeVisible();
   expect(server.running.run_logs.filter((run) => run.run_id === runId(3, 2))).toHaveLength(1);
+});
+
+test('the sheet stays in its place when the browser brings a field into view', async ({ page }) => {
+  await fakeSupabase(page, withPlan());
+  await signIn(page);
+  await page.getByRole('button', { name: 'Log run' }).click();
+  await page.getByTestId('log-this-run').click();
+  const title = page.getByRole('heading', { name: 'Log Run 2' });
+  const top = async () => (await title.boundingBox())!.y;
+  // While it still opens the field is below the screen, so focus scrolls whatever can be scrolled.
+  const distance = page.getByRole('textbox', { name: 'Distance in kilometres' });
+  await distance.waitFor({ state: 'attached' });
+  await distance.evaluate((field: HTMLElement) => field.focus());
+  await page.waitForTimeout(1000);
+  expect(await top()).toBeGreaterThan(844 * 0.1);
+  await page.getByTestId('run-save').evaluate((button) => button.scrollIntoView({ block: 'start' }));
+  expect(await top()).toBeGreaterThan(844 * 0.1);
 });
 
 test('typed numbers aren’t lost by mistake, and an odd pace is asked about', async ({ page }) => {

@@ -8,6 +8,19 @@ function isWebFocusable(node: unknown): node is WebFocusable {
 }
 
 /**
+ * Gorhom's box around a sheet hides what is outside it, but a browser still scrolls it to bring a focused field into
+ * view: the sheet then stands too high, with an empty strip below. `clip` can't be scrolled, and what was scrolled goes back.
+ */
+function holdStill(node: unknown) {
+  if (typeof HTMLElement === 'undefined' || !(node instanceof HTMLElement)) return;
+  for (let box = node.parentElement; box && box !== document.body; box = box.parentElement) {
+    if (getComputedStyle(box).overflowY !== 'hidden' || box.scrollHeight <= box.clientHeight) continue;
+    box.scrollTop = 0;
+    box.style.overflow = 'clip';
+  }
+}
+
+/**
  * The behaviour every sheet shares, whatever it looks like: present and dismiss in step with `visible`,
  * move accessibility focus to the title on open and back to the trigger on close, Android back closes,
  * and a sheet that can't be dismissed yet re-presents itself. Used by the v1 Sheet and the v2 DesignSheet.
@@ -71,11 +84,11 @@ export function useSheetModal({ visible, onClose, dismissible = true, backAsks =
 
   const handleSheetChange = useCallback(
     (index: number) => {
+      if (Platform.OS === 'web' && index >= 0) holdStill(titleRef.current);
       if (!visible || index < 0 || hasFocusedTitle.current) return;
 
       hasFocusedTitle.current = true;
       if (Platform.OS === 'web') {
-        // Browser focus can scroll Gorhom's overflow-hidden positioning viewport.
         // Move accessibility focus without displacing the presented sheet.
         if (isWebFocusable(titleRef.current)) (titleRef.current as WebFocusable).focus({ preventScroll: true });
         return;
