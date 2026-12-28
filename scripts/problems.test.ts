@@ -84,7 +84,7 @@ test('what isn’t a fault of the dashboard', () => {
   ]) assert.equal(isFault(error), false, String((error as Error | null)?.message ?? error));
   assert.equal(isFault(new TypeError('x is undefined'), 'moz-extension://abc/content.js'), false);
   for (const error of [new TypeError("Cannot read properties of undefined (reading 'map')"), new Error('This template could not be read'), 'thrown text', { some: 'object' }, new Error('Preload failed for a client'),
-    { code: '23505', message: 'duplicate key value' }]) assert.equal(isFault(error), true, String(error));
+    { code: '23505', message: 'duplicate key value' }, { code: '55000', message: 'This running plan has ended' }]) assert.equal(isFault(error), true, String(error));
 });
 
 test('an error says what, where and in which code', async () => {
@@ -134,6 +134,7 @@ test('what the database refuses is noticed, reading and saving, and whoever aske
 test('expected refusals, a session that ended and a server that is down are not', async () => {
   for (const [status, body, url] of [
     [409, { code: '23505', message: 'duplicate key' }], [400, { code: '22023', message: 'Choose a client' }], [406, { code: 'PGRST116', message: 'no rows' }],
+    [400, { code: '55000', message: 'A logged run can\'t be changed, moved or removed' }],   // the running plan's page says that the plan changed
     [401, { code: 'PGRST301', message: 'JWT expired' }], [401, RLS], [503, 'upstream connect error'], [502, '<html>'], [503, { code: '08006', message: 'connection failure' }], [504, { code: 'PGRST003', message: 'Timed out' }],
     [400, { code: 'invalid_grant', message: 'Invalid Refresh Token' }, 'https://preview.invalid/auth/v1/token'], [404, { message: 'Object not found' }, 'https://preview.invalid/storage/v1/object/sign/photos'],
   ] as [number, unknown, string?][]) await watchedFetch(answer(status, body))(url ?? `${REST}/users`, { method: 'PATCH' });

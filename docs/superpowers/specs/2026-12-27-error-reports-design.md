@@ -15,7 +15,7 @@ When a page breaks for a coach, they see "Something went wrong" and nobody else 
 
 **What isn't:**
 - a lost connection, a site that is down, a session that ended, and a page whose code went away with a release (the app handles that itself);
-- refusals the pages expect and explain: "it is already there" (23505), "exactly one row" (PGRST116), and the save functions' own words about what to fix (22023);
+- refusals the pages expect and explain: "it is already there" (23505), "exactly one row" (PGRST116), the save functions' own words about what to fix (22023), and a running plan that changed meanwhile (55000);
 - anything while developing;
 - anything before signing in, and anything of a client. Without that rule anybody on the internet could fill the table.
 

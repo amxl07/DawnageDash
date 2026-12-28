@@ -47,8 +47,8 @@ const EXTENSION = /\b(?:chrome|moz|safari|safari-web)-extension:|webkit-masked-u
 const HANDLED = new Set(["AbortError", "TimeoutError", "TimedOut", "PageCodeMissing"]);
 /** The database lost its own connection, is starting or stopping, or the request was given up (20). A page can throw on what it was told. */
 const NO_CONNECTION = /^(?:08|57P|PGRST0|20$)/;
-/** The pages expect these and say what to do: it is already there, exactly one row, and a save function's own words. */
-const EXPECTED = new Set(["23505", "22023", "PGRST116"]);
+/** The pages expect these and say what to do: it is already there, exactly one row, a save function's own words, and a running plan that changed. */
+const EXPECTED = new Set(["23505", "22023", "55000", "PGRST116"]);
 
 interface Thrown { name?: unknown; message?: unknown; stack?: unknown; code?: unknown; __isAuthError?: unknown }
 /** `from`: the file it came from, if the browser said so. */

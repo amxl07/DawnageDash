@@ -1,7 +1,7 @@
 /** The dashboard reports its own problems, and an admin reads them on the page "Problems". */
 import { expect, test, type Page } from '@playwright/test';
 import { fakeSupabase, type FakeFaults, type FakeWrite } from './fake-supabase';
-import { ADMIN_ID, ASHA_ID, COACH_ID, NOW, PRIYA_ID, PROBLEMS, authSession, type Row } from './fixtures';
+import { ADMIN_ID, ASHA_ID, COACH_ID, NOW, PRIYA_ID, PROBLEMS, RUNNING_PLAN, authSession, type Row } from './fixtures';
 import { pageErrors } from './page-errors';
 
 interface Signed { writes: FakeWrite[]; problems: Row[]; tables: Record<string, Row[]>; faults: FakeFaults }
@@ -164,6 +164,22 @@ test.describe('what is not', () => {
     expect(problems).toEqual([]);
   });
 
+  test('a running plan that changed meanwhile: the page says so and what to do', async ({ page }) => {
+    const { problems, tables } = await signedIn(page, 'coach');
+    await page.goto(`/clients/${PRIYA_ID}/training?view=running`);
+    await page.getByRole('button', { name: 'Create running plan' }).click();
+    await page.getByRole('button', { name: 'Tuesday' }).click();
+    await page.getByLabel('Number of weeks').fill('1');
+    await page.getByRole('button', { name: 'Set up weeks' }).click();
+    await page.getByLabel('Type').fill('Easy');
+    await page.getByLabel('Length').fill('20');
+    tables.running_plans = [...tables.running_plans, { ...RUNNING_PLAN, id: '00000000-0000-4000-8000-000000000999', user_id: PRIYA_ID }];
+    await page.getByRole('button', { name: 'Publish' }).click();
+    await expect(page.getByRole('alert').filter({ hasText: 'The plan changed while you were editing' })).toBeVisible();
+    await quiet(page);
+    expect(problems).toEqual([]);
+  });
+
   for (const [who, path] of [['a client', '/check-ins'], ['somebody who isn’t signed in', '/login']] as const) {
     test(`anything of ${who}`, async ({ page }) => {
       const { problems } = await signedIn(page, 'client');
@@ -243,7 +259,7 @@ test.describe('the page "Problems"', () => {
     await openPage(page);
     await problem(page, NUTRITION).getByRole('button', { name: 'Copy report' }).click();
     await expect(page.getByText('Report copied', { exact: true })).toBeVisible();
-    await expect(page.getByText(/It doesn.t say who it happened to/)).toBeVisible();
+    await expect(page.getByText("It doesn't say who it happened to. Paste it to whoever fixes the dashboard.", { exact: true })).toBeVisible();
     const copied = await page.evaluate(() => navigator.clipboard.readText());
     expect(copied.split('\n').slice(0, 6)).toEqual(['Dawnage dashboard: a problem', NUTRITION, 'Page: /clients/:id/nutrition',
       'Happened: 4 times, for 2 people. First 2026-12-17 05:10 UTC, last 2026-12-19 04:30 UTC.', 'Version: 0a1b2c3', "Message: TypeError: Cannot read properties of undefined (reading 'map')"]);
