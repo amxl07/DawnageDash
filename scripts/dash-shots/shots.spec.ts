@@ -2,7 +2,7 @@ import { mkdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { expect, test, type Page } from '@playwright/test';
 import { fakeSupabase } from './fake-supabase';
-import { ADMIN_ID, ASHA_ID, COACH_ID, FINISHED, ITEM_PLAN, NOW, PRIYA_ID, RUN_LOGS, SANA_ID, authSession, clientId, recoveryPath, type Row } from './fixtures';
+import { ADMIN_ID, ASHA_ID, COACH_ID, FINISHED, ITEM_PLAN, NOW, OTHER_COACH_IDS, PRIYA_ID, RUN_LOGS, SANA_ID, authSession, clientId, recoveryPath, type Row } from './fixtures';
 import { draftKey } from './meal-page';
 import { pageErrors } from './page-errors';
 import { addNotCurrent, designClient, designRoster, DHRUV, ISHAAN } from './today-data';
@@ -351,6 +351,10 @@ export const ROUTES: Route[] = [
     name: '49-client-profile-edit', path: `/clients/${ASHA_ID}/profile`, role: 'coach', waitFor: /Asha Rao/,
     before: async (page) => { await page.getByTestId('button-edit-profile').click(); await expect(page.getByRole('button', { name: 'Cancel' })).toBeVisible(); },
   },
+  // A coach's profile: with everything, about half, and nothing yet.
+  { name: '88-coach-profile-full', path: '/coach/profile', role: 'coach', waitFor: 'Add an achievement', before: (page) => expect(page.getByRole('img', { name: 'Your photo' })).toBeVisible() },
+  { name: '89-coach-profile-half', path: `/admin/coaches/${OTHER_COACH_IDS[0]}/profile`, role: 'admin', waitFor: 'Add an achievement' },
+  { name: '90-coach-profile-none', path: '/coach/profile', role: 'coach', waitFor: 'Add an achievement', data: (tables) => { tables.coach_profiles = []; tables.coach_certificates = []; } },
   { name: '56-foods-coach', path: '/foods', role: 'coach', waitFor: 'Besan chilla', data: addFoods },
   { name: '57-foods-admin', path: '/foods', role: 'admin', waitFor: 'Paneer tikka', data: addFoods },
   {

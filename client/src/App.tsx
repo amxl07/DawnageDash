@@ -32,6 +32,7 @@ const AdminProblemsPage = lazyPage(() => import("@/pages/AdminProblemsPage"));
 const AdminClientsPage = lazyPage(() => import("@/pages/AdminClientsPage"));
 const AdminBusinessPage = lazyPage(() => import("@/pages/AdminBusinessPage"));
 const AdminPayoutsPage = lazyPage(() => import("@/pages/AdminPayoutsPage"));
+const CoachProfilePage = lazyPage(() => import("@/pages/CoachProfilePage"));
 const TemplateBuilderPage = lazyPage(() => import("@/pages/TemplateBuilderPage"));
 const FoodListPage = lazyPage(() => import("@/pages/FoodListPage"));
 const CheckIns = lazyPage(() => import("@/pages/CheckIns"));
@@ -107,6 +108,13 @@ function Router() {
             <AdminCoachesPage />
           </ProtectedRoute>
         </Route>
+        <Route path="/admin/coaches/:id/profile">
+          {(params) => (
+            <ProtectedRoute>
+              {role === 'admin' ? <CoachProfilePage coachId={params.id} /> : <Redirect replace to={role === 'coach' ? '/coach/today' : '/'} />}
+            </ProtectedRoute>
+          )}
+        </Route>
         <Route path="/admin/clients">
           <ProtectedRoute>
             <AdminClientsPage />
@@ -153,6 +161,13 @@ function Router() {
         <Route path="/coach/completed">
           <ProtectedRoute>
             <CoachCompletedPage />
+          </ProtectedRoute>
+        </Route>
+        <Route path="/coach/profile">
+          <ProtectedRoute>
+            {role === 'coach' && user ? <CoachProfilePage coachId={user.id} mine />
+              // An admin has no profile. Who is viewing as a coach means that coach's.
+              : <Redirect replace to={role !== 'admin' ? '/' : viewedCoachId ? `/admin/coaches/${viewedCoachId}/profile` : '/admin/coaches'} />}
           </ProtectedRoute>
         </Route>
         <Route path="/coach/templates">

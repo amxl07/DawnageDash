@@ -13,14 +13,15 @@ export const SELECT = "h-11 w-full rounded-md border border-input bg-sunken px-3
 
 export interface FieldProps { id: string; "aria-invalid": boolean; "aria-describedby": string | undefined }
 
-/** A labelled field with its problem below it. */
-export function Field({ label, error, className, children }: { label: string; error?: string; className?: string; children: (props: FieldProps) => ReactNode }) {
+/** A labelled field with its problem below it, or a note while there is none. `hideLabel`: when what is above it says the same. */
+export function Field({ label, error, note, hideLabel, className, children }: { label: string; error?: string; note?: string | null; hideLabel?: boolean; className?: string; children: (props: FieldProps) => ReactNode }) {
   const id = useId();
   return (
     <div className={cn("min-w-0 space-y-1.5", className)}>
-      <Label htmlFor={id}>{label}</Label>
-      {children({ id, "aria-invalid": !!error, "aria-describedby": error ? `${id}-error` : undefined })}
-      {error ? <p id={`${id}-error`} className="text-xs font-medium text-danger">{error}</p> : null}
+      <Label htmlFor={id} className={cn(hideLabel && "sr-only")}>{label}</Label>
+      {children({ id, "aria-invalid": !!error, "aria-describedby": error ? `${id}-error` : note ? `${id}-note` : undefined })}
+      {error ? <p id={`${id}-error`} className="text-xs font-medium text-danger">{error}</p>
+        : note ? <p id={`${id}-note`} className="text-xs text-muted-foreground">{note}</p> : null}
     </div>
   );
 }
