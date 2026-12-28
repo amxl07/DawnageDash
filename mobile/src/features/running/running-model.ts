@@ -22,6 +22,12 @@ export function weekItems(plan: RunningPlan, week: number, logs: ShownLog[], rep
   ];
 }
 
+/** The week a plan has reached: today's, or the one it ended in. */
+export const weekReached = (plan: RunningPlan, today: string): number => weekNow(plan, plan.status === 'ended' ? plan.ended_on ?? today : today);
+
+/** A run can be logged from the Monday of its week on, also later. In a plan that ended, only the runs of the weeks that had begun. */
+export const mayLog = (plan: RunningPlan, week: number, today: string): boolean => week <= weekReached(plan, today);
+
 /** The run planned for today; null once it is logged, also when it only waits to be sent. */
 export function todaysRun(plan: RunningPlan | null, logs: ShownLog[], today: string): RunItem | null {
   if (!plan) return null;

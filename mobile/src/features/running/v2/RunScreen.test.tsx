@@ -96,8 +96,16 @@ describe('a run that isn’t logged', () => {
     expect(screen.queryByTestId('sheet')).toBeNull();
   });
 
-  it('can’t be logged in an ended plan', async () => {
-    await open(runId(3, 2), { plan: plan({ status: 'ended', ended_on: '2026-12-16' }) }, { log: '1' });
+  it('of a plan that ended meanwhile can be logged when its week had begun', async () => {
+    await open(runId(3, 2), { plan: plan({ id: 'newer' }), earlier: [plan({ status: 'ended', ended_on: '2026-12-17' })] });
+    await press('Log this run');
+    await fill();
+    await press('Save run');
+    expect(mockSaveRun.mock.calls[0][1]).toMatchObject({ plan_id: PLAN, run_id: runId(3, 2), date: '2026-12-17' });
+  });
+
+  it('can’t be logged when the plan ended before its week', async () => {
+    await open(runId(4, 1), { plan: plan({ status: 'ended', ended_on: '2026-12-16' }) }, { log: '1' });
     expect(screen.queryByRole('button', { name: 'Log this run' })).toBeNull();
     expect(screen.queryByTestId('sheet')).toBeNull();
     expect(screen.getByText('Your coach ended this plan.')).toBeOnTheScreen();
@@ -360,6 +368,12 @@ describe('Log run', () => {
     it('says that a run without a signal waits on the phone', async () => {
       await save({ delivery: 'queued' });
       expect(screen.getByText('Saved on this phone. It will be sent when you’re online.')).toBeOnTheScreen();
+    });
+    it('doesn’t say that a refused run is logged', async () => {
+      await save({ delivery: 'blocked', pain: 'mild' });
+      expect(screen.getByRole('header', { name: 'Kept on this phone.' })).toBeOnTheScreen();
+      expect(screen.getByText('This run couldn’t be sent.')).toBeOnTheScreen();
+      for (const untrue of ['Run logged', 'Run recorded.', 'Your coach will see that it hurt.']) expect(screen.queryByText(untrue)).toBeNull();
     });
   });
 });

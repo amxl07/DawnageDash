@@ -43,7 +43,7 @@ export function RunCard({ item, number, log: logging, onOpen, onLog, onRetry }: 
         </View>
       ) : null}
       <View style={{ flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: 8, marginTop: 6 }}>
-        {logging ? <RunButton label={state === 'missed' ? 'Log it anyway' : 'Log run'} about={title} large={logging === 'large'} testID={logging === 'large' ? 'log-run-large' : undefined} onPress={onLog} /> : null}
+        {logging ? <RunButton label={state === 'missed' || state === 'stopped' ? 'Log it anyway' : 'Log run'} about={title} large={logging === 'large'} testID={logging === 'large' ? 'log-run-large' : undefined} onPress={onLog} /> : null}
         {item.reply ? <RunChip label="Coach replied" tone="brand" /> : null}
         {log && log.pain !== 'none' ? <RunChip label="Pain reported" tone="danger" /> : null}
         <View style={{ marginLeft: 'auto' }}><RunButton label={log ? 'View run' : 'See details'} about={title} onPress={onOpen} /></View>

@@ -13,7 +13,7 @@ import * as Haptics from '@/lib/haptics';
 import { designRadius } from '@/theme/tokens';
 import { painText, paceText, targetText, timeText, weekNow, weekRange, type PlannedRun, type RunningPlan } from '../../../../../shared/running-plan';
 import { saveRun } from '../runOutbox';
-import { effortFeel, findRun, lastOfType, loggedText, runTitle } from '../running-model';
+import { effortFeel, findRun, lastOfType, loggedText, mayLog, runTitle } from '../running-model';
 import { useRefreshWhileSeen } from '../useRefreshWhileSeen';
 import { inputOf, useRunning, type Running, type ShownLog } from '../useRunning';
 import { LogRunSheet } from './LogRunSheet';
@@ -39,8 +39,6 @@ export function RunScreen() {
   return <Run key={id} plan={plan} id={id} logs={running.logs} replies={running.replies} asksToLog={one(params.log) === '1'} onBack={back}
     missing={page(<StateCard kind="local" icon="run" title="This run isn’t in your plan" message="Your coach may have changed the plan." actionLabel="See your plan" onAction={toPlan} />)} />;
 }
-
-const mayLog = (plan: RunningPlan, week: number, today: string) => plan.status === 'active' && week <= weekNow(plan, today);
 
 function Run({ plan, id, logs, replies, asksToLog, onBack, missing }: Pick<Running, 'plan' | 'logs' | 'replies'> & { id: string; asksToLog: boolean; onBack: () => void; missing: ReactNode }) {
   const { user } = useAuth();
@@ -96,13 +94,14 @@ function Run({ plan, id, logs, replies, asksToLog, onBack, missing }: Pick<Runni
 
 function SavedHeading({ log }: { log: ShownLog }) {
   const { colors } = useDesignTheme();
+  const refused = log.delivery === 'blocked';
   const easy = log.pain === 'none' && log.planned.effort !== null && log.effort <= log.planned.effort;
   return (
     <View accessibilityLiveRegion="polite" style={{ marginBottom: 18 }}>
-      <View style={{ width: 54, height: 54, borderRadius: designRadius.pill, backgroundColor: colors.soft, alignItems: 'center', justifyContent: 'center', marginBottom: 12 }}><Icon name="check" size={28} color={colors.brandInk} /></View>
-      <Text variant="kicker" tone="brandInk">Run logged</Text>
-      <Text variant="headline" accessibilityRole="header" style={{ marginTop: 4 }}>{easy ? 'Nice and easy.' : 'Run recorded.'}</Text>
-      {log.pain === 'none' ? null : <Text style={{ ...LINE, marginTop: 6 }}>Your coach will see that it hurt.</Text>}
+      <View style={{ width: 54, height: 54, borderRadius: designRadius.pill, backgroundColor: colors.soft, alignItems: 'center', justifyContent: 'center', marginBottom: 12 }}><Icon name={refused ? 'clock' : 'check'} size={28} color={colors.brandInk} /></View>
+      <Text variant="kicker" tone="brandInk">{refused ? 'Not sent yet' : 'Run logged'}</Text>
+      <Text variant="headline" accessibilityRole="header" style={{ marginTop: 4 }}>{refused ? 'Kept on this phone.' : easy ? 'Nice and easy.' : 'Run recorded.'}</Text>
+      {refused || log.pain === 'none' ? null : <Text style={{ ...LINE, marginTop: 6 }}>Your coach will see that it hurt.</Text>}
     </View>
   );
 }

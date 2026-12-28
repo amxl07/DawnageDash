@@ -66,8 +66,13 @@ for (const width of [390, 320]) {
       const box = await button.boundingBox();
       expect(Math.min(box!.width, box!.height)).toBeGreaterThanOrEqual(44);
     }
+    // A screen reader hears what is chosen.
+    await expect(page.getByRole('button', { name: 'Yes', exact: true, pressed: true })).toBeVisible();
     await page.getByRole('button', { name: 'No', exact: true }).click();
     await fillIn(page);
+    await expect(page.getByRole('radio', { checked: true })).toHaveAccessibleName('4, easy, your target');
+    await expect(page.getByRole('radio', { checked: false })).toHaveCount(9);
+    await expect(page.getByRole('button', { name: /^Day of the run/, expanded: false })).toBeVisible();
     await expect(page.getByLabel('Average pace: 6:21 /km')).toBeVisible();
     await page.getByTestId('run-save').click();
 
@@ -83,6 +88,8 @@ for (const width of [390, 320]) {
     await page.getByTestId('tab-training').click();
     await page.getByRole('button', { name: 'Running', exact: true }).click();
     await expect(page.getByRole('heading', { name: 'Week 3 of 8' })).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Running', exact: true, pressed: true })).toBeVisible();
+    await expect(page.getByRole('button', { name: /^Week \d/, pressed: true })).toHaveAccessibleName(/^Week 3, this week/);
     await expect(page.getByLabel('Runs in this week: Tuesday, done. Thursday, done.')).toBeVisible();
     await expect(page.getByRole('button', { name: 'View run, Run 2 · Thursday' })).toBeVisible();
     await expect(page.getByRole('heading', { name: 'Same effort, faster' })).toBeVisible();

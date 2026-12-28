@@ -1,5 +1,4 @@
-import { act, fireEvent, render, screen } from '@testing-library/react-native';
-import { AppState, type AppStateStatus } from 'react-native';
+import { act, fireEvent, render, screen, within } from '@testing-library/react-native';
 
 import type { RunningPlan } from '../../../../../shared/running-plan';
 import { log, logId, PLAN, plan, plannedRun, runId } from '../runningFixture';
@@ -9,7 +8,7 @@ import { RunningView } from './RunningView';
 const mockPush = jest.fn();
 const mockSaveRun = jest.fn(async (_userId: string, _run: unknown) => ({ status: 'synced', value: 'id' }));
 let mockToday = '2026-12-17';
-jest.mock('expo-router', () => ({ useRouter: () => ({ push: mockPush }), useFocusEffect: (effect: () => void) => jest.requireActual('react').useEffect(effect, [effect]) }));
+jest.mock('expo-router', () => ({ useRouter: () => ({ push: mockPush }) }));
 jest.mock('@/contexts/AuthContext', () => ({ useAuth: () => ({ user: { id: '11111111-1111-4111-8111-111111111111' } }) }));
 jest.mock('@/features/home/useHomeDate', () => ({ useHomeDate: () => mockToday }));
 jest.mock('@/theme', () => ({ ...jest.requireActual('@/theme'), useTheme: () => ({ isDark: false }), useMotion: () => ({ reduced: true, enabled: false }) }));
@@ -26,11 +25,9 @@ const open = (change: Partial<Running> = {}, props: Partial<Parameters<typeof Ru
 const press = (name: string | RegExp) => fireEvent.press(screen.getByRole('button', { name }));
 const buttons = () => screen.getAllByRole('button').map((button) => button.props.accessibilityLabel as string);
 
-let appChanged: (state: AppStateStatus) => void;
 beforeEach(() => {
   jest.clearAllMocks();
   mockToday = '2026-12-17';
-  jest.spyOn(AppState, 'addEventListener').mockImplementation((_event, listener) => { appChanged = listener as typeof appChanged; return { remove: () => undefined } as ReturnType<typeof AppState.addEventListener>; });
 });
 
 it('opens on this week, with its numbers, its runs and the strength line', async () => {
@@ -141,6 +138,22 @@ describe('a run on the phone', () => {
   });
 });
 
+it('a run that was refused is named at the top, whichever week is open', async () => {
+  await open({ logs: [shown(1, 1), shown(1, 2, { delivery: 'blocked' }), shown(3, 1)] });
+  expect(screen.getByText('A run couldn’t be sent. It is kept on this phone.')).toBeOnTheScreen();
+  await press('View run, Thursday 3 December');
+  expect(mockPush).toHaveBeenLastCalledWith({ pathname: '/(app)/run', params: { plan: PLAN, run: runId(1, 2) } });
+  await screen.unmount();
+  await open({ logs: [shown(3, 1, { delivery: 'queued' })] });
+  expect(screen.queryByText(/kept on this phone/)).toBeNull();
+});
+
+it('a week has the check mark only when all its runs are done', async () => {
+  await open({ logs: [shown(1, 1), shown(1, 2), shown(2, 1)] });
+  const marks = (name: string) => within(screen.getByRole('button', { name })).queryAllByTestId('week-done').length;
+  expect(['Week 1, 2 of 2 runs done', 'Week 2, 1 of 2 runs done', 'Week 3, this week, 0 of 2 runs done'].map(marks)).toEqual([1, 0, 0]);
+});
+
 describe('before, after and without it', () => {
   it('before the first week it says when it starts, with the first week open', async () => {
     mockToday = '2026-11-26';
@@ -158,10 +171,14 @@ describe('before, after and without it', () => {
     expect(buttons()).toContain('Log it anyway, Run 1 · Tuesday');
   });
 
-  it('a plan the coach ended is there to read, and opens on the week it ended in', async () => {
+  it('a plan the coach ended opens on the week it ended in, and a run of its time can still be logged', async () => {
     await open({ plan: plan({ status: 'ended', ended_on: '2026-12-16' }) });
     for (const text of ['Your coach ended this plan', '4 of 16 runs · 16.4 km', 'Week 3 · 14–20 Dec', 'Not done']) expect(screen.getByText(text)).toBeOnTheScreen();
     expect(screen.queryByText(/^Strength/)).toBeNull();
+    expect(buttons().filter((name) => /^Log/.test(name))).toEqual(['Log it anyway, Run 2 · Thursday']);
+    await press('Log it anyway, Run 2 · Thursday');
+    expect(mockPush).toHaveBeenLastCalledWith({ pathname: '/(app)/run', params: { plan: PLAN, run: runId(3, 2), log: '1' } });
+    await press('Week 4, 0 of 2 runs done');
     expect(buttons().filter((name) => /^Log/.test(name))).toEqual([]);
   });
 
@@ -174,7 +191,6 @@ describe('before, after and without it', () => {
     await open({ state: 'error', logs: [] });
     expect(screen.getByText('Your running plan didn’t load')).toBeOnTheScreen();
     expect(screen.queryByText('Missed')).toBeNull();
-    refresh.mockClear();
     await press('Try again');
     expect(refresh).toHaveBeenCalledTimes(1);
   });
@@ -205,12 +221,12 @@ describe('earlier plans', () => {
   const earlier: RunningPlan = plan({ id: 'earlier', first_monday: '2026-08-03', status: 'ended', ended_on: '2026-11-28', weeks: [{ note: null, runs: [plannedRun(1, 1), plannedRun(1, 2)] }] });
   const old = shown(1, 1, { id: 'old', plan_id: 'earlier', date: '2026-08-04' });
 
-  it('open in the same view to read only, and lead back', async () => {
+  it('open in the same view, and lead back', async () => {
     await open({ earlier: [earlier], logs: [shown(3, 1), old] });
     expect(screen.getByText('Earlier plans')).toBeOnTheScreen();
     await press('3–9 Aug 2026, 1 of 2 runs · 4.1 km');
     for (const text of ['Plan complete', 'Week 1 · 3–9 Aug', 'Missed']) expect(screen.getByText(text)).toBeOnTheScreen();
-    expect(buttons().filter((name) => /^Log/.test(name))).toEqual([]);
+    expect(buttons().filter((name) => /^Log/.test(name))).toEqual(['Log it anyway, Run 2 · Thursday']);
     await press('View run, Run 1 · Tuesday');
     expect(mockPush).toHaveBeenLastCalledWith({ pathname: '/(app)/run', params: { plan: 'earlier', run: runId(1, 1) } });
     await press('Back to your plan');
@@ -221,15 +237,6 @@ describe('earlier plans', () => {
     await open();
     expect(screen.queryByText('Earlier plans')).toBeNull();
   });
-});
-
-it('reads again when the client comes to it, and when the app comes back to the front with it open', async () => {
-  await open();
-  expect(refresh).toHaveBeenCalledTimes(1);
-  appChanged('background');
-  expect(refresh).toHaveBeenCalledTimes(1);
-  appChanged('active');
-  expect(refresh).toHaveBeenCalledTimes(2);
 });
 
 it('follows the calendar into the next week, unless the client opened another one', async () => {

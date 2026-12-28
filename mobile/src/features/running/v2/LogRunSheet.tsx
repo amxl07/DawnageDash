@@ -2,7 +2,7 @@ import { BottomSheetTextInput } from '@gorhom/bottom-sheet';
 import { useRef, useState, type ComponentRef, type ReactNode } from 'react';
 import { AccessibilityInfo, Alert, Pressable, View } from 'react-native';
 
-import { DesignSheet, Icon, PillButton, Segmented, Text, useDesignTheme } from '@/design';
+import { DesignSheet, Icon, PillButton, Segmented, Text, useDesignTheme, pressedOnWeb } from '@/design';
 import { fieldFont } from '@/design/fieldFont';
 import { useAuth } from '@/contexts/AuthContext';
 import { format } from '@/lib/date-fns';
@@ -84,7 +84,7 @@ export function LogRunSheet({ visible, plan, item, number, today, onClose, onSav
     setFailed(false);
     let waiting: ReturnType<typeof setTimeout> | undefined;
     try {
-      await Promise.race([saveRun(user.id, input), new Promise((resolve) => { waiting = setTimeout(resolve, LONGEST_WAIT); })]);
+      await Promise.race([saveRun(user.id, input, log?.updated_at), new Promise((resolve) => { waiting = setTimeout(resolve, LONGEST_WAIT); })]);
       onSaved();
     } catch {
       setFailed(true);
@@ -128,7 +128,7 @@ export function LogRunSheet({ visible, plan, item, number, today, onClose, onSav
         onPress={() => setChoosesDay(!choosesDay)}
         accessibilityRole="button"
         accessibilityLabel={`Day of the run: ${dayName(form.date, today)}`}
-        accessibilityState={{ expanded: choosesDay }}
+        aria-expanded={choosesDay}
         style={({ pressed }) => ({ alignSelf: 'flex-start', minHeight: 44, borderRadius: designRadius.pill, backgroundColor: colors.raised, boxShadow: shadow.raised, flexDirection: 'row', alignItems: 'center', gap: 8, paddingHorizontal: 14, opacity: pressed ? 0.7 : 1 })}
       >
         <Icon name="calendar" size={16} color={colors.muted} />
@@ -140,7 +140,7 @@ export function LogRunSheet({ visible, plan, item, number, today, onClose, onSav
           {days.map((date) => {
             const selected = date === form.date;
             return (
-              <Pressable key={date} onPress={() => { change({ date }); setChoosesDay(false); }} accessibilityRole="button" accessibilityLabel={dayName(date, today)} accessibilityState={{ selected }}
+              <Pressable key={date} onPress={() => { change({ date }); setChoosesDay(false); }} accessibilityRole="button" accessibilityLabel={dayName(date, today)} accessibilityState={{ selected }} {...pressedOnWeb(selected)}
                 style={({ pressed }) => ({ minHeight: 44, borderRadius: designRadius.pill, borderWidth: 1, borderColor: selected ? colors.brandInk : 'transparent', backgroundColor: selected ? colors.soft : colors.sunken, justifyContent: 'center', paddingHorizontal: 14, opacity: pressed ? 0.7 : 1 })}>
                 <Text variant={selected ? 'bodyStrong' : 'body'} tone={selected ? 'brandInk' : 'ink'}>{dayName(date, today)}</Text>
               </Pressable>

@@ -1,4 +1,5 @@
 import { fireEvent, render, screen } from '@testing-library/react-native';
+import { AppState, type AppStateStatus } from 'react-native';
 
 import { plan } from '@/features/running/runningFixture';
 import type { Running } from '@/features/running/useRunning';
@@ -9,7 +10,7 @@ const mockViewProps: Record<string, unknown>[] = [];
 jest.mock('@react-native-async-storage/async-storage', () => ({ __esModule: true, default: { getItem: async () => null, setItem: async () => undefined } }));
 jest.mock('@/theme', () => ({ ...jest.requireActual('@/theme'), useTheme: () => ({ isDark: false }), useMotion: () => ({ reduced: true, enabled: false }) }));
 jest.mock('react-native-safe-area-context', () => ({ useSafeAreaInsets: () => ({ top: 0, bottom: 0, left: 0, right: 0 }) }));
-jest.mock('expo-router', () => ({ useRouter: () => ({ push: jest.fn() }) }));
+jest.mock('expo-router', () => ({ useRouter: () => ({ push: jest.fn() }), useFocusEffect: (effect: () => void) => jest.requireActual('react').useEffect(effect, [effect]) }));
 jest.mock('expo-router/react-navigation', () => ({ useScrollToTop: () => undefined }));
 jest.mock('@/hooks/useCoach', () => ({ useCoach: () => ({ data: { kind: 'assigned', coach: { full_name: 'Riya Shah' } } }) }));
 jest.mock('@/features/running/useRunning', () => ({ useRunning: () => mockRunning }));
@@ -26,7 +27,12 @@ const options = () => screen.getAllByRole('button').map((button) => button.props
 const onViewChange = jest.fn();
 const open = (running: Running, view: 'plan' | 'running' | 'history' = 'plan') => { mockRunning = running; return render(<TrainingScreenV2 initialView={view} onViewChange={onViewChange} />); };
 
-beforeEach(() => { mockViewProps.length = 0; onViewChange.mockClear(); });
+let appChanged: (state: AppStateStatus) => void;
+beforeEach(() => {
+  mockViewProps.length = 0;
+  onViewChange.mockClear();
+  jest.spyOn(AppState, 'addEventListener').mockImplementation((_event, listener) => { appChanged = listener as typeof appChanged; return { remove: () => undefined } as ReturnType<typeof AppState.addEventListener>; });
+});
 
 it('without a plan Training is as before', async () => {
   await open(NONE);
@@ -67,4 +73,14 @@ it.each(['loading', 'error'] as const)('while it is %s, Running stays for a clie
   await screen.unmount();
   await open({ ...READY, state });
   expect(options()).toEqual(['Strength', 'Running', 'History']);
+});
+
+it('looks for a running plan again when the client comes back, also when there was none', async () => {
+  const refresh = jest.fn();
+  await open({ ...NONE, refresh });
+  expect(refresh).toHaveBeenCalledTimes(1);
+  appChanged('background');
+  expect(refresh).toHaveBeenCalledTimes(1);
+  appChanged('active');
+  expect(refresh).toHaveBeenCalledTimes(2);
 });

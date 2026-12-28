@@ -3,6 +3,7 @@ import { useRouter } from 'expo-router';
 
 import { DesignScreen } from '@/design';
 import { todaysRun } from '@/features/running/running-model';
+import { useRefreshWhileSeen } from '@/features/running/useRefreshWhileSeen';
 import { useRunning } from '@/features/running/useRunning';
 import { dayTitle } from '@/features/training/plan-labels';
 import { weekSessions } from '@/features/training/week-sessions';
@@ -24,8 +25,12 @@ export function HomeScreenV2() {
   const { today, data, profile, rows, assigned, needsAttention, pendingDays, trainingCurrent, nextSession, action, program, week, refresh } = model;
   const plan = useCoachPlanNotice();
   const running = useRunning();
+  useRefreshWhileSeen(running.refresh);
   // While the runs are read, or when that failed, today's may be logged already: no card then.
   const run = running.state === 'ready' && running.plan ? todaysRun(running.plan, running.logs, today)?.run : undefined;
+  const refused = running.logs.find((log) => log.delivery === 'blocked');
+  const openRecord = needsAttention ? () => router.push(pendingRecordRoute(needsAttention))
+    : refused ? () => router.push({ pathname: '/(app)/run', params: { plan: refused.plan_id, run: refused.run_id } }) : null;
   const openTraining = () => router.push({ pathname: '/(app)/(tabs)/plans', params: { view: 'plan' } });
   const openCheckIn = () => router.push('/(app)/(tabs)/check-in');
 
@@ -71,7 +76,7 @@ export function HomeScreenV2() {
         dayNumber={program.kind === 'active' ? program.day : null}
         goal={goal}
         action={action ? { label: action.title, onPress: () => { if (action.route === '/(app)/(tabs)/plans') openTraining(); else router.push(action.route); } } : null}
-        attention={needsAttention ? { title: 'A saved record needs attention', message: 'Your values are kept on this phone. Open it to review and retry.', onOpen: () => router.push(pendingRecordRoute(needsAttention)) } : null}
+        attention={openRecord ? { title: 'A saved record needs attention', message: 'Your values are kept on this phone. Open it to review and retry.', onOpen: openRecord } : null}
         problems={problems}
         coach={plan.notice && coachName ? { name: coachName, onDismiss: plan.dismiss, onOpen: () => { plan.dismiss(); openTraining(); } } : null}
         session={nextSession && trainingCurrent ? {

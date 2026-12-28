@@ -1,11 +1,11 @@
 import { useEffect, useRef } from 'react';
-import { Pressable, ScrollView } from 'react-native';
+import { Pressable, ScrollView, View } from 'react-native';
 
-import { Icon, Text, useDesignTheme } from '@/design';
+import { Icon, pressedOnWeb, Text, useDesignTheme } from '@/design';
 import { useMotion } from '@/theme';
 import { designRadius } from '@/theme/tokens';
 
-export type WeekChip = { week: number; past: boolean; current: boolean; done: number; planned: number };
+export type WeekChip = { week: number; current: boolean; done: number; planned: number };
 
 const labelOf = ({ week, current, done, planned }: WeekChip) =>
   `Week ${week}${current ? ', this week' : ''}, ${planned ? `${done} of ${planned} ${planned === 1 ? 'run' : 'runs'} done` : 'no runs'}`;
@@ -37,9 +37,10 @@ export function WeekChips({ weeks, open, onOpen }: { weeks: WeekChip[]; open: nu
             accessibilityRole="button"
             accessibilityLabel={labelOf(chip)}
             accessibilityState={{ selected }}
+            {...pressedOnWeb(selected)}
             style={({ pressed }) => ({ minWidth: 48, minHeight: 44, borderRadius: designRadius.pill, borderWidth: 1, borderColor: selected ? colors.brandInk : 'transparent', backgroundColor: selected ? colors.soft : colors.sunken, boxShadow: selected ? undefined : shadow.inset, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 4, paddingHorizontal: 9, opacity: pressed ? 0.7 : 1 })}
           >
-            {chip.past ? <Icon name="check" size={13} color={color} /> : null}
+            {chip.planned && chip.done === chip.planned ? <View testID="week-done"><Icon name="check" size={13} color={color} /></View> : null}
             <Text variant="button" style={{ color }}>{`W${chip.week}`}</Text>
           </Pressable>
         );

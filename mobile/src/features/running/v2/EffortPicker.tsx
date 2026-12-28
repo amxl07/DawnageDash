@@ -23,7 +23,7 @@ export function EffortPicker({ value, target, onChange }: { value: number | null
                   key={effort}
                   onPress={() => onChange(effort)}
                   accessibilityRole="radio"
-                  accessibilityState={{ checked }}
+                  aria-checked={checked}
                   accessibilityLabel={`${effort}, ${wordOf(effort)}${effort === target ? ', your target' : ''}`}
                   style={{ flex: 1, minHeight: 46, borderRadius: designRadius.pill, borderWidth: 2, borderColor: checked ? colors.brandInk : 'transparent', backgroundColor: checked ? colors.soft : colors.sunken, boxShadow: checked ? undefined : shadow.inset, alignItems: 'center', justifyContent: 'center' }}
                 >

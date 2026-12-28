@@ -1,6 +1,7 @@
 import { Pressable, View } from 'react-native';
 
 import { designRadius } from '@/theme/tokens';
+import { pressedOnWeb } from './pressedOnWeb';
 import { Text } from './Text';
 import { useDesignTheme } from './theme';
 
@@ -20,6 +21,7 @@ export function Segmented<T extends string>({ label, value, options, onChange }:
             accessibilityRole="button"
             accessibilityLabel={option.label}
             accessibilityState={{ selected }}
+            {...pressedOnWeb(selected)}
             hitSlop={5}
             style={{ flex: 1, minHeight: 38, borderRadius: designRadius.pill, alignItems: 'center', justifyContent: 'center', backgroundColor: selected ? colors.raised : 'transparent', boxShadow: selected ? shadow.raised : undefined }}
           >

@@ -2,18 +2,19 @@ import { useRouter } from 'expo-router';
 import { useState } from 'react';
 import { Pressable, View } from 'react-native';
 
-import { Icon, ListGroup, ListRow, SectionTitle, Skeleton, StateCard, Surface, Text, useDesignTheme } from '@/design';
+import { Icon, ListGroup, ListRow, SectionTitle, Skeleton, StateCard, Text, useDesignTheme } from '@/design';
 import { useAuth } from '@/contexts/AuthContext';
 import { useHomeDate } from '@/features/home/useHomeDate';
 import type { WeekSessions } from '@/features/training/week-sessions';
+import { format } from '@/lib/date-fns';
+import { parseLocalDate } from '@/lib/dates';
 import { designRadius } from '@/theme/tokens';
-import { weekFacts, weekNow, weekRange, weeksShown, type RunningPlan } from '../../../../../shared/running-plan';
+import { weekFacts, weekRange, weeksShown, type RunningPlan } from '../../../../../shared/running-plan';
 import { saveRun } from '../runOutbox';
-import { dayRange, easyPaces, planRange, planStands, planTotals, runToLog, weekItems, type RunItem } from '../running-model';
-import { useRefreshWhileSeen } from '../useRefreshWhileSeen';
-import { inputOf, type Running } from '../useRunning';
+import { dayRange, easyPaces, mayLog, planRange, planStands, planTotals, runToLog, weekItems, weekReached, type RunItem } from '../running-model';
+import { inputOf, type Running, type ShownLog } from '../useRunning';
 import { FasterCard } from './FasterCard';
-import { CardTitle, FromCoach, LINE, RunCardSurface } from './parts';
+import { CardTitle, FromCoach, LINE, RunButton, RunCardSurface } from './parts';
 import { RunCard } from './RunCard';
 import { WeekChips } from './WeekChips';
 import { WeekStrip } from './WeekStrip';
@@ -31,7 +32,6 @@ type Props = {
 export function RunningView({ running, sessions, coachName, onJump }: Props) {
   const today = useHomeDate();
   const [earlierId, setEarlierId] = useState<string | null>(null);
-  useRefreshWhileSeen(running.refresh);
   if (running.state === 'error') return <StateCard icon="run" title="Your running plan didn’t load" message="Your runs are safe. Try again to see them." actionLabel="Try again" onAction={running.refresh} />;
   if (running.state !== 'ready' || !running.plan) return <View><Skeleton height={96} radius="list" /><Skeleton height={118} radius="list" /><Skeleton height={118} radius="list" /></View>;
 
@@ -47,6 +47,7 @@ export function RunningView({ running, sessions, coachName, onJump }: Props) {
   }
   return (
     <>
+      <NotSent logs={running.logs} />
       <Plan key={running.plan.id} plan={running.plan} running={running} sessions={sessions} coachName={coachName} today={today} />
       {running.earlier.length ? (
         <>
@@ -57,6 +58,21 @@ export function RunningView({ running, sessions, coachName, onJump }: Props) {
         </>
       ) : null}
     </>
+  );
+}
+
+/** A run that was refused, whichever week it is in: the client thinks that their coach has it. One at a time, the oldest first. */
+function NotSent({ logs }: { logs: ShownLog[] }) {
+  const router = useRouter();
+  const [first] = logs.filter((log) => log.delivery === 'blocked').sort((a, b) => a.date.localeCompare(b.date));
+  if (!first) return null;
+  return (
+    <RunCardSurface>
+      <View style={{ flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between' }}>
+        <Text tone="danger" style={{ ...LINE, flexShrink: 1 }}>A run couldn’t be sent. It is kept on this phone.</Text>
+        <RunButton label="View run" about={format(parseLocalDate(first.date), 'EEEE d MMMM')} onPress={() => router.push({ pathname: '/(app)/run', params: { plan: first.plan_id, run: first.run_id } })} />
+      </View>
+    </RunCardSurface>
   );
 }
 
@@ -77,8 +93,7 @@ function Plan({ plan, running, sessions, coachName, today }: Pick<Props, 'runnin
   const planned = plan.weeks.length;
   const weeks = weeksShown(plan, logs);
   const stands = planStands(plan, logs, today);
-  // Where the plan is now, or where it stopped.
-  const reached = weekNow(plan, plan.status === 'ended' ? plan.ended_on ?? today : today);
+  const reached = weekReached(plan, today);
   const [chosen, setChosen] = useState<number | null>(null);
   const open = Math.min(chosen ?? Math.min(Math.max(reached, 1), planned), weeks.length);
 
@@ -88,9 +103,8 @@ function Plan({ plan, running, sessions, coachName, today }: Pick<Props, 'runnin
   const dates = dayRange(weekRange(plan.first_monday, open));
   const runs = `${items.length} ${items.length === 1 ? 'run' : 'runs'}`;
   const name = isNow ? 'This week' : stands.kind === 'running' ? `Week ${open}` : `Week ${open} · ${dates}`;
-  // A run can be logged from the Monday of its week on, and until the coach ends the plan.
-  const mayLog = plan.status === 'active' && open <= reached;
-  const first = mayLog ? runToLog(items, today) : null;
+  const loggable = mayLog(plan, open, today);
+  const first = loggable ? runToLog(items, today) : null;
   const note = weeks[open - 1]?.note?.trim();
 
   const goTo = (run: string, log = false) => router.push({ pathname: '/(app)/run', params: { plan: plan.id, run, ...(log ? { log: '1' } : {}) } });
@@ -104,7 +118,7 @@ function Plan({ plan, running, sessions, coachName, today }: Pick<Props, 'runnin
       <WeekChips
         weeks={weeks.map((_, index) => {
           const own = itemsOf(index + 1);
-          return { week: index + 1, past: stands.kind === 'over' ? index + 1 <= reached : index + 1 < reached, current: stands.kind === 'running' && index + 1 === reached, done: own.filter((item) => item.log).length, planned: own.length };
+          return { week: index + 1, current: stands.kind === 'running' && index + 1 === reached, done: own.filter((item) => item.log).length, planned: own.length };
         })}
         open={open}
         onOpen={setChosen}
@@ -116,7 +130,7 @@ function Plan({ plan, running, sessions, coachName, today }: Pick<Props, 'runnin
           key={item.run.id}
           item={item}
           number={index + 1}
-          log={!mayLog || item.log ? null : item.run.id === first ? 'large' : 'text'}
+          log={!loggable || item.log ? null : item.run.id === first ? 'large' : 'text'}
           onOpen={() => goTo(item.run.id)}
           onLog={() => goTo(item.run.id, true)}
           onRetry={() => { if (item.log && user) void saveRun(user.id, inputOf(item.log)); }}
