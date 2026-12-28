@@ -83,15 +83,13 @@ export function useRunning(): Running {
  * it no longer waits on the phone, and it must not look like a run that wasn't done if that reading fails.
  */
 export function afterRunDelivery(queryClient: QueryClient, event: RunDelivery): void {
-  const { userId, run } = event;
+  const { userId } = event;
   if (event.status !== 'synced') {
     void queryClient.invalidateQueries({ queryKey: key(userId, 'waiting') });
     return;
   }
-  const now = new Date().toISOString();
-  queryClient.setQueryData<RunLog[]>(key(userId, 'logs'), (logs) => logs && (logs.some((log) => isSameRun(log, run))
-    ? logs.map((log) => (isSameRun(log, run) ? { ...log, ...saidOf(run), id: event.id, updated_at: now } : log))
-    : [...logs, { ...run, id: event.id, created_at: now, updated_at: now }]));
+  const sent = readLog(event.log);
+  queryClient.setQueryData<RunLog[]>(key(userId, 'logs'), (logs) => logs && (logs.some((log) => isSameRun(log, sent)) ? logs.map((log) => (isSameRun(log, sent) ? sent : log)) : [...logs, sent]));
   void queryClient.invalidateQueries({ queryKey: ['running', userId] });
   void queryClient.invalidateQueries({ queryKey: ['userProfile', userId] });   // a first run can start the program
 }

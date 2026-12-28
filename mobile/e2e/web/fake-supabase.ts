@@ -42,7 +42,7 @@ function restResponse(request: Request, url: URL, running: RunningRows): unknown
   if (url.pathname.endsWith('/rpc/get_my_coach')) return [fixtures.coach];
   let rows = rowsFor(url.pathname.split('/').at(-1) ?? '', running);
   for (const [key, expression] of url.searchParams) {
-    if (!['id', 'user_id', 'client_id', 'date', 'day_number'].includes(key)) continue;
+    if (!['id', 'user_id', 'client_id', 'plan_id', 'run_id', 'date', 'day_number'].includes(key)) continue;
     const split = expression.indexOf('.');
     const [op, value] = [expression.slice(0, split), expression.slice(split + 1)];
     if (op === 'eq') rows = rows.filter((row) => String(row[key]) === value);
@@ -63,11 +63,11 @@ function saveRun(request: Request, url: URL, logs: Row[]): { status: number; bod
   if (request.method() === 'POST') {
     if (logs.some((log) => log.plan_id === sent.plan_id && log.run_id === sent.run_id)) return { status: 409, body: { code: '23505', message: 'duplicate key value', details: null, hint: null } };
     logs.push({ ...sent, created_at: now, updated_at: now });
-    return { status: 201, body: { id: sent.id } };
+    return { status: 201, body: logs.at(-1) };
   }
   const log = logs.find((each) => ['plan_id', 'run_id'].every((key) => url.searchParams.get(key) === `eq.${String(each[key])}`));
   if (log) Object.assign(log, sent, { updated_at: now });
-  return { status: 200, body: log ? { id: log.id } : null };
+  return { status: 200, body: log ?? null };
 }
 
 /**
