@@ -27,23 +27,24 @@ const breakTable = async (page: Page, table: string, method = 'GET') => {
   return () => { broken = false; };
 };
 
-test('the switch: only with the address, and “Strength” is the tab as it was', async ({ page }) => {
+test('the switch is on the Training tab, and “Strength” is the tab as it was', async ({ page }) => {
   const views = page.getByRole('tablist', { name: 'Training' });
   await page.goto(training);
   await expect(page.getByRole('heading', { level: 2 })).toHaveText(['Training plan', 'Notes', 'Workouts logged']);
-  await expect(views).toHaveCount(0);
+  await expect(views.getByRole('tab')).toHaveText(['Strength', 'Running']);
+  await expect(views.getByRole('tab', { name: 'Strength' })).toHaveAttribute('aria-selected', 'true');
   await expect(page.getByText('Running plan')).toHaveCount(0);
 
-  await page.goto(running);
+  await views.getByRole('tab', { name: 'Running' }).click();
+  await expect(page).toHaveURL(new RegExp(`${training}\\?view=running$`));
   await expect(plan(page)).toBeVisible();
-  await expect(views.getByRole('tab')).toHaveText(['Strength', 'Running']);
   await expect(views.getByRole('tab', { name: 'Running' })).toHaveAttribute('aria-selected', 'true');
   await expect(page.getByRole('region', { name: 'Training plan' })).toHaveCount(0);
 
   await views.getByRole('tab', { name: 'Strength' }).click();
   await expect(page).toHaveURL(new RegExp(`${training}$`));
   await expect(page.getByRole('heading', { level: 2 })).toHaveText(['Training plan', 'Notes', 'Workouts logged']);
-  await expect(views).toHaveCount(0);
+  await expect(views.getByRole('tab', { name: 'Strength' })).toHaveAttribute('aria-selected', 'true');
 });
 
 test('a week in progress: its facts, one run done and one to do', async ({ page }) => {

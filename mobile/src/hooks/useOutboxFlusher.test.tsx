@@ -6,10 +6,18 @@ import { useOutboxFlusher } from './useOutboxFlusher';
 
 const mockCheckIns = jest.fn(async (_userId: string) => 0);
 const mockWorkouts = jest.fn(async (_userId: string) => 0);
+const mockRuns = jest.fn(async (_userId: string) => 0);
+let mockRunListener: ((event: unknown) => void) | null = null;
+const mockAfterRun = jest.fn();
 let mockNetListener: ((state: { isConnected: boolean }) => void) | null = null;
 jest.mock('@/contexts/AuthContext', () => ({ useAuth: () => ({ user: { id: 'user-1' } }) }));
 jest.mock('@/features/checkin/checkInOutbox', () => ({ flushCheckInOutbox: (id: string) => mockCheckIns(id) }));
 jest.mock('@/lib/outbox', () => ({ flushOutbox: (id: string) => mockWorkouts(id) }));
+jest.mock('@/features/running/runOutbox', () => ({
+  flushRunOutbox: (id: string) => mockRuns(id),
+  subscribeRunDelivery: (listener: typeof mockRunListener) => { mockRunListener = listener; return () => { mockRunListener = null; }; },
+}));
+jest.mock('@/features/running/useRunning', () => ({ afterRunDelivery: (...args: unknown[]) => mockAfterRun(...args) }));
 let mockAuthListener: ((event: string) => void) | undefined;
 jest.mock('@/lib/supabase', () => ({ supabase: { auth: { onAuthStateChange: (listener: (event: string) => void) => { mockAuthListener = listener; return { data: { subscription: { unsubscribe: () => undefined } } }; } } } }));
 jest.mock('@react-native-community/netinfo', () => ({
@@ -24,9 +32,9 @@ function mount(enabled: boolean) {
   return renderer;
 }
 
-beforeEach(() => { mockCheckIns.mockClear(); mockWorkouts.mockClear(); });
+beforeEach(() => { mockCheckIns.mockClear(); mockWorkouts.mockClear(); mockRuns.mockClear(); mockAfterRun.mockClear(); });
 
-it('flushes both queues on entry, on reconnect and on return to foreground', () => {
+it('flushes every queue on entry, on reconnect and on return to foreground', () => {
   let appListener: ((state: string) => void) | undefined;
   const spy = jest.spyOn(AppState, 'addEventListener').mockImplementation((_type, listener) => {
     appListener = listener as (state: string) => void;
@@ -42,6 +50,7 @@ it('flushes both queues on entry, on reconnect and on return to foreground', () 
   act(() => { appListener?.('active'); });
   expect(mockCheckIns).toHaveBeenCalledTimes(3);
   expect(mockWorkouts).toHaveBeenCalledTimes(3);
+  expect(mockRuns.mock.calls).toEqual([['user-1'], ['user-1'], ['user-1']]);
 
   act(() => renderer.unmount());
   expect(mockNetListener).toBeNull();
@@ -52,7 +61,23 @@ it('does nothing until the user is in the app', () => {
   const renderer = mount(false);
   expect(mockCheckIns).not.toHaveBeenCalled();
   expect(mockWorkouts).not.toHaveBeenCalled();
+  expect(mockRuns).not.toHaveBeenCalled();
   act(() => renderer.unmount());
+});
+
+it('passes on what becomes of a run, whichever screen saved it, and only this account’s', () => {
+  const app = jest.spyOn(AppState, 'addEventListener').mockImplementation(() => ({ remove: () => undefined }) as ReturnType<typeof AppState.addEventListener>);
+  const client = new QueryClient();
+  function Harness() { useOutboxFlusher(true); return null; }
+  let renderer!: ReturnType<typeof create>;
+  act(() => { renderer = create(<QueryClientProvider client={client}><Harness /></QueryClientProvider>); });
+  const event = { status: 'queued', userId: 'user-1', run: {} };
+  mockRunListener?.(event);
+  mockRunListener?.({ ...event, userId: 'user-2' });
+  expect(mockAfterRun.mock.calls).toEqual([[client, event]]);
+  act(() => renderer.unmount());
+  expect(mockRunListener).toBeNull();
+  app.mockRestore();
 });
 
 it('when the sign-in renews after an offline start, sends what waited and reloads failed reads', async () => {
@@ -68,6 +93,7 @@ it('when the sign-in renews after an offline start, sends what waited and reload
   act(() => { mockAuthListener?.('TOKEN_REFRESHED'); });
   expect(mockCheckIns).toHaveBeenCalledWith('user-1');
   expect(mockWorkouts).toHaveBeenCalledWith('user-1');
+  expect(mockRuns).toHaveBeenCalledWith('user-1');
   expect(refetch).toHaveBeenCalledWith(expect.objectContaining({ type: 'active' }));
   act(() => renderer.unmount());
   app.mockRestore();

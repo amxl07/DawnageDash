@@ -28,14 +28,14 @@ export function DesignSheet({ visible, onClose, kicker, title, children, dismiss
   visible: boolean; onClose: () => void; kicker?: string; title: string; children: ReactNode;
   /** For a virtualised list child (a `BottomSheetFlatList`): a fixed 85% height and no outer scroll view. */
   list?: boolean;
-  /** False while work is unsaved or in flight: a drag or tap outside re-presents the sheet and calls onClose to ask. */
+  /** False while work is unsaved or in flight: a drag, a tap outside or Android back leaves the sheet there and calls onClose to ask. */
   dismissible?: boolean;
 }) {
   const { colors, shadow } = useDesignTheme();
   const { reduced } = useMotion();
   const insets = useSafeAreaInsets();
   const { height } = useWindowDimensions();
-  const { ref, titleRef, handleSheetChange, handleDismiss } = useSheetModal({ visible, onClose, dismissible });
+  const { ref, titleRef, handleSheetChange, handleDismiss } = useSheetModal({ visible, onClose, dismissible, backAsks: true });
   const animationConfigs = useBottomSheetTimingConfigs({ duration: reduced ? 0 : designMotion.duration.sheet, easing: Easing.bezier(0.25, 0.1, 0.25, 1) });
 
   const renderBackdrop = useCallback((props: BottomSheetBackdropProps) => (

@@ -4,6 +4,7 @@ import { Alert } from 'react-native';
 import { useAuth } from '@/contexts/AuthContext';
 import { localDateString } from '@/lib/dates';
 import { supabaseUrl } from '@/lib/env';
+import { readAllRows } from '@/lib/read-all-rows';
 import { supabase } from '@/lib/supabase';
 import { canonicalPhotoReference, PHOTO_BUCKET, PHOTO_COLUMNS } from '../../../../shared/progress-photos';
 import { EXPORT_PREFIX, shareExportFile } from './shareExport';
@@ -17,7 +18,7 @@ export { clearExportFiles } from './shareExport';
  */
 
 export const EXPORT_TABLES = ['daily_check_ins', 'weekly_check_ins', 'body_measurements', 'workout_logs',
-  'weekly_progress_photos', 'onboarding_questionnaire', 'workout_plans', 'meal_plans', 'notifications'] as const;
+  'weekly_progress_photos', 'onboarding_questionnaire', 'workout_plans', 'meal_plans', 'notifications', 'running_plans', 'run_logs', 'run_replies'] as const;
 type ExportTable = (typeof EXPORT_TABLES)[number];
 type Row = Record<string, unknown>;
 type Angle = 'front' | 'back' | 'side_left' | 'side_right';
@@ -32,20 +33,12 @@ export type MyDataExport = {
   photos: { date: string; angle: Angle; url: string | null }[];
 };
 
-const PAGE = 1000;
 const PHOTO_LINK_SECONDS = 24 * 60 * 60;
 const SIGN_BATCH = 100;
 
-/** Every row of one table, a page at a time so the API's row limit never cuts the export short. */
-async function readAll(table: ExportTable, userId: string): Promise<Row[]> {
-  const rows: Row[] = [];
-  for (let from = 0; ; from += PAGE) {
-    const { data, error } = await supabase.from(table).select('*').eq('user_id', userId).order('id').range(from, from + PAGE - 1);
-    if (error) throw error;
-    rows.push(...((data ?? []) as Row[]));
-    if ((data?.length ?? 0) < PAGE) return rows;
-  }
-}
+/** A reply to a run has the run's id for its own, and names the client as such. */
+const readAll = (table: ExportTable, userId: string) =>
+  readAllRows<Row>(table, userId, table === 'run_replies' ? { owner: 'client_id', order: 'run_log_id' } : undefined);
 
 const parsedContent = (content: unknown) => {
   if (typeof content !== 'string') return content;

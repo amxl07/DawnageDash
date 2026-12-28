@@ -22,6 +22,8 @@ type OutboxConfig<TInput, TItem extends DurableOutboxItem> = {
   sameTarget: (item: TItem, input: TInput) => boolean;
   toItem: (input: TInput) => TItem;
   refreshAuth?: () => Promise<void>;
+  /** Sends a record again by itself when it was refused only because the sign-in had run out. */
+  retriesAuth?: boolean;
   /** Canonicalize a confirmed remote identity without changing payload content. */
   attachDeliveredResult?: (item: TItem, value: unknown) => TItem;
   validateInput?: (items: readonly TItem[], input: TInput) => void;
@@ -397,7 +399,7 @@ export function createAsyncOutbox<TInput, TItem extends DurableOutboxItem>(
     const candidates = await serialize(async () => {
       const items = await readStrict();
       return items.filter(
-        (item) => config.belongsTo(item, userId) && (!item.failure || item.failure.retryable) && (config.canFlush?.(items, item) ?? true),
+        (item) => config.belongsTo(item, userId) && (!item.failure || item.failure.retryable || (config.retriesAuth && item.failure.kind === 'auth')) && (config.canFlush?.(items, item) ?? true),
       );
     });
 

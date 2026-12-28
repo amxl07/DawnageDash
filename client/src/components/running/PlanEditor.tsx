@@ -245,7 +245,7 @@ export function PlanEditor({ clientId, name, today, plan, logs, replaces, onDone
           <div className="flex flex-wrap items-center justify-between gap-3">
             <div className="min-w-0 text-sm text-muted-foreground">
               {replacing ? <p className="font-semibold text-foreground">This ends the current plan. Logged runs stay.</p> : null}
-              {RUNNING_LIVE ? null : <p>Clients can't see running plans yet.</p>}
+              <p>{RUNNING_LIVE ? "Clients see it in the web app. The phone app shows it from its next version on." : "Clients can't see running plans yet."}</p>
             </div>
             <div className="flex flex-wrap gap-2">
               {cancel}

@@ -20,5 +20,5 @@ export default function PlansScreen() {
 
   return design === 'v2'
     ? <TrainingScreenV2 initialView={view} onViewChange={handleViewChange} history={history} />
-    : <TrainingScreen initialView={view} onViewChange={handleViewChange} />;
+    : <TrainingScreen initialView={view === 'running' ? 'plan' : view} onViewChange={handleViewChange} />;
 }
