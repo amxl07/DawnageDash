@@ -3,6 +3,7 @@ import { useRouter } from 'expo-router';
 
 import { DesignScreen } from '@/design';
 import { dayTitle } from '@/features/training/plan-labels';
+import { weekSessions } from '@/features/training/week-sessions';
 import { parseLocalDate } from '@/lib/dates';
 import { num } from '@/types/db';
 import { pendingRecordRoute } from '../home-state';
@@ -22,9 +23,8 @@ export function HomeScreenV2() {
   const openTraining = () => router.push({ pathname: '/(app)/(tabs)/plans', params: { view: 'plan' } });
   const openCheckIn = () => router.push('/(app)/(tabs)/check-in');
 
-  const loggedThisWeek = new Set([...(data.loggedPlanDays.state === 'ready' ? data.loggedPlanDays.data : []), ...pendingDays]);
   // Ruling 6: no number until the week's sessions are known (not "0 of 4" while loading or offline).
-  const goal = assigned.length && data.loggedPlanDays.state === 'ready' ? { done: Math.min(assigned.filter((day) => loggedThisWeek.has(day.day_number)).length, assigned.length), planned: assigned.length } : null;
+  const goal = weekSessions(assigned, data.loggedPlanDays.state === 'ready' ? [...data.loggedPlanDays.data, ...pendingDays] : null);
   const coachName = data.coach.state === 'ready' && data.coach.data.kind === 'assigned' ? data.coach.data.coach.full_name?.trim().split(/\s+/)[0] : undefined;
 
   const byDateDesc = [...rows].sort((a, b) => b.date.localeCompare(a.date));

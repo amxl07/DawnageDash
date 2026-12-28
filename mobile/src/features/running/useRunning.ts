@@ -70,7 +70,8 @@ export function useRunning(): Running {
     earlier: useMemo(() => sorted.filter((each) => each !== plan), [sorted, plan]),
     logs: useMemo(() => (logs.data && waiting.data ? layOver(logs.data, waiting.data) : []), [logs.data, waiting.data]),
     replies: useMemo(() => new Map((replies.data ?? []).map((reply) => [reply.run_log_id, reply.body])), [replies.data]),
-    refresh: useCallback(() => { void queryClient.invalidateQueries({ queryKey: ['running', userId] }); }, [queryClient, userId]),
+    // Joins a read that is under way, instead of starting it over.
+    refresh: useCallback(() => { void queryClient.invalidateQueries({ queryKey: ['running', userId] }, { cancelRefetch: false }); }, [queryClient, userId]),
   };
 }
 

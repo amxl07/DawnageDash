@@ -1,11 +1,11 @@
 import type { Href } from 'expo-router';
 
-export type TrainingView = 'plan' | 'history';
+export type TrainingView = 'plan' | 'running' | 'history';
 type RouteParam = string | string[] | undefined;
 
 export function resolveTrainingView(value: RouteParam): TrainingView {
   const requested = Array.isArray(value) ? value[0] : value;
-  return requested === 'history' ? 'history' : 'plan';
+  return requested === 'history' || requested === 'running' ? requested : 'plan';
 }
 
 export function legacyLogsDestination(

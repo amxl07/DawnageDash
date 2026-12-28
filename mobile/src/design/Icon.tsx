@@ -3,7 +3,7 @@ import Svg, { Circle, Path, Rect } from 'react-native-svg';
 
 import { useDesignTheme } from './theme';
 
-/** The prototype's 29 stroke icons, geometry copied from design-reference/figma-make/src/App.tsx. */
+/** The prototype's 29 stroke icons and the running plan's shoe (`run`), geometry copied from design-reference/figma-make and figma-make-running. */
 const paths = {
   home: <><Rect x="3" y="3" width="7" height="7" rx="2" /><Rect x="14" y="3" width="7" height="7" rx="2" /><Rect x="3" y="14" width="7" height="7" rx="2" /><Rect x="14" y="14" width="7" height="7" rx="2" /></>,
   check: <><Circle cx="12" cy="12" r="9" /><Path d="m8 12 2.6 2.6L16.5 9" /></>,
@@ -35,6 +35,7 @@ const paths = {
   eyeOff: <><Path d="m3 3 18 18" /><Path d="M10.5 6.2A10.8 10.8 0 0 1 12 6c6.5 0 10 6 10 6a16 16 0 0 1-2.1 2.8M6.6 6.6C3.6 8.4 2 12 2 12s3.5 6 10 6c1.7 0 3.2-.4 4.5-1" /><Path d="M9.9 9.9a3 3 0 0 0 4.2 4.2" /></>,
   search: <><Circle cx="11" cy="11" r="7" /><Path d="m20 20-4-4" /></>,
   download: <Path d="M12 3v12M7 10l5 5 5-5M5 21h14" />,
+  run: <><Path d="M3 14 6 7c.5-1 1.5-1 2-.3l2.8 3.8 2.4-1.5 3 3.7 4 1.1c1 .3 1.8 1 1.8 2.2v2H3z" /><Path d="M3 15h19M11 11l-1 1m4-1-1 1m3.5.5-.8.8" /></>,
 } satisfies Record<string, ReactNode>;
 
 export type IconName = keyof typeof paths;

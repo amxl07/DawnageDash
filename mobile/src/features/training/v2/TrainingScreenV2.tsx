@@ -1,7 +1,10 @@
 import { useRouter } from 'expo-router';
-import { useCallback, useEffect, useState, type ReactNode } from 'react';
+import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
+import type { ScrollView } from 'react-native';
 
 import { DesignScreen, PageHeading, Segmented, StatusPill } from '@/design';
+import { useRunning } from '@/features/running/useRunning';
+import { RunningView } from '@/features/running/v2/RunningView';
 import { useCoach } from '@/hooks/useCoach';
 import { relativeDays } from '@/hooks/usePlanProvenance';
 import type { TrainingView } from '../training-navigation';
@@ -40,13 +43,21 @@ function planViewProps(model: TrainingPlanModel, coachName: string | null, openD
   };
 }
 
-/** Training v2: the heading and Plan/History control; Plan is PlanView, History is the paged list (Task 8). */
+const VIEWS: { value: TrainingView; label: string }[] = [{ value: 'plan', label: 'Plan' }, { value: 'history', label: 'History' }];
+const VIEWS_WITH_RUNNING: typeof VIEWS = [{ value: 'plan', label: 'Strength' }, { value: 'running', label: 'Running' }, { value: 'history', label: 'History' }];
+
+/** Training v2: the heading and Plan/History control; Plan is PlanView, History is the paged list (Task 8). A client with a running plan has Strength, Running and History. */
 export function TrainingScreenV2({ initialView, onViewChange, history }: { initialView: TrainingView; onViewChange?: (view: TrainingView) => void; history?: (header: ReactNode) => ReactNode }) {
   const router = useRouter();
-  const [view, setView] = useState<TrainingView>(initialView);
+  const [selected, setView] = useState<TrainingView>(initialView);
   useEffect(() => { setView(initialView); }, [initialView]);
   const select = useCallback((next: TrainingView) => { setView(next); onViewChange?.(next); }, [onViewChange]);
   const model = useTrainingPlanModel();
+  const running = useRunning();
+  // While it isn't known whether there is a running plan, only a client who came for it hears of it.
+  const hasRunning = running.state !== 'none' && (running.plan !== null || selected === 'running');
+  const view = selected === 'running' && !hasRunning ? 'plan' : selected;
+  const scroll = useRef<ScrollView>(null);
   const { data: coach } = useCoach();
   const coachName = coach?.kind === 'assigned' ? coach.coach.full_name : null;
   const firstName = coachName?.trim().split(/\s+/)[0];
@@ -54,14 +65,16 @@ export function TrainingScreenV2({ initialView, onViewChange, history }: { initi
   const header = (
     <>
       <PageHeading kicker={kicker} title="Training" accessory={coach?.kind === 'assigned' && model.source !== 'template' ? <StatusPill label="Coach assigned" /> : undefined} />
-      <Segmented label="Training view" value={view} onChange={select} options={[{ value: 'plan', label: 'Plan' }, { value: 'history', label: 'History' }]} />
+      <Segmented label="Training view" value={view} onChange={select} options={hasRunning ? VIEWS_WITH_RUNNING : VIEWS} />
     </>
   );
   if (view === 'history') return history ? <>{history(header)}</> : <DesignScreen root>{header}</DesignScreen>;
   return (
-    <DesignScreen root>
+    <DesignScreen root scrollRef={scroll}>
       {header}
-      <PlanView {...planViewProps(model, coachName, (day) => router.push({ pathname: '/(app)/training-day', params: { day: String(day) } }))} />
+      {view === 'running'
+        ? <RunningView running={running} sessions={model.sessionsThisWeek()} coachName={coachName} onJump={() => scroll.current?.scrollTo({ y: 0, animated: false })} />
+        : <PlanView {...planViewProps(model, coachName, (day) => router.push({ pathname: '/(app)/training-day', params: { day: String(day) } }))} />}
     </DesignScreen>
   );
 }

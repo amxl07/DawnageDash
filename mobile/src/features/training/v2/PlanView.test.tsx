@@ -9,6 +9,7 @@ jest.mock('react-native-safe-area-context', () => ({ useSafeAreaInsets: () => ({
 jest.mock('expo-router', () => ({ useRouter: () => ({ push: jest.fn() }) }));
 jest.mock('expo-router/react-navigation', () => ({ useScrollToTop: () => undefined }));
 jest.mock('@/hooks/useCoach', () => ({ useCoach: () => ({ data: { kind: 'assigned', coach: { full_name: 'Riya Shah' } } }) }));
+jest.mock('@/features/running/useRunning', () => ({ useRunning: () => ({ state: 'none', plan: null }) }));
 jest.mock('@/features/training/useTrainingPlanModel', () => ({
   useTrainingPlanModel: () => ({ phase: 'ready', source: 'user', pointer: null, days: [], statusOf: () => 'unknown', focusedDay: undefined, provenance: { hasChanged: false, updatedAt: null }, notes: { training: null, cardio: null, steps: null }, errors: [], startDay: jest.fn() }),
 }));

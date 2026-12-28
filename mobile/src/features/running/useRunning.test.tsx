@@ -11,6 +11,8 @@ import { afterRunDelivery, useRunning } from './useRunning';
 type Row = Record<string, unknown>;
 let mockTables: Record<string, Row[]>;
 let mockBroken: Set<string>;
+/** Holds the answers back until it is resolved. */
+let mockHold: Promise<void> | null = null;
 let mockAsked: { table: string; column: string; value: unknown; range: [number, number] }[];
 const mockPersist = jest.fn<Promise<string>, [RunInput]>();
 
@@ -30,7 +32,7 @@ jest.mock('@/lib/supabase', () => ({
         then: (done: (value: unknown) => unknown) => {
           mockAsked.push(asked);
           const rows = (mockTables[table] ?? []).filter((row) => row[asked.column] === asked.value).slice(asked.range[0], asked.range[1] + 1);
-          return Promise.resolve(mockBroken.has(table) ? { data: null, error: { message: 'TypeError: Network request failed' } } : { data: rows, error: null }).then(done);
+          return Promise.resolve(mockHold).then(() => mockBroken.has(table) ? { data: null, error: { message: 'TypeError: Network request failed' } } : { data: rows, error: null }).then(done);
         },
       };
       return builder;
@@ -98,6 +100,18 @@ it('a refresh that fails keeps what was read', async () => {
   await act(async () => { result.current.refresh(); });
   await waitFor(() => expect(client.getQueryState(['running', CLIENT, 'logs'])?.status).toBe('error'));
   expect(result.current).toMatchObject({ state: 'ready', logs: [{ id: logId(1, 1) }, { id: logId(1, 2) }] });
+});
+
+it('a refresh joins a read that is already under way, as when the pack’s data is being read again', async () => {
+  client.setQueryData(['running', CLIENT, 'plans'], [plan()], { updatedAt: 1 });
+  let answer!: () => void;
+  mockHold = new Promise((resolve) => { answer = resolve; });
+  const { result } = await open();
+  await act(async () => { result.current.refresh(); });
+  await act(async () => { answer(); });
+  mockHold = null;
+  await waitFor(() => expect(result.current.state).toBe('ready'));
+  expect(mockAsked.filter((asked) => asked.table === 'running_plans')).toHaveLength(1);
 });
 
 it('takes the active plan, and the others as earlier ones, the newest first', async () => {
