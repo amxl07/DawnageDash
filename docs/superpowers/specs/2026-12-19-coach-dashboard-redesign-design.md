@@ -144,11 +144,13 @@ Tokens come from the phone app (`mobile/src/theme/colors.ts` `designPalettes`, `
   - The active item is a white pill with ink text and a coral icon.
 - **Coach menu:** Today · Clients · Templates · Food list. "Claim clients" moves to a button on Clients that shows the number waiting.
 - **Admin menu:** Overview · Coaches · Clients · Business · Payouts · Templates · Food list. When an admin views a coach, a coral strip at the top reads "Viewing as Riya Menon · Back to admin".
-- **Top bar** (inside the canvas, not a black bar): page title area on the left; search (clients, ⌘K), the notification bell and the account menu (name, role, Appearance, Sign out) on the right.
+- **Top bar** (inside the canvas, not a black bar): page title area on the left; search (clients, ⌘K), the notification bell and the account menu (name, role, My profile for coaches, Appearance, Sign out) on the right.
 - **Client pages move into the URL:** `/clients/:id/overview`, `/check-ins`, `/progress`, `/training`, `/nutrition`, `/feedback`, `/profile`.
   - A small route wrapper sets `viewedUserId` from `:id`, so the existing pages keep working unchanged underneath.
   - The old routes (`/plans`, `/check-ins` and so on, when a coach is viewing a client) redirect to the new ones.
   - The sidebar never swaps.
+
+**My profile (28 December 2026):** a coach fills in what their clients will see of them: a photo, a title, a few facts, specialties, how they coach, certificates, achievements, languages, availability and a WhatsApp number. Every field may stay empty, and clients never read that something isn't there. The page is `/coach/profile`, from the account menu; an admin opens the same page for any coach from Coaches (`/admin/coaches/:id/profile`). Beside the form stands a phone with what clients see, drawn from the same rules as their app (`shared/coach-profile.ts`) and from what is typed, not from what is saved; below 1280 px it opens from a button. Everything but the certificates is stored with one Save, which never overwrites what somebody else saved meanwhile. Certificates are saved one by one, and only an admin can mark one as checked, for the version they looked at; any change takes the seal away. Clients can't see any of it before part 2. Its own design: `docs/superpowers/specs/2026-12-28-coach-profile-design.md`.
 
 ## 7. Coach: Today (new home)
 
@@ -361,6 +363,8 @@ The anon key is used only; never the service role key. The owner applies the mig
 
 **Running plans (27 December 2026):** `2026-12-27_22_running_plans.sql` adds three tables and changes no existing one: `running_plans` (one row per plan, its weeks as one JSON list, at most one active per client), `run_logs` (one row per logged run, with a copy of what was planned) and `run_replies`. It is applied before the code that reads them ships, because Today, Clients and the admin pages read `run_logs`. The steps are in `docs/review/2026-12-27-migration-22-running-plans-runbook.md`.
 
+**Coach profiles (28 December 2026):** `2026-12-28_25_coach_profiles.sql` adds two tables and a private bucket, and changes no existing table: `coach_profiles` (one row per coach), `coach_certificates` (at most 12 per coach) and `coach_media` for the pictures. It is applied before the code that reads them ships, because Coaches reads both tables. The steps are in `docs/review/2026-12-28-migration-25-runbook.md`.
+
 ## 13. Later, with a phone app update
 - "Or" options per meal (e.g. paneer **or** tofu, quantities matched by calories), like Nutrium's equivalents.
 - Different days (training day / rest day plans).
@@ -370,7 +374,7 @@ The anon key is used only; never the service role key. The owner applies the mig
 ## 14. Admin
 Same shell and components. These are restyles with light layout fixes:
 - **Overview:** KPI tiles, check-in activity, package mix, coach workload, client growth.
-- **Coaches:** table, "View as coach".
+- **Coaches:** table, "View as coach". Since 28 December 2026 also, under each coach's email, what there is of their profile ("Photo · about · 3 certificates") and how many certificates wait for a check, with a button to the profile. The page's numbers don't wait for this read, and if it fails the line is "–".
 - **Clients:** all clients, unassigned first.
 - **Business** and **Payouts:** tiles plus tables; amounts in ₹ with tabular figures.
 - **Templates (global)** and **Food list (verify)**.
