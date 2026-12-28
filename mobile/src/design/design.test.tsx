@@ -58,8 +58,8 @@ it('brand PillButton puts white text on the darker coral', () => {
   expect(flat(tree.root.findByType(RNText))).toMatchObject({ color: designPalettes.light.onBrandFill });
 });
 
-it('Icon renders every one of the 31 names (the prototype 29, download, and the running plan’s shoe)', () => {
-  expect(ICON_NAMES).toHaveLength(31);
+it('Icon renders every one of the 34 names (the prototype 29, download, the running plan’s shoe, and three of the coach’s profile)', () => {
+  expect(ICON_NAMES).toHaveLength(34);
   for (const name of ICON_NAMES) {
     const tree = render(<Icon name={name} />);
     expect([name, tree.toJSON()]).not.toEqual([name, null]);

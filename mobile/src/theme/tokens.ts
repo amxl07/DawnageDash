@@ -218,4 +218,7 @@ export const designPhoto = {
   onPhoto: '#ffffff',
   shade: 'rgba(0,0,0,0.78)',
   busy: 'rgba(0,0,0,0.48)',
+  /** Behind the words on the coach's photo, from their first line to the bottom: they are read on a white photo too. */
+  fade: 'rgba(0,0,0,0.68)',
+  fadeEnd: 'rgba(0,0,0,0.9)',
 } as const;

@@ -13,7 +13,7 @@ function Photo({ photo }: { photo: PhotoUrl }) {
   const [failed, setFailed] = useState<string | null>(null);
   if (failed === photo.url) return null;
   return (
-    <Image source={{ uri: photo.url, cacheKey: photo.cacheKey }} cachePolicy="memory" contentFit="cover" onLoad={() => setLoaded(photo.cacheKey)} onError={() => setFailed(photo.url)}
+    <Image source={{ uri: photo.url, cacheKey: photo.cacheKey }} cachePolicy="memory" contentFit="cover" alt="" onLoad={() => setLoaded(photo.cacheKey)} onError={() => setFailed(photo.url)}
       style={[StyleSheet.absoluteFill, { opacity: loaded === photo.cacheKey ? 1 : 0 }]} />
   );
 }
@@ -24,7 +24,7 @@ export function CoachAvatar({ size, opens = false }: { size: 'small' | 'large'; 
   const button = useRef<View>(null);
   const open = useOpenCoach(button);
   const face = (
-    <View accessibilityElementsHidden importantForAccessibility="no-hide-descendants" style={{ borderRadius: designRadius.pill, overflow: 'hidden' }}>
+    <View aria-hidden style={{ borderRadius: designRadius.pill, overflow: 'hidden' }}>
       <Avatar name={view?.name ?? null} size={size} />
       {small ? <Photo photo={small} /> : null}
     </View>

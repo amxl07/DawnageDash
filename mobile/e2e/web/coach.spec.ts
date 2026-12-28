@@ -1,6 +1,6 @@
 import { expect, test, type Page } from '@playwright/test';
 
-import { CERTIFICATES, FULL_PROFILE } from '../../src/features/coach/coachFixture';
+import { CERTIFICATES, FULL_PROFILE, MIXES } from '../../src/features/coach/coachFixture';
 import { fakeSupabase, type CoachState } from './fake-supabase';
 
 const NOW = new Date('2026-12-17T04:45:00Z');
@@ -75,4 +75,61 @@ test('their photo is on Home and, in the sheet of an exercise, beside the notes 
   await expect(sheet.getByText('Control the lowering phase.')).toBeVisible();
   await expect(sheet.locator(photo)).toBeVisible();
   await expect(sheet.getByRole('button', { name: /profile/ })).toHaveCount(0);
+});
+
+/** How the parts of the profile stand, in the sheet that is open. */
+const standing = (page: Page) => page.getByTestId('coach-profile').evaluate((all) => {
+  const box = (node: Element) => node.getBoundingClientRect();
+  const parts = [...all.children].map(box);
+  const sheet = all.ownerDocument.querySelector('[aria-label="Close Your coach"]')!.getBoundingClientRect();
+  return {
+    empty: parts.filter((one) => one.height < 16).length,
+    gaps: parts.slice(1).map((one, i) => Math.round(one.top - parts[i].bottom)),
+    // From the top of the sheet's heading to the bottom of its last part.
+    high: Math.max(...parts.map((one) => one.bottom)) - sheet.top,
+    screen: window.innerHeight,
+  };
+});
+const openProfile = async (page: Page) => { await line(page).click(); await expect(page.getByTestId('coach-profile')).toBeInViewport(); };
+const closeProfile = async (page: Page) => { await page.getByRole('button', { name: 'Close Your coach' }).click(); await expect(page.getByTestId('coach-profile')).toHaveCount(0); };
+
+for (const { mix, profile, certificates, headings, says } of MIXES) {
+  test(`the profile, ${mix}: only what is there, the same space between, and as high as that`, async ({ page }) => {
+    await fakeSupabase(page, undefined, { name: NAME, profile, certificates });
+    await signIn(page);
+    await expect(page.getByText(/^Your coach\s+Riya Menon$/)).toBeVisible();
+    if (mix === 'only a name') { await expect(line(page)).toHaveCount(0); return; }
+    await openProfile(page);
+    const sheet = page.getByTestId('coach-profile');
+    await expect(sheet.getByRole('heading')).toHaveText(headings);
+    for (const words of says) await expect(sheet).toContainText(words);
+    expect(await sheet.innerText()).not.toMatch(/[–—]|\badd(ed)?\b|\byet\b|missing|nothing/i);
+    expect(await beyondTheEdge(page)).toEqual([]);
+    // Measured once the parts have arrived.
+    await expect.poll(async () => (await standing(page)).gaps.filter((gap) => gap !== 24)).toEqual([]);
+    const { empty, high, screen } = await standing(page);
+    expect(empty).toBe(0);
+    // Very little in it: a small card at the bottom, not a tall empty sheet.
+    if (['only a title', 'one fact', 'one certificate', 'only WhatsApp'].includes(mix)) expect(high).toBeLessThan(screen / 2);
+  });
+}
+
+test('a photo that can’t be had leaves the name and the title', async ({ page }) => {
+  await fakeSupabase(page, undefined, { ...full(), pictures: false });
+  await signIn(page);
+  await openProfile(page);
+  await expect(page.getByRole('heading', { name: NAME })).toBeInViewport();
+  await expect(page.getByTestId('coach-photo')).toHaveCount(0);
+  await expect(page.locator('img[src*="/coach_media/"]')).toHaveCount(0);
+  await expect(page.getByTestId('coach-profile').getByText('Strength & nutrition coach')).toBeInViewport();
+});
+
+test('the reader comes to the title of the sheet, and back to what opened it', async ({ page }) => {
+  await fakeSupabase(page, undefined, full());
+  await signIn(page);
+  await line(page).focus();
+  await page.keyboard.press('Enter');
+  await expect.poll(() => page.evaluate(() => document.activeElement?.textContent)).toBe('Your coach');
+  await closeProfile(page);
+  await expect(line(page)).toBeFocused();
 });

@@ -2,6 +2,7 @@ import { BackHandler, StyleSheet, Text as RNText, type HardwareBackPressEvent } 
 import { act, create } from 'react-test-renderer';
 
 import { designPalettes } from '@/theme/colors';
+import { designType } from '@/theme/tokens';
 import { DesignSheet } from './Sheet';
 
 let mockProps: Record<string, unknown> = {};
@@ -49,6 +50,17 @@ it('shows the kicker, the title as a header and a close button named after it', 
 it('the kicker is coral, like the prototype\'s sheet eyebrows', () => {
   const kicker = render().root.findAll((node) => String(node.type) === 'Text' && node.props.children === 'Exercise details')[0];
   expect((StyleSheet.flatten(kicker.props.style) as { color?: string }).color).toBe(designPalettes.light.brandInk);
+});
+
+it('a title can be as small as a kicker, on the ground of the page', () => {
+  let tree!: ReturnType<typeof create>;
+  act(() => { tree = create(<DesignSheet visible onClose={jest.fn()} title="Your coach" smallTitle ground="canvas"><RNText>Body</RNText></DesignSheet>); });
+  const title = tree.root.findAll((node) => String(node.type) === 'Text' && node.props.accessibilityRole === 'header')[0];
+  expect(title.props.children).toBe('Your coach');
+  expect(StyleSheet.flatten(title.props.style)).toMatchObject({ fontSize: designType.kicker.fontSize, textTransform: 'uppercase', color: designPalettes.light.muted });
+  expect(mockProps.backgroundStyle).toMatchObject({ backgroundColor: designPalettes.light.canvas });
+  render();
+  expect(mockProps.backgroundStyle).toMatchObject({ backgroundColor: designPalettes.light.raised });
 });
 
 it('the close button calls onClose', () => {

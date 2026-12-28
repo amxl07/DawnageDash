@@ -24,7 +24,7 @@ export function CoachLine() {
   return (
     <Pressable ref={button} onPress={open} accessibilityRole="button" accessibilityLabel={`Your coach ${view.name}. Open their profile`} style={({ pressed }) => ({ ...LINE, opacity: pressed ? 0.7 : 1 })}>
       {line}
-      <View testID="coach-line-arrow" accessibilityElementsHidden importantForAccessibility="no-hide-descendants"><Icon name="arrow" size={16} color={colors.muted} /></View>
+      <View testID="coach-line-arrow" aria-hidden><Icon name="arrow" size={16} color={colors.muted} /></View>
     </Pressable>
   );
 }
