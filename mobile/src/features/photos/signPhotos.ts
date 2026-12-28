@@ -14,12 +14,12 @@ export type BatchSigner = {
 };
 
 /** The same checks as the shared `signPhoto`: our project, the exact object, a token, nothing smuggled in. */
-function checked(signedUrl: string | null, path: string, projectUrl: string): string | null {
+export function checkedAddress(signedUrl: string | null, bucket: string, path: string, projectUrl: string): string | null {
   if (!signedUrl) return null;
   try {
     const url = new URL(signedUrl);
     const ok = url.origin === new URL(projectUrl).origin && !url.username && !url.password && !url.hash &&
-      Boolean(url.searchParams.get('token')) && decodeURIComponent(url.pathname) === `/storage/v1/object/sign/${PHOTO_BUCKET}/${path}`;
+      Boolean(url.searchParams.get('token')) && decodeURIComponent(url.pathname) === `/storage/v1/object/sign/${bucket}/${path}`;
     return ok ? signedUrl : null;
   } catch {
     return null;
@@ -47,7 +47,7 @@ export async function signPhotoBatch(
       if (error || !data) throw new Error();
       for (const [reference, path] of entries) {
         const entry = data.find((candidate) => candidate.path === path);
-        const url = entry && !entry.error ? checked(entry.signedUrl, path, projectUrl) : null;
+        const url = entry && !entry.error ? checkedAddress(entry.signedUrl, PHOTO_BUCKET, path, projectUrl) : null;
         if (url) signed[reference] = { url, cacheKey: path };
       }
     };

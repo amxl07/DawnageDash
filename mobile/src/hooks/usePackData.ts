@@ -5,7 +5,7 @@ import { supabase } from '@/lib/supabase';
 import { lastWorkSets, packDaysKey, packWindowStart, planDayFromContent, planExerciseKeys, type LastSet, type PackWorkoutDays } from '@/features/offline/pack-model';
 import { useRunning } from '@/features/running/useRunning';
 import { useLatestCheckIn } from './useDashboardData';
-import { useCoach } from './useCoach';
+import { useCoachProfileRows } from './useCoachProfile';
 import { useMealPlan, useUserProfile, useWorkoutPlan } from './usePlans';
 
 /**
@@ -69,7 +69,7 @@ export function useLastSets() {
  */
 export function useGymReadyPack(): void {
   useUserProfile();
-  useCoach();
+  useCoachProfileRows();
   useWorkoutPlan();
   useWorkoutPlan({ userRowsOnly: true });
   useMealPlan();
