@@ -87,7 +87,7 @@ function Section({ title, gap = 10, children }: { title: string; gap?: number; c
 /** A line with the seal before it. */
 export function Checked({ children }: { children: string }) {
   const { colors } = useDesignTheme();
-  return <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}><Icon name="seal" size={18} color={colors.brandInk} /><Text tone="muted" style={[LINE, { flex: 1 }]}>{children}</Text></View>;
+  return <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}><Icon name="seal" size={18} color={colors.brandInk} /><Text tone="muted" style={[LINE, { flex: 1, minWidth: 0 }]}>{children}</Text></View>;
 }
 
 const FADE = 96;
@@ -181,7 +181,7 @@ function Lines({ lines }: { lines: string[] }) {
       {lines.map((line, index) => (
         <View key={line} role="listitem" style={{ minHeight: 52, flexDirection: 'row', alignItems: 'center', gap: 12, paddingVertical: 8, borderTopWidth: index ? 1 : 0, borderTopColor: colors.line }}>
           <View style={{ width: 6, height: 6, borderRadius: 3, backgroundColor: colors.brand }} />
-          <Text style={[LINE, { flex: 1 }]}>{line}</Text>
+          <Text style={[LINE, { flex: 1, minWidth: 0 }]}>{line}</Text>
         </View>
       ))}
     </Surface>
@@ -231,7 +231,7 @@ function Achievements({ dated, undated }: { dated: Of<'achievements'>['dated']; 
         <View key={`${one.year} ${one.text}`} testID="coach-achievement" role="listitem" accessible style={{ flexDirection: 'row', gap: 12, paddingVertical: 8, paddingLeft: 16 }}>
           <View style={{ position: 'absolute', left: -3.5, top: 15, width: 6, height: 6, borderRadius: 3, backgroundColor: colors.muted }} />
           {one.year === null ? null : <Text tone="muted" style={[LINE, { width: year }]}>{one.year}</Text>}
-          <Text style={[LINE, { flex: 1 }]}>{one.text}</Text>
+          <Text style={[LINE, { flex: 1, minWidth: 0 }]}>{one.text}</Text>
         </View>
       ))}
     </View>

@@ -179,6 +179,32 @@ for (const width of [390, 320]) {
   });
 }
 
+test('the longest words stay within a small phone, in the profile and in a certificate', async ({ page }) => {
+  await page.setViewportSize({ width: 320, height: 568 });
+  const word = 'W'.repeat(60);
+  const [first] = CERTIFICATES;
+  await fakeSupabase(page, undefined, {
+    name: `Riya ${word}`,
+    profile: { ...FULL_PROFILE, title: word, specialties: [word, 'Strength'], about: word, approach: [word], achievements: [{ year: 2024, text: word }, { year: null, text: word }], languages: [word], availability: word },
+    certificates: [{ ...first, name: word, issuer: word, credential_id: word }],
+  });
+  await signIn(page);
+  await page.getByRole('button', { name: /^Your coach Riya/ }).click();
+  const photo = page.getByTestId('coach-photo');
+  await expect(photo).toBeInViewport();
+  expect(await beyondTheEdge(page)).toEqual([]);
+  // The name keeps within the photo it stands on, however many lines it takes.
+  const name = (await page.getByTestId('coach-profile').getByRole('heading').first().boundingBox())!;
+  const box = (await photo.boundingBox())!;
+  expect([name.y >= box.y, name.y + name.height <= box.y + box.height]).toEqual([true, true]);
+  await page.getByRole('button', { name: new RegExp(`^${word}`) }).click();
+  await expect(page.getByText('Certificate', { exact: true })).toBeInViewport();
+  expect(await beyondTheEdge(page)).toEqual([]);
+  // Taller than this phone, so it scrolls.
+  await page.getByRole('button', { name: 'Copy ID' }).scrollIntoViewIfNeeded();
+  await expect(page.getByRole('button', { name: 'Copy ID' })).toBeInViewport({ ratio: 1 });
+});
+
 test('without a connection the words of the profile are there, and no picture', async ({ page, context }) => {
   const server = await fakeSupabase(page, undefined, full());
   await signIn(page);
