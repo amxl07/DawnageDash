@@ -46,7 +46,7 @@ export function CardError({ what, onRetry, className }: { what: string; onRetry:
     <div role="alert" className={cn(CARD, "text-sm", className)}>
       <p className="font-display text-lg font-medium text-foreground">Couldn't load {what}</p>
       <p className="mt-1 text-muted-foreground">Check your connection and try again.</p>
-      <Button type="button" size="sm" variant="secondary" className="mt-3" onClick={onRetry}>Retry</Button>
+      <Button type="button" size="sm" variant="secondary" className="mt-3 min-h-11 sm:min-h-9" onClick={onRetry}>Retry</Button>
     </div>
   );
 }
