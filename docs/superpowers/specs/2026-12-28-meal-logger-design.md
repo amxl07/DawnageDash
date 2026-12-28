@@ -1,6 +1,6 @@
 # Meal logger: design
 
-**Status:** proposed on 28 December 2026, for the owner to approve. Then come the plans to build it.
+**Status:** approved by the owner on 28 December 2026. Part 1, the database and the coach's side: `docs/superpowers/plans/2026-12-28-meal-logger-1-coach.md`.
 
 ## 1. Why
 
