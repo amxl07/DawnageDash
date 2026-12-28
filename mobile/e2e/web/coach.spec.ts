@@ -193,10 +193,12 @@ test('the longest words stay within a small phone, in the profile and in a certi
   const photo = page.getByTestId('coach-photo');
   await expect(photo).toBeInViewport();
   expect(await beyondTheEdge(page)).toEqual([]);
-  // The name keeps within the photo it stands on, however many lines it takes.
-  const name = (await page.getByTestId('coach-profile').getByRole('heading').first().boundingBox())!;
-  const box = (await photo.boundingBox())!;
-  expect([name.y >= box.y, name.y + name.height <= box.y + box.height]).toEqual([true, true]);
+  // The name keeps within the photo it stands on, however many lines it takes. Both measured at once: the sheet may still be sliding up.
+  const name = page.getByTestId('coach-profile').getByRole('heading').first();
+  expect(await name.evaluate((node, box) => {
+    const [inner, outer] = [node.getBoundingClientRect(), box!.getBoundingClientRect()];
+    return [inner.top >= outer.top, inner.bottom <= outer.bottom];
+  }, await photo.elementHandle())).toEqual([true, true]);
   await page.getByRole('button', { name: new RegExp(`^${word}`) }).click();
   await expect(page.getByText('Certificate', { exact: true })).toBeInViewport();
   expect(await beyondTheEdge(page)).toEqual([]);
