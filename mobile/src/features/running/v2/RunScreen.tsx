@@ -1,7 +1,7 @@
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { useRef, useState, type ReactNode } from 'react';
 import type { ScrollView } from 'react-native';
-import { View } from 'react-native';
+import { useWindowDimensions, View } from 'react-native';
 
 import { DesignScreen, Icon, PillButton, Skeleton, StateCard, SubpageHeading, Surface, Text, useDesignTheme } from '@/design';
 import { useAuth } from '@/contexts/AuthContext';
@@ -129,8 +129,10 @@ function Done({ log, gone, onEdit }: { log: ShownLog; gone: boolean; onEdit: () 
     <>
       <RunCardSurface>
         <CardTitle>Planned and done</CardTitle>
-        <Text tone="muted" style={{ ...LINE, marginTop: 2 }}>{day(log.date, 'EEEE d MMMM')}</Text>
-        {gone ? <Text tone="muted" style={LINE}>Not in the plan any more</Text> : null}
+        <View style={{ marginTop: 2, marginBottom: 8 }}>
+          <Text tone="muted" style={LINE}>{day(log.date, 'EEEE d MMMM')}</Text>
+          {gone ? <Text tone="muted" style={LINE}>Not in the plan any more</Text> : null}
+        </View>
         <Row name="Time" planned={planned.minutes === null ? null : timeText(planned.minutes * 60)} value={timeText(log.duration_seconds)} />
         <Row name="Distance" planned={planned.km === null ? null : `${planned.km} km`} value={`${log.distance_km} km`} />
         <Row name="Pace" value={paceText(log.distance_km, log.duration_seconds) ?? '–'} />
@@ -182,6 +184,8 @@ const BANDS = [['Very easy', '1–2'], ['Easy', '3–4'], ['Moderate', '5–6'],
 
 function TargetEffort({ effort }: { effort: number }) {
   const { colors, shadow } = useDesignTheme();
+  // Five equal columns are too narrow for the words on the smallest phones.
+  const equal = useWindowDimensions().width >= 360;
   return (
     <RunCardSurface>
       <View accessible accessibilityLabel={`Target effort: ${effort} of 10. ${effortFeel(effort)}`}>
@@ -192,8 +196,8 @@ function TargetEffort({ effort }: { effort: number }) {
         </View>
         <View style={{ flexDirection: 'row', gap: 4, marginTop: 9 }}>
           {BANDS.map(([name, range]) => (
-            <View key={name} style={{ flex: 1, alignItems: 'center' }}>
-              <Text tone="muted" numberOfLines={1} adjustsFontSizeToFit maxFontSizeMultiplier={1} style={{ fontSize: 11 }}>{name}</Text>
+            <View key={name} style={{ flexGrow: 1, flexShrink: 1, flexBasis: equal ? 0 : 'auto', alignItems: 'center' }}>
+              <Text tone="muted" numberOfLines={1} maxFontSizeMultiplier={1} style={{ fontSize: 11 }}>{name}</Text>
               <Text variant="bodyStrong" maxFontSizeMultiplier={1.2}>{range}</Text>
             </View>
           ))}

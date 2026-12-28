@@ -5,8 +5,8 @@ import { clientPath } from './client-routes';
 
 export { painText, timeText, weeksShown } from '../../../shared/running-plan';
 
-/** Clients can't see a running plan before their screens are there (Part 2), which turn this on. Until then only `?view=running` leads to it. */
-export const RUNNING_LIVE = false;
+/** Clients can see their running plan. While this is off, only `?view=running` leads the coach to it. */
+export const RUNNING_LIVE = true;
 
 export const runningPath = (clientId: string, runId?: string): string =>
   `${clientPath(clientId, 'training')}?view=running${runId ? `&run=${runId}` : ''}`;

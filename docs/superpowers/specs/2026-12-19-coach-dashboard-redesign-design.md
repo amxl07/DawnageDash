@@ -219,7 +219,7 @@ The rules for "Needs attention" and "Silent" are today's (`coach-utils.ts`), so 
 - **Training:** workout plan (today's editor, restyled) and workout logs.
   - A second view, **Running** (`/training?view=running`): the running plan week by week, each logged run beside what was planned, and the coach's reply to it. The coach makes, changes and ends the plan there.
   - A dot on the tab says that a run from the last 14 days has no reply yet.
-  - Until clients can see running plans, no switch leads to this view. The whole design is in `2026-12-27-running-plan-design.md`.
+  - The switch "Strength | Running" on the tab leads there. The whole design is in `2026-12-27-running-plan-design.md`.
 - **Nutrition:** the **meal plan builder** (section 10), supplements and nutrition notes as three sections on one page. No sub-tabs.
 - **Weekly feedback:** the list, with each answer readable and Mark reviewed.
 - **Profile:** contact, program and the assessment summary.

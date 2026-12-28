@@ -21,8 +21,13 @@ const session = {
   token_type: 'bearer', expires_in: 3600, expires_at: 2208988800, refresh_token: 'fictional-refresh-token', user,
 };
 
-function rowsFor(table: string): Record<string, unknown>[] {
+type Row = Record<string, unknown>;
+/** A client's running plan; the runs change as the app saves them. */
+export type RunningRows = { running_plans: Row[]; run_logs: Row[]; run_replies: Row[] };
+
+function rowsFor(table: string, running: RunningRows): Row[] {
   switch (table) {
+    case 'running_plans': case 'run_logs': case 'run_replies': return running[table];
     case 'users': return [{ ...fixtures.profile, onboarding_step: 3 }];
     case 'daily_check_ins': return fixtures.checkIns;
     case 'body_measurements': return fixtures.measurements;
@@ -33,11 +38,11 @@ function rowsFor(table: string): Record<string, unknown>[] {
   }
 }
 
-function restResponse(request: Request, url: URL): unknown {
+function restResponse(request: Request, url: URL, running: RunningRows): unknown {
   if (url.pathname.endsWith('/rpc/get_my_coach')) return [fixtures.coach];
-  let rows = rowsFor(url.pathname.split('/').at(-1) ?? '');
+  let rows = rowsFor(url.pathname.split('/').at(-1) ?? '', running);
   for (const [key, expression] of url.searchParams) {
-    if (!['id', 'user_id', 'date', 'day_number'].includes(key)) continue;
+    if (!['id', 'user_id', 'client_id', 'date', 'day_number'].includes(key)) continue;
     const split = expression.indexOf('.');
     const [op, value] = [expression.slice(0, split), expression.slice(split + 1)];
     if (op === 'eq') rows = rows.filter((row) => String(row[key]) === value);
@@ -51,10 +56,29 @@ function restResponse(request: Request, url: URL): unknown {
   return (request.headers().accept ?? '').includes('vnd.pgrst.object') ? rows[0] ?? null : rows;
 }
 
-/** Signed out until the sign-in form posts a password; then the fixture client "Alex". Returns the writes the app made. */
-export async function fakeSupabase(page: Page): Promise<{ writes: { table: string; method: string }[] }> {
+/** Saves a run as the database does: one log for each planned run, or the answer that there is one already. */
+function saveRun(request: Request, url: URL, logs: Row[]): { status: number; body: unknown } {
+  const sent = JSON.parse(request.postData() ?? '{}') as Row;
+  const now = new Date().toISOString();
+  if (request.method() === 'POST') {
+    if (logs.some((log) => log.plan_id === sent.plan_id && log.run_id === sent.run_id)) return { status: 409, body: { code: '23505', message: 'duplicate key value', details: null, hint: null } };
+    logs.push({ ...sent, created_at: now, updated_at: now });
+    return { status: 201, body: { id: sent.id } };
+  }
+  const log = logs.find((each) => ['plan_id', 'run_id'].every((key) => url.searchParams.get(key) === `eq.${String(each[key])}`));
+  if (log) Object.assign(log, sent, { updated_at: now });
+  return { status: 200, body: log ? { id: log.id } : null };
+}
+
+/**
+ * Signed out until the sign-in form posts a password; then the fixture client "Alex", with a running plan if one is given.
+ * Returns the writes the app made, the running rows as they are now, and `offline`: a request that is answered here doesn't
+ * notice that the browser is offline.
+ */
+export async function fakeSupabase(page: Page, running: RunningRows = { running_plans: [], run_logs: [], run_replies: [] }): Promise<{ writes: { table: string; method: string }[]; running: RunningRows; offline: boolean }> {
   let signedIn = false;
   const writes: { table: string; method: string }[] = [];
+  const state = { writes, running, offline: false };
   const reply = (route: Route, status: number, body: unknown) => route.fulfill({
     status, contentType: 'application/json', body: body === undefined ? '' : JSON.stringify(body),
     headers: { 'access-control-allow-origin': '*', 'access-control-allow-headers': '*', 'access-control-allow-methods': 'GET,POST,PATCH,DELETE,OPTIONS', 'content-range': '0-9/10' },
@@ -62,6 +86,7 @@ export async function fakeSupabase(page: Page): Promise<{ writes: { table: strin
   // Nothing may leave the machine: any request that isn't to the local server or the fake host is refused.
   await page.route((url) => !['127.0.0.1', 'localhost', 'preview.invalid'].includes(url.hostname) && url.protocol.startsWith('http'), (route) => route.abort('blockedbyclient'));
   await page.route(`${FAKE_SUPABASE}/**`, async (route) => {
+    if (state.offline) return route.abort('internetdisconnected');
     const request = route.request();
     const url = new URL(request.url());
     if (request.method() === 'OPTIONS') return reply(route, 200, undefined);
@@ -73,7 +98,8 @@ export async function fakeSupabase(page: Page): Promise<{ writes: { table: strin
     }
     const table = url.pathname.split('/').at(-1) ?? '';
     if (url.pathname.startsWith('/rest/v1/') && ['POST', 'PATCH', 'PUT', 'DELETE'].includes(request.method()) && !table.startsWith('get_my_coach')) writes.push({ table, method: request.method() });
-    return reply(route, 200, restResponse(request, url));
+    if (table === 'run_logs' && request.method() !== 'GET') { const saved = saveRun(request, url, running.run_logs); return reply(route, saved.status, saved.body); }
+    return reply(route, 200, restResponse(request, url, running));
   });
-  return { writes };
+  return state;
 }

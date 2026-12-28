@@ -2,7 +2,7 @@ import { BottomSheetTextInput } from '@gorhom/bottom-sheet';
 import { useRef, useState, type ComponentRef, type ReactNode } from 'react';
 import { AccessibilityInfo, Alert, Pressable, View } from 'react-native';
 
-import { DesignSheet, Icon, PillButton, Segmented, Surface, Text, useDesignTheme } from '@/design';
+import { DesignSheet, Icon, PillButton, Segmented, Text, useDesignTheme } from '@/design';
 import { fieldFont } from '@/design/fieldFont';
 import { useAuth } from '@/contexts/AuthContext';
 import { format } from '@/lib/date-fns';
@@ -97,7 +97,7 @@ export function LogRunSheet({ visible, plan, item, number, today, onClose, onSav
 
   const problem = (field: keyof RunForm) => (problems[field] ? <Text tone="danger" accessibilityRole="alert" style={{ marginTop: 6, marginHorizontal: 3 }}>{problems[field]}</Text> : null);
   const input = (field: TypedField, label: string, { unit, long, ...props }: { unit?: string; long?: boolean; large?: boolean; placeholder?: string; keyboardType?: 'decimal-pad' | 'number-pad'; maxLength?: number }) => (
-    <Surface variant="sunken" style={{ minHeight: long ? 84 : 56, borderRadius: designRadius.input, borderWidth: 1, borderColor: problems[field] ? colors.danger : 'transparent', flexDirection: 'row', alignItems: long ? 'flex-start' : 'center', paddingHorizontal: 15 }}>
+    <View style={{ justifyContent: 'center' }}>
       <BottomSheetTextInput
         ref={(node) => { inputs.current[field] = node; }}
         value={form[field]}
@@ -110,10 +110,13 @@ export function LogRunSheet({ visible, plan, item, number, today, onClose, onSav
         multiline={long}
         textAlignVertical={long ? 'top' : 'center'}
         maxFontSizeMultiplier={1.6}
-        style={fieldFont([props.large ? { ...designType.value, lineHeight: undefined } : designType.input, { flex: 1, minWidth: 0, minHeight: long ? 82 : 54, paddingVertical: long ? 14 : 0, fontSize: props.large ? 21 : 15, color: colors.ink }])}
+        style={fieldFont([props.large ? { ...designType.value, lineHeight: undefined } : designType.input, {
+          minWidth: 0, minHeight: long ? 84 : 56, borderRadius: designRadius.input, borderWidth: 1, borderColor: problems[field] ? colors.danger : 'transparent', backgroundColor: colors.sunken, boxShadow: shadow.inset,
+          paddingVertical: long ? 14 : 0, paddingLeft: 15, paddingRight: unit ? 52 : 15, fontSize: props.large ? 21 : 15, color: colors.ink,
+        }])}
       />
-      {unit ? <Text tone="muted" maxFontSizeMultiplier={1.6}>{unit}</Text> : null}
-    </Surface>
+      {unit ? <Text tone="muted" maxFontSizeMultiplier={1.3} style={{ position: 'absolute', right: 15, pointerEvents: 'none' }}>{unit}</Text> : null}
+    </View>
   );
   const pace = paceOf(form);
   const days = runDays(plan, week, today);
