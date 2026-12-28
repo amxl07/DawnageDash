@@ -4,6 +4,7 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { COACH_MEDIA_BUCKET, coachMediaPath } from "@shared/coach-media";
 import type { CoachCertificate, CoachProfile } from "@shared/coach-profile";
 import type { CertificateContent, ProfileContent } from "@/lib/coach-profile-draft";
+import { readAll } from "@/lib/read-all";
 import { answered } from "@/lib/refusal";
 import { supabase } from "@/lib/supabase";
 import { withinTime } from "@/lib/time-limit";
@@ -46,6 +47,15 @@ async function readCertificates(coachId: string): Promise<CoachCertificate[]> {
   const { data, error } = await withinTime(LIMIT_MS, (signal) => supabase.from("coach_certificates").select(CERTIFICATE_COLUMNS).eq("coach_id", coachId).order("created_at").order("id").abortSignal(signal));
   if (error) throw error;
   return data as unknown as CoachCertificate[];
+}
+
+/** Every coach's profile and certificates, for the admin's list of coaches. */
+export async function fetchCoachProfiles(): Promise<{ profiles: Map<string, CoachProfile>; certificates: CoachCertificate[] }> {
+  const [profiles, certificates] = await Promise.all([
+    readAll((from, to) => supabase.from("coach_profiles").select(PROFILE_COLUMNS).order("coach_id").range(from, to)),
+    readAll((from, to) => supabase.from("coach_certificates").select(CERTIFICATE_COLUMNS).order("created_at").order("id").range(from, to)),
+  ]);
+  return { profiles: new Map((profiles as unknown as CoachProfile[]).map((one) => [one.coach_id, one])), certificates: certificates as unknown as CoachCertificate[] };
 }
 
 export function useCoachProfile(coachId: string) {

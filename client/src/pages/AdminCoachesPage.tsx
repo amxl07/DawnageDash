@@ -2,8 +2,9 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { supabase } from "@/lib/supabase";
 import { useToast } from "@/hooks/use-toast";
 import { useMemo, useState, useCallback, type ReactNode } from "react";
-import { useLocation } from "wouter";
+import { Link, useLocation } from "wouter";
 import { format, parseISO } from "date-fns";
+import { coachView } from "@shared/coach-profile";
 import { useAuth } from "@/contexts/AuthContext";
 import { CoachBars, CORAL, INK, StackedBar } from "@/components/admin/charts";
 import { DASH, Empty, FRESH, Panel, Rate, readState, Tile, whenRead, type Read } from "@/components/admin/reads";
@@ -15,6 +16,7 @@ import { CARD, CardError, CardSkeleton } from "@/components/overview/OverviewCar
 import { Button } from "@/components/ui/button";
 import { useMediaQuery } from "@/hooks/useMediaQuery";
 import { useClientStandings } from "@/hooks/useClientStandings";
+import { fetchCoachProfiles } from "@/hooks/useCoachProfile";
 import { useToday } from "@/hooks/useToday";
 import {
   fetchAllCoaches,
@@ -25,7 +27,7 @@ import {
   groupByField,
 } from "@/lib/admin-utils";
 import { withoutCoachWords } from "@/lib/admin-clients";
-import { calculateCoachMetrics, calculateRetentionFromHistory, coachTotals } from "@/lib/admin-coaches";
+import { calculateCoachMetrics, calculateRetentionFromHistory, coachTotals, profileWords } from "@/lib/admin-coaches";
 import { coachName, hasWorkoutDays, wholeShares } from "@/lib/admin-overview";
 import { cn } from "@/lib/utils";
 
@@ -51,8 +53,11 @@ interface CoachRow {
   hasWorkouts: boolean;
 }
 
+/** What there is of a coach's profile, and how many of their certificates wait for an admin. */
+type ProfileLine = { words: string; waiting: number };
+
 /** The reads a coach's numbers come from, beyond the coaches and clients themselves. */
-interface Parts { checkIns: Read; /** Who is a current client, and what they sent. */ current: Read[]; attention: Read[]; weekly: Read; history: Read }
+interface Parts { profiles: Read; checkIns: Read; /** Who is a current client, and what they sent. */ current: Read[]; attention: Read[]; weekly: Read; history: Read }
 
 const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
 const small = "block text-xs text-muted-foreground";
@@ -107,6 +112,16 @@ const Permission = ({ coach }: { coach: any }) => (coach.can_edit_global_templat
   ? <StatusChip tone="brand" label="Can edit shared templates" />
   : <StatusChip tone="neutral" label="Own templates only" />);
 
+const Profile = ({ row, profileOf, parts }: { row: CoachRow; profileOf: ProfileOf; parts: Parts }) => (
+  <span data-testid="coach-profile" className="flex min-h-5 flex-wrap items-center gap-x-2 gap-y-0.5 text-xs text-muted-foreground">
+    {whenRead([parts.profiles], () => {
+      const { words, waiting } = profileOf(row);
+      return <><span>{words}</span>{waiting ? <StatusChip tone="warning" label={`${waiting} to check`} /> : null}</>;
+    })}
+  </span>
+);
+
+type ProfileOf = (row: CoachRow) => ProfileLine;
 interface RowActions { onView: (coachId: string) => void; onToggle: (coachId: string, current: boolean) => void }
 
 function Actions({ row: { coach, name }, onView, onToggle, className }: { row: CoachRow; className?: string } & RowActions) {
@@ -114,6 +129,9 @@ function Actions({ row: { coach, name }, onView, onToggle, className }: { row: C
   const words = can ? "Stop shared editing" : "Allow shared editing";
   return (
     <span className={cn("flex gap-2", className)}>
+      <Button asChild size="sm" variant="secondary" className="min-h-11 px-3 lg:min-h-9">
+        <Link href={`/admin/coaches/${coach.id}/profile`} aria-label={`Profile of ${name}`}>Profile</Link>
+      </Button>
       <Button type="button" size="sm" variant="secondary" className="min-h-11 px-3 lg:min-h-9" aria-label={`View as coach ${name}`} onClick={() => onView(coach.id)}>
         View as coach
       </Button>
@@ -124,9 +142,9 @@ function Actions({ row: { coach, name }, onView, onToggle, className }: { row: C
   );
 }
 
-interface ListProps extends RowActions { rows: CoachRow[]; parts: Parts; sorting: Sorting<SortField> }
+interface ListProps extends RowActions { rows: CoachRow[]; profileOf: ProfileOf; parts: Parts; sorting: Sorting<SortField> }
 
-function CoachTable({ rows, parts, sorting, onView, onToggle }: ListProps) {
+function CoachTable({ rows, profileOf, parts, sorting, onView, onToggle }: ListProps) {
   return (
     <div className={TABLE_BOX}>
       <table aria-label="Coaches" className="w-full border-collapse">
@@ -152,6 +170,7 @@ function CoachTable({ rows, parts, sorting, onView, onToggle }: ListProps) {
                   <span className="block max-w-[200px] space-y-0.5 [overflow-wrap:anywhere]">
                     <span className="block font-semibold">{row.coach.full_name || "Unnamed"}</span>
                     <span className={small}>{row.coach.email}</span>
+                    <Profile row={row} profileOf={profileOf} parts={parts} />
                     <Permission coach={row.coach} />
                   </span>
                 </th>
@@ -172,7 +191,7 @@ function CoachTable({ rows, parts, sorting, onView, onToggle }: ListProps) {
   );
 }
 
-function CoachCards({ rows, parts, sorting, onView, onToggle }: ListProps) {
+function CoachCards({ rows, profileOf, parts, sorting, onView, onToggle }: ListProps) {
   return (
     <div className="space-y-3">
       <SortSelect options={SORTS} sorting={sorting} />
@@ -188,6 +207,7 @@ function CoachCards({ rows, parts, sorting, onView, onToggle }: ListProps) {
             <div className="space-y-1 [overflow-wrap:anywhere]">
               <h3 className="font-display text-base font-semibold">{row.coach.full_name || "Unnamed"}</h3>
               <p className="text-xs text-muted-foreground">{row.coach.email}</p>
+              <Profile row={row} profileOf={profileOf} parts={parts} />
               <Permission coach={row.coach} />
             </div>
             <dl className="grid grid-cols-2 gap-3 text-sm tabular-nums sm:grid-cols-4">
@@ -302,6 +322,14 @@ export default function AdminCoachesPage() {
   const measurementsByClient = useMemo(() => groupByField(measurementsRead.data || [], "user_id"), [measurementsRead.data]);
   const photosByClient = useMemo(() => groupByField(photosRead.data || [], "user_id"), [photosRead.data]);
 
+  // Beside the numbers, not before them: none of them waits for this.
+  const profilesRead = useQuery({ ...FRESH, queryKey: ["coach-profiles"], queryFn: fetchCoachProfiles });
+  const profileOf = ({ coach, name }: CoachRow): ProfileLine => {
+    const theirs = (profilesRead.data?.certificates ?? []).filter((one) => one.coach_id === coach.id);
+    const view = coachView(name, profilesRead.data?.profiles.get(coach.id) ?? null, theirs, format(today, "yyyy-MM-dd"));
+    return { words: profileWords(view), waiting: theirs.filter((one) => !one.checked_at).length };
+  };
+
   // Calculate metrics per coach (including retention from history)
   const coachMetrics: CoachRow[] = useMemo(() => {
     if (!coaches || !clients) return [];
@@ -406,7 +434,7 @@ export default function AdminCoachesPage() {
   const attention = [...current, weeklyRead, measurementsRead, photosRead];
   const list = readState(people);
   const extra = readState(attention);
-  const parts: Parts = { checkIns: checkInsRead, current, attention, weekly: weeklyRead, history: historyRead };
+  const parts: Parts = { profiles: profilesRead, checkIns: checkInsRead, current, attention, weekly: weeklyRead, history: historyRead };
 
   // Chart data: Compliance and retention per coach
   const chartRows = () => coachMetrics
@@ -427,7 +455,7 @@ export default function AdminCoachesPage() {
     return levels.map(([, name, fill], i) => ({ name, fill, count: counts[i], share: shares[i] })).filter((p) => p.count > 0);
   };
 
-  const listProps = { rows: sorted, parts, sorting, onView: handleViewCoach, onToggle: handleToggleTemplatePermission };
+  const listProps = { rows: sorted, profileOf, parts, sorting, onView: handleViewCoach, onToggle: handleToggleTemplatePermission };
 
   return (
     <div className="space-y-6">

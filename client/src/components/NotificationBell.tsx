@@ -35,7 +35,7 @@ export function NotificationBell() {
   });
 
   /** An alert can be about something that the page "Problems" or a coach's certificates don't have yet, if that is what is open. */
-  const readAgain = () => ["admin-problems", "coach-certificates"].forEach((key) => void queryClient.invalidateQueries({ queryKey: [key] }));
+  const readAgain = () => ["admin-problems", "coach-certificates", "coach-profiles"].forEach((key) => void queryClient.invalidateQueries({ queryKey: [key] }));
   useEffect(() => {
     if (!user?.id) return;
     const channel = supabase

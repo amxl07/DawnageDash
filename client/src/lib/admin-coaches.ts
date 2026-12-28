@@ -1,4 +1,5 @@
 /** Each coach's numbers for the admin's pages, and their totals. What there is nothing to work out from is null. Relative imports only, so tsx can test it. */
+import type { CoachView } from "../../../shared/coach-profile";
 import type { Standing } from "./admin-standings";
 import { isRestDay, isWorkoutDay } from "./checkin-utils";
 import { calculateAttentionScore, calculateCompliance, getLatestDate } from "./coach-utils";
@@ -14,6 +15,18 @@ export interface CoachFacts {
   hasWorkouts: boolean;
   avgSatisfaction: number | null;
   retention: { hasData: boolean; rate: number };
+}
+
+/** "No profile yet", "Photo · 3 certificates", "No photo · about · 1 certificate". For admins only. */
+export function profileWords(view: CoachView): string {
+  if (!view.opens) return "No profile yet";
+  const words: string[] = [];
+  for (const part of view.parts) {
+    if (part.kind === "top") words.push(part.photo ? "Photo" : "No photo");
+    if (part.kind === "about") words.push("about");
+    if (part.kind === "certificates") words.push(`${part.items.length} ${part.items.length === 1 ? "certificate" : "certificates"}`);
+  }
+  return words.join(" · ");
 }
 
 const mean = (values: number[]) => (values.length ? Math.round(values.reduce((a, b) => a + b, 0) / values.length) : null);
