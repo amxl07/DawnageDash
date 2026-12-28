@@ -16,9 +16,9 @@ export function leavePage(go: Go) {
 /**
  * While `active`, `onLeave` is called instead of leaving: for a click on a link to another page of the app (menus, tabs, any
  * link), and for leavePage(). Calling the `go` it gets does what the coach clicked, with everything else that click does.
- * New tabs pass through, and so do Back and closing the tab.
+ * New tabs pass through, and so do Back and closing the tab. `views`: links to another view of this page (`?view=…`) are asked about too.
  */
-export function useLeaveGuard(active: boolean, onLeave: (go: Go) => void) {
+export function useLeaveGuard(active: boolean, onLeave: (go: Go) => void, views = false) {
   const latest = useRef(onLeave);
   useLayoutEffect(() => { latest.current = onLeave; });
 
@@ -28,7 +28,7 @@ export function useLeaveGuard(active: boolean, onLeave: (go: Go) => void) {
     const ask = (go: Go) => { if (stillHere()) latest.current(go); else go(); };   // already left: nothing to ask
     const onClick = (e: MouseEvent) => {
       const link = (e.target as Element | null)?.closest?.<HTMLAnchorElement>("a[href]");
-      if (!stillHere() || following || !link || !leavingPath(e, link, window.location.href)) return;
+      if (!stillHere() || following || !link || !leavingPath(e, link, window.location.href, views)) return;
       // Caught on its way down, before the link's own handlers: they run when the click is repeated.
       e.preventDefault();
       e.stopPropagation();
@@ -43,5 +43,5 @@ export function useLeaveGuard(active: boolean, onLeave: (go: Go) => void) {
       if (guard === ask) guard = null;
       document.removeEventListener("click", onClick, true);
     };
-  }, [active]);
+  }, [active, views]);
 }
