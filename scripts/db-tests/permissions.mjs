@@ -15,7 +15,7 @@ const migration = migrationArg > 0 ? fs.readFileSync(process.argv[migrationArg +
 
 const id = { A: randomUUID(), B: randomUUID(), U: randomUUID(), C1: randomUUID(), C2: randomUUID(), ADM: randomUUID() };
 const roleOf = { A: 'client', B: 'client', U: 'client', C1: 'coach', C2: 'coach', ADM: 'admin' };
-const row = Object.fromEntries(['dA', 'dB', 'wA', 'wB', 'lA', 'mA', 'pA', 'qA', 'wpA', 'mpA', 'gT', 'pT', 'gMT', 'hA', 'payA', 'nA', 'rpA', 'rlA', 'rlFree', 'ccC1'].map((k) => [k, randomUUID()]));
+const row = Object.fromEntries(['dA', 'dB', 'wA', 'wB', 'lA', 'mA', 'pA', 'qA', 'wpA', 'mpA', 'gT', 'pT', 'gMT', 'hA', 'payA', 'nA', 'rpA', 'rlA', 'rlFree', 'ccC1', 'mlA', 'mlFree'].map((k) => [k, randomUUID()]));
 const objA = `${id.A}/2001-01-01/front_1.jpg`;
 
 async function fixtures(db) {
@@ -128,6 +128,41 @@ function profileChecks() {
   T('A', 'A makes a profile of their own', 'insert into public.coach_profiles (coach_id) values ($1)', [id.A], false);
   T('C2', 'C2 makes their own profile', 'insert into public.coach_profiles (coach_id) values ($1)', [id.C2], true);
   T('C1', 'C1 makes a profile for C2', 'insert into public.coach_profiles (coach_id) values ($1)', [id.C2], false);
+}
+
+// Migration 24: a client's logged meals (they write them), the replies (their coach does) and the photos (in the client's own folder).
+const mealPhoto = Object.fromEntries(['A', 'next'].map((k, i) => [k, `${id.A}/2001-01-01/lunch_${i}.webp`]));
+const MEAL_LOG = `insert into public.meal_logs (id, user_id, date, meal_type, status, planned, calories, photo)
+  values ($1, $2, '2001-01-01', $3, 'as_planned', '{"description": "Fixture", "calories": 500, "protein": null, "carbs": null, "fats": null, "items": null, "day": {"meals": 5, "calories": null, "protein": null}}', 500, $4)`;
+const MEAL_REPLY = 'insert into public.meal_replies (meal_log_id, client_id, coach_id, liked) values ($1, $2, $3, true)';
+async function mealFixtures(db) {
+  await db.query(MEAL_LOG, [row.mlA, id.A, 'Lunch', mealPhoto.A]);
+  await db.query(MEAL_LOG, [row.mlFree, id.A, 'Dinner', null]);
+  await db.query(MEAL_REPLY, [row.mlA, id.A, id.C1]);
+  await db.query(`insert into storage.objects (bucket_id, name, owner, owner_id) values ('meal_photos', $1, $2, $3)`, [mealPhoto.A, id.A, id.A]);
+}
+function mealChecks() {
+  const readers = { A: true, B: false, U: false, C1: true, C2: false, ADM: true, anon: false };
+  const file = (sql) => `${sql} where bucket_id = 'meal_photos' and name = $1`;
+  for (const [who, reads] of Object.entries(readers)) {
+    // A meal: the client, and they can't take back one that is answered.
+    see(who, 'meal_logs', 'mlA', reads); upd(who, 'meal_logs', 'mlA', `note = 'x'`, who === 'A');
+    del(who, 'meal_logs', 'mlFree', who === 'A'); del(who, 'meal_logs', 'mlA', false);
+    T(who, `${who} logs a meal for A`, `insert into public.meal_logs (id, user_id, date, meal_type, status) values ($1, $2, '2001-01-02', 'Lunch', 'skipped')`, [randomUUID(), id.A], who === 'A');
+    T(who, `${who} asks for A's last meal`, `select 1 from public.recent_meals(array[$1]::uuid[], '2001-01-01')`, [id.A], reads);
+    // A reply: their coach, as themselves.
+    T(who, `${who} reads A's meal reply`, 'select 1 from public.meal_replies where meal_log_id = $1', [row.mlA], reads);
+    T(who, `${who} likes A's meal`, MEAL_REPLY, [row.mlFree, id.A, id[who] ?? id.C1], who === 'C1');
+    T(who, `${who} edits the meal reply`, `update public.meal_replies set body = 'x' where meal_log_id = $1`, [row.mlA], who === 'C1');
+    T(who, `${who} deletes the meal reply`, 'delete from public.meal_replies where meal_log_id = $1', [row.mlA], who === 'C1');
+    // A photo: nobody replaces one. What is due to be deleted is only for the server.
+    T(who, `${who} sees A's meal photo`, file('select 1 from storage.objects'), [mealPhoto.A], reads);
+    T(who, `${who} uploads a meal photo for A`, `insert into storage.objects (bucket_id, name) values ('meal_photos', $1)`, [mealPhoto.next], who === 'A');
+    T(who, `${who} changes A's meal photo`, file('update storage.objects set updated_at = now()'), [mealPhoto.A], false);
+    T(who, `${who} asks which meal photos are due`, 'select 1 from public.meal_photos_to_remove(1)', [], false);
+  }
+  T('C1', 'C1 likes a meal as C2', MEAL_REPLY, [row.mlFree, id.A, id.C2], false);
+  upd('A', 'meal_logs', 'mlA', 'photo_removed_at = now()', false); upd('A', 'meal_logs', 'mlA', `date = '2001-01-03'`, false);
 }
 
 function matrix() {
@@ -314,10 +349,14 @@ try {
   // And for migration 25: the coach's profile, certificates and pictures.
   const hasProfiles = (await db.query(`select to_regclass('public.coach_profiles') is not null as ok`)).rows[0].ok;
   if (hasProfiles) await profileFixtures(db);
+  // And for migration 24: the logged meals, the replies and the photos.
+  const hasMeals = (await db.query(`select to_regclass('public.meal_logs') is not null as ok`)).rows[0].ok;
+  if (hasMeals) await mealFixtures(db);
   matrix();
   if (hasSets) workoutSetChecks();
   if (hasRuns) runningChecks();
   if (hasProfiles) profileChecks();
+  if (hasMeals) mealChecks();
   const sql = suiteSql();
   const results = await db.query(sql);
   const rows = new Map(results.at(-1).rows.map((r) => [r.i, r]));

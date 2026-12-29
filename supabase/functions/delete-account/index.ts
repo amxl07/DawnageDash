@@ -13,7 +13,7 @@ const cors = {
 const json = (status: number, body: unknown) =>
   new Response(JSON.stringify(body), { status, headers: { ...cors, 'Content-Type': 'application/json' } });
 
-const BUCKET = 'progress_photos';
+const BUCKETS = ['progress_photos', 'meal_photos'];
 
 Deno.serve(async (req) => {
   if (req.method === 'OPTIONS') return new Response('ok', { headers: cors });
@@ -32,24 +32,28 @@ Deno.serve(async (req) => {
     return json(403, { error: 'Coach and admin accounts are closed by an administrator.' });
   }
 
-  // Photo files are not covered by the database cascade. Paths are <uid>/<date>/<file>.
-  const bucket = admin.storage.from(BUCKET);
-  const { data: entries, error: listError } = await bucket.list(user.id, { limit: 1000 });
-  if (listError) return json(500, { error: 'Could not remove your photos. Try again.' });
-  const paths: string[] = [];
-  for (const entry of entries ?? []) {
-    if (entry.id) { paths.push(`${user.id}/${entry.name}`); continue; } // a file, not a date folder
-    const { data: files, error } = await bucket.list(`${user.id}/${entry.name}`, { limit: 1000 });
-    if (error) return json(500, { error: 'Could not remove your photos. Try again.' });
-    for (const file of files ?? []) paths.push(`${user.id}/${entry.name}/${file.name}`);
-  }
-  for (let i = 0; i < paths.length; i += 100) {
-    const { error } = await bucket.remove(paths.slice(i, i + 100));
-    if (error) return json(500, { error: 'Could not remove your photos. Try again.' });
+  // Photo files are not covered by the database cascade. In both buckets paths are <uid>/<date>/<file>.
+  let photosRemoved = 0;
+  for (const name of BUCKETS) {
+    const bucket = admin.storage.from(name);
+    const { data: entries, error: listError } = await bucket.list(user.id, { limit: 1000 });
+    if (listError) return json(500, { error: 'Could not remove your photos. Try again.' });
+    const paths: string[] = [];
+    for (const entry of entries ?? []) {
+      if (entry.id) { paths.push(`${user.id}/${entry.name}`); continue; } // a file, not a date folder
+      const { data: files, error } = await bucket.list(`${user.id}/${entry.name}`, { limit: 1000 });
+      if (error) return json(500, { error: 'Could not remove your photos. Try again.' });
+      for (const file of files ?? []) paths.push(`${user.id}/${entry.name}/${file.name}`);
+    }
+    for (let i = 0; i < paths.length; i += 100) {
+      const { error } = await bucket.remove(paths.slice(i, i + 100));
+      if (error) return json(500, { error: 'Could not remove your photos. Try again.' });
+    }
+    photosRemoved += paths.length;
   }
 
   await admin.auth.admin.signOut(token, 'global').catch(() => {});
   const { error: deleteError } = await admin.auth.admin.deleteUser(user.id);
   if (deleteError) return json(500, { error: 'Could not delete the account. Try again.' });
-  return json(200, { deleted: true, photosRemoved: paths.length });
+  return json(200, { deleted: true, photosRemoved });
 });
