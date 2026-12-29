@@ -328,6 +328,44 @@ it('v2: what is chosen goes into the address; today has no words there, so that 
   mockDesign = 'v1';
 });
 
+it.each([
+  [{ meal: 'Dinner' }, 'Dinner'],
+  [{ meal: ['Mid Morning Snack', 'Dinner'] }, 'Mid Morning Snack'],
+  // "Log" on Home is about today, whatever was open here before.
+  [{ meal: 'Dinner', view: 'plan', day: '2026-12-26' }, 'Dinner'],
+])('v2: the address %j asks for a meal of today, and forgets it once it was shown', (params, askedMeal) => {
+  mockSetParams.mockClear();
+  mockDesign = 'v2';
+  mockParams = params;
+  act(() => { create(<NutritionScreen />); });
+  expect(mockV2).toHaveBeenLastCalledWith(expect.objectContaining({ view: 'today', day: null, askedMeal }));
+  act(() => mockV2.mock.lastCall[0].onMealShown());
+  expect(mockSetParams.mock.calls).toEqual([[{ meal: undefined, view: undefined, day: undefined }]]);
+  mockParams = {};
+  mockDesign = 'v1';
+});
+
+it('v2: another day or the plan is chosen before the meal could be shown: it isn’t asked for any more', () => {
+  mockSetParams.mockClear();
+  mockDesign = 'v2';
+  mockParams = { meal: 'Dinner' };
+  act(() => { create(<NutritionScreen />); });
+  mockV2.mock.lastCall[0].onDay('2026-12-26');
+  mockV2.mock.lastCall[0].onView('plan');
+  expect(mockSetParams.mock.calls).toEqual([[{ meal: undefined, day: '2026-12-26' }], [{ meal: undefined, view: 'plan' }]]);
+  mockParams = {};
+  mockDesign = 'v1';
+});
+
+it.each(['Brunch', 'dinner', ''])('v2: a strange meal in the address is ignored: "%s"', (meal) => {
+  mockDesign = 'v2';
+  mockParams = { meal, day: '2026-12-26' };
+  act(() => { create(<NutritionScreen />); });
+  expect(mockV2).toHaveBeenLastCalledWith(expect.objectContaining({ view: 'today', day: '2026-12-26', askedMeal: null }));
+  mockParams = {};
+  mockDesign = 'v1';
+});
+
 it('offline, a meal plan that failed to refresh keeps showing without a "couldn’t refresh" card', () => {
   mockMealError = true;
   mockOnline = false;

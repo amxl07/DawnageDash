@@ -45,7 +45,7 @@ export function DaySummary({ logs, plan }: { logs: MealLog[]; plan: DayPlan | nu
       </View>
       <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8, borderTopWidth: 1, borderTopColor: colors.line, marginTop: 12, paddingTop: 10 }}>
         <Icon name="eye" size={16} color={colors.muted} />
-        <Text tone="muted" style={{ ...LINE, flexShrink: 1 }}>{COACH_SEES}</Text>
+        <Text tone="muted" style={{ ...LINE, flex: 1 }}>{COACH_SEES}</Text>
       </View>
     </Surface>
   );

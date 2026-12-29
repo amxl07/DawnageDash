@@ -4,7 +4,7 @@ import { useEffect, useRef } from 'react';
 import { AppState } from 'react-native';
 
 import { hasCheckInExitGuard, requestCheckInTabExit } from '@/features/checkin/checkInExitGuard';
-import { localDateString } from '@/lib/dates';
+import { isDateKeyStrict, localDateString } from '@/lib/dates';
 import { reconcile } from '@/lib/reminders';
 
 // Foreground presentation — otherwise a reminder that fires while the app is
@@ -21,15 +21,19 @@ Notifications.setNotificationHandler({
 const ROUTES: Record<string, string> = {
   '/weekly-feedback': '/(app)/weekly-feedback',
   '/plans': '/(app)/(tabs)/plans',
+  '/nutrition': '/(app)/(tabs)/nutrition',
 };
 
 function notificationRoute(data: unknown): Href | null {
-  const { url, view } = (data ?? {}) as { url?: string; view?: unknown };
+  const { url, view, day } = (data ?? {}) as { url?: string; view?: unknown; day?: unknown };
   if (url === '/check-in') {
     return { pathname: '/(app)/daily-check-in', params: { date: localDateString() } };
   }
   // The coach's reply to a run. No other view is taken from a notification.
   if (url === '/plans' && view === 'running') return { pathname: '/(app)/(tabs)/plans', params: { view } };
+  // The coach's answer to a meal, on the day of that meal. Nutrition itself opens today when it no longer shows that day.
+  // Today goes without its date: Nutrition then follows the day, and isn't still on this one tomorrow.
+  if (url === '/nutrition' && typeof day === 'string' && isDateKeyStrict(day) && day !== localDateString()) return { pathname: '/(app)/(tabs)/nutrition', params: { day } };
   return url && ROUTES[url] ? ROUTES[url] as Href : null;
 }
 

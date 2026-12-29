@@ -1,9 +1,9 @@
 /* eslint-disable @typescript-eslint/no-require-imports */
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react-native';
-import { AppState } from 'react-native';
+import { AppState, ScrollView, View } from 'react-native';
 
-import { CLIENT, mealServer, TODAY } from '@/features/meals/mealFixture';
+import { CLIENT, mealLog, mealServer, plannedMeal, TODAY } from '@/features/meals/mealFixture';
 import { subscribeMealDelivery } from '@/features/meals/mealOutbox';
 import { photoServer } from '@/features/meals/photoFixture';
 import { afterMealDelivery } from '@/features/meals/useMeals';
@@ -17,8 +17,10 @@ const read = <Data,>(data: Data): Read<Data> => ({ data, isLoading: false, isErr
 const mockFoodList = jest.fn();
 let mockMeal: Read<{ meals: Meal[]; pointer: MealPointer | null }>;
 let mockProfile: Read<object | null>;
+let mockCheckIns: { date: string; calorie_intake: number | null }[] = [];
 jest.mock('react-native/Libraries/Utilities/useWindowDimensions', () => ({ __esModule: true, default: () => ({ width: 390, height: 844, scale: 3, fontScale: 1 }) }));
 jest.mock('@/hooks/usePlans', () => ({ useMealPlan: () => mockMeal, useUserProfile: () => mockProfile }));
+jest.mock('@/hooks/useDashboardData', () => ({ useRecentCheckIns: () => ({ data: mockCheckIns }) }));
 jest.mock('@/lib/query-client', () => ({ useIsOnline: () => true }));
 jest.mock('@/features/meals/useFoodList', () => ({ useFoodList: (wanted: boolean) => mockFoodList(wanted) }));
 jest.mock('@react-native-async-storage/async-storage', () => require('@react-native-async-storage/async-storage/jest/async-storage-mock'));
@@ -40,11 +42,15 @@ const onView = jest.fn();
 let client: QueryClient;
 let stop: () => void;
 const open = (props: Partial<NutritionScreenProps> = {}) => render(
-  <QueryClientProvider client={client}><NutritionScreenV2 view="today" day={null} onView={onView} onDay={jest.fn()} {...props} /></QueryClientProvider>,
+  <QueryClientProvider client={client}><NutritionScreenV2 view="today" day={null} onView={onView} onDay={jest.fn()} askedMeal={null} onMealShown={jest.fn()} {...props} /></QueryClientProvider>,
 );
-const ready = () => waitFor(() => expect(screen.getByText('Today’s meals')).toBeOnTheScreen());
 const names = () => screen.getAllByRole('button').map((one) => one.props.accessibilityLabel as string);
-const settled = () => act(async () => { do await new Promise((resolve) => { setTimeout(resolve, 5); }); while (client.isFetching()); });
+/** Until nothing is read any more, and once more: the page is told a moment after a read has ended. */
+const settled = () => act(async () => {
+  for (let quiet = 0; quiet < 2; quiet = client.isFetching() ? 0 : quiet + 1) await new Promise((resolve) => { setTimeout(resolve, 5); });
+});
+/** The day is there, and the offer below it has read what it needs, too. */
+const ready = async () => { await waitFor(() => expect(screen.getByText('Today’s meals')).toBeOnTheScreen()); await settled(); };
 
 beforeEach(async () => {
   jest.clearAllMocks();
@@ -124,6 +130,7 @@ it('the meals couldn’t be read, and then they are', async () => {
   mockServer.trouble = () => null;
   await fireEvent.press(screen.getByRole('button', { name: 'Try again' }));
   await waitFor(() => expect(screen.queryByText('Your logged meals couldn’t be loaded')).toBeNull());
+  await settled();
   expect(screen.getByText('0 of 2 logged')).toBeOnTheScreen();
 });
 
@@ -156,6 +163,7 @@ it('the meals can’t be read, but one can be saved: it stays logged, and the pa
   mockServer.trouble = () => null;
   await fireEvent.press(screen.getByRole('button', { name: 'Try again' }));
   await waitFor(() => expect(screen.getByText('1 of 2 logged')).toBeOnTheScreen());
+  await settled();
   expect(couldnt()).toBeNull();
   expect(names()).toContain(logged);
 });
@@ -169,4 +177,28 @@ it('the food list is fetched only after Nutrition’s own things', async () => {
   await act(async () => { arrive(); });
   await ready();
   expect(mockFoodList).toHaveBeenLastCalledWith(true);
+});
+
+it('a meal that was asked for opens and comes into view once everything is read, and is told so once', async () => {
+  // The test renderer has no places of its own: here every card stands 500 down the page.
+  const measure = jest.spyOn(View.prototype, 'measureLayout').mockImplementation((_page, tell) => tell(0, 500, 350, 160));
+  const scrollTo = jest.spyOn(ScrollView.prototype, 'scrollTo');
+  const onMealShown = jest.fn();
+  await open({ askedMeal: 'Dinner', onMealShown });
+  await ready();
+  await waitFor(() => expect(onMealShown).toHaveBeenCalledTimes(1));
+  expect(names()).toContain('Skipped, Dinner');
+  expect(scrollTo.mock.calls).toEqual([[{ y: 420, animated: false }]]);
+  measure.mockRestore();
+});
+
+it('once the last meal is logged, the day’s calories are offered to a check-in that was sent without', async () => {
+  mockCheckIns = [{ date: TODAY, calorie_intake: null }];
+  mockServer.logs = [mealLog({ planned: plannedMeal({ day: { meals: 2, calories: 1000, protein: 50 } }) })];
+  await open();
+  await ready();
+  expect(screen.queryByText(/check-in\?$/)).toBeNull();
+  await fireEvent.press(screen.getByRole('button', { name: 'Ate as planned, Dinner' }));
+  await waitFor(() => expect(screen.getByText('Add 1,000 kcal to today’s check-in?')).toBeOnTheScreen());
+  mockCheckIns = [];
 });

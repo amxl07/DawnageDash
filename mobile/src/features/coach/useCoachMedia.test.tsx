@@ -8,7 +8,6 @@ import { useCoachMedia } from './useCoachMedia';
 
 const mockSign = jest.fn();
 jest.mock('@/lib/env', () => ({ supabaseUrl: 'https://fixture.supabase.co' }));
-jest.mock('@/lib/photos', () => ({ thumbnailPath: (path: string) => path }));
 jest.mock('@/lib/app-version', () => ({ clientInfo: 'x' }));
 jest.mock('@/lib/gym-pack-store', () => ({ packStore: {} }));
 jest.mock('@react-native-community/netinfo', () => ({}));

@@ -1,4 +1,4 @@
-import { useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Pressable, View } from 'react-native';
 import Animated from 'react-native-reanimated';
 
@@ -20,6 +20,8 @@ export type MealCardProps = {
   hasPlan: boolean;
   photo: MealPhoto;
   coach: string | null;
+  /** The client asked for this meal elsewhere, as by "Log" on Home: it opens. */
+  asked?: boolean;
   /** Saves at once. It fails only when the phone can't keep the meal. */
   onAnswer: (status: MealAnswerNow) => Promise<unknown>;
   /** The page of this meal: to log it with foods or a photo, to look at it, to change it. */
@@ -46,10 +48,11 @@ export function MealCard(props: MealCardProps) {
   return day.plan ? <PlannedMeal {...props} plan={day.plan} onAnswer={answer} /> : <OtherMeal {...props} />;
 }
 
-function PlannedMeal({ day: { meal, next }, plan, onAnswer, onOpen }: MealCardProps & { plan: NonNullable<DayMeal['plan']> }) {
+function PlannedMeal({ day: { meal, next }, plan, asked, onAnswer, onOpen }: MealCardProps & { plan: NonNullable<DayMeal['plan']> }) {
   const { colors } = useDesignTheme();
   const { reduced } = useMotion();
   const [open, setOpen] = useState(false);
+  useEffect(() => { if (asked) setOpen(true); }, [asked]);
   const [failed, setFailed] = useState(false);
   const saving = useRef(false);
   const [first, ...rest] = planLines(plan);

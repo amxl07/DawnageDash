@@ -78,3 +78,17 @@ test('today’s run stands under the next session, and alone when there is no se
   expect(screen.queryByText('Your training')).toBeNull();
   expect(screen.queryByText('Today’s run')).toBeNull();
 });
+
+test('today’s meals stand under the quick actions, before what the coach says', async () => {
+  const onLog = jest.fn();
+  const { rerender } = await render(<HomeView {...homeFixture} meals={{ ...homeFixture.meals!, onLog }} />);
+  const texts = screen.getAllByText(/./).map((node) => node.props.children).filter((text): text is string => typeof text === 'string');
+  const [actions, line, coach] = ['Progress', '3 of 5 meals logged · 2 on plan', 'Riya, your coach'].map((text) => texts.indexOf(text));
+  expect(actions).toBeGreaterThan(-1);
+  expect(line).toBeGreaterThan(actions);
+  expect(coach).toBeGreaterThan(line);
+  await fireEvent.press(screen.getByRole('button', { name: 'Log, Evening snack' }));
+  expect(onLog).toHaveBeenCalledWith('Evening Snack');
+  await rerender(<HomeView {...homeFixture} meals={null} />);
+  expect(screen.queryByTestId('home-meals')).toBeNull();
+});

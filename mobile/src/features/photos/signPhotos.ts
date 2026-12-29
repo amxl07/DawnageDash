@@ -1,5 +1,4 @@
-import { thumbnailPath } from '@/lib/photos';
-import { canonicalPhotoReference, PHOTO_BUCKET } from '../../../../shared/progress-photos';
+import { canonicalPhotoReference, PHOTO_BUCKET, thumbnailPath } from '../../../../shared/progress-photos';
 
 /** Phase 5b Ruling 7: one signing request per view, valid for an hour. */
 export const PHOTO_BATCH_SECONDS = 3600;

@@ -13,6 +13,7 @@ const mockSaveMeal = jest.fn(async (_userId: string, _meal: unknown) => ({ statu
 const mockPhotosOf = jest.fn((_log: ShownMeal): MealPhoto => ({ kind: 'none' }));
 const mockPhotosFor = jest.fn();
 const mockRetryPhotos = jest.fn();
+const mockOffer = jest.fn();
 let mockToday = '2026-12-29';
 let mockWindow = { width: 390, height: 844, scale: 3, fontScale: 1 };
 jest.mock('react-native/Libraries/Utilities/useWindowDimensions', () => ({ __esModule: true, default: () => mockWindow }));
@@ -25,6 +26,7 @@ jest.mock('@/lib/haptics', () => ({ selectionAsync: jest.fn(async () => undefine
 jest.mock('@react-native-async-storage/async-storage', () => ({ __esModule: true, default: { getItem: async () => null, setItem: async () => undefined } }));
 jest.mock('react-native-safe-area-context', () => ({ useSafeAreaInsets: () => ({ top: 0, bottom: 0, left: 0, right: 0 }) }));
 jest.mock('@/lib/supabase', () => ({ supabase: {} }));
+jest.mock('./CheckInOffer', () => ({ CheckInOffer: (props: object) => { mockOffer(props); return null; } }));
 jest.mock('../mealOutbox', () => ({ saveMeal: (userId: string, meal: unknown) => mockSaveMeal(userId, meal) }));
 jest.mock('../useMealPhotos', () => ({ useMealPhotos: (logs: unknown) => { mockPhotosFor(logs); return { of: mockPhotosOf, retry: mockRetryPhotos }; } }));
 
@@ -37,8 +39,11 @@ const refresh = jest.fn();
 const onDay = jest.fn();
 const meals = (change: Partial<Meals> = {}): Meals => ({ state: 'ready', isTrying: false, logs: [], answers: new Map(), refresh, ...change });
 const known = (plan: DayPlan | null = dayPlan()): TodayViewProps['plan'] => ({ kind: 'known', plan });
+const onAskedCard = jest.fn();
 const view = (change: Partial<TodayViewProps> = {}) => (
-  <CoachContext value={{ view: FULL_VIEW, small: null, open: null }}><TodayView plan={known()} meals={meals()} day={null} onDay={onDay} {...change} /></CoachContext>
+  <CoachContext value={{ view: FULL_VIEW, small: null, open: null }}>
+    <TodayView plan={known()} meals={meals()} day={null} onDay={onDay} askedMeal={null} onAskedCard={onAskedCard} {...change} />
+  </CoachContext>
 );
 const open = (change: Partial<TodayViewProps> = {}) => render(view(change));
 const press = (name: string | RegExp) => fireEvent.press(screen.getByRole('button', { name }));
@@ -218,6 +223,67 @@ describe('logging', () => {
     await open({ meals: meals({ logs: [other({ photo: 'a' })] }) });
     await press('Try again, photo of Breakfast');
     expect(mockRetryPhotos).toHaveBeenCalledTimes(1);
+  });
+});
+
+it('the shown day is offered to its check-in, and only when its meals could be read', async () => {
+  const logs = wholeDay('2026-12-26');
+  await open({ day: '2026-12-26', meals: meals({ logs }) });
+  expect(mockOffer).toHaveBeenLastCalledWith(expect.objectContaining({ date: '2026-12-26', today: TODAY }));
+  expect((mockOffer.mock.lastCall[0].day as { log: ShownMeal | null }[]).flatMap(({ log }) => log ?? [])).toEqual(logs);
+  await screen.unmount();
+  mockOffer.mockClear();
+  await open({ day: '2026-12-26', meals: meals({ logs, state: 'error' }) });
+  expect(mockOffer).not.toHaveBeenCalled();
+});
+
+describe('a meal that was asked for, as by "Log" on Home', () => {
+  /** The cards that were to be brought into view. */
+  const cardsShown = () => onAskedCard.mock.calls.map(([card]) => card && card.props.testID);
+  const expanded = () => screen.getAllByRole('button').filter((one) => one.props.accessibilityState?.expanded).map((one) => one.props.accessibilityLabel as string);
+  const nextFrame = () => act(async () => { await new Promise((resolve) => { requestAnimationFrame(resolve); }); });
+
+  it('is open and is brought into view; then it is the client’s to close', async () => {
+    await open({ askedMeal: 'Dinner' });
+    await nextFrame();
+    expect(expanded()).toEqual([expect.stringMatching(/^Dinner\./)]);
+    expect(names()).toContain('Ate as planned, Dinner');
+    expect(cardsShown()).toEqual(['meal-Dinner']);
+
+    await screen.rerender(view());   // it has left the address
+    expect(expanded()).toHaveLength(1);
+    await press(/^Dinner\./);
+    await nextFrame();
+    expect(expanded()).toEqual([]);
+    expect(cardsShown()).toHaveLength(1);
+
+    await screen.rerender(view({ askedMeal: 'Dinner' }));   // "Log" once more
+    await nextFrame();
+    expect(expanded()).toHaveLength(1);
+    expect(cardsShown()).toHaveLength(2);
+  });
+
+  it('waits until the plan and the meals are there', async () => {
+    await open({ askedMeal: 'Dinner', plan: { kind: 'loading' } });
+    await nextFrame();
+    await screen.rerender(view({ askedMeal: 'Dinner', meals: meals({ state: 'loading' }) }));
+    await nextFrame();
+    expect(onAskedCard).not.toHaveBeenCalled();
+    await screen.rerender(view({ askedMeal: 'Dinner' }));
+    await nextFrame();
+    expect(cardsShown()).toEqual(['meal-Dinner']);
+  });
+
+  it('that is logged by now is brought into view, and isn’t opened by itself; one that isn’t in the plan is nowhere', async () => {
+    await open({ askedMeal: 'Dinner', meals: meals({ logs: [shown({ meal_type: 'Dinner' })] }) });
+    await nextFrame();
+    expect(expanded()).toEqual([]);
+    expect(mockPush).not.toHaveBeenCalled();
+    await screen.unmount();
+    await open({ askedMeal: 'Dinner', plan: known(dayPlan({ meals: dayPlan().meals.slice(0, 2) })) });
+    await nextFrame();
+    expect(expanded()).toEqual([]);
+    expect(cardsShown()).toEqual(['meal-Dinner', null]);
   });
 });
 

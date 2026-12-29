@@ -2,18 +2,21 @@ import { format, subDays } from '@/lib/date-fns';
 import { useRouter } from 'expo-router';
 
 import { DesignScreen } from '@/design';
+import { useDayPlan } from '@/features/meals/useDayPlan';
+import { DAYS_READ, useMeals } from '@/features/meals/useMeals';
 import { todaysRun } from '@/features/running/running-model';
 import { useRunning } from '@/features/running/useRunning';
 import { dayTitle } from '@/features/training/plan-labels';
 import { weekSessions } from '@/features/training/week-sessions';
 import { useRefreshWhileSeen } from '@/hooks/useRefreshWhileSeen';
-import { parseLocalDate } from '@/lib/dates';
+import { calendarDaysEnding, parseLocalDate } from '@/lib/dates';
 import { num } from '@/types/db';
 import { targetText } from '../../../../../shared/running-plan';
 import { pendingRecordRoute } from '../home-state';
 import { useCoachPlanNotice } from '../useCoachPlanNotice';
 import { useHomeModel } from '../useHomeModel';
 import { HomeView, type HomeViewProps, type WeekDayState } from './HomeView';
+import { homeMeals } from './MealsCard';
 import { InstallCard } from '@/features/install/InstallCard';
 
 const greetingFor = (hour: number) => hour < 12 ? 'Good morning' : hour < 18 ? 'Good afternoon' : 'Good evening';
@@ -29,8 +32,16 @@ export function HomeScreenV2() {
   // While the runs are read, or when that failed, today's may be logged already: no card then.
   const run = running.state === 'ready' && running.plan ? todaysRun(running.plan, running.logs, today)?.run : undefined;
   const refused = running.logs.find((log) => log.delivery === 'blocked');
+  const dayPlan = useDayPlan();
+  const meals = useMeals();
+  useRefreshWhileSeen(meals.refresh);
+  // Also here: what isn't known is never shown as "not logged".
+  const todaysMeals = dayPlan.kind === 'known' && dayPlan.plan && meals.state === 'ready' ? homeMeals(today, dayPlan.plan, meals.logs) : null;
+  // One that waits on the phone longer than meals are read has no page any more.
+  const refusedMeal = meals.logs.find((log) => log.delivery === 'blocked' && calendarDaysEnding(today, DAYS_READ).includes(log.date));
   const openRecord = needsAttention ? () => router.push(pendingRecordRoute(needsAttention))
-    : refused ? () => router.push({ pathname: '/(app)/run', params: { plan: refused.plan_id, run: refused.run_id } }) : null;
+    : refused ? () => router.push({ pathname: '/(app)/run', params: { plan: refused.plan_id, run: refused.run_id } })
+      : refusedMeal ? () => router.push({ pathname: '/(app)/meal', params: { day: refusedMeal.date, meal: refusedMeal.meal_type } }) : null;
   const openTraining = () => router.push({ pathname: '/(app)/(tabs)/plans', params: { view: 'plan' } });
   const openCheckIn = () => router.push('/(app)/(tabs)/check-in');
 
@@ -66,7 +77,7 @@ export function HomeScreenV2() {
       : { kind: 'ready' };
 
   return (
-    <DesignScreen root refreshing={data.refreshing} onRefresh={() => { refresh(); running.refresh(); }} testID="home-screen">
+    <DesignScreen root refreshing={data.refreshing} onRefresh={() => { refresh(); running.refresh(); meals.refresh(); if (dayPlan.kind === 'error') dayPlan.onRetry(); }} testID="home-screen">
       <InstallCard />
       <HomeView
         state={state}
@@ -78,6 +89,7 @@ export function HomeScreenV2() {
         action={action ? { label: action.title, onPress: () => { if (action.route === '/(app)/(tabs)/plans') openTraining(); else router.push(action.route); } } : null}
         attention={openRecord ? { title: 'A saved record needs attention', message: 'Your values are kept on this phone. Open it to review and retry.', onOpen: openRecord } : null}
         problems={problems}
+        meals={todaysMeals && { ...todaysMeals, onLog: (meal) => router.push({ pathname: '/(app)/(tabs)/nutrition', params: { meal } }) }}
         coach={plan.notice && coachName ? { name: coachName, onDismiss: plan.dismiss, onOpen: () => { plan.dismiss(); openTraining(); } } : null}
         session={nextSession && trainingCurrent ? {
           title: dayTitle(nextSession),

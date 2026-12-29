@@ -1,6 +1,6 @@
 import { useRouter } from 'expo-router';
-import { useEffect, useMemo, useState } from 'react';
-import { View } from 'react-native';
+import { useEffect, useMemo, useRef, useState } from 'react';
+import { Platform, View } from 'react-native';
 
 import { Skeleton, StateCard, Text } from '@/design';
 import { useAuth } from '@/contexts/AuthContext';
@@ -14,6 +14,7 @@ import { isDayComplete, mealsLogged, mealsOfDay } from '../day-model';
 import { saveMeal } from '../mealOutbox';
 import { useMealPhotos } from '../useMealPhotos';
 import { inputOf, type Meals } from '../useMeals';
+import { CheckInOffer } from './CheckInOffer';
 import { DAYS_SHOWN, DayStrip } from './DayStrip';
 import { DaySummary } from './DaySummary';
 import { SECOND_TAP } from './LoggedMealCard';
@@ -27,10 +28,14 @@ export type TodayViewProps = {
   /** The day that was chosen; null follows today. */
   day: string | null;
   onDay: (day: string | null) => void;
+  /** A meal of today that was asked for elsewhere, as by "Log" on Home: its card opens. */
+  askedMeal: LoggedMealType | null;
+  /** That card is there and open, to be brought into view; null when the day has no such meal. */
+  onAskedCard: (card: View | null) => void;
 };
 
 /** The meals of today, or of one of the six days before it: what the plan says, and what was eaten. */
-export function TodayView({ plan: read, meals, day: chosen, onDay }: TodayViewProps) {
+export function TodayView({ plan: read, meals, day: chosen, onDay, ...asked }: TodayViewProps) {
   const today = useHomeDate();
   const days = useMemo(() => calendarDaysEnding(today, DAYS_SHOWN), [today]);
   const day = chosen && days.includes(chosen) ? chosen : today;
@@ -44,7 +49,7 @@ export function TodayView({ plan: read, meals, day: chosen, onDay }: TodayViewPr
     <View style={{ marginTop: -8 }}>
       <DayStrip today={today} day={day} complete={complete} onChoose={(date) => onDay(date === today ? null : date)} />
       {read.kind === 'loading' || meals.state === 'loading'
-        ? <Loading /> : <Day date={day} today={today} plan={plan} meals={meals} />}
+        ? <Loading /> : <Day date={day} today={today} plan={plan} meals={meals} {...asked} />}
     </View>
   );
 }
@@ -60,7 +65,9 @@ function Loading() {
   );
 }
 
-function Day({ date, today, plan, meals }: { date: string; today: string; plan: DayPlan | null; meals: Meals }) {
+type DayProps = { date: string; today: string; plan: DayPlan | null; meals: Meals } & Pick<TodayViewProps, 'askedMeal' | 'onAskedCard'>;
+
+function Day({ date, today, plan, meals, askedMeal, onAskedCard }: DayProps) {
   const router = useRouter();
   const userId = useAuth().user?.id ?? '';
   const coach = useShownCoach().view?.name ?? null;
@@ -79,6 +86,14 @@ function Day({ date, today, plan, meals }: { date: string; today: string; plan: 
     return () => clearTimeout(timer);
   }, [isMoving]);
 
+  const askedCard = useRef<View>(null);
+  useEffect(() => {
+    if (!askedMeal) return;
+    // A frame later it is open, and the page is long enough to bring it up.
+    const frame = requestAnimationFrame(() => onAskedCard(askedCard.current));
+    return () => cancelAnimationFrame(frame);
+  }, [askedMeal, onAskedCard]);
+
   const answer = (meal: LoggedMealType, status: MealAnswerNow) => {
     setIsMoving(true);
     return saveMeal(userId, {
@@ -88,7 +103,7 @@ function Day({ date, today, plan, meals }: { date: string; today: string; plan: 
   };
   return (
     <>
-      {isRead ? <DaySummary logs={logs} plan={plan} />
+      {isRead ? <><DaySummary logs={logs} plan={plan} /><CheckInOffer date={date} today={today} day={cards} /></>
         : <StateCard kind="local" icon="food" title="Your logged meals couldn’t be loaded" actionLabel={meals.isTrying ? 'Trying again…' : 'Try again'} onAction={meals.refresh} />}
       <View style={{ flexDirection: 'row', flexWrap: 'wrap', alignItems: 'baseline', justifyContent: 'space-between', columnGap: 10, marginTop: 4, marginBottom: 9, marginHorizontal: 3 }}>
         <Text variant="section" accessibilityRole="header" style={{ fontSize: 18, lineHeight: 24 }}>{`${dayName(date, today)}’s meals`}</Text>
@@ -96,17 +111,20 @@ function Day({ date, today, plan, meals }: { date: string; today: string; plan: 
       </View>
       <View pointerEvents={isMoving ? 'none' : 'auto'}>
         {cards.map((card) => (
-          <MealCard
-            key={`${date}-${card.meal}`}
-            day={card}
-            hasPlan={plan !== null}
-            photo={card.log ? photos.of(card.log) : { kind: 'none' }}
-            coach={coach}
-            onAnswer={(status) => answer(card.meal, status)}
-            onOpen={() => router.push({ pathname: '/meal', params: { day: date, meal: card.meal } })}
-            onSendAgain={() => { if (card.log) void saveMeal(userId, inputOf(card.log)).catch(() => undefined); }}
-            onRetryPhoto={photos.retry}
-          />
+          // A browser puts the reader's focus only on what can hold it.
+          <View key={`${date}-${card.meal}`} testID={`meal-${card.meal}`} ref={card.meal === askedMeal ? askedCard : undefined} tabIndex={Platform.OS === 'web' ? -1 : undefined}>
+            <MealCard
+              day={card}
+              hasPlan={plan !== null}
+              photo={card.log ? photos.of(card.log) : { kind: 'none' }}
+              coach={coach}
+              asked={card.meal === askedMeal}
+              onAnswer={(status) => answer(card.meal, status)}
+              onOpen={() => router.push({ pathname: '/meal', params: { day: date, meal: card.meal } })}
+              onSendAgain={() => { if (card.log) void saveMeal(userId, inputOf(card.log)).catch(() => undefined); }}
+              onRetryPhoto={photos.retry}
+            />
+          </View>
         ))}
       </View>
     </>
