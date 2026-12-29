@@ -40,11 +40,14 @@ const addressOf = (path: string) => new Promise<Address | null>((resolve, reject
   asked.push({ path, resolve, reject });
 });
 
-/** What is known of a photo on the server. An address is good for its hour, whatever became of the last request. */
-function onServer({ data, isError }: { data: Address | null | undefined; isError: boolean }): { kind: 'there'; url: string } | { kind: 'missing' | 'unavailable' | 'loading' } {
+/**
+ * What is known of a photo on the server. An address is good for its hour, whatever became of the last request. One that never came is
+ * unavailable from the first failure on: the app tries again by itself every few minutes, and nobody is told "loading" each time.
+ */
+function onServer({ data, errorUpdateCount, isError }: { data: Address | null | undefined; errorUpdateCount: number; isError: boolean }): { kind: 'there'; url: string } | { kind: 'missing' | 'unavailable' | 'loading' } {
   if (data === null) return { kind: 'missing' };
   if (data && data.until > Date.now()) return { kind: 'there', url: data.url };
-  return { kind: isError ? 'unavailable' : 'loading' };
+  return { kind: isError || (!data && errorUpdateCount > 0) ? 'unavailable' : 'loading' };
 }
 
 /** The server deletes the file first and notes it after. */
@@ -93,6 +96,11 @@ export function useMealPhotos(logs: ShownMeal[]): { of: (log: ShownMeal) => Meal
     if (kind === 'missing') return { kind: isOld(log.date) ? 'deleted' : 'unavailable' };
     return { kind, ...address };
   }, [addresses, files, owner]);
-  const retry = useCallback(() => { void queryClient.invalidateQueries({ queryKey: ['meal-photos', owner] }); }, [owner, queryClient]);
+  const retry = useCallback(() => {
+    const queryKey = ['meal-photos', owner];
+    // The client asked for these, so they see that it is looked for: it begins as if it had never been tried.
+    void queryClient.resetQueries({ queryKey, predicate: ({ state }) => !state.data });
+    void queryClient.invalidateQueries({ queryKey, predicate: ({ state }) => Boolean(state.data) });
+  }, [owner, queryClient]);
   return { of, retry };
 }

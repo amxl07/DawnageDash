@@ -1,13 +1,28 @@
+import { useMemo } from 'react';
+
 import { format } from '@/lib/date-fns';
 
 import { DesignScreen } from '@/design';
+import { dayPlanOf } from '@/features/meals/day-model';
+import { useFoodList } from '@/features/meals/useFoodList';
+import { useMeals } from '@/features/meals/useMeals';
+import { TodayView, type TodayViewProps } from '@/features/meals/v2/TodayView';
 import { useMealPlan, useUserProfile } from '@/hooks/usePlans';
+import { useRefreshWhileSeen } from '@/hooks/useRefreshWhileSeen';
 import { useIsOnline } from '@/lib/query-client';
 import { readSupplements } from '@/lib/supplements';
-import { NutritionView, type NutritionViewProps } from './NutritionView';
+import { NutritionView, type NutritionPage, type NutritionViewProps } from './NutritionView';
 
-/** Maps the meal plan and profile reads to the Nutrition view. Works offline from the gym-ready pack. */
-export function NutritionScreenV2() {
+export type NutritionScreenProps = { view: NutritionPage; onView: (view: NutritionPage) => void } & Pick<TodayViewProps, 'day' | 'onDay'>;
+
+/** Nothing to see. By itself, so that the screen isn't drawn again while the foods arrive. */
+function FoodsAhead({ wanted }: { wanted: boolean }) {
+  useFoodList(wanted);
+  return null;
+}
+
+/** Maps the reads of the meal plan, the profile and the logged meals to the Nutrition view. Works offline from the gym-ready pack. */
+export function NutritionScreenV2({ view, onView, day, onDay }: NutritionScreenProps) {
   const profile = useUserProfile();
   const meal = useMealPlan();
   const supplementResult = readSupplements(profile.data?.supplements_data ?? null);
@@ -26,10 +41,17 @@ export function NutritionScreenV2() {
       : supplementResult.kind === 'ready' ? { kind: 'ready', items: supplementResult.items } : { kind: 'none' };
   const note = profile.data?.nutrition_note;
 
+  const meals = useMeals();
+  useRefreshWhileSeen(meals.refresh);
+  const dayPlan = useMemo(() => dayPlanOf(meal.data), [meal.data]);
+  const plan: TodayViewProps['plan'] = state.kind === 'loading' || state.kind === 'error' ? state : { kind: 'known', plan: dayPlan };
+
   return (
     <DesignScreen root>
+      <FoodsAhead wanted={plan.kind === 'known' && meals.state === 'ready'} />
       <NutritionView
-        kicker={`${format(new Date(), 'EEEE')}’s plan`.toUpperCase()}
+        kicker={view === 'today' ? 'MEAL CHECK-IN' : `${format(new Date(), 'EEEE')}’s plan`.toUpperCase()}
+        pages={{ shown: view, onShow: onView, today: <TodayView plan={plan} meals={meals} day={day} onDay={onDay} /> }}
         state={state}
         refreshError={refreshError}
         supplements={state.kind === 'ready' ? supplements : { kind: 'none' }}

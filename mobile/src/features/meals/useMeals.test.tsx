@@ -233,4 +233,67 @@ describe('after a delivery', () => {
     afterMealDelivery(client, { status: 'synced', userId: CLIENT, meal: meal(), log: mealLog() });
     expect(client.getQueryData(['meals', CLIENT, 'logs'])).toBeUndefined();
   });
+
+  describe('when the meals were never read', () => {
+    const DINNER = meal({ id: mealId(9), meal_type: 'Dinner' });
+    /** The list can't be read. One meal can: a change looks at it first. */
+    const unread = () => { mockServer.trouble = ({ table, from }) => (table === 'meal_logs' && 'date' in from ? 'no signal' : null); };
+    const failed = async () => { unread(); const hook = await open(); await waitFor(() => expect(hook.result.current.state).toBe('error')); return hook; };
+
+    it('a sent one is there all the same, with its changes, until it is taken back; the state stays "error"', async () => {
+      const { result } = await failed();
+      await act(async () => { await saveMeal(CLIENT, DINNER); });
+      await settled();
+      expect(result.current).toMatchObject({ state: 'error', logs: [{ id: mealId(9), meal_type: 'Dinner', delivery: 'synced' }] });
+      await act(async () => { await saveMeal(CLIENT, { ...inputOf(result.current.logs[0]), note: 'All of it' }, result.current.logs[0].updated_at); });
+      await settled();
+      expect(result.current).toMatchObject({ state: 'error', logs: [{ id: mealId(9), note: 'All of it', delivery: 'synced' }] });
+      expect(result.current.logs).toHaveLength(1);
+      await act(async () => { await removeMeal(CLIENT, inputOf(result.current.logs[0])); });
+      await settled();
+      expect(result.current).toMatchObject({ state: 'error', logs: [] });
+    });
+
+    it('once they are read, what was read counts', async () => {
+      const { result } = await failed();
+      await act(async () => { await saveMeal(CLIENT, DINNER); });
+      await settled();
+      mockServer.logs = mockServer.logs.map((log) => (log.id === mealId(9) ? { ...log, note: 'From another phone' } : log));
+      online();
+      await act(async () => { result.current.refresh(); });
+      await waitFor(() => expect(result.current.state).toBe('ready'));
+      expect(result.current.logs.map(({ id, note }) => [id, note])).toEqual([[mealId(1), null], [mealId(2), null], [mealId(9), 'From another phone']]);
+    });
+
+    it('while a failed read is tried again it is still "error", and says that it is being tried', async () => {
+      const { result } = await failed();
+      expect(result.current.isTrying).toBe(false);
+      let answer!: () => void;
+      mockServer.trouble = ({ table }) => (table === 'meal_logs' ? new Promise((resolve) => { answer = () => resolve(null); }) : null);
+      await act(async () => { result.current.refresh(); });
+      await waitFor(() => expect(result.current.isTrying).toBe(true));
+      expect(result.current.state).toBe('error');
+      await act(async () => { answer(); });
+      await waitFor(() => expect(result.current).toMatchObject({ state: 'ready', isTrying: false }));
+    });
+
+    it('a read that began before the meal was sent doesn’t take it away', async () => {
+      const { result } = await failed();
+      let answer!: () => void;
+      // The database answered before the meal came, and that answer is slow.
+      mockServer.trouble = ({ table, method }) => (table === 'meal_logs' && method === 'select' ? new Promise((resolve) => {
+        const [then, before] = [mockServer.logs, [...mockServer.logs]];
+        answer = () => { mockServer.logs = before; resolve(null); setTimeout(() => { mockServer.logs = then; }, 0); };
+      }) : null);
+      await act(async () => { result.current.refresh(); });
+      await waitFor(() => expect(answer).toBeDefined());
+      const late = answer;
+      online();
+      await act(async () => { await saveMeal(CLIENT, DINNER); });
+      await act(async () => { late(); });
+      await settled();
+      await waitFor(() => expect(result.current.state).toBe('ready'));
+      expect(result.current.logs.map((log) => log.meal_type)).toEqual(['Breakfast', 'Lunch', 'Dinner']);
+    });
+  });
 });

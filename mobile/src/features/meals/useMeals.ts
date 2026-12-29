@@ -1,4 +1,4 @@
-import { useQuery, useQueryClient, type QueryClient } from '@tanstack/react-query';
+import { skipToken, useQuery, useQueryClient, type QueryClient } from '@tanstack/react-query';
 import { useCallback, useMemo } from 'react';
 
 import { useAuth } from '@/contexts/AuthContext';
@@ -13,9 +13,11 @@ import { changedTo, isSameMeal, type MealInput } from './persistMeal';
 export type ShownMeal = MealLog & { delivery: 'synced' | 'queued' | 'blocked'; photoGone?: true };
 export type MealAnswer = { liked: boolean; body: string | null };
 export type Meals = {
-  /** error: something couldn't be read, so no day may be called empty. */
+  /** error: something couldn't be read, so no day may be called empty. It stays so while that is tried again. */
   state: 'loading' | 'error' | 'ready';
-  /** Of the last 30 days. What waits on the phone lies over what was read, and is there also when nothing could be read. */
+  /** What couldn't be read is being asked for again just now. */
+  isTrying: boolean;
+  /** Of the last 30 days. What waits on the phone lies over what was read. That and what was sent since are there also when nothing could be read. */
   logs: ShownMeal[];
   /** The coach's, by the id of the logged meal. */
   answers: Map<string, MealAnswer>;
@@ -27,7 +29,8 @@ type AnswerRow = MealAnswer & { meal_log_id: string };
 export const inputOf = ({ created_at: _created, updated_at: _updated, photo_removed_at: _removed, delivery: _delivery, photoGone: _gone, ...meal }: ShownMeal): MealInput => meal;
 
 const DAYS = 30;
-const key = (userId: string | undefined, kind: 'logs' | 'answers' | 'waiting') => ['meals', userId, kind] as const;
+/** `sent`: the meals that were sent while `logs` was never read. They are known, but they aren't the whole list. */
+const key = (userId: string | undefined, kind: 'logs' | 'sent' | 'answers' | 'waiting') => ['meals', userId, kind] as const;
 /** The first of the last so many days, today included. */
 const firstOf = (days: number) => calendarDaysEnding(localDateString(), days)[0];
 
@@ -75,12 +78,17 @@ export function useMeals(): Meals {
   const enabled = Boolean(userId);
   const logs = useQuery({ queryKey: key(userId, 'logs'), queryFn: () => readLogs(userId!), enabled });
   const answers = useQuery({ queryKey: key(userId, 'answers'), queryFn: () => readAnswers(userId!), enabled });
+  const sent = useQuery<MealLog[]>({ queryKey: key(userId, 'sent'), queryFn: skipToken });
   const waiting = useQuery({ queryKey: key(userId, 'waiting'), queryFn: () => readMealOutbox(userId!), enabled, staleTime: 0 });
-  const parts = [logs, answers, waiting];
+  const missing = [logs, answers, waiting].filter((part) => part.data === undefined);
+  // A read that starts again is "pending" once more, so that it failed before is told by its count.
+  const failed = missing.filter((part) => part.errorUpdateCount > 0);
+  const known = logs.data ?? sent.data;
 
   return {
-    state: parts.every((part) => part.data !== undefined) ? 'ready' : parts.some((part) => part.isError && part.data === undefined) ? 'error' : 'loading',
-    logs: useMemo(() => (waiting.data ? layOver(logs.data ?? [], waiting.data) : []), [logs.data, waiting.data]),
+    state: missing.length === 0 ? 'ready' : failed.length ? 'error' : 'loading',
+    isTrying: failed.some((part) => part.isFetching),
+    logs: useMemo(() => (waiting.data ? layOver(known ?? [], waiting.data) : []), [known, waiting.data]),
     answers: useMemo(() => new Map((answers.data ?? []).map(({ meal_log_id, liked, body }) => [meal_log_id, { liked, body }])), [answers.data]),
     // Joins a read that is under way, instead of starting it over.
     refresh: useCallback(() => { void queryClient.invalidateQueries({ queryKey: ['meals', userId] }, { cancelRefetch: false }); }, [queryClient, userId]),
@@ -89,8 +97,8 @@ export function useMeals(): Meals {
 
 /**
  * What the screens know once a meal was kept, refused, sent or taken back. It goes into the meals that were read before they are read
- * again: it no longer waits on the phone, and it must not look like a meal that wasn't logged if that reading fails. Unlike a run it
- * never starts a program, so the profile isn't read again.
+ * again: it no longer waits on the phone, and it must not look like a meal that wasn't logged if that reading fails. When none were ever
+ * read it is kept beside them. Unlike a run it never starts a program, so the profile isn't read again.
  */
 export function afterMealDelivery(queryClient: QueryClient, event: MealDelivery): void {
   const { userId, meal } = event;
@@ -99,9 +107,12 @@ export function afterMealDelivery(queryClient: QueryClient, event: MealDelivery)
     return;
   }
   const now = event.log && readMeal(event.log);
-  queryClient.setQueryData<MealLog[]>(key(userId, 'logs'), (logs) => {
-    if (!logs || !now) return logs?.filter((log) => !isSameMeal(log, meal));
+  const wasRead = queryClient.getQueryData(key(userId, 'logs')) !== undefined;
+  queryClient.setQueryData<MealLog[]>(key(userId, wasRead ? 'logs' : 'sent'), (logs = []) => {
+    if (!now) return logs.filter((log) => !isSameMeal(log, meal));
     return logs.some((log) => isSameMeal(log, now)) ? logs.map((log) => (isSameMeal(log, now) ? now : log)) : [...logs, now];
   });
+  // A first read that is under way may have begun before this meal came. Without this the new one would only wait for its answer.
+  if (!wasRead) void queryClient.cancelQueries({ queryKey: key(userId, 'logs') });
   void queryClient.invalidateQueries({ queryKey: ['meals', userId] });
 }

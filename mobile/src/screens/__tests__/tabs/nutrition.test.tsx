@@ -19,7 +19,11 @@ let mockDesign = 'v1';
 let mockOnline = true;
 jest.mock('@/lib/query-client', () => ({ useIsOnline: () => mockOnline }));
 jest.mock('@/design/variant', () => ({ useDesign: () => mockDesign }));
-jest.mock('@/features/nutrition/v2/NutritionScreenV2', () => ({ NutritionScreenV2: () => { const { Text } = jest.requireActual('react-native'); return <Text testID="nutrition-v2">v2</Text>; } }));
+let mockParams: Record<string, string | string[]> = {};
+const mockSetParams = jest.fn();
+const mockV2 = jest.fn();
+jest.mock('expo-router', () => ({ useLocalSearchParams: () => mockParams, useRouter: () => ({ setParams: mockSetParams }) }));
+jest.mock('@/features/nutrition/v2/NutritionScreenV2', () => ({ NutritionScreenV2: (props: object) => { mockV2(props); const { Text } = jest.requireActual('react-native'); return <Text testID="nutrition-v2">v2</Text>; } }));
 jest.mock('@/components/icons/lucide', () => ({ Utensils: () => null }));
 jest.mock('@/components/ui/DisclosureChevron', () => ({ DisclosureChevron: () => null }));
 jest.mock('@/components/ui', () => {
@@ -295,6 +299,32 @@ it('renders the v2 screen when the nutrition design is v2', () => {
   let tree!: ReturnType<typeof create>;
   act(() => { tree = create(<NutritionScreen />); });
   expect(tree.root.findAll((node) => node.props.testID === 'nutrition-v2').length).toBeGreaterThan(0);
+  mockDesign = 'v1';
+});
+
+it.each([
+  [{}, { view: 'today', day: null }],
+  [{ view: 'plan' }, { view: 'plan', day: null }],
+  [{ view: 'something', day: '2026-12-26' }, { view: 'today', day: '2026-12-26' }],
+  [{ view: ['plan', 'today'], day: ['2026-12-26', '2026-12-27'] }, { view: 'plan', day: '2026-12-26' }],
+])('v2: the address %j names the page and the day', (params, props) => {
+  mockDesign = 'v2';
+  mockParams = params;
+  act(() => { create(<NutritionScreen />); });
+  expect(mockV2).toHaveBeenLastCalledWith(expect.objectContaining(props));
+  mockParams = {};
+  mockDesign = 'v1';
+});
+
+it('v2: what is chosen goes into the address; today has no words there, so that it stays today', () => {
+  mockDesign = 'v2';
+  act(() => { create(<NutritionScreen />); });
+  const { onView, onDay } = mockV2.mock.lastCall[0];
+  onView('plan');
+  onView('today');
+  onDay('2026-12-26');
+  onDay(null);
+  expect(mockSetParams.mock.calls).toEqual([[{ view: 'plan' }], [{ view: undefined }], [{ day: '2026-12-26' }], [{ day: undefined }]]);
   mockDesign = 'v1';
 });
 

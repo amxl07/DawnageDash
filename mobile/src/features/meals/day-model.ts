@@ -1,5 +1,5 @@
 import type { Meal, MealPointer } from '@/hooks/usePlans';
-import { knownNumber, LOGGED_MEALS, type DayPlan, type LoggedMealType } from '../../../../shared/meal-log';
+import { dayFacts, knownNumber, LOGGED_MEALS, type DayPlan, type LoggedMealType, type MealLog } from '../../../../shared/meal-log';
 import type { MealAnswer, ShownMeal } from './useMeals';
 
 const FIVE = LOGGED_MEALS.filter((meal) => meal !== 'Extra');
@@ -15,6 +15,22 @@ export function dayPlanOf(plan: { meals: Meal[]; pointer: MealPointer | null } |
   }));
   const target = knownNumber(plan?.pointer?.calories);
   return meals.length ? { target: target !== null && target > 0 ? target : null, meals } : null;
+}
+
+/**
+ * How many meals of a day are logged, and of how many: by the plan of that day, as the coach counts, and by the plan of now only when no
+ * meal of that day has a copy of one. null without a plan. The ring, the heading and the dot all count with this, so they can't differ.
+ */
+export function mealsLogged(logs: MealLog[], plan: DayPlan | null): { logged: number; of: number | null } {
+  const { logged, meals } = dayFacts(logs);
+  const planned = meals ?? (plan?.meals.length || null);
+  // A plan can become shorter during the day: every meal that was logged was in one.
+  return { logged, of: planned === null ? null : Math.max(planned, logged) };
+}
+/** Without a plan there are five meals a day. */
+export function isDayComplete(logs: MealLog[], plan: DayPlan | null): boolean {
+  const { logged, of } = mealsLogged(logs, plan);
+  return logged >= (of ?? FIVE.length);
 }
 
 export type DayMeal = { meal: LoggedMealType; plan: DayPlan['meals'][number] | null; log: ShownMeal | null; answer: MealAnswer | null; next: boolean };

@@ -1,7 +1,7 @@
 import type { Meal } from '@/hooks/usePlans';
 import type { LoggedMealType } from '../../../../shared/meal-log';
-import { dayPlanOf, mealsOfDay, type DayMeal } from './day-model';
-import { dayPlan, food, mealId, mealLog, planMeal, TODAY } from './mealFixture';
+import { dayPlanOf, isDayComplete, mealsLogged, mealsOfDay, type DayMeal } from './day-model';
+import { at, dayPlan, food, mealId, mealLog, plannedMeal, planMeal, TODAY } from './mealFixture';
 import type { MealAnswer, ShownMeal } from './useMeals';
 
 const YESTERDAY = '2026-12-28';
@@ -51,6 +51,36 @@ describe('mealsOfDay', () => {
     expect(next(mealsOfDay(TODAY, dayPlan(), [snack], NONE, TODAY))).toEqual(['Breakfast']);
     expect(next(mealsOfDay(TODAY, dayPlan(), dayPlan().meals.map(({ meal_type }) => shown({ meal_type })), NONE, TODAY))).toEqual([]);
     expect(next(mealsOfDay(YESTERDAY, dayPlan(), [], NONE, TODAY))).toEqual([]);
+  });
+});
+
+describe('mealsLogged', () => {
+  const of = (meals: number) => plannedMeal({ day: { meals, calories: 1800, protein: 100 } });
+  const lunch = (planned = of(5), created_at = at('13:00')) => mealLog({ id: mealId(2), meal_type: 'Lunch', planned, created_at });
+  const extra = mealLog({ id: mealId(3), meal_type: 'Extra', status: 'other', planned: null });
+
+  it('counts by the newest copy of that day, whatever the plan says now', () => {
+    expect(mealsLogged([mealLog({ planned: of(5) })], dayPlan({ meals: [planMeal('Breakfast')] }))).toEqual({ logged: 1, of: 5 });
+    expect(mealsLogged([mealLog({ planned: of(5) }), lunch(of(3))], dayPlan())).toEqual({ logged: 2, of: 3 });
+  });
+
+  it('by the plan of now until there is a copy; "Anything else" is no meal of the plan', () => {
+    expect(mealsLogged([], dayPlan())).toEqual({ logged: 0, of: 5 });
+    expect(mealsLogged([extra], dayPlan())).toEqual({ logged: 0, of: 5 });
+    expect(mealsLogged([mealLog({ planned: null }), extra], null)).toEqual({ logged: 1, of: null });
+  });
+
+  it('is never more than all of them', () => {
+    expect(mealsLogged([mealLog({ planned: of(1) }), lunch(of(1))], dayPlan())).toEqual({ logged: 2, of: 2 });
+  });
+
+  it('a day is complete when that says so; without a plan there are five', () => {
+    const five = dayPlan().meals.map(({ meal_type }) => mealLog({ meal_type, planned: null }));
+    expect(isDayComplete([mealLog({ planned: of(2) }), lunch(of(2))], dayPlan())).toBe(true);
+    expect(isDayComplete([mealLog({ planned: of(3) }), lunch(of(3)), extra], dayPlan())).toBe(false);
+    expect(isDayComplete([], null)).toBe(false);
+    expect(isDayComplete(five, null)).toBe(true);
+    expect(isDayComplete([...five.slice(1), extra], null)).toBe(false);
   });
 });
 

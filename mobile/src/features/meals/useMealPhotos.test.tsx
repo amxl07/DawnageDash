@@ -151,6 +151,30 @@ describe('unavailable, and nothing about the reason that isn’t known', () => {
     expect(result.current.of(sent(A))).toEqual({ kind: 'there', url: signedAddress(A) });
   });
 
+  it('while the client’s own new try is under way it says so', async () => {
+    onServer(A);
+    mockPhotos.trouble = () => 'no signal';
+    const { result } = await open(sent(A));
+    let answer!: () => void;
+    const held = new Promise<'no signal'>((resolve) => { answer = () => resolve('no signal'); });
+    mockPhotos.trouble = () => held;
+    await act(async () => { result.current.retry(); await new Promise((resolve) => { setTimeout(resolve, 5); }); });
+    expect(result.current.of(sent(A))).toEqual({ kind: 'loading' });
+    answer();
+    await quiet();
+    expect(result.current.of(sent(A))).toEqual({ kind: 'unavailable' });
+  });
+
+  it('a new try for one leaves the others as they are', async () => {
+    onServer(A);
+    const { result } = await open(sent(A), sent(B));
+    shown = [];
+    await act(async () => { result.current.retry(); });
+    await quiet();
+    expect(signs()).toHaveLength(2);
+    expect(shown.filter((photo) => photo.url !== signedAddress(A))).toEqual([]);
+  });
+
   it.each([['skipped', null], ['logged with a new photo', B]])('when the signal goes and lunch is %s: breakfast’s address is still good', async (_name, lunch) => {
     onServer(A, B);
     const { result, change } = await open(sent(A), sent(lunch ? null : B));
@@ -246,6 +270,20 @@ describe('an address holds for an hour', () => {
     mockPhotos.trouble = () => null;
     await later(6);
     expect(shown.at(-1)).toEqual({ kind: 'there', url: signedAddress(A) });
+  });
+
+  it('one that never came stays "unavailable" while the app tries again by itself, until it is there', async () => {
+    mockPhotos.trouble = () => 'no signal';
+    const { result } = await start(sent(A));
+    await later(1);
+    expect(result.current.of(sent(A))).toEqual({ kind: 'unavailable' });
+    shown = [];
+    await later(11);
+    expect(signs()).toHaveLength(3);
+    expect(shown.filter((photo) => photo.kind !== 'unavailable')).toEqual([]);
+    mockPhotos.trouble = () => null;
+    await later(6);
+    expect(result.current.of(sent(A))).toEqual({ kind: 'there', url: signedAddress(A) });
   });
 });
 
