@@ -24,9 +24,10 @@ jest.mock('@gorhom/bottom-sheet', () => {
 });
 jest.mock('@react-native-async-storage/async-storage', () => ({ __esModule: true, default: { getItem: async () => null, setItem: async () => undefined } }));
 let mockReduced = false;
+let mockDark = false;
 jest.mock('@/theme', () => ({
   ...jest.requireActual('@/theme'),
-  useTheme: () => ({ isDark: false }),
+  useTheme: () => ({ isDark: mockDark }),
   useMotion: () => ({ reduced: mockReduced, enabled: !mockReduced }),
 }));
 jest.mock('react-native-safe-area-context', () => ({ useSafeAreaInsets: () => ({ top: 47, bottom: 34, left: 0, right: 0 }) }));
@@ -36,7 +37,7 @@ const render = (onClose = jest.fn()) => {
   act(() => { tree = create(<DesignSheet visible onClose={onClose} kicker="Exercise details" title="Back squat"><RNText>Body</RNText></DesignSheet>); });
   return tree;
 };
-beforeEach(() => { mockReduced = false; });
+beforeEach(() => { mockReduced = false; mockDark = false; });
 
 it('shows the kicker, the title as a header and a close button named after it', () => {
   const tree = render();
@@ -63,11 +64,17 @@ it('a title can be as small as a kicker, on the ground of the page', () => {
   expect(mockProps.backgroundStyle).toMatchObject({ backgroundColor: designPalettes.light.raised });
 });
 
-it('on the ground of the page, the scrim of the theme is behind it: dark in the dark too', () => {
-  const behind = () => (mockProps.backdropComponent as (props: object) => { props: { style: ViewStyle[]; opacity: number } })({ style: {} }).props;
+it.each(['light', 'dark'] as const)('what is behind it gets darker, never lighter (%s)', (scheme) => {
+  mockDark = scheme === 'dark';
+  const { ink, scrim } = designPalettes[scheme];
+  const veil = () => {
+    const { style, opacity } = (mockProps.backdropComponent as (props: object) => { props: { style: ViewStyle[]; opacity: number } })({ style: {} }).props;
+    return [StyleSheet.flatten(style).backgroundColor, opacity];
+  };
+  render();
+  expect(veil()).toEqual(scheme === 'dark' ? [scrim, 1] : [ink, 0.4]);
   act(() => { create(<DesignSheet visible onClose={jest.fn()} title="Your coach" ground="canvas"><RNText>Body</RNText></DesignSheet>); });
-  expect(StyleSheet.flatten(behind().style).backgroundColor).toBe(designPalettes.light.scrim);
-  expect(behind().opacity).toBe(1);
+  expect(veil()).toEqual([scrim, 1]);
 });
 
 it('takes the place of an open sheet, or stands over it', () => {
