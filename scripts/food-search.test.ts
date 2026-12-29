@@ -1,0 +1,77 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { matchesName, searchFoods } from '../shared/nutrition/search';
+import type { ClientDiet, Food } from '../shared/nutrition/types';
+
+// Everyday words against rows named the way the real list names them. The numbers are made up: only the names decide the order.
+const food = (name: string, over: Partial<Food> = {}): Food => ({
+  id: name, name, category: null, serving_size: 100, serving_unit: 'g', base_unit: 'g', calories: 100, protein_g: 5, carbs_g: 10, fats_g: 3, fiber_g: 1,
+  diet_tag: 'veg', portions: [], aliases: [], verified: true, hidden: false, coach_id: null, source: null, ...over,
+} as unknown as Food);
+const meat = (name: string, over: Partial<Food> = {}) => food(name, { diet_tag: 'non_veg', ...over });
+const egg = (name: string) => food(name, { diet_tag: 'egg' });
+
+/** The names a search finds, in its order. */
+const names = (foods: Food[], text: string, diet: ClientDiet = 'Non-Vegetarian') => searchFoods(foods, text, diet, { limit: 20 }).map((m) => m.food.name);
+
+const OMELETS = [egg('Egg white, omelet, scrambled, or fried, with cheese'), egg('Masala omelette'), egg('Egg, whole, cooked, omelet'), egg('Egg, whole, raw')];
+
+test('“omelette” finds what “omelet” finds, in the same order', () => {
+  const omelet = names(OMELETS, 'omelet');
+  assert.equal(omelet.length, 3);
+  assert.deepEqual(names(OMELETS, 'omelette'), omelet);
+  assert.deepEqual(names(OMELETS, '2 omelettes'), omelet);
+  assert.deepEqual(names(OMELETS, 'omelett'), omelet, 'and while the word is being typed');
+  assert.deepEqual(names([egg('Masala omelette')], 'masala omelet'), ['Masala omelette']);
+  assert.ok(matchesName(OMELETS[2], 'omelette'), 'the food list finds it too');
+});
+
+const CHICKEN = [
+  food('Chicken, meatless, breaded, fried'), food('Chicken, meatless'), meat('Rice, fried, with chicken'),
+  meat('Chicken breast, fried, coated, skin / coating eaten, from raw'), meat('Chicken drumstick, fried, coated, prepared skinless, coating eaten, from raw'),
+];
+
+test('“fried chicken” is chicken: not the meatless kind, and not rice with chicken', () => {
+  assert.deepEqual(names(CHICKEN, 'fried chicken'), [
+    'Chicken breast, fried, coated, skin / coating eaten, from raw', 'Chicken drumstick, fried, coated, prepared skinless, coating eaten, from raw',
+    'Chicken, meatless, breaded, fried', 'Rice, fried, with chicken',
+  ]);
+  assert.deepEqual(names([...CHICKEN, meat('Chicken, thigh, boneless, skinless, raw')], 'chicken')[0], 'Chicken, thigh, boneless, skinless, raw');
+});
+
+test('a meatless food is still found: by its name, and by a client who eats no meat', () => {
+  assert.equal(names(CHICKEN, 'meatless chicken')[0], 'Chicken, meatless');
+  assert.deepEqual(names(CHICKEN, 'fried chicken', 'Vegetarian'), ['Chicken, meatless, breaded, fried']);
+  // Rice without meat is rice.
+  assert.equal(names([meat('Rice, fried, with beef'), food('Rice, fried, meatless')], 'fried rice')[0], 'Rice, fried, meatless');
+});
+
+const YOGURTS = ['Yogurt, soy', 'Yogurt, almond milk', 'Yogurt, coconut milk', 'Yogurt, plain, whole milk', 'Yogurt, plain, low fat'].map((name) => food(name, { aliases: ['yoghurt', 'curd'] }));
+
+test('“yogurt” is plain yogurt before one made of soy or nuts', () => {
+  for (const word of ['yogurt', 'curd', 'yoghurt', '200 g yogurt']) {
+    assert.deepEqual(names(YOGURTS, word).slice(0, 2).sort(), ['Yogurt, plain, low fat', 'Yogurt, plain, whole milk'], word);
+    assert.equal(names(YOGURTS, word).length, 5, `${word}: the others are still there`);
+  }
+  assert.equal(names(YOGURTS, 'soy yogurt')[0], 'Yogurt, soy');
+  assert.equal(names(YOGURTS, 'almond yogurt')[0], 'Yogurt, almond milk');
+});
+
+test('“boiled potato” is without added fat first', () => {
+  const potatoes = ['Potato, boiled, with added fat', 'Potato, boiled, fat added', 'Potato, boiled, made with oil', 'Potato, boiled, from fresh, peel not eaten, no added fat'].map((name) => food(name));
+  assert.equal(names(potatoes, 'boiled potato')[0], 'Potato, boiled, from fresh, peel not eaten, no added fat');
+  assert.equal(names(potatoes, '2 boiled potatoes').length, 4, 'the others are still there');
+  assert.equal(names(potatoes, 'boiled potato with oil')[0], 'Potato, boiled, made with oil');
+});
+
+test('“fries” are potatoes, before a sauce for them', () => {
+  const fries = [food('Fry sauce'), meat('Chicken, broilers or fryers, wing, meat only, raw'), food('Potato, french fries'), food('Potato, french fries, with cheese')];
+  assert.equal(names(fries, 'fries')[0], 'Potato, french fries');
+  assert.equal(names(fries, 'fry sauce')[0], 'Fry sauce');
+  assert.ok(names(fries, 'fries').includes('Fry sauce'));
+});
+
+test('a food that only comes with it is not the food', () => {
+  assert.equal(names([food('Tea, with milk'), food('Buffalo milk')], 'milk')[0], 'Buffalo milk');
+  assert.equal(names([food('Noodles with tomato sauce'), food('Tomato chilli sauce')], 'sauce')[0], 'Tomato chilli sauce');
+});

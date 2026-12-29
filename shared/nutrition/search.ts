@@ -1,3 +1,4 @@
+import { guessDietTag } from './food-checks';
 import { dietWarning } from './guards';
 import { MAX_QUANTITY, readNumber } from './numbers';
 import type { ClientDiet, Food } from './types';
@@ -31,7 +32,8 @@ const plainNumbers = (text: string) => text.replace(/\d+(?:,\d+)+(?:\.\d+)?/g, (
 const numbersInWords = (text: string) => text
   .replace(new RegExp(`^\\s*(${NUMBER_WORDS.join('|')})(?:\\s+an?)?\\s+(?!and\\b)(?=\\S)`), (_, w: string) => `${w === 'half' ? 0.5 : NUMBER_WORDS.indexOf(w)} `)
   .replace(/^\s*an?\s+(?=\S)/, '1 ');
-const norm = (w: string) => singular(w.toLowerCase());
+/** One spelling for an omelette, which USDA calls an omelet: also while the word is still being typed. */
+const norm = (w: string) => singular(w.toLowerCase()).replace(/^omelett?e?$/, 'omelet');
 /** A dot counts only inside a number: "1.5", ".5". The one that ends "2 roti." does not. */
 const plainDots = (text: string) => text.replace(/(^|\s)\.(?=\d)/g, '$10.').replace(/\.(?!\d)/g, ' ').replace(/([a-z])\.(?=\d)/g, '$1 ');
 const tokens = (s: string) => plainDots(s.toLowerCase()).split(/[^a-z0-9.]+/).filter(Boolean);
@@ -92,8 +94,17 @@ const isPlain = (word: string, first: string) => PLAIN.has(word) && !(word === '
 const withoutWhole = (name: string): string => name.replace(/^whole\s+(?=eggs?\b)/i, '');
 /** The end of a USDA name that only says how the food was measured. */
 const NOTE = /, no added fat$/i;
+/** The end of a USDA name that says fat was added: another kind of the food, after the plain one. */
+const ADDED_FAT = /\b(?:(fat) added|with (?:added )?(fat|oil|butter|margarine))$/i;
+/** Made to stand in for a food: "Yogurt, soy" isn't what "yogurt" means, nor "Chicken, meatless" what "chicken" means. Rice without meat is still rice. */
+const STAND_IN = /^(?:imitation|soy|(?:soy|almond|cashew|coconut|oat|rice) milk)$/i;
+const standsIn = (part: string, first: string) => STAND_IN.test(part) || (/^meatless$/i.test(part) && guessDietTag(first) === 'non_veg');
+/** What a food comes with or without, which is not what it is: "Tea, with milk", "Noodles with tomato sauce". */
+const BESIDE = /\b(?:with|without|no|in|from|made|cooked)\b/i;
 /** Up to here the name starts with exactly what was asked for. Such a food comes first, even unverified. */
 const THE_FOOD = 1;
+/** From here the words are somewhere in the name, and it may be another food: "Rice, fried, with chicken" for "fried chicken". */
+const IN_THE_NAME = 5;
 
 const wordsIn = (text: string): string[] => tokens(text).map(norm);
 /** What a label says before its details: "cup" for "cup, diced". */
@@ -107,8 +118,12 @@ interface Entry {
   name: string; words: Words; aliasWords: Words;
   /** The words that say it's more than the plain food, and those that say it's another kind of it. */
   extra: string[]; made: string[];
+  /** It stands in for the food its name starts with. */
+  standIn: boolean;
   /** What the name calls the food, its parts ("feta" for "Cheese, feta"), and its other names. */
   names: string[]; parts: string[]; aliases: string[];
+  /** What it is, for the noun of a search: the words the name starts with ("chicken breast"), and the ends of its parts ("french fries"). */
+  first: string[]; ends: string[];
   base: UnitOption; units: { unit: UnitOption; names: string[]; heads: string[] }[];
 }
 const entries = new WeakMap<Food, Entry>();
@@ -119,11 +134,15 @@ function entryOf(food: Food): Entry {
     const [base, ...units] = unitOptions(food);
     const words = readWords(food.name);
     if (words.one.includes('raw')) words.one.push('fresh');   // "fresh blueberries"
+    const parts = nameParts(food.name);
+    const [first = '', ...rest] = parts;
+    const standIns = rest.filter((part) => standsIn(part, first));
     entry = {
       name: food.name.toLowerCase(), words, aliasWords: readWords(food.aliases.join(' ')), base,
       extra: wordsIn(withoutGroup(food.name).replace(NOTE, '')).filter((w, _, [first]) => !isPlain(w, first)),
-      made: nameParts(food.name).slice(1).filter((part) => MADE.test(part)).flatMap(wordsIn),
-      names: [food.name, withoutWhole(food.name)].flatMap((name) => foodNames(name, wordsIn)), parts: nameParts(food.name).map((part) => wordsIn(part).join(' ')), aliases: food.aliases.map((a) => wordsIn(a).join(' ')),
+      made: [...rest.filter((part) => MADE.test(part)), ...standIns, ...rest.map((part) => part.match(ADDED_FAT)).map((fat) => fat?.[1] ?? fat?.[2] ?? '')].flatMap(wordsIn),
+      standIn: standIns.length > 0, first: wordsIn(first), ends: parts.filter((part) => !BESIDE.test(part)).map((part) => wordsIn(part).join(' ')),
+      names: [food.name, withoutWhole(food.name)].flatMap((name) => foodNames(name, wordsIn)), parts: parts.map((part) => wordsIn(part).join(' ')), aliases: food.aliases.map((a) => wordsIn(a).join(' ')),
       units: units.map((unit) => ({ unit, names: [unitWord(unit.label), unitWord(unit.plural)], heads: [unitWord(head(unit.label)), unitWord(head(unit.plural))] })),
     };
     entries.set(food, entry);
@@ -137,20 +156,21 @@ interface Found {
   /** How many words the name adds that say it's something other than the plain food, and whether it's another kind of it. */
   extra: number; made: boolean;
 }
-function match({ name, words, extra, made, names, parts, aliases, aliasWords }: Entry, foodWords: string[]): Found | null {
+function match({ name, words, extra, made, standIn, names, parts, first, ends, aliases, aliasWords }: Entry, foodWords: string[]): Found | null {
   const wanted = foodWords.map(norm);
   const all = wanted.join(' ');
-  const at = (tier: number): Found => ({
-    tier, extra: extra.filter((w) => !wanted.includes(w)).length, made: made.length > 0 && !made.some((w) => wanted.includes(w)),
-  });
+  const another = made.length > 0 && !made.some((w) => wanted.includes(w));
+  const at = (tier: number): Found => ({ tier: standIn && another ? Math.max(tier, IN_THE_NAME) : tier, extra: extra.filter((w) => !wanted.includes(w)).length, made: another });
   const startIn = ({ typed, one }: Words) => wanted.every((w, i) => one.some((n) => n.startsWith(w)) || typed.some((n) => n.startsWith(foodWords[i])));
 
   if (name === foodWords.join(' ')) return at(0);
   if (names.includes(all)) return at(aliases.includes(all) ? 0 : THE_FOOD);   // of all teas, the one USDA also calls "tea"
   if (parts.includes(all) || aliases.includes(all)) return at(2);
   if (name.startsWith(foodWords.join(' '))) return at(3);
-  if (startIn(words)) return at(4);
-  return startIn(aliasWords) ? at(5) : null;
+  if (ends.some((part) => part.endsWith(` ${all}`))) return at(4);   // "french fries" are fries, "fry sauce" isn't
+  // Of "fried chicken" the last word says what it is, so chicken comes before rice with chicken.
+  if (startIn(words)) return at(first.some((w) => w.startsWith(wanted[wanted.length - 1])) ? IN_THE_NAME : IN_THE_NAME + 1);
+  return startIn(aliasWords) ? at(IN_THE_NAME + 2) : null;
 }
 
 /**
