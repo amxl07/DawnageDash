@@ -6,10 +6,11 @@ import { AccessibilityInfo, Alert, AppState, type AlertButton } from 'react-nati
 
 import { CoachContext } from '@/features/coach/coachContext';
 import { FULL_VIEW } from '@/features/coach/coachFixture';
+import { NutritionScreenV2 } from '@/features/nutrition/v2/NutritionScreenV2';
 import type { Meal, MealPointer } from '@/hooks/usePlans';
 import type { LoggedMealType, MealLog } from '../../../../../shared/meal-log';
 import { at, CLIENT, dayPlan, food, mealId, mealLog, mealServer, otherMeal, plannedMeal, reply, TODAY, typedFood } from '../mealFixture';
-import { readMealOutbox, saveMeal, subscribeMealDelivery } from '../mealOutbox';
+import { flushMealOutbox, readMealOutbox, saveMeal, subscribeMealDelivery } from '../mealOutbox';
 import { find, keep } from '../mealPhotoFiles';
 import { photoPath, photoPhone, photoServer } from '../photoFixture';
 import { afterMealDelivery } from '../useMeals';
@@ -27,7 +28,7 @@ let mockParams: Record<string, string | string[]>;
 let mockGuard: ((event: { data: { action: unknown } }) => void) | null = null;
 const mockLeft = jest.fn();
 const mockGo = (action: string) => () => (mockGuard ? mockGuard({ data: { action } }) : mockLeft(action));
-const mockRouter = { canGoBack: jest.fn(() => true), back: mockGo('back'), replace: (to: unknown) => mockGo(String(to))() };
+const mockRouter = { canGoBack: jest.fn(() => true), back: mockGo('back'), replace: (to: unknown) => mockGo(String(to))(), push: jest.fn() };
 jest.mock('react-native/Libraries/Utilities/useWindowDimensions', () => ({ __esModule: true, default: () => ({ width: 390, height: 844, scale: 3, fontScale: 1 }) }));
 jest.mock('expo-router', () => {
   const React = jest.requireActual('react');
@@ -42,6 +43,7 @@ jest.mock('expo-router/react-navigation', () => ({
   usePreventRemove: (prevents: boolean, asks: typeof mockGuard) => { mockGuard = prevents ? asks : null; },
 }));
 jest.mock('@/hooks/usePlans', () => ({ useMealPlan: () => mockMeal, useUserProfile: () => mockProfile }));
+jest.mock('@/hooks/useDashboardData', () => ({ useRecentCheckIns: () => ({ data: [] }) }));
 jest.mock('@/lib/query-client', () => ({ useIsOnline: () => true }));
 jest.mock('@/lib/offline-state', () => ({ useAppOffline: () => false, useInlineOfflineNotice: () => false }));
 jest.mock('@/lib/haptics', () => ({ selectionAsync: jest.fn(async () => undefined), notificationAsync: jest.fn(async () => undefined), NotificationFeedbackType: { Success: 'success' } }));
@@ -510,6 +512,21 @@ describe('changing it', () => {
     expect(mockServer.logs).toMatchObject([{ status: words === 'Skipped' ? 'skipped' : 'as_planned' }]);
   });
 
+  it('foods whose answer was lost wait on the phone; "Ate as planned" after them counts, though nobody has told the phone that they arrived', async () => {
+    await open('Lunch');
+    mockServer.trouble = ({ method }) => (method === 'insert' ? 'answer lost' : null);
+    await press('Save to lunch');
+    const [{ id }] = mockServer.logs;
+    expect(mockServer.logs).toMatchObject([{ status: 'other', items: [{ food_id: 'rice' }] }]);
+    await expect(readMealOutbox(CLIENT)).resolves.toHaveLength(1);
+    online();
+    await press('Change');
+    await press('Ate as planned, Lunch');
+    await answer('Change');
+    expect(mockServer.logs).toMatchObject([{ id, status: 'as_planned', items: null }]);
+    await expect(readMealOutbox(CLIENT)).resolves.toEqual([]);
+  });
+
   it('something else after "as planned": starts with what was planned, and keeps its row and its copy', async () => {
     const copy = plannedMeal({ description: 'Rice', calories: 260, items: [food({ quantity: 200 })] });
     mockServer.logs = [mealLog({ id: mealId(2), meal_type: 'Lunch', planned: copy })];
@@ -724,6 +741,85 @@ describe('taking it back', () => {
   });
 });
 
+describe('one tap in Today, and there is a meal with foods that this phone didn’t know of', () => {
+  const PHOTO = photoPath('lunch_1.webp');
+  const there = lunch({ id: mealId(7), photo: PHOTO, note: 'Lunch out' });
+  const CHANGED = 'This meal was changed on another device, so it stays. You can still take it back.';
+  const ITS_ANSWER = 'Your coach has answered this meal, so it stays. You can still change it.';
+  /** The app began without a signal and from an older copy: Today shows lunch as open. It is tapped, and then opened. */
+  async function tapped() {
+    client.setQueryData(['meals', CLIENT, 'logs'], []);
+    client.setQueryData(['meals', CLIENT, 'answers'], []);
+    offline();
+    await render(<QueryClientProvider client={client}><NutritionScreenV2 view="today" day={null} askedMeal={null} onView={jest.fn()} onDay={jest.fn()} onMealShown={jest.fn()} /></QueryClientProvider>);
+    await settled();
+    await press(/^Lunch/);
+    await press('Skipped, Lunch');
+    await cleanup();
+    await open('Lunch');
+    has('Skipped');
+  }
+  /** As useOutboxFlusher does once the signal is back. */
+  const sent = async () => { await act(async () => { await flushMealOutbox(CLIENT); }); await settled(); };
+  const isUntouched = () => {
+    expect(mockServer.logs).toEqual([there]);
+    expect([...mockPhotos.photos.keys()]).toEqual([PHOTO]);
+    expect(mockPhotos.calls.filter((call) => call.what === 'remove')).toEqual([]);
+    has(RICE, 'Chicken curry', 'Lunch out');
+  };
+  beforeEach(() => {
+    mockServer.logs = [there];
+    mockPhotos.photos = new Map([[PHOTO, { type: 'image/webp', bytes: 100 }]]);
+  });
+
+  it('it was a mistake and is changed on the meal’s page: the meal stays, and is shown there', async () => {
+    await tapped();
+    await press('Change');
+    await press('Ate as planned, Lunch');
+    has('As planned');
+    online();
+    await sent();
+    isUntouched();
+  });
+
+  it.each([['', [], CHANGED], [', which the coach has answered', [reply({ meal_log_id: mealId(7), body: 'Nice swap.' })], ITS_ANSWER]])('it is taken back: the meal%s stays, is shown, and the page says why', async (_name, answers, words) => {
+    mockServer.replies = answers;
+    await tapped();
+    online();   // and the phone hasn't noticed yet
+    await press('Take back');
+    await answer('Take back');
+    isUntouched();
+    has(words);
+    expect(mockLeft).not.toHaveBeenCalled();
+  });
+
+  it('it was refused, and lies over the meal once that could be read: taken back it goes, and nobody says that the coach answered', async () => {
+    await tapped();
+    online();
+    mockServer.trouble = ({ method }) => (method === 'insert' ? { code: '42501', status: 403 } : null);
+    await sent();
+    online();
+    await elsewhere(there);
+    expect(client.getQueryData(['meals', CLIENT, 'logs'])).toHaveLength(1);
+    has('Skipped', 'This meal couldn’t be sent');
+    hasNot('Chicken curry');
+    await press('Take back');
+    await answer('Take back');
+    isUntouched();
+    has(CHANGED);
+  });
+
+  it('it is sent while the page still asks whether to take it back: the meal that came instead isn’t the one that was asked about', async () => {
+    await tapped();
+    await press('Take back');
+    online();
+    await sent();
+    await answer('Take back');
+    isUntouched();
+    has(CHANGED);
+  });
+});
+
 describe('what can’t be read', () => {
   it('the logged meals: nobody says that nothing was logged, and a meal can be', async () => {
     offline();
@@ -741,6 +837,16 @@ describe('what can’t be read', () => {
     hasNot('No foods yet');
     await press('Try again');
     expect(mockMeal.refetch).toHaveBeenCalledTimes(1);
+  });
+
+  it('the profile, which says whether there is a plan: the same words as in Nutrition', async () => {
+    mockProfile = { data: undefined, isLoading: false, isError: true, refetch: jest.fn() };
+    mockMeal = { data: undefined, isLoading: false, isError: false, refetch: jest.fn() };
+    await open('Lunch');
+    has('Nutrition couldn’t load');
+    hasNot('No foods yet');
+    await press('Try again');
+    expect(mockProfile.refetch).toHaveBeenCalledTimes(1);
   });
 
   it('is waited for', async () => {

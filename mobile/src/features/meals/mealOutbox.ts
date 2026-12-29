@@ -5,7 +5,7 @@ import { supabase } from '@/lib/supabase';
 import type { MealLog } from '../../../../shared/meal-log';
 import { letGoOf, lookForMealPhoto, sendMealPhoto } from './mealPhoto';
 import { find } from './mealPhotoFiles';
-import { asStored, changedTo, isSameMeal, persistMeal, rowOf, takeMealBack, type MealInput, type MealSaid } from './persistMeal';
+import { asStored, changedTo, isBare, isSameMeal, persistMeal, rowOf, takeMealBack, type MealInput, type MealSaid } from './persistMeal';
 
 /** What is to be sent about a meal: what was eaten, or with `back` that it is taken back. `oldPhotos`: those it had while it waited. */
 type MealJob = { userId: string; back?: true; oldPhotos?: string[] } & MealSaid;
@@ -80,9 +80,16 @@ function keep(job: MealJob, waiting: MealOutboxItem | undefined, taken: string |
 
 const waitingFor = async (userId: string, meal: MealInput) => (await outbox.read(userId)).find((item) => isSameMeal(item.meal, meal));
 
+/** What waits is one tap, by a client who was shown nothing. */
+export const isFirstTap = ({ back, seen, meal }: MealOutboxItem): boolean => !back && seen === undefined && isBare(meal);
+/** Such a tap isn't a meal that they have seen. So another tap after it, or taking it back, goes on from "shown nothing", until more is said. */
+const seenBefore = (waiting: MealOutboxItem | undefined, meal: MealInput, seen: string | undefined) =>
+  (waiting && isFirstTap(waiting) && isBare(meal) ? undefined : seen ?? waiting?.seen);
+
 /**
  * The meal is on the phone before anything is sent. Without a signal it stays there and goes later; a refused one stays too.
- * The numbers follow from the answer and its foods, so the screens needn't work them out. `seen` is the shown meal's `updated_at`.
+ * The numbers follow from the answer and its foods, so the screens needn't work them out. `seen` is the shown meal's `updated_at`; without
+ * it the client was shown none, and that decides what one tap may replace (persistMeal).
  */
 export async function saveMeal(userId: string, meal: MealInput, seen?: string, onKept?: () => void): Promise<OutboxSaveResult<MealLog>> {
   const waiting = await waitingFor(userId, meal);
@@ -91,7 +98,7 @@ export async function saveMeal(userId: string, meal: MealInput, seen?: string, o
   const next = logged ? changedTo(waiting.meal, meal) : asStored(meal);
   // "Try again" sends what was said before; it doesn't say it anew.
   const again = logged && JSON.stringify(next) === JSON.stringify(waiting.meal);
-  const said: MealSaid = again ? { meal: next, saidAt: waiting.saidAt, seen: waiting.seen } : { meal: next, saidAt: Date.now(), seen: seen ?? waiting?.seen };
+  const said: MealSaid = again ? { meal: next, saidAt: waiting.saidAt, seen: waiting.seen } : { meal: next, saidAt: Date.now(), seen: seenBefore(waiting, next, seen) };
   return keep({ userId, ...said }, waiting, meal.photo, onKept) as Promise<OutboxSaveResult<MealLog>>;
 }
 
@@ -102,11 +109,11 @@ export function keepMeal(userId: string, meal: MealInput, seen?: string): Promis
 
 /**
  * Takes a meal back, also one that seems never to have been sent: its answer may only have been lost. Gives the row when it stays,
- * because the coach has answered it or because it was changed later on another device.
+ * because the coach has answered it, because it was changed later on another device, or because only a tap was taken back and it says more.
  */
 export async function removeMeal(userId: string, meal: MealInput, seen?: string): Promise<OutboxSaveResult<MealLog | null>> {
   const waiting = await waitingFor(userId, meal);
-  return keep({ userId, meal, back: true, saidAt: Date.now(), seen: seen ?? waiting?.seen }, waiting);
+  return keep({ userId, meal, back: true, saidAt: Date.now(), seen: seenBefore(waiting, meal, seen) }, waiting);
 }
 
 export function flushMealOutbox(userId: string): Promise<number> {

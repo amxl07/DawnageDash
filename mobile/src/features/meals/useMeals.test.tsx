@@ -119,7 +119,7 @@ describe('what waits on the phone', () => {
     await waitFor(() => expect(result.current.logs).toEqual([
       { ...mealLog({ planned: plannedMeal({ calories: 390 }), calories: 390, note: 'All of it' }), delivery: 'queued' },
       { ...LUNCH, delivery: 'synced' },
-      { ...meal({ id: mealId(9), meal_type: 'Dinner' }), photo_removed_at: null, created_at: expect.any(String), updated_at: expect.any(String), delivery: 'queued' },
+      { ...meal({ id: mealId(9), meal_type: 'Dinner' }), photo_removed_at: null, created_at: expect.any(String), updated_at: expect.any(String), delivery: 'queued', firstTap: true },
     ]));
     expect(result.current.answers.get(result.current.logs[0].id)).toEqual({ liked: false, body: 'Good start.' });
   });
@@ -129,6 +129,21 @@ describe('what waits on the phone', () => {
     await saveMeal(CLIENT, meal({ note: 'All of it' }), at('08:00'));
     const { result } = await open();
     await waitFor(() => expect(result.current.logs).toEqual([expect.objectContaining({ note: 'All of it', updated_at: at('08:00') })]));
+  });
+
+  it('says that it is only a tap from a client who was shown no meal, until more is said, or when they had seen one', async () => {
+    const { result } = await ready();
+    offline();
+    const dinner = meal({ id: mealId(9), meal_type: 'Dinner' });
+    const marks = () => result.current.logs.map(({ meal_type, firstTap }) => [meal_type, firstTap]);
+    await act(async () => {
+      await saveMeal(CLIENT, meal({ status: 'skipped' }), at('08:00'));
+      await saveMeal(CLIENT, dinner);
+    });
+    await waitFor(() => expect(marks()).toEqual([['Breakfast', undefined], ['Lunch', undefined], ['Dinner', true]]));
+    expect(inputOf(result.current.logs[2])).toEqual(dinner);
+    await act(async () => { await saveMeal(CLIENT, { ...dinner, note: 'All of it' }, result.current.logs[2].updated_at); });
+    await waitFor(() => expect(marks()[2]).toEqual(['Dinner', undefined]));
   });
 
   it('says when the server refused one, and a shown meal can be sent again as it was', async () => {

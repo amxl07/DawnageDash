@@ -5,7 +5,10 @@ import { addMark, keepMarks, ownMarks } from './ownWrites';
 /** A meal as it is sent. Its id is made once, when the client logs it. */
 export type MealInput = Omit<MealLog, 'created_at' | 'updated_at' | 'photo_removed_at'>;
 
-/** What a client said about a meal: when, by the clock of their phone, and the `updated_at` of the saved meal they had before them, if any. */
+/**
+ * What a client said about a meal: when, by the clock of their phone, and the `updated_at` of the meal they had before them, if any: a saved
+ * one, or foods, a photo or a note that still waited on the phone. Without `seen` they were shown nothing; a tap that waits is nothing yet.
+ */
 export type MealSaid = { meal: MealInput; saidAt: number; seen?: string };
 
 type MealPlace = Pick<MealInput, 'user_id' | 'date' | 'meal_type'>;
@@ -31,15 +34,22 @@ export function changedTo<Meal extends MealInput>(there: Meal, { status, planned
 export const wordsOf = ({ status, items, photo, note }: Pick<MealInput, 'status' | 'items' | 'photo' | 'note'>) => JSON.stringify([status, items, photo, note], (_key, value: unknown) =>
   (typeof value === 'object' && value !== null && !Array.isArray(value) ? Object.fromEntries(Object.entries(value).sort(([a], [b]) => (a < b ? -1 : 1))) : value));
 
+/** What one tap says, "Ate as planned" or "Skipped", and nothing else: no foods, no photo, no note. */
+export const isBare = ({ status, photo, note }: Partial<MealInput>) => status !== 'other' && !photo && !note;
+
+/** Whether this phone wrote the row itself: by the time of its last answer, by what it sent without one, or by the id it gave a row that nobody touched since. */
+async function isOwn(row: MealLog, id: string | undefined): Promise<boolean> {
+  const known = [id, ...await ownMarks(row)];
+  const marks = [row.updated_at, wordsOf(row), ...(row.updated_at === row.created_at ? [row.id] : [])];
+  return marks.some((mark) => known.includes(mark));
+}
+
 /**
- * Whether somebody changed the row after this was said: then it stays. That isn't so for a row the client had seen, or one this phone
- * wrote itself: by the time of its last answer, by what it sent without an answer, or by the id it gave a row that nobody touched since.
- * Only for the others the phone's clock matters.
+ * Whether somebody changed the row after this was said: then it stays. That isn't so for a row the client had seen, or one of this phone's
+ * own. Only for the others the phone's clock matters.
  */
 async function isNewer(row: MealLog, id: string | undefined, { saidAt, seen }: Omit<MealSaid, 'meal'>): Promise<boolean> {
-  const known = [id, seen, ...await ownMarks(row)];
-  const marks = [row.updated_at, wordsOf(row), ...(row.updated_at === row.created_at ? [row.id] : [])];
-  return !marks.some((mark) => known.includes(mark)) && Date.parse(row.updated_at) > saidAt;
+  return row.updated_at !== seen && !await isOwn(row, id) && Date.parse(row.updated_at) > saidAt;
 }
 
 export async function rowOf(meal: MealPlace): Promise<MealLog | null> {
@@ -55,9 +65,21 @@ async function settled(row: MealLog, by: 'this phone' | 'somebody else'): Promis
 }
 
 /**
+ * The row when it stays as it is, whatever was said; null when it may be changed, or go. It stays when somebody changed it after this was
+ * said. And one tap on "Ate as planned" or "Skipped" by a client who was shown nothing (the meals couldn't be read, or what the phone had was
+ * older), or taking such a tap back, does nothing to a row that says more: they can't have meant foods, a photo or a note they didn't see.
+ */
+async function staying(row: MealLog, meal: Partial<MealInput>, said: Omit<MealSaid, 'meal'>): Promise<MealLog | null> {
+  if (await isNewer(row, meal.id, said)) return settled(row, 'somebody else');
+  // This phone may have saved it itself, and lost what it had read since. Then it goes on knowing the row as its own.
+  if (said.seen === undefined && isBare(meal) && !isBare(row)) return settled(row, await isOwn(row, meal.id) ? 'this phone' : 'somebody else');
+  return null;
+}
+
+/**
  * Saves a meal, and gives the row that now holds it. What was said last counts. So when the row is there already (sent before with its
- * answer lost, changed, or logged on another device) it is changed, unless somebody changed it after this was said: a phone may send
- * a meal hours later. A change holds only for the row that was looked at; when that has changed or gone meanwhile, it starts again.
+ * answer lost, changed, or logged on another device) it is changed, unless it is `staying`: a phone may send a meal hours later. A change
+ * holds only for the row that was looked at; when that has changed or gone meanwhile, it starts again.
  * `replaced` hears of the row as it was until then, once it is changed.
  */
 export async function persistMeal(said: MealSaid, replaced?: (before: MealLog) => void): Promise<MealLog> {
@@ -76,7 +98,8 @@ export async function persistMeal(said: MealSaid, replaced?: (before: MealLog) =
     if (looked === (row?.updated_at ?? 'none')) throw Object.assign(new Error('The meal that is there isn’t this client’s to change'), { status: 403 });
     looked = row?.updated_at ?? 'none';
     if (!row) continue;
-    if (await isNewer(row, meal.id, said)) return settled(row, 'somebody else');
+    const stays = await staying(row, meal, said);
+    if (stays) return stays;
 
     const next = changedTo(row, meal);
     const { status, planned, items, calories, protein, carbs, fats, photo, note } = next;
@@ -93,16 +116,16 @@ export async function persistMeal(said: MealSaid, replaced?: (before: MealLog) =
 
 /**
  * Takes a meal back. null once it is gone; the row when it stays, because the coach has answered it (the database then deletes nothing,
- * and doesn't say so), or because somebody logged or changed it after this was said. Without `said` it goes whoever changed it.
- * `replaced` hears of the row that is gone.
+ * and doesn't say so), or because it is `staying`. Without `said` it goes whoever changed it. `replaced` hears of the row that is gone.
  */
-export async function takeMealBack(meal: MealPlace & Partial<Pick<MealInput, 'id'>>, said?: Omit<MealSaid, 'meal'>, replaced?: (before: MealLog) => void): Promise<MealLog | null> {
+export async function takeMealBack(meal: MealPlace & Partial<MealInput>, said?: Omit<MealSaid, 'meal'>, replaced?: (before: MealLog) => void): Promise<MealLog | null> {
   let looked: string | undefined;
   for (;;) {
     const row = await rowOf(meal);
     if (!row) break;
     if (row.updated_at === looked) return row;
-    if (said && await isNewer(row, meal.id, said)) return settled(row, 'somebody else');
+    const stays = said && await staying(row, meal, said);
+    if (stays) return stays;
     looked = row.updated_at;
     const gone = await supabase.from('meal_logs').delete().match({ ...placeOf(meal), updated_at: row.updated_at }).select('id');
     if (gone.error) throw gone;

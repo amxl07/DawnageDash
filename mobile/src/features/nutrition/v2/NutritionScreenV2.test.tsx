@@ -3,9 +3,9 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react-native';
 import { AppState, ScrollView, View } from 'react-native';
 
-import { CLIENT, mealLog, mealServer, plannedMeal, TODAY } from '@/features/meals/mealFixture';
-import { subscribeMealDelivery } from '@/features/meals/mealOutbox';
-import { photoServer } from '@/features/meals/photoFixture';
+import { CLIENT, mealId, mealLog, mealServer, otherMeal, plannedMeal, reply, TODAY } from '@/features/meals/mealFixture';
+import { flushMealOutbox, removeMeal, subscribeMealDelivery } from '@/features/meals/mealOutbox';
+import { photoPath, photoServer } from '@/features/meals/photoFixture';
 import { afterMealDelivery } from '@/features/meals/useMeals';
 import type { Meal, MealPointer } from '@/hooks/usePlans';
 import { NutritionScreenV2, type NutritionScreenProps } from './NutritionScreenV2';
@@ -58,6 +58,7 @@ beforeEach(async () => {
   jest.spyOn(AppState, 'addEventListener').mockReturnValue({ remove: jest.fn() } as never);
   await require('@react-native-async-storage/async-storage').clear();
   Object.assign(mockServer, { logs: [], replies: [], calls: [], trouble: () => null });
+  Object.assign(mockPhotos, { photos: new Map(), calls: [] });
   mockMeal = read({ pointer: { calories: 1000, dietType: 'Vegetarian' }, meals: MEALS });
   mockProfile = read<object | null>({ supplements_data: JSON.stringify([{ id: 's1', name: 'Creatine', serving: '5 g', timing: 'With breakfast' }]), nutrition_note: 'Keep meals simple this week.' });
   client = new QueryClient({ defaultOptions: { queries: { retry: false, networkMode: 'always' } } });
@@ -115,6 +116,19 @@ it('the profile isn’t read, so nobody knows whether there is a plan', async ()
   expect(mockProfile.refetch).toHaveBeenCalledTimes(1);
 });
 
+it('without a signal, and neither the profile nor the plan was ever read: nobody is taken for a client without a plan, though the meals are known', async () => {
+  const NEVER_READ = { data: undefined, isLoading: false, isError: false, refetch: jest.fn() };   // it waits, so it isn't "loading"
+  mockMeal = NEVER_READ;
+  mockProfile = NEVER_READ;
+  mockServer.logs = [mealLog()];
+  await open();
+  await settled();
+  expect(client.getQueryData(['meals', CLIENT, 'logs'])).toHaveLength(1);
+  expect(screen.queryAllByText(/log meal|logged|Today’s meals/i).map((one) => one.props.children)).toEqual([]);
+  expect(screen.getByTestId('meals-loading', { includeHiddenElements: true })).toBeOnTheScreen();
+  expect(mockFoodList).not.toHaveBeenCalledWith(true);
+});
+
 it('a client without a plan can log, too', async () => {
   mockMeal = { data: undefined, isLoading: false, isError: false, refetch: jest.fn() };
   mockProfile = read<object | null>({ supplements_data: null, nutrition_note: null });
@@ -166,6 +180,70 @@ it('the meals can’t be read, but one can be saved: it stays logged, and the pa
   await settled();
   expect(couldnt()).toBeNull();
   expect(names()).toContain(logged);
+});
+
+describe('a meal that is logged with foods, a photo and a note, and that Today doesn’t know of', () => {
+  const PHOTO = photoPath('breakfast_1.webp');
+  const there = mealLog({ ...otherMeal(), photo: PHOTO, note: 'Lunch out' });
+  const itsCard = 'Breakfast. Different. Eaten: Rice, white, cooked · Chicken curry, 515 kcal. Planned: Oats with milk, 400 kcal. With a photo. Your coach replied: Good start.';
+  const isUntouched = () => {
+    expect(mockServer.logs).toEqual([there]);
+    expect(mockServer.replies).toEqual([reply()]);
+    expect([...mockPhotos.photos.keys()]).toEqual([PHOTO]);
+    expect(mockPhotos.calls.filter((call) => call.what === 'remove')).toEqual([]);
+  };
+  beforeEach(() => {
+    mockServer.logs = [there];
+    mockServer.replies = [reply()];
+    mockPhotos.photos = new Map([[PHOTO, { type: 'image/webp', bytes: 100 }]]);
+  });
+
+  it.each(['Ate as planned', 'Skipped'])('because the meals couldn’t be read: "%s" leaves it as it is, and it is shown', async (words) => {
+    mockServer.trouble = ({ table, method, from }) => (table === 'meal_logs' && method === 'select' && 'date' in from ? 'no signal' : null);
+    await open();
+    await waitFor(() => expect(screen.getByText('Your logged meals couldn’t be loaded')).toBeOnTheScreen());
+    await fireEvent.press(screen.getByRole('button', { name: /^Breakfast/ }));
+    await fireEvent.press(screen.getByRole('button', { name: `${words}, Breakfast` }));
+    await waitFor(() => expect(names()).toContain(itsCard));
+    await settled();
+    isUntouched();
+    expect(names()).toContain(itsCard);
+  });
+
+  it.each(['Ate as planned', 'Skipped'])('because the app began without a signal and what it kept is older: "%s" leaves it as it is, and it is shown once the signal is back', async (words) => {
+    client.setQueryData(['meals', CLIENT, 'logs'], []);
+    client.setQueryData(['meals', CLIENT, 'answers'], []);
+    mockServer.trouble = () => 'no signal';
+    await open();
+    await ready();
+    expect(screen.getByText('0 of 2 logged')).toBeOnTheScreen();
+    await fireEvent.press(screen.getByRole('button', { name: `${words}, Breakfast` }));
+    await waitFor(() => expect(screen.getByText('1 of 2 logged')).toBeOnTheScreen());
+    await settled();
+    expect(names()).not.toContain(itsCard);
+    mockServer.trouble = () => null;
+    await act(async () => { await flushMealOutbox(CLIENT); });   // as useOutboxFlusher does
+    await waitFor(() => expect(names()).toContain(itsCard));
+    await settled();
+    isUntouched();
+  });
+});
+
+it('a meal with foods that was taken back without a signal, and then "Ate as planned": the foods go', async () => {
+  mockServer.logs = [mealLog({ ...otherMeal(), id: mealId(7) })];
+  await open();
+  await ready();
+  mockServer.trouble = () => 'no signal';
+  const { created_at: _created, updated_at: seen, photo_removed_at: _removed, ...shown } = mockServer.logs[0];
+  await act(async () => { await removeMeal(CLIENT, shown, seen); });   // as the page of the meal does
+  await waitFor(() => expect(names()).toContain('Ate as planned, Breakfast'));
+  await fireEvent.press(screen.getByRole('button', { name: 'Ate as planned, Breakfast' }));
+  await settled();
+  mockServer.trouble = () => null;
+  await act(async () => { await flushMealOutbox(CLIENT); });
+  await settled();
+  expect(mockServer.logs).toMatchObject([{ id: mealId(7), status: 'as_planned', items: null, calories: 400 }]);
+  expect(names()).toContain('Breakfast. As planned: Oats with milk, 400 kcal.');
 });
 
 it('the food list is fetched only after Nutrition’s own things', async () => {

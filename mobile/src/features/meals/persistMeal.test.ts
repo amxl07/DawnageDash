@@ -1,3 +1,4 @@
+import type { MealLog } from '../../../../shared/meal-log';
 import { at, CLIENT, meal, mealId, mealLog, mealServer, otherMeal, plannedMeal, reply, TODAY } from './mealFixture';
 import { persistMeal, takeMealBack, type MealInput } from './persistMeal';
 
@@ -110,6 +111,55 @@ it('a phone whose clock is slow still changes the row it has seen, or has made i
   expect(mockServer.logs).toEqual([expect.objectContaining({ status: 'other' })]);
 });
 
+describe('"Ate as planned" and "Skipped", which say nothing of foods, a photo or a note', () => {
+  const PHOTO = `${CLIENT}/2026-12-29/breakfast_1.webp`;
+  const skipped = (change: Partial<MealInput> = {}) => meal({ status: 'skipped', calories: null, protein: null, carbs: null, fats: null, ...change });
+  const TAPS = [['Ate as planned', meal({ id: mealId(2) })], ['Skipped', skipped({ id: mealId(2) })]] as const;
+  const DETAILED = mealLog({ ...otherMeal(), photo: PHOTO, note: 'Lunch out' });
+  beforeEach(() => { mockServer.now = at('12:01'); });
+
+  describe.each(TAPS)('"%s" from a client who wasn’t shown a meal', (_name, tap) => {
+    it.each<[string, Partial<MealLog>]>([
+      ['foods, a photo and a note', DETAILED], ['only foods', { ...otherMeal() }], ['only a photo', { ...otherMeal({ items: null, calories: null, protein: null, carbs: null, fats: null, photo: PHOTO }) }],
+      ['a note', { note: 'Half of it' }], ['a photo beside its answer', { photo: PHOTO }],
+    ])('a meal that has %s stays, and is given back', async (_what, had) => {
+      const row = mealLog(had);
+      mockServer.logs = [row];
+      const replaced = jest.fn();
+      await expect(persistMeal(said('12:00', tap), replaced)).resolves.toEqual(row);
+      expect(mockServer.logs).toEqual([row]);
+      expect(calls()).not.toContain('update');
+      expect(replaced).not.toHaveBeenCalled();
+    });
+
+    it.each([['as planned', mealLog()], ['skipped', mealLog(skipped())]])('a meal that is only %s is changed', async (_what, row) => {
+      mockServer.logs = [row];
+      await expect(persistMeal(said('12:00', tap))).resolves.toMatchObject({ id: mealId(1), status: tap.status, calories: tap.calories });
+      expect(mockServer.logs).toEqual([mealLog({ ...tap, id: mealId(1), updated_at: at('12:01') })]);
+    });
+
+    it('one they had seen is changed, whatever it had', async () => {
+      mockServer.logs = [DETAILED];
+      await persistMeal(said('12:00', tap, '08:00'));
+      expect(mockServer.logs).toEqual([mealLog({ ...tap, id: mealId(1), updated_at: at('12:01') })]);
+    });
+  });
+
+  it.each([['a note', { note: 'All of it' }], ['a photo', { photo: `${CLIENT}/2026-12-29/breakfast_2.webp` }]])('with %s there is more to it than the answer: what was said last counts', async (_name, more) => {
+    mockServer.logs = [DETAILED];
+    await persistMeal(said('12:00', meal({ id: mealId(2), ...more })));
+    expect(mockServer.logs).toEqual([mealLog({ ...more, updated_at: at('12:01') })]);
+  });
+
+  it.each([['a tap', persistMeal], ['a tap that is taken back', ({ meal: tap, saidAt }: ReturnType<typeof said>) => takeMealBack(tap, { saidAt })]] as const)('%s: a meal that stays and that this phone had saved itself is still known as its own, and with a slow clock too it can be changed after that', async (_name, send) => {
+    mockServer.now = at('08:00');
+    await persistMeal(said('08:00', otherMeal({ photo: PHOTO, note: 'Lunch out' })));
+    await expect(send(said('07:30', meal({ id: mealId(2) })))).resolves.toEqual(DETAILED);
+    await persistMeal(said('07:31', otherMeal({ id: mealId(2), note: 'Two plates' })));
+    expect(mockServer.logs).toMatchObject([{ status: 'other', note: 'Two plates' }]);
+  });
+});
+
 describe('when the row changes between the look and the write', () => {
   /** Does this just before the next request of that kind arrives. */
   const justBefore = (method: 'update' | 'delete', happens: () => void) => {
@@ -122,6 +172,13 @@ describe('when the row changes between the look and the write', () => {
     justBefore('update', changedElsewhere);
     await expect(persistMeal(said('12:00', meal({ note: 'All of it' }), '08:00'))).resolves.toMatchObject({ note: 'Lunch out' });
     expect(mockServer.logs).toEqual([expect.objectContaining({ note: 'Lunch out' })]);
+  });
+
+  it('one tap is on its way to a meal that is only an answer, and foods come to it just then: they stay, also when that tap came last', async () => {
+    mockServer.logs = [mealLog()];
+    justBefore('update', changedElsewhere);
+    await expect(persistMeal(said('12:30', meal({ id: mealId(5) })))).resolves.toMatchObject({ status: 'other', note: 'Lunch out' });
+    expect(mockServer.logs).toEqual([expect.objectContaining({ status: 'other', note: 'Lunch out' })]);
   });
 
   it('a save is a new row when the meal was taken back elsewhere just then', async () => {
@@ -172,6 +229,12 @@ describe('taken back', () => {
     await expect(takeMealBack(meal({ id: mealId(2), meal_type: 'Lunch' }), { saidAt: Date.parse(at('07:30')) })).resolves.toBeNull();
     expect(mockServer.logs).toEqual([]);
     expect(mockStore.get('meal-outbox:own')).toBe('{}');
+  });
+
+  it('without a word of when, whatever it has', async () => {
+    mockServer.logs = [mealLog({ ...otherMeal(), note: 'Lunch out' })];
+    await expect(takeMealBack(BREAKFAST)).resolves.toBeNull();
+    expect(mockServer.logs).toEqual([]);
   });
 
   it('a meal that isn’t there is gone', async () => {

@@ -12,6 +12,7 @@ import { newId } from '@/lib/uuid';
 import { plannedCopy, type DayPlan, type LoggedMealType } from '../../../../../shared/meal-log';
 import { isDayComplete, mealsLogged, mealsOfDay } from '../day-model';
 import { saveMeal } from '../mealOutbox';
+import type { DayPlanRead } from '../useDayPlan';
 import { useMealPhotos } from '../useMealPhotos';
 import { inputOf, type Meals } from '../useMeals';
 import { CheckInOffer } from './CheckInOffer';
@@ -22,8 +23,7 @@ import { MealCard, type MealAnswerNow } from './MealCard';
 import { dayName } from './meal-words';
 
 export type TodayViewProps = {
-  /** `known` with null is a client without a plan. Until then nothing may say that there is none. */
-  plan: { kind: 'loading' } | { kind: 'error'; title: string; onRetry: () => void } | { kind: 'known'; plan: DayPlan | null };
+  plan: DayPlanRead;
   meals: Meals;
   /** The day that was chosen; null follows today. */
   day: string | null;
@@ -96,6 +96,7 @@ function Day({ date, today, plan, meals, askedMeal, onAskedCard }: DayProps) {
 
   const answer = (meal: LoggedMealType, status: MealAnswerNow) => {
     setIsMoving(true);
+    // Without `seen`, because this card shows no meal. If there is one all the same, and it says more than this answer, it stays.
     return saveMeal(userId, {
       id: newId(), user_id: userId, date, meal_type: meal, status, planned: plan && plannedCopy(plan, meal),
       items: null, calories: null, protein: null, carbs: null, fats: null, photo: null, note: null,   // the numbers follow from the answer

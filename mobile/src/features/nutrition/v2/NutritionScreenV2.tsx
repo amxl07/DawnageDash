@@ -1,10 +1,10 @@
-import { useCallback, useMemo, useRef } from 'react';
+import { useCallback, useRef } from 'react';
 import { View, type ScrollView } from 'react-native';
 
 import { format } from '@/lib/date-fns';
 
 import { DesignScreen } from '@/design';
-import { dayPlanOf } from '@/features/meals/day-model';
+import { useDayPlan } from '@/features/meals/useDayPlan';
 import { useMeals } from '@/features/meals/useMeals';
 import { FoodsAhead } from '@/features/meals/v2/FoodsAhead';
 import { TodayView, type TodayViewProps } from '@/features/meals/v2/TodayView';
@@ -45,8 +45,7 @@ export function NutritionScreenV2({ view, onView, onMealShown, ...chosen }: Nutr
 
   const meals = useMeals();
   useRefreshWhileSeen(meals.refresh);
-  const dayPlan = useMemo(() => dayPlanOf(meal.data), [meal.data]);
-  const plan: TodayViewProps['plan'] = state.kind === 'loading' || state.kind === 'error' ? state : { kind: 'known', plan: dayPlan };
+  const plan = useDayPlan();
 
   const scrollRef = useRef<ScrollView>(null);
   const contentRef = useRef<View>(null);

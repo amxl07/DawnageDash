@@ -70,15 +70,17 @@ export function LoggedMeal({ place, log, answer, coach, photo, onRetryPhoto, onE
     setProblem(null);
     setStayed(null);
     onTakingBack(log, false);
+    // Their own tap isn't a saved meal that they have seen, also when it was sent while they were asked: then another meal may be there.
+    const seen = log.firstTap ? undefined : log.updated_at;
     let waiting: ReturnType<typeof setTimeout> | undefined;
     try {
       const late = new Promise<null>((resolve) => { waiting = setTimeout(() => resolve(null), LONGEST_WAIT); });
-      const result = await Promise.race([removeMeal(place.userId, inputOf(log), log.updated_at), late]);
+      const result = await Promise.race([removeMeal(place.userId, inputOf(log), seen), late]);
       if (!result || result.status === 'offline' || (result.status === 'synced' && !result.value)) {
         if (isHere.current) onBack();
         return;
       }
-      if (result.status === 'synced') setStayed({ asSeen: result.value!.updated_at === log.updated_at });
+      if (result.status === 'synced') setStayed({ asSeen: result.value!.updated_at === seen });
       else setProblem(NOT_TAKEN_BACK);
     } catch {
       setProblem(NOT_TAKEN_BACK);

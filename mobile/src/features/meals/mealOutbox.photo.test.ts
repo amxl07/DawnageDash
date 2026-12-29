@@ -135,6 +135,27 @@ describe('refused', () => {
     await expect(waits(outbox)).resolves.toEqual([]);
   });
 
+  it('foods were changed to "Ate as planned", with another photo: the foods go, though that photo can’t come', async () => {
+    sentWith(B);
+    const outbox = opened();
+    refuse();
+    await outbox.saveMeal(CLIENT, meal({ photo: await take() }), at('08:00'));
+    expect(mockServer.logs).toEqual([mealLog()]);
+  });
+
+  it('a tap that waited got a photo: more was said than an answer, so it counts, though that photo can’t come', async () => {
+    sentWith(B);
+    offline();
+    jest.spyOn(Date, 'now').mockReturnValue(Date.parse(at('12:00')));
+    const outbox = opened();
+    await outbox.saveMeal(CLIENT, meal());
+    await outbox.saveMeal(CLIENT, meal({ photo: await take() }), at('12:00'));
+    online();
+    refuse();
+    await expect(outbox.flushMealOutbox(CLIENT)).resolves.toBe(1);
+    expect(mockServer.logs).toMatchObject([{ status: 'as_planned', items: null, photo: null }]);
+  });
+
   it('with only a photo the meal stays, with its photo, until it is sent or changed', async () => {
     const outbox = opened();
     refuse();
@@ -323,6 +344,19 @@ describe('a photo that was sent before', () => {
     sentWith(A);
     mockServer.replies = [reply()];
     await expect(opened().removeMeal(CLIENT, otherMeal({ photo: A }), at('08:00'))).resolves.toMatchObject({ status: 'synced', value: { photo: A } });
+    expect(mockPhotos.calls).toEqual([]);
+  });
+
+  it.each(['as_planned', 'skipped'] as const)('it stays with its meal when "%s" is said by a client who wasn’t shown that meal; so do the foods, the note and the coach’s answer', async (status) => {
+    sentWith(A);
+    mockServer.logs = [{ ...mockServer.logs[0], note: 'Lunch out' }];
+    mockServer.replies = [reply()];
+    const [before] = mockServer.logs;
+    await expect(opened().saveMeal(CLIENT, meal({ id: mealId(5), status }))).resolves.toEqual({ status: 'synced', value: before });
+    await new Promise((resolve) => { setImmediate(resolve); });   // nobody waits for a photo that goes
+    expect(mockServer.logs).toEqual([before]);
+    expect(mockServer.replies).toEqual([reply()]);
+    expect(there()).toEqual([A]);
     expect(mockPhotos.calls).toEqual([]);
   });
 
