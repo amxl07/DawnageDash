@@ -1,5 +1,6 @@
 /* eslint-disable @typescript-eslint/no-require-imports */
 import { at, CLIENT, food, meal, mealId, mealLog, mealServer, otherMeal, plannedMeal, reply, typedFood } from './mealFixture';
+import { photoServer } from './photoFixture';
 
 const mockStore = new Map<string, string>();
 jest.mock('@react-native-async-storage/async-storage', () => ({
@@ -7,8 +8,9 @@ jest.mock('@react-native-async-storage/async-storage', () => ({
   setItem: async (key: string, value: string) => { mockStore.set(key, value); },
 }));
 const mockServer = mealServer();
+const mockPhotos = photoServer();
 const mockRefresh = jest.fn<Promise<{ error: unknown }>, []>();
-jest.mock('@/lib/supabase', () => ({ supabase: { from: (table: string) => mockServer.from(table), auth: { refreshSession: () => mockRefresh() } } }));
+jest.mock('@/lib/supabase', () => ({ supabase: { from: (table: string) => mockServer.from(table), storage: { from: (bucket: string) => mockPhotos.storage.from(bucket) }, auth: { refreshSession: () => mockRefresh() } } }));
 
 /** The app closed and opened again: only the phone's storage is left. */
 const opened = () => { jest.resetModules(); return require('./mealOutbox') as typeof import('./mealOutbox'); };
@@ -66,6 +68,7 @@ it('is on the phone before anything is sent', async () => {
 
 describe('what each answer stores, whatever the screen had before', () => {
   const eaten = otherMeal({ photo: `${CLIENT}/2026-12-29/breakfast_1.webp`, note: 'Lovely' });
+  beforeEach(() => { mockPhotos.photos.set(eaten.photo!, { type: 'image/webp', bytes: 100 }); });
 
   it('"Ate as planned": the plan’s numbers, one that the log can’t hold as unknown, and no foods', async () => {
     const outbox = opened();

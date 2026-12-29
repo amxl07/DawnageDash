@@ -3,15 +3,17 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { act, renderHook, waitFor } from '@testing-library/react-native';
 import type { ReactNode } from 'react';
 
-import { at, CLIENT, dayPlan, meal, mealId, mealLog, mealServer, otherMeal, plannedMeal, reply, TODAY } from './mealFixture';
+import { at, CLIENT, dayPlan, food, meal, mealId, mealLog, mealServer, otherMeal, plannedMeal, reply, TODAY } from './mealFixture';
 import { mealsOfDay } from './day-model';
 import { flushMealOutbox, removeMeal, saveMeal, subscribeMealDelivery } from './mealOutbox';
+import { photoPath, photoServer } from './photoFixture';
 import { afterMealDelivery, inputOf, useMeals } from './useMeals';
 
 const mockServer = mealServer();
+const mockPhotos = photoServer();
 jest.mock('@react-native-async-storage/async-storage', () => require('@react-native-async-storage/async-storage/jest/async-storage-mock'));
 jest.mock('@/contexts/AuthContext', () => ({ useAuth: () => ({ user: { id: '11111111-1111-4111-8111-111111111111' } }) }));
-jest.mock('@/lib/supabase', () => ({ supabase: { auth: { refreshSession: async () => ({ error: null }) }, from: (table: string) => mockServer.from(table) } }));
+jest.mock('@/lib/supabase', () => ({ supabase: { auth: { refreshSession: async () => ({ error: null }) }, from: (table: string) => mockServer.from(table), storage: { from: (bucket: string) => mockPhotos.storage.from(bucket) } } }));
 
 let client: QueryClient;
 let stop: () => void;
@@ -137,6 +139,17 @@ describe('what waits on the phone', () => {
     online();
     await act(async () => { await saveMeal(CLIENT, inputOf(result.current.logs[2])); });
     await waitFor(() => expect(result.current.logs[2]).toEqual({ ...mealLog({ id: mealId(9), meal_type: 'Dinner', created_at: at('18:00'), updated_at: at('18:00') }), delivery: 'synced' }));
+  });
+
+  it('says when one stays because its photo is gone, and it can be sent once there is something to send', async () => {
+    const { result } = await ready();
+    const photo = photoPath('dinner_1.webp');
+    await act(async () => { await saveMeal(CLIENT, meal({ id: mealId(9), meal_type: 'Dinner', status: 'other', photo })); });
+    await waitFor(() => expect(result.current.logs[2]).toMatchObject({ delivery: 'blocked', photo, photoGone: true }));
+    await act(async () => { await saveMeal(CLIENT, { ...inputOf(result.current.logs[2]), items: [food()] }); });
+    await waitFor(() => expect(result.current.logs[2]).toMatchObject({ delivery: 'synced', photo: null, calories: 195 }));
+    expect(result.current.logs[2].photoGone).toBeUndefined();
+    expect(inputOf({ ...result.current.logs[2], photoGone: true })).not.toHaveProperty('photoGone');
   });
 
   it('a meal that is taken back is gone at once, and stays gone when that was sent', async () => {

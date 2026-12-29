@@ -1,11 +1,12 @@
 import * as Haptics from '@/lib/haptics';
 import * as ImagePicker from 'expo-image-picker';
 import { useEffect, useRef, useState } from 'react';
-import { Alert, Linking } from 'react-native';
+import { Alert } from 'react-native';
 
 import { useAuth } from '@/contexts/AuthContext';
 import { usePhotoMutation, type PhotoPayload, type PhotoRow } from '@/hooks/useProgressPhotos';
 import { ANGLES, MAX_SOURCE_BYTES, uploadPhoto, type AngleKey } from '@/lib/photos';
+import { mayAddPhoto } from '@/lib/photoPermission';
 import { clearPhotoTempFiles } from '@/lib/photoTempFiles';
 
 export type SlotState = {
@@ -151,30 +152,10 @@ export function usePhotoSetEditor({ visible, onClose, date, existing, onSaved }:
 
   const succeed = () => (onSaved ? onSaved() : closeSession());
 
-  const ensurePermission = async (mode: 'camera' | 'library'): Promise<boolean> => {
-    const req =
-      mode === 'camera'
-        ? ImagePicker.requestCameraPermissionsAsync
-        : ImagePicker.requestMediaLibraryPermissionsAsync;
-    const { granted, canAskAgain } = await req();
-    if (granted) return true;
-    Alert.alert(
-      mode === 'camera' ? 'Camera access needed' : 'Photo access needed',
-      canAskAgain
-        ? 'Allow access to add your progress photo.'
-        : 'Enable access in Settings to add your progress photo.',
-      [
-        { text: 'Cancel', style: 'cancel' },
-        { text: 'Open Settings', onPress: () => void Linking.openSettings() },
-      ],
-    );
-    return false;
-  };
-
   const pick = async (key: AngleKey, mode: 'camera' | 'library') => {
     if (!canMutateSlots()) return;
     const session = sessionRef.current;
-    if (!(await ensurePermission(mode))) return;
+    if (!(await mayAddPhoto(mode, 'your progress photo'))) return;
     if (!canMutateSlots() || session !== sessionRef.current) return;
     const opts: ImagePicker.ImagePickerOptions = {
       mediaTypes: ['images'],

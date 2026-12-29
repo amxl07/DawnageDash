@@ -1,3 +1,9 @@
+import { Directory, File, Paths } from 'expo-file-system';
+
+import { mealId } from '@/features/meals/mealFixture';
+import { keep } from '@/features/meals/mealPhotoFiles';
+import { photoPath, photoPhone } from '@/features/meals/photoFixture';
+
 const mockInvoke = jest.fn();
 const mockClear = jest.fn(async () => {});
 const mockCancelAll = jest.fn(async () => {});
@@ -18,6 +24,18 @@ test('deletes on the server, then wipes this device and signs out', async () => 
   expect(mockCancelAll).toHaveBeenCalled();
   expect(mockClear).toHaveBeenCalled();
   expect(signOut).toHaveBeenCalled();
+});
+
+test('leaves no photo of a meal behind, also not one that was still waiting; a refusal leaves them alone', async () => {
+  const phone = photoPhone({ Directory, File, Paths } as typeof import('expo-file-system'));
+  await keep(phone.temporary('ImageManipulator', 'a.webp'), photoPath());
+  await keep(phone.temporary('ImageManipulator', 'b.webp'), photoPath('lunch_1.webp', mealId(1)));
+  mockInvoke.mockResolvedValue({ data: null, error: new Error('Failed to send a request') });
+  await expect(deleteAccount(jest.fn())).rejects.toThrow();
+  expect(phone.kept()).toHaveLength(2);
+  mockInvoke.mockResolvedValue({ data: { deleted: true }, error: null });
+  await deleteAccount(jest.fn(async () => { expect(phone.kept()).toEqual([]); }));
+  expect(phone.kept()).toEqual([]);
 });
 
 test('a server refusal keeps the account signed in and shows the server reason', async () => {

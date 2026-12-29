@@ -38,6 +38,7 @@ CI (`.github/workflows/mobile.yml`, job `web-smoke`) runs the same test in Chrom
 | Haptics | No-op | `src/lib/haptics.web.ts` |
 | Export my data | Share sheet (Web Share API) where the browser can share files, otherwise a download | `src/features/account/shareExport.web.ts` |
 | Photos | Browser picker or camera. The grid thumbnail is JPEG where the browser can't encode WebP (stored at the same `.thumb.webp` path as `image/jpeg`) | `src/lib/thumbnail-format.web.ts` |
+| A photo with a meal | Waits only while the page is open: a browser has no safe place for it. After that a meal with foods, as planned or skipped goes without it, and one with only a photo stays and asks for a new one. With two open pages the photo is only on the page where it was taken, so the other page may send the meal without it. It is made small by drawing it at once in its small size: a canvas for a whole photo of 24 MP may stay empty on an iPhone | `src/features/meals/mealPhotoFiles.web.ts`, `smallPhoto.web.ts` |
 | Email links | Verify-email and reset-password links open the web app and complete there | `src/lib/auth-redirect.ts` |
 | Install | iPhone Safari: a dismissible card. Android Chrome: its install prompt. Nothing once installed | `src/features/install/` |
 | Offline | Same outbox and offline strip. A service worker keeps the app shell, so the installed app opens with no signal after one online visit | `public/sw.js` |

@@ -1,4 +1,4 @@
-import { SaveFormat } from 'expo-image-manipulator';
+import type { SaveFormat } from 'expo-image-manipulator';
 
 /**
  * Browsers encode the thumbnail with a canvas. Safari before 17 can't encode WebP and silently hands back
@@ -17,6 +17,7 @@ export function canvasEncodesWebP(doc: Pick<Document, 'createElement'> | undefin
   }
 }
 
+/** The formats by their words: the image maker itself is large, and a photo of a meal is made small without it. */
 export function thumbnailEncoding(webp: boolean = canvasEncodesWebP()): { format: SaveFormat; contentType: string } {
-  return webp ? { format: SaveFormat.WEBP, contentType: 'image/webp' } : { format: SaveFormat.JPEG, contentType: 'image/jpeg' };
+  return webp ? { format: 'webp' as SaveFormat, contentType: 'image/webp' } : { format: 'jpeg' as SaveFormat, contentType: 'image/jpeg' };
 }

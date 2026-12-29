@@ -42,7 +42,7 @@ async function isNewer(row: MealLog, id: string | undefined, { saidAt, seen }: O
   return !marks.some((mark) => known.includes(mark)) && Date.parse(row.updated_at) > saidAt;
 }
 
-async function rowOf(meal: MealPlace): Promise<MealLog | null> {
+export async function rowOf(meal: MealPlace): Promise<MealLog | null> {
   const { data, error, status } = await supabase.from('meal_logs').select('*').match(placeOf(meal)).maybeSingle();
   if (error) throw { error, status };
   return data as MealLog | null;
@@ -58,8 +58,9 @@ async function settled(row: MealLog, by: 'this phone' | 'somebody else'): Promis
  * Saves a meal, and gives the row that now holds it. What was said last counts. So when the row is there already (sent before with its
  * answer lost, changed, or logged on another device) it is changed, unless somebody changed it after this was said: a phone may send
  * a meal hours later. A change holds only for the row that was looked at; when that has changed or gone meanwhile, it starts again.
+ * `replaced` hears of the row as it was until then, once it is changed.
  */
-export async function persistMeal(said: MealSaid): Promise<MealLog> {
+export async function persistMeal(said: MealSaid, replaced?: (before: MealLog) => void): Promise<MealLog> {
   const { meal } = said;
   await addMark(meal, meal.id);
   let looked: string | undefined;
@@ -83,15 +84,19 @@ export async function persistMeal(said: MealSaid): Promise<MealLog> {
     await addMark(meal, wordsOf(next));   // before it is sent: its answer may get lost
     const updated = await supabase.from('meal_logs').update(change).match({ ...placeOf(meal), updated_at: row.updated_at }).select('*').maybeSingle();
     if (updated.error) throw updated;
-    if (updated.data?.id) return settled(updated.data as MealLog, 'this phone');
+    if (updated.data?.id) {
+      replaced?.(row);
+      return settled(updated.data as MealLog, 'this phone');
+    }
   }
 }
 
 /**
  * Takes a meal back. null once it is gone; the row when it stays, because the coach has answered it (the database then deletes nothing,
  * and doesn't say so), or because somebody logged or changed it after this was said. Without `said` it goes whoever changed it.
+ * `replaced` hears of the row that is gone.
  */
-export async function takeMealBack(meal: MealPlace & Partial<Pick<MealInput, 'id'>>, said?: Omit<MealSaid, 'meal'>): Promise<MealLog | null> {
+export async function takeMealBack(meal: MealPlace & Partial<Pick<MealInput, 'id'>>, said?: Omit<MealSaid, 'meal'>, replaced?: (before: MealLog) => void): Promise<MealLog | null> {
   let looked: string | undefined;
   for (;;) {
     const row = await rowOf(meal);
@@ -101,7 +106,10 @@ export async function takeMealBack(meal: MealPlace & Partial<Pick<MealInput, 'id
     looked = row.updated_at;
     const gone = await supabase.from('meal_logs').delete().match({ ...placeOf(meal), updated_at: row.updated_at }).select('id');
     if (gone.error) throw gone;
-    if (gone.data.length) break;
+    if (gone.data.length) {
+      replaced?.(row);
+      break;
+    }
   }
   await keepMarks(meal, []);
   return null;

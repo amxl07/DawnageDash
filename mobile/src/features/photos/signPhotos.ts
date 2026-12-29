@@ -3,6 +3,8 @@ import { canonicalPhotoReference, PHOTO_BUCKET } from '../../../../shared/progre
 
 /** Phase 5b Ruling 7: one signing request per view, valid for an hour. */
 export const PHOTO_BATCH_SECONDS = 3600;
+/** For the queries that hold addresses: fresh for 50 minutes, and renewed at 55, before the hour is up. */
+export const ADDRESS_TIMES = { staleTime: 50 * 60_000, refetchInterval: 55 * 60_000 } as const;
 
 export type PhotoUrl = { url: string; cacheKey: string };
 export type PhotoKind = 'thumb' | 'full';
@@ -26,6 +28,16 @@ export function checkedAddress(signedUrl: string | null, bucket: string, path: s
   }
 }
 
+/** An address for each path, all in one request; null for one that can't be had. Its error holds none of the SDK's words: they may include paths or tokens. */
+export async function signAddresses(storage: BatchSigner, bucket: string, paths: string[], projectUrl: string): Promise<Record<string, string | null>> {
+  const { data, error } = await storage.createSignedUrls(paths, PHOTO_BATCH_SECONDS);
+  if (error || !data) throw new Error('No addresses for these photos');
+  return Object.fromEntries(paths.map((path) => {
+    const entry = data.find((candidate) => candidate.path === path);
+    return [path, entry && !entry.error ? checkedAddress(entry.signedUrl, bucket, path, projectUrl) : null];
+  }));
+}
+
 /**
  * Signs the owner's photos in one request, keyed by the stored reference. Thumbnails that don't exist yet
  * (web uploads, older photos) fall back to their originals in one more request. A photo neither request
@@ -43,11 +55,9 @@ export async function signPhotoBatch(
     const signed: Record<string, PhotoUrl> = {};
     const sign = async (entries: [reference: string, path: string][]) => {
       if (!entries.length) return;
-      const { data, error } = await storage.createSignedUrls(entries.map(([, path]) => path), PHOTO_BATCH_SECONDS);
-      if (error || !data) throw new Error();
+      const addresses = await signAddresses(storage, PHOTO_BUCKET, entries.map(([, path]) => path), projectUrl);
       for (const [reference, path] of entries) {
-        const entry = data.find((candidate) => candidate.path === path);
-        const url = entry && !entry.error ? checkedAddress(entry.signedUrl, PHOTO_BUCKET, path, projectUrl) : null;
+        const url = addresses[path];
         if (url) signed[reference] = { url, cacheKey: path };
       }
     };

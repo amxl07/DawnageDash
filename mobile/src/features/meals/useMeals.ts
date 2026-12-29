@@ -6,9 +6,11 @@ import { calendarDaysEnding, localDateString } from '@/lib/dates';
 import { supabase } from '@/lib/supabase';
 import { knownNumber, type MealLog } from '../../../../shared/meal-log';
 import { readMealOutbox, type MealDelivery, type MealOutboxItem } from './mealOutbox';
+import { isPhotoGone } from './mealPhoto';
 import { changedTo, isSameMeal, type MealInput } from './persistMeal';
 
-export type ShownMeal = MealLog & { delivery: 'synced' | 'queued' | 'blocked' };
+/** `photoGone`: it is blocked because it has only a photo, and that isn't on this device any more. */
+export type ShownMeal = MealLog & { delivery: 'synced' | 'queued' | 'blocked'; photoGone?: true };
 export type MealAnswer = { liked: boolean; body: string | null };
 export type Meals = {
   /** error: something couldn't be read, so no day may be called empty. */
@@ -22,7 +24,7 @@ export type Meals = {
 type AnswerRow = MealAnswer & { meal_log_id: string };
 
 /** A shown meal as it is sent. */
-export const inputOf = ({ created_at: _created, updated_at: _updated, photo_removed_at: _removed, delivery: _delivery, ...meal }: ShownMeal): MealInput => meal;
+export const inputOf = ({ created_at: _created, updated_at: _updated, photo_removed_at: _removed, delivery: _delivery, photoGone: _gone, ...meal }: ShownMeal): MealInput => meal;
 
 const DAYS = 30;
 const key = (userId: string | undefined, kind: 'logs' | 'answers' | 'waiting') => ['meals', userId, kind] as const;
@@ -46,6 +48,7 @@ async function readAnswers(userId: string): Promise<AnswerRow[]> {
 }
 
 const deliveryOf = (item: MealOutboxItem) => (item.failure && !item.failure.retryable ? 'blocked' as const : 'queued' as const);
+const stateOf = (item: MealOutboxItem): Pick<ShownMeal, 'delivery' | 'photoGone'> => ({ delivery: deliveryOf(item), ...(isPhotoGone(item.failure) ? { photoGone: true } : {}) });
 
 /** What waits, on the meal that is there already or as a new one. A meal keeps its id, so that the coach's answer stays with it. */
 function layOver(logs: MealLog[], waiting: MealOutboxItem[]): ShownMeal[] {
@@ -54,12 +57,12 @@ function layOver(logs: MealLog[], waiting: MealOutboxItem[]): ShownMeal[] {
     if (!item) return [{ ...log, delivery: 'synced' }];
     // Taken back: it is gone, unless the server refused that. Then it is still what the coach sees.
     if (item.back) return deliveryOf(item) === 'blocked' ? [{ ...log, delivery: 'synced' }] : [];
-    return [{ ...changedTo(log, item.meal), delivery: deliveryOf(item) }];
+    return [{ ...changedTo(log, item.meal), ...stateOf(item) }];
   });
   const fresh = waiting.filter((item) => !item.back && !logs.some((log) => isSameMeal(log, item.meal))).map((item): ShownMeal => {
     const at = new Date(item.queuedAt).toISOString();
     // What the client had seen, if there was something: the next change of this meal needs it.
-    return { ...item.meal, photo_removed_at: null, created_at: at, updated_at: item.seen ?? at, delivery: deliveryOf(item) };
+    return { ...item.meal, photo_removed_at: null, created_at: at, updated_at: item.seen ?? at, ...stateOf(item) };
   });
   return [...shown, ...fresh];
 }
