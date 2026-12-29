@@ -1,6 +1,6 @@
 # Meal logger: design
 
-**Status:** approved by the owner on 28 December 2026. Part 1, the database and the coach's side: `docs/superpowers/plans/2026-12-28-meal-logger-1-coach.md`.
+**Status:** approved by the owner on 28 December 2026. Part 1, the database and the coach's side: `docs/superpowers/plans/2026-12-28-meal-logger-1-coach.md`, live since 29 December. Part 2, the client's screens: `docs/superpowers/plans/2026-12-29-meal-logger-2-client.md`.
 
 ## 1. Why
 

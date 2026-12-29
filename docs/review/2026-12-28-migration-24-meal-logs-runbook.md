@@ -1,6 +1,6 @@
 # Migration 24 (logged meals): how to apply it
 
-**Status:** not applied yet.
+**Status:** applied on 29 December 2026, with both server functions deployed and the nightly cleaning scheduled. Every check of step 4 was as shown.
 
 This is the one place with the steps. Follow them in order. Every query is in its own box: run them **one at a time** in the Supabase SQL editor, with the role **postgres** and no text selected, and compare each result with the one shown.
 
