@@ -1,6 +1,7 @@
 import type { Page, Request, Route } from '@playwright/test';
 import { fakeCoachProfiles, fileOf, type FakeFile } from './fake-coach-profiles';
 import { NOW, TABLES, authSession, authUser, type Row } from './fixtures';
+import { mealPicture } from './meal-log-data';
 
 /**
  * A fictional Supabase for the screenshot build (built with VITE_SUPABASE_URL=https://preview.invalid).
@@ -62,6 +63,10 @@ function matchesOr(row: Row, expression: string): boolean {
     return matches(row, condition.slice(0, dot), condition.slice(dot + 1));
   });
 }
+
+/** As the check on meal_replies (migration 24): an answer is a like, words, or both. */
+const saysNothing = (row: Row) => !row.liked && row.body == null;
+const EMPTY_ANSWER = { code: '23514', details: null, hint: null, message: 'new row for relation "meal_replies" violates check constraint' };
 
 /** The API answers a read with at most this many rows. */
 const MAX_ROWS = 1000;
@@ -134,6 +139,8 @@ export interface FakeFaults {
   loseAnswer?: string;
   /** Uploads of a coach's picture: refused, never arrived, or stored without an answer. */
   upload?: 'refuse' | 'drop' | 'lose';
+  /** Photos of meals that aren't in the store: they get no address. */
+  noMealPhoto?: string[];
 }
 
 /**
@@ -189,6 +196,14 @@ export async function fakeSupabase(page: Page, role: 'coach' | 'admin' | 'client
       if (request.method() === 'POST') return reply(route, 200, { signedURL: `${path}?token=fictional` });
       return route.fulfill({ status: 200, contentType: 'image/svg+xml', headers: CORS, body: '<svg xmlns="http://www.w3.org/2000/svg" width="300" height="400"><rect width="300" height="400" fill="#b9b9b9"/><circle cx="150" cy="120" r="44" fill="#7a7a7a"/><path d="M70 400c0-130 30-200 80-200s80 70 80 200z" fill="#7a7a7a"/></svg>' });
     }
+    // The photos of meals: an address for each that is in the store and that a logged meal names, and a drawing behind it.
+    if (url.pathname === '/storage/v1/object/sign/meal_photos') {
+      const { paths } = JSON.parse(request.postData() ?? '{}') as { paths: string[] };
+      const there = (path: string) => !faults.noMealPhoto?.includes(path) && tables.meal_logs.some((log) => log.photo === path && !log.photo_removed_at);
+      return reply(route, 200, paths.map((path) => (there(path) ? { error: null, path, signedURL: `/object/sign/meal_photos/${path}?token=fictional` }
+        : { error: 'Either the object does not exist or you do not have access to it', path, signedURL: null })));
+    }
+    if (url.pathname.startsWith('/storage/v1/object/sign/meal_photos/')) return route.fulfill({ status: 200, contentType: 'image/svg+xml', headers: CORS, body: mealPicture(url.pathname) });
     // The coaches' pictures. An upload and a delete are writes too, named by their paths.
     if (url.pathname === '/storage/v1/object/sign/coach_media') return reply(route, 200, coaches.sign((JSON.parse(request.postData() ?? '{}') as { paths: string[] }).paths));
     if (url.pathname.startsWith('/storage/v1/object/sign/coach_media/')) {
@@ -268,6 +283,15 @@ export async function fakeSupabase(page: Page, role: 'coach' | 'admin' | 'client
       tables.running_plans = [...ended, made];
       return reply(route, 200, made);
     }
+    if (url.pathname === '/rest/v1/rpc/recent_meals') {
+      // As the function of migration 24: each client's last day with a meal since then, one row for each, in pages like any other list.
+      const { p_clients, p_since } = JSON.parse(request.postData() ?? '{}') as { p_clients: string[]; p_since: string };
+      const last = new Map<string, string>();
+      for (const { user_id, date } of tables.meal_logs as { user_id: string; date: string }[]) {
+        if (p_clients.includes(user_id) && date >= p_since && date > (last.get(user_id) ?? '')) last.set(user_id, date);
+      }
+      return reply(route, 200, select({ recent_meals: Array.from(last, ([user_id, date]) => ({ user_id, date })) }, 'recent_meals', url).slice(0, MAX_ROWS));
+    }
     if (url.pathname === '/rest/v1/rpc/check_certificate') {
       const args = JSON.parse(request.postData() ?? '{}') as Row;
       writes.push({ table: 'rpc/check_certificate', method: 'POST', body: args });
@@ -300,9 +324,10 @@ export async function fakeSupabase(page: Page, role: 'coach' | 'admin' | 'client
           const over = (request.headers().prefer ?? '').includes('resolution=merge-duplicates') ? url.searchParams.get('on_conflict') ?? 'id' : null;
           const there = (row: Row) => (over && row[over] != null ? all.find((r) => r[over] === row[over]) : undefined);
           echoed = sent.map((row, n) => ({
-            ...(there(row) ?? { id: `00000000-0000-4000-9000-${String(writes.length * 100 + n).padStart(12, '0')}`, hidden: false, ...(table === 'coach_client_history' ? { created_at: now } : {}) }),
+            ...(there(row) ?? { id: `00000000-0000-4000-9000-${String(writes.length * 100 + n).padStart(12, '0')}`, hidden: false, ...(table === 'coach_client_history' ? { created_at: now } : table === 'meal_replies' ? { liked: false, body: null } : {}) }),
             ...Object.fromEntries(Object.entries(row).map(([column, value]) => [column, value === 'now' && column.endsWith('_at') ? now : value])),
           }));
+          if (table === 'meal_replies' && echoed.some(saysNothing)) return reply(route, 400, EMPTY_ANSWER);
           tables[table] = [...all.filter((row) => !over || !echoed.some((r) => r[over] === row[over])), ...echoed];
         } else {
           // Like the real one: the rows the filters match are changed or removed, and those are what comes back.
@@ -317,6 +342,7 @@ export async function fakeSupabase(page: Page, role: 'coach' | 'admin' | 'client
           if (table === 'running_plans' && method === 'PATCH' && Array.from(found).some((row) => !mayChangePlan(row, sent[0], tables.run_logs))) {
             return reply(route, 400, { code: '55000', details: null, hint: null, message: 'A logged run can\'t be changed, moved or removed' });
           }
+          if (table === 'meal_replies' && method !== 'DELETE' && Array.from(found).some((row) => saysNothing({ ...row, ...sent[0] }))) return reply(route, 400, EMPTY_ANSWER);
           echoed = method === 'DELETE' ? Array.from(found) : [];
           tables[table] = method === 'DELETE' ? all.filter((row) => !found.has(row)) : all.map((row) => {
             if (!found.has(row)) return row;

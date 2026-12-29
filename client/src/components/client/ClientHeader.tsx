@@ -55,7 +55,7 @@ export function useClientRow(clientId: string) {
 
 /**
  * What the coach's pages judge a client by: 60 days of check-ins, weekly check-ins, measurements, photos, the last workouts and
- * runs, and when each coach took them on. Shared with the meal plan builder and the Overview's Adherence card through the query cache.
+ * runs, the last meal, and when each coach took them on. Shared with the meal plan builder and the Overview's Adherence card through the query cache.
  * All of it is read or none: a part would give a status that isn't true.
  */
 export function useClientActivity(clientId: string) {
@@ -66,13 +66,14 @@ export function useClientActivity(clientId: string) {
     queryFn: async () => {
       const since = new Date();
       since.setDate(since.getDate() - 60);
-      const [checkIns, weekly, measurements, photos, workouts, runs, assigned] = await Promise.all([
+      const [checkIns, weekly, measurements, photos, workouts, runs, meals, assigned] = await Promise.all([
         supabase.from("daily_check_ins").select("id, user_id, date, nutrition_score, morning_weight, workout_status").eq("user_id", clientId).gte("date", format(since, "yyyy-MM-dd")),
         supabase.from("weekly_check_ins").select("id, user_id, created_at, joint_pain, missed_sessions, recovery_issues, training_progress").eq("user_id", clientId).order("created_at", { ascending: false }),
         supabase.from("body_measurements").select("id, user_id, date").eq("user_id", clientId).order("date", { ascending: false }),
         supabase.from("weekly_progress_photos").select("id, user_id, date").eq("user_id", clientId).order("date", { ascending: false }),
         supabase.from("workout_logs").select("id, user_id, date").eq("user_id", clientId).gte("date", trainingSince()),
         supabase.from("run_logs").select("id, user_id, date").eq("user_id", clientId).gte("date", trainingSince()),
+        supabase.from("meal_logs").select("id, user_id, date").eq("user_id", clientId).gte("date", trainingSince()).order("date", { ascending: false }).limit(1),
         supabase.from("coach_client_history").select("client_id, coach_id, created_at").eq("client_id", clientId).eq("event_type", "assigned"),
       ]);
       if (checkIns.error) throw checkIns.error;
@@ -81,10 +82,11 @@ export function useClientActivity(clientId: string) {
       if (photos.error) throw photos.error;
       if (workouts.error) throw workouts.error;
       if (runs.error) throw runs.error;
+      if (meals.error) throw meals.error;
       if (assigned.error) throw assigned.error;
       return {
         checkIns: checkIns.data ?? [], weekly: weekly.data ?? [], measurements: measurements.data ?? [], photos: photos.data ?? [],
-        workouts: [...(workouts.data ?? []), ...(runs.data ?? [])], assigned: assigned.data ?? [],
+        workouts: [...(workouts.data ?? []), ...(runs.data ?? []), ...(meals.data ?? [])], assigned: assigned.data ?? [],
       };
     },
   });

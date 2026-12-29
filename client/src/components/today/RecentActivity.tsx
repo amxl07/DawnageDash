@@ -1,6 +1,6 @@
 /** The coach's newest alerts. A user may read only their own rows, so an admin viewing a coach asks for none. */
 import { useQuery } from "@tanstack/react-query";
-import { Bell, CalendarDays, ClipboardCheck, Clock, Footprints, type LucideIcon } from "lucide-react";
+import { Bell, CalendarDays, ClipboardCheck, Clock, Footprints, Utensils, type LucideIcon } from "lucide-react";
 import { Link } from "wouter";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -9,7 +9,7 @@ import { activityHref, activityTime } from "@/lib/today-text";
 
 interface Alert { id: string; kind: string | null; title: string; data: { client_id?: unknown; url?: unknown } | null; created_at: string }
 
-const ICONS: Record<string, LucideIcon> = { weekly_check_in: ClipboardCheck, clients_silent: Clock, packages_ending: CalendarDays, run_logged: Footprints };
+const ICONS: Record<string, LucideIcon> = { weekly_check_in: ClipboardCheck, clients_silent: Clock, packages_ending: CalendarDays, run_logged: Footprints, meals_logged: Utensils };
 
 function Alerts({ coachId }: { coachId: string }) {
   const { data, isError, refetch } = useQuery({

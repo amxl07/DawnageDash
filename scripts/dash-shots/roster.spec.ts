@@ -1,7 +1,7 @@
 /** What the coach's roster reads and listens to: whole lists, however long, and changes on every visit. */
 import { expect, test, type Page } from '@playwright/test';
 import { FAKE_SUPABASE } from './fake-supabase';
-import { ASHA_ID, COACH_ID, OTHER_COACH_IDS, RUNNER, RUNNER_LOG, authSession, clientId, daysAgo, type Row } from './fixtures';
+import { ASHA_ID, COACH_ID, NOW, OTHER_COACH_IDS, RUNNER, RUNNER_LOG, RUNNER_MEAL, authSession, clientId, daysAgo, type Row } from './fixtures';
 import { coachPage } from './meal-page';
 import { addNotCurrent, designRoster, DHRUV, ISHAAN, takeOn, ZOYA } from './today-data';
 
@@ -177,6 +177,69 @@ test('runs that can’t be read: nobody is called finished, and Retry brings the
   await expect(page.getByText('Couldn\'t load your clients')).toBeVisible();
   await expect(page.getByRole('main')).not.toContainText('Finished');
   await page.unroute(/\/rest\/v1\/run_logs\b/);
+  await page.getByRole('main').getByRole('button', { name: 'Retry' }).click();
+  await expect(rowOf(page, 'Nitin Sawant')).toContainText('Needs attention');
+});
+
+/** A client whose package is long over. */
+const addRunner = (id = 'runner', full_name = 'Nitin Sawant') => { coach.tables.users = [...coach.tables.users, { ...RUNNER, id, full_name }]; };
+
+test('a client who only logged a meal yesterday is current: in Clients, on Today and on their own page', async ({ page }) => {
+  designRoster(coach.tables);
+  addRunner();
+  await page.goto('/coach/today');
+  await expect(thisWeek(page)).toContainText('Check-ins today2 of 8');
+  coach.tables.meal_logs = [{ ...RUNNER_MEAL }];
+  await page.reload();
+  await expect(thisWeek(page)).toContainText('Check-ins today2 of 9');
+  await nav(page, 'Clients').click();
+  await expect(rowOf(page, 'Nitin Sawant')).toContainText('Needs attention');
+  await expect(rowOf(page, 'Nitin Sawant')).not.toContainText('Finished');
+  await page.goto('/clients/runner/profile');
+  const header = page.getByTestId('client-header');
+  await expect(header.getByRole('heading', { name: 'Nitin Sawant' })).toBeVisible();
+  await expect(header.getByText('Needs attention')).toBeVisible();
+  await expect(header).not.toContainText('Finished');
+});
+
+test('a meal counts for 14 days, as a workout does, and the newest one decides', async ({ page }) => {
+  addRunner();
+  addRunner('runner-2', 'Omkar Lele');
+  coach.tables.meal_logs = [
+    { ...RUNNER_MEAL, id: 'older', date: daysAgo(40) }, { ...RUNNER_MEAL, date: daysAgo(14) }, { ...RUNNER_MEAL, id: 'too-long-ago', user_id: 'runner-2', date: daysAgo(15) },
+  ];
+  await page.goto('/coach/clients');
+  await expect(rowOf(page, 'Nitin Sawant')).toContainText('Needs attention');
+  await expect(rowOf(page, 'Omkar Lele')).toContainText('Finished');
+  await page.goto('/clients/runner-2/profile');
+  await expect(page.getByTestId('client-header').getByText('Finished')).toBeVisible();
+});
+
+test('meals aren’t listened to: coming back to the window reads them, at most once a minute', async ({ page }) => {
+  addRunner();
+  const { joins } = await listen(page);
+  await page.goto('/coach/clients');
+  await expect(rowOf(page, 'Nitin Sawant')).toContainText('Finished');
+  await expect.poll(() => joins.length).toBeGreaterThan(0);
+  expect(joins.flatMap((j) => j.tables)).not.toContain('meal_logs');
+  coach.tables.meal_logs = [{ ...RUNNER_MEAL }];
+  await page.clock.setFixedTime(new Date(NOW.getTime() + 2 * 60_000));
+  await page.evaluate(() => window.dispatchEvent(new Event('visibilitychange')));
+  await expect(rowOf(page, 'Nitin Sawant')).toContainText('Needs attention');
+});
+
+test('meals that can’t be read: nobody is called finished, and Retry brings them', async ({ page }) => {
+  addRunner();
+  coach.tables.meal_logs = [{ ...RUNNER_MEAL }];
+  await page.route(/\/rpc\/recent_meals\b/, (route) => route.abort('failed'));
+  await page.goto('/coach/clients');
+  await expect(page.getByText('Couldn\'t load your clients')).toBeVisible();
+  await expect(page.getByRole('main')).not.toContainText('Finished');
+  await nav(page, 'Today').click();
+  await expect(page.getByRole('main').getByRole('button', { name: /Try again|Retry/ }).first()).toBeVisible();
+  await nav(page, 'Clients').click();
+  await expect(page.getByText('Couldn\'t load your clients')).toBeVisible();
+  await page.unroute(/\/rpc\/recent_meals\b/);
   await page.getByRole('main').getByRole('button', { name: 'Retry' }).click();
   await expect(rowOf(page, 'Nitin Sawant')).toContainText('Needs attention');
 });

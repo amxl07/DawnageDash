@@ -723,6 +723,22 @@ test.describe('as the coach', () => {
     await expect(noteField(page)).toHaveCount(0);
   });
 
+  test('a note just saved is there when it is opened again, also while the list is still being read', async ({ page }) => {
+    coach.allow('coach_notes');
+    await open(page);
+    await startNote(page, 'Back from travelling');
+    let release = () => {};
+    const held = new Promise<void>((resolve) => { release = resolve; });
+    await page.route(NOTES, async (route) => { if (route.request().method() === 'GET') await held; await route.fallback(); });
+    const panel = notePanel(page, 'Vikram Shah');
+    await panel.getByRole('button', { name: 'Save' }).click();
+    await expect(panel).toHaveCount(0);
+    await reopen(page);
+    await expect(panel).toContainText('Back from travelling');
+    release();
+    await expect(panel).toContainText('Back from travelling');
+  });
+
   test('a kept note when the saved one has changed meanwhile: both are shown, and Cancel drops the kept one', async ({ page }) => {
     await leaveByBack(page, 'Half a thought');
     coach.tables.coach_notes = coach.tables.coach_notes.map((n) => (n.client_id === id('Vikram') ? { ...n, note: 'Written on the phone' } : n));

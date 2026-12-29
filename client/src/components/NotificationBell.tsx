@@ -34,8 +34,8 @@ export function NotificationBell() {
     },
   });
 
-  /** An alert can be about something that the page "Problems" or a coach's certificates don't have yet, if that is what is open. */
-  const readAgain = () => ["admin-problems", "coach-certificates", "coach-profiles"].forEach((key) => void queryClient.invalidateQueries({ queryKey: [key] }));
+  /** An alert can be about something that the page "Problems", a coach's certificates or a client's meals don't have yet, if that is what is open. */
+  const readAgain = () => ["admin-problems", "coach-certificates", "coach-profiles", "meal-logs", "first-meal"].forEach((key) => void queryClient.invalidateQueries({ queryKey: [key] }));
   useEffect(() => {
     if (!user?.id) return;
     const channel = supabase

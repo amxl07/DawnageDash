@@ -168,12 +168,12 @@ What a coach sees first:
   - Reviewing removes the card.
   - Empty state: "Everyone's on track. Nice work." with a link to Clients.
 - **This week** (side column): check-ins today, average nutrition score across the roster, workouts logged against target, and roster consistency. All are computed from data the roster page already loads.
-- **Recent activity:** the coach's notifications (weekly check-ins arrived, packages ending), newest first, each linking to the client. A logged run links to that run (section 9).
+- **Recent activity:** the coach's notifications (weekly check-ins arrived, packages ending), newest first, each linking to the client. A logged run links to that run, and logged meals to their day (section 9).
 
 **Who is on Today (26 December 2026):** the queue, the tiles and "This week" are about **current clients**. A client is current when at least one of these is true:
 - their package runs, starts within 14 days, or ended 14 days ago or less;
 - their package starts later than that, and they checked in, daily or weekly, during the last 60 days: they were renewed early, and must not be missed if they go quiet;
-- they sent a daily or weekly check-in, or logged a workout or a run, in the last 14 days, whatever their package says;
+- they sent a daily or weekly check-in, or logged a workout, a run or a meal, in the last 14 days, whatever their package says;
 - this coach took them on in the last 14 days.
 
 Everyone else is **Finished** (their last package is over) or **Not started** (they have no package dates, or a start more than 14 days ahead and no check-in in the last 60 days). They stay on the coach's list and in search, get no status, no score and no reasons, and nothing is expected of them. Under the queue a quiet card says how many there are, with a link to each list: "2 clients haven't started yet", "1 client has finished", and "They come back here when they check in, log a workout or renew." When nobody is current, the queue says "No active clients right now." instead of praising. The rule is `stageOf` in `client/src/lib/coach-roster.ts`, for Today, Clients and the client page alike.
@@ -223,6 +223,10 @@ The rules for "Needs attention" and "Silent" are today's (`coach-utils.ts`), so 
   - A dot on the tab says that a run from the last 14 days has no reply yet.
   - The switch "Strength | Running" on the tab leads there. The whole design is in `2026-12-27-running-plan-design.md`.
 - **Nutrition:** the **meal plan builder** (section 10), supplements and nutrition notes as three sections on one page. No sub-tabs.
+  - First on the page, **Meals logged**: what the client ate, a week at a time, Monday to Sunday. A day says how many meals were on plan, and its calories and protein against that day's plan, with small photos. Opened, it shows each meal beside what was planned when it was logged, so a newer plan doesn't change the past. The coach can like a meal and answer it once. An admin only reads.
+  - "On plan" is eaten as planned, or within 10% of the meal's calories. "Different" is grey: a number is never praised or blamed. A number nobody gave is said to be missing and is never counted as 0.
+  - Photos are deleted after 60 days. The meal stays and says so.
+  - It is hidden (`MEALS_LIVE` in `client/src/lib/meals.ts`) until clients can log meals in their app. An address with `?day=2026-12-19`, as in the alert, shows it. The whole design is in `2026-12-28-meal-logger-design.md`.
 - **Weekly feedback:** the list, with each answer readable and Mark reviewed.
 - **Profile:** contact, program and the assessment summary.
 

@@ -4,11 +4,13 @@
 do $$ begin
   if not exists (select 1 from pg_roles where rolname = 'anon') then create role anon nologin; end if;
   if not exists (select 1 from pg_roles where rolname = 'authenticated') then create role authenticated nologin; end if;
+  -- What a server function signs in as (migration 24): row security doesn't hold it back, but what a role may do does.
+  if not exists (select 1 from pg_roles where rolname = 'service_role') then create role service_role nologin bypassrls; end if;
 end $$;
 -- Like Supabase: new tables and functions in public are granted to the API roles by default.
 alter default privileges in schema public grant all on tables to anon, authenticated;
 alter default privileges in schema public grant all on sequences to anon, authenticated;
-grant usage on schema public to anon, authenticated;
+grant usage on schema public to anon, authenticated, service_role;
 
 create schema if not exists auth;
 grant usage on schema auth to anon, authenticated;
@@ -228,3 +230,7 @@ alter table storage.objects enable row level security;
 grant all on storage.buckets, storage.objects to anon, authenticated;
 insert into storage.buckets (id, name, public, file_size_limit, allowed_mime_types)
   values ('progress_photos', 'progress_photos', false, 2097152, array['image/jpeg', 'image/webp']);
+-- migration 24 (logged meals): the server function that deletes old photos. It isn't given any table of public here, so that a
+-- migration has to say what it needs.
+grant usage on schema storage to service_role;
+grant all on storage.buckets, storage.objects to service_role;

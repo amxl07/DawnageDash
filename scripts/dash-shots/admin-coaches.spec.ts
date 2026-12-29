@@ -217,8 +217,8 @@ const imranTrains = () => { tables.workout_logs = [...tables.workout_logs, { ...
 const readsOf = (page: Page) => {
   const read = new Set<string>();
   page.on('request', (request) => {
-    const table = new URL(request.url()).pathname.match(/\/rest\/v1\/(\w+)$/)?.[1];
-    if (table && request.method() === 'GET') read.add(table);
+    const table = new URL(request.url()).pathname.match(/\/rest\/v1\/(?:rpc\/)?(\w+)$/)?.[1];
+    if (table && (request.method() === 'GET' || table === 'recent_meals')) read.add(table);
   });
   return read;
 };
@@ -252,7 +252,7 @@ test('coming back to the tab reads everything the numbers rest on again, at most
   await comeBack();
   await expect(said).toHaveText(/^4 clients/);
   await expect(value(page, 'Coaches')).toHaveText('4');
-  await expect.poll(() => [...read].sort()).toEqual(['body_measurements', 'coach_certificates', 'coach_client_history', 'coach_profiles', 'daily_check_ins', 'run_logs', 'users', 'weekly_check_ins', 'weekly_progress_photos', 'workout_logs']);
+  await expect.poll(() => [...read].sort()).toEqual(['body_measurements', 'coach_certificates', 'coach_client_history', 'coach_profiles', 'daily_check_ins', 'recent_meals', 'run_logs', 'users', 'weekly_check_ins', 'weekly_progress_photos', 'workout_logs']);
 });
 
 test('past midnight everything the attention rests on is read again, not only who is current', async ({ page }) => {
@@ -262,7 +262,7 @@ test('past midnight everything the attention rests on is read again, not only wh
   const read = readsOf(page);
   await page.clock.setFixedTime(new Date('2026-12-19T20:00:00Z'));   // 20 December, 1:30 in India
   await page.evaluate(() => document.dispatchEvent(new Event('visibilitychange')));
-  await expect.poll(() => [...read].sort()).toEqual(['body_measurements', 'daily_check_ins', 'run_logs', 'weekly_check_ins', 'weekly_progress_photos', 'workout_logs']);
+  await expect.poll(() => [...read].sort()).toEqual(['body_measurements', 'daily_check_ins', 'recent_meals', 'run_logs', 'weekly_check_ins', 'weekly_progress_photos', 'workout_logs']);
 });
 
 test('a coach without current clients', async ({ page }) => {

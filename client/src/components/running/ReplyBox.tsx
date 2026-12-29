@@ -3,15 +3,24 @@ import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, 
 import { Button, buttonVariants } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
 import { useAuth } from "@/contexts/AuthContext";
-import { useSaveReply, type RunReply } from "@/hooks/useRunningPlan";
 import { dropNoteDraft, keepNoteDraft, noteDraft } from "@/lib/note-drafts";
 
-const MOST = 2000;
+export interface ReplyBoxProps {
+  logId: string;
+  name: string | null;
+  reply: { body: string; coach_id: string | null } | undefined;
+  mayReply: boolean;
+  /** Each throws when it wasn't done. */
+  save: (logId: string, body: string) => Promise<void>;
+  remove: (logId: string) => Promise<void>;
+  most?: number;
+  /** For a box that was opened by a button: it takes the focus, and "Cancel" closes it. */
+  onClose?: () => void;
+}
 
-/** The coach's reply under a logged run. Words not sent yet stay when the week is closed or another tab is opened. An admin only reads it. */
-export function ReplyBox({ logId, clientId, name, reply, mayReply }: { logId: string; clientId: string; name: string | null; reply: RunReply | undefined; mayReply: boolean }) {
+/** The coach's reply under a logged run or meal. Words not sent yet stay when the week is closed or another tab is opened. An admin only reads it. */
+export function ReplyBox({ logId, name, reply, mayReply, save, remove, most = 2000, onClose }: ReplyBoxProps) {
   const { user } = useAuth();
-  const { save, remove } = useSaveReply(clientId);
   const said = reply?.body ?? "";
   const client = name ?? "your client";
   const [kept] = useState(() => noteDraft(user?.id, logId));
@@ -82,6 +91,16 @@ export function ReplyBox({ logId, clientId, name, reply, mayReply }: { logId: st
     }
   };
 
+  const cancel = () => {
+    next.current = "edit";
+    setText("");
+    setProblem(null);
+    setEditing(false);
+    if (reply || !onClose) return;
+    dropNoteDraft(user?.id, logId);
+    onClose();
+  };
+
   const failure = problem ? <p role="alert" className="text-sm text-danger">{problem}</p> : null;
 
   if (!writing) {
@@ -115,10 +134,10 @@ export function ReplyBox({ logId, clientId, name, reply, mayReply }: { logId: st
   return (
     <form className="space-y-2" onSubmit={(event) => { event.preventDefault(); void send(); }}>
       <label htmlFor={fieldId} className="block text-xs text-muted-foreground">{reply ? `Your reply to ${client}` : `Reply to ${client}`}</label>
-      <Textarea id={fieldId} ref={box} value={text} maxLength={MOST} rows={2} readOnly={!!busy} className="min-h-[64px]" onChange={(event) => setText(event.target.value)} />
+      <Textarea id={fieldId} ref={box} value={text} maxLength={most} autoFocus={!!onClose && !kept} rows={2} readOnly={!!busy} className="min-h-[64px]" onChange={(event) => setText(event.target.value)} />
       <div className="flex flex-wrap gap-2">
         <Button type="submit" size="sm" className="min-h-11 sm:min-h-9" disabled={!!busy || !text.trim()}>{busy ? (reply ? "Saving…" : "Sending…") : reply ? "Save reply" : "Send reply"}</Button>
-        {reply ? <Button type="button" size="sm" variant="ghost" className="min-h-11 sm:min-h-9" disabled={!!busy} onClick={() => { next.current = "edit"; setText(""); setProblem(null); setEditing(false); }}>Cancel</Button> : null}
+        {reply || onClose ? <Button type="button" size="sm" variant="ghost" className="min-h-11 sm:min-h-9" disabled={!!busy} onClick={cancel}>Cancel</Button> : null}
       </div>
       {failure}
     </form>
