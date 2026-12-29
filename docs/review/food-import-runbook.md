@@ -1,6 +1,6 @@
 # Food import: how to apply it
 
-**Status:** the full import in this guide is not applied. Nothing in this repository applies it by itself. The owner does, by following these steps in order.
+**Status:** the full import is live since 28 December 2026, without the Indian Nutrient Databank and the draft recipes. It was checked afterwards: no old food's name or values changed, and no saved plan. The steps below are for the next import. **The review left out some foods and renamed others, and these scripts don't know that.** Those corrections have to be made again before the list is built another time; the owner has them.
 
 **A small import is applied**, since 25 December 2026: only the foods that the [shared meal templates](meal-template-amounts-runbook.md) use, from `scripts/food-import/template-foods.ts`. It also hid the old foods they replace. A read-only check on 26 December 2026 found all of it in place. The full import can still follow: it skips the foods that are there already, and they keep their short names.
 

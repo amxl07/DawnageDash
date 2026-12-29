@@ -1,6 +1,6 @@
 # Migration 23 (the dashboard reports its own problems): how to apply it
 
-**Status:** not applied yet.
+**Status:** applied to the live database on 28 December 2026, before pull request 32 was merged. Every check gave the expected result, and nothing that was there before changed.
 
 This is the one place with the steps. Follow them in order. Every query is in its own box: run them **one at a time** in the Supabase SQL editor, with the role **postgres** and no text selected, and compare each result with the one shown.
 
