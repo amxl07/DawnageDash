@@ -6,7 +6,8 @@ export const PHOTO_COLUMNS = ['front_url', 'back_url', 'side_left_url', 'side_ri
 export type PhotoReferences = Record<(typeof PHOTO_COLUMNS)[number], string | null>;
 const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 
-function validDate(value: string): boolean {
+/** A day that exists, as "2026-12-28". */
+export function validDate(value: string): boolean {
   if (!/^\d{4}-\d{2}-\d{2}$/.test(value)) return false;
   const parsed = new Date(`${value}T00:00:00Z`);
   return Number.isFinite(parsed.getTime()) && parsed.getUTCFullYear() > 0 && parsed.toISOString().slice(0, 10) === value;
