@@ -54,6 +54,7 @@ beforeEach(async () => {
   await require('@react-native-async-storage/async-storage').clear();
   client = new QueryClient({ defaultOptions: { queries: { retry: false, networkMode: 'always' } } });
   mockBroken = new Set();
+  mockHold = null;
   mockAsked = [];
   mockPersist.mockReset().mockImplementation(async (run) => run.id);
   mockTables = {
@@ -66,8 +67,12 @@ beforeEach(async () => {
 afterEach(() => { client.clear(); });
 
 it('reads the plan, its runs and the replies of this client', async () => {
+  // Held until the first look: on a slow machine the plan is read before it.
+  let answer!: () => void;
+  mockHold = new Promise((resolve) => { answer = resolve; });
   const { result } = await open();
   expect(result.current).toMatchObject({ state: 'loading', plan: null, logs: [] });
+  await act(async () => { answer(); });
   await waitFor(() => expect(result.current.state).toBe('ready'));
   expect(result.current.plan).toEqual(plan());
   expect(result.current.logs).toEqual([{ ...log(1, 1), delivery: 'synced' }, { ...log(1, 2), delivery: 'synced' }]);
