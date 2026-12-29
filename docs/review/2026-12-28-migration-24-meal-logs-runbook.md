@@ -14,7 +14,7 @@ It adds two tables, `meal_logs` (what a client ate, meal by meal) and `meal_repl
 - **Clients don't notice anything.** The app doesn't log meals before Part 2, and the dashboard doesn't show "Meals logged" before then either.
 - **The numbers 22, 23 and 25** are applied already. This one doesn't need 23 or 25.
 
-**Order: apply it before you merge the pull request.** From the merge on, the coach's Clients page and Today and the admin's pages also ask `recent_meals`. Without it they can't load. Applied first, today's dashboard doesn't notice anything.
+**Order: apply it before you merge the pull request.** From the merge on, the coach's Clients page and Today and the admin's pages also ask `recent_meals`. Without it they can't load. A client's own page asks `meal_logs`, and can't say how the client stands without it. Applied first, today's dashboard doesn't notice anything.
 
 After it come two **server functions** (step 5) and the **nightly cleaning** (step 6). They can follow a little later, but before Part 2: until then nobody can log a meal, so there are no photos.
 
