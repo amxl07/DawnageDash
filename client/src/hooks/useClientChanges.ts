@@ -80,6 +80,9 @@ export function useClientChanges() {
         .upsert({ client_id: client.id, note, updated_at: new Date().toISOString() }, { onConflict: "client_id" });
       if (error) throw error;
       toast({ title: "Note saved" });
+      // Shown at once: opened again before the lists are read again, the old note would stand there.
+      queryClient.setQueriesData<{ id: string; coach_note?: string | null }[]>({ queryKey: ["coach-clients"] }, (rows) => rows?.map((row) => (row.id === client.id ? { ...row, coach_note: note || null } : row)));
+      queryClient.setQueryData<string>(["client-header-note", client.id], (before) => (before === undefined ? undefined : note));
       reread(["coach-clients"], ["client-header-note", client.id]);
       return true;
     } catch {
