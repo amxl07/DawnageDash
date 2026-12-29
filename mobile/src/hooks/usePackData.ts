@@ -3,6 +3,7 @@ import { useQuery } from '@tanstack/react-query';
 import { useAuth } from '@/contexts/AuthContext';
 import { supabase } from '@/lib/supabase';
 import { lastWorkSets, packDaysKey, packWindowStart, planDayFromContent, planExerciseKeys, type LastSet, type PackWorkoutDays } from '@/features/offline/pack-model';
+import { useMeals } from '@/features/meals/useMeals';
 import { useRunning } from '@/features/running/useRunning';
 import { useLatestCheckIn } from './useDashboardData';
 import { useCoachProfileRows } from './useCoachProfile';
@@ -77,4 +78,5 @@ export function useGymReadyPack(): void {
   useLastSets();
   useLatestCheckIn();
   useRunning();
+  useMeals();
 }

@@ -53,6 +53,68 @@ export function eatenAmounts(foods: EatenFood[]): Amounts {
   return { calories: total('calories'), protein: total('protein'), carbs: total('carbs'), fats: total('fats') };
 }
 
+/** A client's plan, as logging needs it: the target of a day, and its meals in the order of the day. */
+export interface DayPlan {
+  /** null when there is none. A target of 0 is none. */
+  target: number | null;
+  meals: { meal_type: LoggedMealType; description: string | null; calories: number | null; protein: number | null; carbs: number | null; fats: number | null; items: MealItem[] | null }[];
+}
+
+/** Letters as the database counts them: one that takes two places in a text is one. */
+const letters = (text: string) => Array.from(text);
+/** How long the database writes it: with a space after each comma and colon. In JSON a line break is never part of a text. */
+const writtenLength = (value: object) => letters(JSON.stringify(value, null, 1).replace(/,\n */g, ', ').replace(/\n */g, '')).length;
+const isRecord = (value: unknown): value is Record<string, unknown> => typeof value === 'object' && value !== null && !Array.isArray(value);
+const isNumber = (value: unknown): value is number => typeof value === 'number' && Number.isFinite(value);
+const isAbove0 = (value: unknown): value is number => isNumber(value) && value > 0;
+const isWord = (value: unknown) => typeof value === 'string' && /\S/.test(value) && letters(value).length <= 200;
+const isLeftOut = (value: unknown) => value === undefined || value === null;
+
+/** One food of the list, by the same steps as meal_items_ok. A plan has no typed foods. */
+function isPlanFood(food: unknown): boolean {
+  if (!isRecord(food) || !isRecord(food.base) || food.typed === true || writtenLength(food) > 3000) return false;
+  const { base, quantity, unit_base_amount, unit_plural } = food;
+  return [food.food_id, food.food_name, food.unit].every(isWord)
+    && isAbove0(quantity) && quantity <= 9999 && isAbove0(unit_base_amount)
+    && (isLeftOut(unit_plural) || typeof unit_plural === 'string')
+    && [food.unit_grams, food.unit_step].every((value) => isLeftOut(value) || isNumber(value))
+    && typeof base.serving_unit === 'string' && isAbove0(base.serving_size)
+    && AMOUNTS.every((key) => isNumber(base[key]) && base[key] >= 0);
+}
+/** The foods of a stored plan as a logged meal may hold them (the test of meal_items_ok), else null. */
+export function planFoods(raw: unknown): MealItem[] | null {
+  return Array.isArray(raw) && raw.length > 0 && raw.length <= 40 && raw.every(isPlanFood) ? raw : null;
+}
+
+/** null for a number that isn't known, and for one that the database refuses: a strange plan never stops a client from logging. */
+function upTo(most: number, value: number | null): number | null {
+  const number = knownNumber(value);
+  return number !== null && number >= 0 && number <= most ? number : null;
+}
+
+/** The copy that a logged meal keeps. null when this meal isn't in the plan. */
+export function plannedCopy(plan: DayPlan, meal: LoggedMealType): PlannedMeal | null {
+  const planned = plan.meals.find((each) => each.meal_type === meal);
+  if (!planned) return null;
+  const amount = (value: number | null) => upTo(20_000, value);
+  const proteins = plan.meals.map((each) => amount(each.protein));
+  return {
+    description: planned.description && letters(planned.description).slice(0, 5000).join(''),
+    calories: amount(planned.calories), protein: amount(planned.protein), carbs: amount(planned.carbs), fats: amount(planned.fats),
+    items: planFoods(planned.items),
+    day: {
+      meals: plan.meals.length,
+      calories: upTo(100_000, plan.target) || null,   // a target of 0 is none
+      protein: proteins.includes(null) ? null : rounded(proteins.reduce<number>((sum, value) => sum + value!, 0)),
+    },
+  };
+}
+
+/** What "Ate as planned" stores: the numbers of the copy. The log's own columns take less of a macro than the copy does. */
+export function plannedAmounts({ calories, protein, carbs, fats }: PlannedMeal): Amounts {
+  return { calories: upTo(20_000, calories), protein: upTo(2000, protein), carbs: upTo(2000, carbs), fats: upTo(2000, fats) };
+}
+
 export type MealStanding = 'as_planned' | 'close' | 'different' | 'skipped' | 'no_numbers' | 'extra' | 'no_plan';
 export function standingOfMeal(log: MealLog): MealStanding {
   if (log.status === 'skipped') return 'skipped';

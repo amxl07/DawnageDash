@@ -1,7 +1,7 @@
 type EngineCrypto = { randomUUID?: () => string; getRandomValues?: (bytes: Uint8Array) => Uint8Array };
 
-/** A new v4 uuid for a logged run, made on the phone so that sending it twice can't make two. The phone's engine has no crypto of its own. */
-export function newRunId(): string {
+/** A new v4 uuid for a logged run or meal, made on the phone so that sending it twice can't make two. The phone's engine has no crypto of its own. */
+export function newId(): string {
   const crypto = globalThis.crypto as EngineCrypto | undefined;
   if (typeof crypto?.randomUUID === 'function') return crypto.randomUUID();
   const bytes = new Uint8Array(16);

@@ -7,11 +7,11 @@ import { fieldFont } from '@/design/fieldFont';
 import { useAuth } from '@/contexts/AuthContext';
 import { format } from '@/lib/date-fns';
 import { parseLocalDate } from '@/lib/dates';
+import { newId } from '@/lib/uuid';
 import { designRadius, designType } from '@/theme/tokens';
 import { targetText, type Pain, type RunningPlan } from '../../../../../shared/running-plan';
 import type { RunInput } from '../persistRun';
 import { emptyForm, formOf, NOTES_MAX, PAIN_WHERE_MAX, paceOf, readRunForm, runDays, type RunForm, type RunProblems } from '../run-form';
-import { newRunId } from '../run-id';
 import { saveRun } from '../runOutbox';
 import type { RunItem } from '../running-model';
 import { inputOf } from '../useRunning';
@@ -31,7 +31,7 @@ export function LogRunSheet({ visible, plan, item, number, today, onClose, onSav
   const { colors, shadow } = useDesignTheme();
   const { user } = useAuth();
   // The run as it was when the client opened this. The coach may change it, or take it out, while they type.
-  const [opened] = useState(() => ({ item, id: newRunId(), form: item.log ? formOf(item.log) : emptyForm(plan, item.week, item.run.day, today) }));
+  const [opened] = useState(() => ({ item, id: newId(), form: item.log ? formOf(item.log) : emptyForm(plan, item.week, item.run.day, today) }));
   const { log, run, week } = opened.item;
   const planned = log?.planned ?? run;
   const [form, setForm] = useState<RunForm>(opened.form);

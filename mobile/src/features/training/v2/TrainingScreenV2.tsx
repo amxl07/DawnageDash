@@ -3,11 +3,11 @@ import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
 import type { ScrollView } from 'react-native';
 
 import { DesignScreen, PageHeading, Segmented, StatusPill } from '@/design';
-import { useRefreshWhileSeen } from '@/features/running/useRefreshWhileSeen';
 import { useRunning } from '@/features/running/useRunning';
 import { RunningView } from '@/features/running/v2/RunningView';
 import { useCoach } from '@/hooks/useCoach';
 import { relativeDays } from '@/hooks/usePlanProvenance';
+import { useRefreshWhileSeen } from '@/hooks/useRefreshWhileSeen';
 import type { TrainingView } from '../training-navigation';
 import { dayCardState, dayTitle } from '../plan-labels';
 import { useTrainingPlanModel, type TrainingPlanModel } from '../useTrainingPlanModel';

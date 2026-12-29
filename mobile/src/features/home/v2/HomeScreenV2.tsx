@@ -3,10 +3,10 @@ import { useRouter } from 'expo-router';
 
 import { DesignScreen } from '@/design';
 import { todaysRun } from '@/features/running/running-model';
-import { useRefreshWhileSeen } from '@/features/running/useRefreshWhileSeen';
 import { useRunning } from '@/features/running/useRunning';
 import { dayTitle } from '@/features/training/plan-labels';
 import { weekSessions } from '@/features/training/week-sessions';
+import { useRefreshWhileSeen } from '@/hooks/useRefreshWhileSeen';
 import { parseLocalDate } from '@/lib/dates';
 import { num } from '@/types/db';
 import { targetText } from '../../../../../shared/running-plan';

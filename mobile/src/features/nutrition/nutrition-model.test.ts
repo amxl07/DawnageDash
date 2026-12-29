@@ -1,7 +1,7 @@
 import type { Meal } from '@/hooks/usePlans';
 import { summarizeMeals } from './nutrition-model';
 
-const meal = (values: Partial<Meal>): Meal => ({ meal_type: 'Breakfast', description: null, calories: null, protein: null, carbs: null, fats: null, ...values });
+const meal = (values: Partial<Meal>): Meal => ({ meal_type: 'Breakfast', description: null, calories: null, protein: null, carbs: null, fats: null, items: null, ...values });
 
 it('totals each nutrient and marks it complete only when every meal lists it', () => {
   const s = summarizeMeals([meal({ calories: 480, protein: 35 }), meal({ calories: 620, protein: null })], 2100);

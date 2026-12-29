@@ -1,6 +1,7 @@
 import { QueryClient, onlineManager } from '@tanstack/react-query';
 import { persistQueryClientRestore, persistQueryClientSave, type PersistedClient } from '@tanstack/react-query-persist-client';
 
+import { food, mealId, mealLog, plannedMeal, reply } from '@/features/meals/mealFixture';
 import { setDiagnosticSink, type Diagnostic } from './diagnostics';
 import { createPackPersister, deletePack, isPackQuery, packForDisk, PACK_MAX_AGE_MS, PACK_MAX_BYTES, setPackOwner, shouldDehydratePackQuery } from './gym-pack';
 import { packFile, PACK_FILE_NAME } from './gym-pack-store';
@@ -53,7 +54,10 @@ function seed(client: QueryClient) {
   client.setQueryData(['running', USER, 'plans'], [{ id: 'running-plan', weeks: [] }]);
   client.setQueryData(['running', USER, 'logs'], [{ id: 'run' }]);
   client.setQueryData(['running', USER, 'replies'], [{ run_log_id: 'run', body: 'Good.' }]);
+  client.setQueryData(['meals', USER, 'logs'], [mealLog({ note: 'Logged breakfast' })]);
+  client.setQueryData(['meals', USER, 'answers'], [reply()]);
   // Never in the pack:
+  client.setQueryData(['meals', USER, 'waiting'], [{ id: 'on the phone already' }]);
   client.setQueryData(['running', USER, 'waiting'], [{ id: 'on the phone already' }]);
   client.setQueryData(['coach-media', USER, 'c', ['c/photo-1.jpg']], { 'c/photo-1.jpg': { url: 'https://signed.example.com/coach?token=t' } });
   client.setQueryData(['workoutLogs', USER], { pages: [{ rows: [{ id: 'old', content: note(500) }], total: 1 }] });
@@ -76,7 +80,7 @@ const storedKeys = () => stored()?.clientState.queries.map((query) => query.quer
 
 let events: Diagnostic[];
 beforeEach(() => {
-  jest.useFakeTimers();
+  jest.useFakeTimers({ now: new Date(2026, 11, 29, 18, 0) });
   mockFiles.clear();
   events = [];
   setDiagnosticSink((event) => events.push(event));
@@ -95,7 +99,7 @@ it('contains only the allowlisted queries', async () => {
   const client = new QueryClient();
   seed(client);
   await saveWith(client);
-  expect(storedKeys()).toEqual(['coach', 'coach-profile', 'dailyCheckIns:latest', 'mealPlan', 'onboardingStep', 'running', 'running', 'running', 'userProfile', 'workoutLogs:last-sets', 'workoutLogs:pack-days', 'workoutPlanDays', 'workoutPlanDays']);
+  expect(storedKeys()).toEqual(['coach', 'coach-profile', 'dailyCheckIns:latest', 'mealPlan', 'meals', 'meals', 'onboardingStep', 'running', 'running', 'running', 'userProfile', 'workoutLogs:last-sets', 'workoutLogs:pack-days', 'workoutPlanDays', 'workoutPlanDays']);
   expect(isPackQuery(['workoutLogs', USER])).toBe(false);
   expect(isPackQuery(['dailyCheckIns', USER, 'recent'])).toBe(false);
 });
@@ -107,6 +111,34 @@ it('keeps the three reads and nothing else about running', async () => {
   expect(stored()!.clientState.queries.filter((query) => query.queryKey[0] === 'running').map((query) => query.queryKey[2]).sort()).toEqual(['logs', 'plans', 'replies']);
   expect(isPackQuery(['running', USER])).toBe(false);
   expect(isPackQuery(['running', USER, 'plans', 'more'])).toBe(false);
+});
+
+describe('meals', () => {
+  const kept = (kind: string) => stored()!.clientState.queries.find((query) => query.queryKey[0] === 'meals' && query.queryKey[2] === kind)?.state.data;
+
+  it('keeps those of the last 7 days with their answers, and of what was planned not the foods', async () => {
+    const client = new QueryClient();
+    const eaten = { status: 'other' as const, items: [food()] };
+    const first = mealLog({ id: mealId(2), date: '2026-12-23', planned: plannedMeal({ items: [food()] }), ...eaten });
+    client.setQueryData(['meals', USER, 'logs'], [mealLog({ id: mealId(1), date: '2026-12-22' }), first, mealLog({ id: mealId(3), planned: null, ...eaten })]);
+    client.setQueryData(['meals', USER, 'answers'], [reply({ meal_log_id: mealId(1) }), reply({ meal_log_id: mealId(2) })]);
+    await saveWith(client);
+    expect(kept('logs')).toEqual([{ ...first, planned: plannedMeal() }, mealLog({ id: mealId(3), planned: null, ...eaten })]);
+    expect(kept('answers')).toEqual([reply({ meal_log_id: mealId(2) })]);
+    // What the app holds in memory isn't cut.
+    expect(client.getQueryData(['meals', USER, 'logs'])).toHaveLength(3);
+  });
+
+  it('keeps no answers without the meals they are about, and nothing else about meals', async () => {
+    const client = new QueryClient();
+    client.setQueryData(['onboardingStep', USER], 3);
+    client.setQueryData(['meals', USER, 'answers'], [reply()]);
+    client.setQueryData(['meals', USER, 'waiting'], []);
+    await saveWith(client);
+    expect(storedKeys()).toEqual(['onboardingStep']);
+    expect(isPackQuery(['meals', USER])).toBe(false);
+    expect(isPackQuery(['meals', USER, 'logs', 'more'])).toBe(false);
+  });
 });
 
 it('keeps only the profile basics, and no coach photo link', async () => {
@@ -151,15 +183,19 @@ it('stays under 256 KB with a six-day plan and 40 meals, without trimming', asyn
   process.stdout.write(`gym-ready pack, large fixture: ${(bytes / 1024).toFixed(1)} KB\n`);
 });
 
-it('over the cap drops the coach’s profile, the meal plan, then the exercise notes, and records a diagnostic', () => {
+it('over the cap drops the coach’s profile, the logged meals, the meal plan, then the exercise notes, and records a diagnostic', () => {
   const client = new QueryClient();
   seed(client);
   const dehydrated: PersistedClient = { timestamp: Date.now(), buster: 'b', clientState: { mutations: [], queries: client.getQueryCache().getAll().filter(shouldDehydratePackQuery).map((query) => ({ queryKey: query.queryKey, queryHash: query.queryHash, state: query.state })) } } as PersistedClient;
   const full = packForDisk(dehydrated)!;
   const withoutCoach = packForDisk(dehydrated, full.bytes - 1)!;
   expect(withoutCoach.trimmed).toBe('coach-profile');
-  expect(withoutCoach.json).toContain('Meal 0');
-  const withoutMeals = packForDisk(dehydrated, withoutCoach.bytes - 1)!;
+  expect(withoutCoach.json).toContain('Logged breakfast');
+  const withoutLogged = packForDisk(dehydrated, withoutCoach.bytes - 1)!;
+  expect(withoutLogged.trimmed).toBe('meals');
+  expect(withoutLogged.json).not.toMatch(/Logged breakfast|Good start/);
+  expect(withoutLogged.json).toContain('Meal 0');
+  const withoutMeals = packForDisk(dehydrated, withoutLogged.bytes - 1)!;
   expect(withoutMeals.trimmed).toBe('meal-plan');
   expect(withoutMeals.json).not.toContain('Meal 0');
   const withoutNotes = packForDisk(dehydrated, withoutMeals.bytes - 1)!;

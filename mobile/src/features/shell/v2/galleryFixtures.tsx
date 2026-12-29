@@ -49,10 +49,10 @@ const noop = () => undefined;
 const reviewForm = { ...EMPTY_FORM, energyLevel: 7, stressLevel: 2, hungerLevel: 5, digestion: 'none' as const, workoutStatus: 'done' as const, workoutPerformance: 9, nutritionScore: 7,
   morningWeight: 72.6, sleepHours: 7.5, dailySteps: 8500, waterLiters: 2.4, calorieIntake: 2100 };
 const prototypeMeals: Meal[] = [
-  { meal_type: 'Breakfast', description: 'Greek yogurt bowl\nGreek yogurt · 250 g\nBlueberries · 100 g\nGranola · 45 g\nHoney · 1 tsp', calories: 480, protein: 35, carbs: 52, fats: 14 },
-  { meal_type: 'Lunch', description: 'Chicken, rice and greens\nChicken breast · 160 g\nBasmati rice · 180 g cooked\nMixed greens · 2 cups\nOlive oil · 1 tsp', calories: 620, protein: 48, carbs: 67, fats: 17 },
-  { meal_type: 'Snack', description: 'Protein shake and banana\nWhey protein · 1 scoop\nBanana · 1 medium\nAlmond milk · 250 ml', calories: 280, protein: 29, carbs: 34, fats: 4 },
-  { meal_type: 'Dinner', description: 'Salmon with roasted potatoes\nSalmon fillet · 180 g\nRoasted potatoes · 260 g\nGreen beans · 120 g', calories: 700, protein: 48, carbs: 72, fats: 24 },
+  { meal_type: 'Breakfast', description: 'Greek yogurt bowl\nGreek yogurt · 250 g\nBlueberries · 100 g\nGranola · 45 g\nHoney · 1 tsp', calories: 480, protein: 35, carbs: 52, fats: 14, items: null },
+  { meal_type: 'Lunch', description: 'Chicken, rice and greens\nChicken breast · 160 g\nBasmati rice · 180 g cooked\nMixed greens · 2 cups\nOlive oil · 1 tsp', calories: 620, protein: 48, carbs: 67, fats: 17, items: null },
+  { meal_type: 'Snack', description: 'Protein shake and banana\nWhey protein · 1 scoop\nBanana · 1 medium\nAlmond milk · 250 ml', calories: 280, protein: 29, carbs: 34, fats: 4, items: null },
+  { meal_type: 'Dinner', description: 'Salmon with roasted potatoes\nSalmon fillet · 180 g\nRoasted potatoes · 260 g\nGreen beans · 120 g', calories: 700, protein: 48, carbs: 72, fats: 24, items: null },
 ];
 const nutrition: NutritionViewProps = {
   kicker: 'FRIDAY’S PLAN',

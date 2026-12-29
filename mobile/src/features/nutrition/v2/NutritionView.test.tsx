@@ -6,7 +6,7 @@ import { NutritionView, type NutritionViewProps } from './NutritionView';
 jest.mock('@react-native-async-storage/async-storage', () => ({ __esModule: true, default: { getItem: async () => null, setItem: async () => undefined } }));
 jest.mock('@/theme', () => ({ ...jest.requireActual('@/theme'), useTheme: () => ({ isDark: false }), useMotion: () => ({ reduced: false, enabled: true }) }));
 
-const meal = (values: Partial<Meal>): Meal => ({ meal_type: 'Breakfast', description: 'Greek yogurt bowl', calories: 480, protein: 35, carbs: 52, fats: 14, ...values });
+const meal = (values: Partial<Meal>): Meal => ({ meal_type: 'Breakfast', description: 'Greek yogurt bowl', calories: 480, protein: 35, carbs: 52, fats: 14, items: null, ...values });
 const ready = (meals: Meal[], calories: number | null = 2100): NutritionViewProps['state'] => ({ kind: 'ready', calories, dietType: 'Vegetarian', meals });
 const base: NutritionViewProps = { kicker: 'FRIDAY’S PLAN', state: ready([meal({})]), refreshError: null, supplements: { kind: 'none' }, coachNote: null };
 
