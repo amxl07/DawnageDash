@@ -119,7 +119,7 @@ async function logMeal(user, over = {}, by = user) {
 }
 const correct = (user, id, set, params = []) => as(user, async () => (await q(`update public.meal_logs set ${set} where id = $1`, [id, ...params])).rowCount);
 const mealOf = async (id) => (await rows('select * from public.meal_logs where id = $1', [id]))[0];
-/** What the dashboard sends: the like and the words are one row. */
+/** The like and the words are one row. */
 const ANSWER = `insert into public.meal_replies (meal_log_id, client_id, coach_id, liked, body) values ($1, $2, $3, $4, $5)
   on conflict (meal_log_id) do update set client_id = excluded.client_id, coach_id = excluded.coach_id, liked = excluded.liked, body = excluded.body`;
 const answer = (log, user, { liked = false, body = 'Well done', by = coach } = {}) => as(by, () => q(ANSWER, [log, user, by, liked, body]));
@@ -392,6 +392,39 @@ await test('alerts', async () => {
     await answer(id, user);
     assert.deepEqual((await alerts(user)).at(-1), reply(id, meal));
   }
+});
+
+// ---------------------------------------------------------------- the statements of the dashboard (useAnswerMeal)
+await test('a like and words, each on its own', async () => {
+  const user = await person('client', 'Test Eater', coach);
+  const other = await person('coach');
+  const log = await logMeal(user, { note: 'x' });
+  const put = (column, value, by = coach) => as(by, () => q(`insert into public.meal_replies (meal_log_id, client_id, coach_id, ${column}) values ($1, $2, $3, $4)
+    on conflict (meal_log_id) do update set meal_log_id = excluded.meal_log_id, client_id = excluded.client_id, coach_id = excluded.coach_id, ${column} = excluded.${column} returning *`, [log, user, by, value]));
+  /** The row goes when this is all there is; otherwise only this part of it. How many rows each of the two changed. */
+  const takeAway = (column, by = coach) => as(by, async () => {
+    const gone = (await q(`delete from public.meal_replies where meal_log_id = $1 and ${column === 'liked' ? 'body is null' : 'liked is false'} returning meal_log_id`, [log])).rowCount;
+    if (gone) return [gone, 0];
+    return [0, (await q(`update public.meal_replies set ${column} = $2, coach_id = $3 where meal_log_id = $1 returning *`, [log, column === 'liked' ? false : null, by])).rowCount];
+  });
+  const now = async () => (await rows('select liked, body from public.meal_replies where meal_log_id = $1', [log]))[0];
+
+  await put('liked', true);
+  assert.deepEqual(await now(), { liked: true, body: null });
+  await put('body', 'Good choice');
+  assert.deepEqual(await now(), { liked: true, body: 'Good choice' }, 'words keep the like');
+  assert.deepEqual(await takeAway('body'), [0, 1]);
+  assert.deepEqual(await now(), { liked: true, body: null }, 'the like stays');
+  assert.deepEqual(await takeAway('liked'), [1, 0]);
+  assert.equal(await now(), undefined, 'the row goes with the last');
+  await put('body', 'Good choice');
+  await put('liked', true);
+  assert.deepEqual(await now(), { liked: true, body: 'Good choice' }, 'a like keeps the words');
+  assert.deepEqual(await takeAway('liked'), [0, 1]);
+  assert.deepEqual(await now(), { liked: false, body: 'Good choice' });
+  assert.deepEqual(await takeAway('body', other), [0, 0], 'another coach changes nothing, and is not told why');
+  assert.deepEqual(await takeAway('body'), [1, 0]);
+  assert.deepEqual(await takeAway('body'), [0, 0], 'nothing was there');
 });
 
 await test('recent_meals', async () => {
