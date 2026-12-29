@@ -1,6 +1,7 @@
 import type { Page, Request, Route } from '@playwright/test';
 import { fakeCoachProfiles, fileOf, type FakeFile } from './fake-coach-profiles';
 import { NOW, TABLES, authSession, authUser, type Row } from './fixtures';
+import { mealPicture } from './meal-log-data';
 
 /**
  * A fictional Supabase for the screenshot build (built with VITE_SUPABASE_URL=https://preview.invalid).
@@ -134,6 +135,8 @@ export interface FakeFaults {
   loseAnswer?: string;
   /** Uploads of a coach's picture: refused, never arrived, or stored without an answer. */
   upload?: 'refuse' | 'drop' | 'lose';
+  /** Photos of meals that aren't in the store: they get no address. */
+  noMealPhoto?: string[];
 }
 
 /**
@@ -189,6 +192,14 @@ export async function fakeSupabase(page: Page, role: 'coach' | 'admin' | 'client
       if (request.method() === 'POST') return reply(route, 200, { signedURL: `${path}?token=fictional` });
       return route.fulfill({ status: 200, contentType: 'image/svg+xml', headers: CORS, body: '<svg xmlns="http://www.w3.org/2000/svg" width="300" height="400"><rect width="300" height="400" fill="#b9b9b9"/><circle cx="150" cy="120" r="44" fill="#7a7a7a"/><path d="M70 400c0-130 30-200 80-200s80 70 80 200z" fill="#7a7a7a"/></svg>' });
     }
+    // The photos of meals: an address for each that is in the store and that a logged meal names, and a drawing behind it.
+    if (url.pathname === '/storage/v1/object/sign/meal_photos') {
+      const { paths } = JSON.parse(request.postData() ?? '{}') as { paths: string[] };
+      const there = (path: string) => !faults.noMealPhoto?.includes(path) && tables.meal_logs.some((log) => log.photo === path && !log.photo_removed_at);
+      return reply(route, 200, paths.map((path) => (there(path) ? { error: null, path, signedURL: `/object/sign/meal_photos/${path}?token=fictional` }
+        : { error: 'Either the object does not exist or you do not have access to it', path, signedURL: null })));
+    }
+    if (url.pathname.startsWith('/storage/v1/object/sign/meal_photos/')) return route.fulfill({ status: 200, contentType: 'image/svg+xml', headers: CORS, body: mealPicture(url.pathname) });
     // The coaches' pictures. An upload and a delete are writes too, named by their paths.
     if (url.pathname === '/storage/v1/object/sign/coach_media') return reply(route, 200, coaches.sign((JSON.parse(request.postData() ?? '{}') as { paths: string[] }).paths));
     if (url.pathname.startsWith('/storage/v1/object/sign/coach_media/')) {

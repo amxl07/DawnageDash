@@ -7,6 +7,7 @@ import { draftKey } from './meal-page';
 import { pageErrors } from './page-errors';
 import { addNotCurrent, designClient, designRoster, DHRUV, ISHAAN } from './today-data';
 import { addFoods } from './food-data';
+import { MEAL_WEEK } from './meal-log-data';
 import { allReviewed, nothingYet, overviewDesign } from './overview-data';
 import { toTemplateContent } from '../../client/src/lib/nutrition/plan-io';
 
@@ -55,6 +56,9 @@ const openItemTemplate = async (page: Page) => {
   await page.getByRole('button', { name: /Riya canteen days/ }).click();
   await expect(page.getByText('124 kcal under')).toBeVisible();
 };
+
+const mealsLogged = (tables: Record<string, Row[]>) => { tables.meal_logs = [...MEAL_WEEK]; };
+const mealPhotosThere = (page: Page) => expect(page.getByRole('button', { name: /^Photo of .*, Thu 17 Dec$/ })).toHaveCount(6);
 
 /** The design's roster, with three clients still to claim. */
 const clientsRoster = (tables: Record<string, Row[]>) => {
@@ -357,6 +361,8 @@ export const ROUTES: Route[] = [
   { name: '89-coach-profile-half', path: `/admin/coaches/${OTHER_COACH_IDS[0]}/profile`, role: 'admin', waitFor: 'Add an achievement' },
   { name: '90-coach-profile-none', path: '/coach/profile', role: 'coach', waitFor: 'Add an achievement', data: (tables) => { tables.coach_profiles = []; tables.coach_certificates = []; } },
   { name: '92-coach-certificate-check', path: `/admin/coaches/${COACH_ID}/profile`, role: 'admin', waitFor: 'Certifications', before: async (page) => { await page.getByRole('main').getByRole('button', { name: /^First aid and CPR/ }).first().click(); await expect(page.getByRole('img', { name: 'First aid and CPR, certificate' })).toBeVisible(); } },
+  { name: '94-client-meals-week', path: `/clients/${ASHA_ID}/nutrition?day=2026-12-16`, role: 'coach', waitFor: 'Nothing logged', data: mealsLogged, before: mealPhotosThere },
+  { name: '95-client-meals-day', path: `/clients/${ASHA_ID}/nutrition?day=2026-12-15`, role: 'coach', waitFor: 'Masala dosa', data: mealsLogged, before: mealPhotosThere },
   { name: '56-foods-coach', path: '/foods', role: 'coach', waitFor: 'Besan chilla', data: addFoods },
   { name: '57-foods-admin', path: '/foods', role: 'admin', waitFor: 'Paneer tikka', data: addFoods },
   {

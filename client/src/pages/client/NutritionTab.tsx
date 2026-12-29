@@ -1,24 +1,29 @@
 import { useRef, useState } from "react";
+import { useSearch } from "wouter";
 import { useClientRow } from "@/components/client/ClientHeader";
 import { MealPlanBuilder } from "@/components/meal-builder/MealPlanBuilder";
+import { MealsLogged } from "@/components/meals/MealsLogged";
 import { AssignPlanDialog } from "@/components/meal-templates/AssignPlanDialog";
 import { SaveAsTemplateDialog } from "@/components/meal-templates/SaveAsTemplateDialog";
 import { SupplementsPlan } from "@/components/SupplementsPlan";
 import { TrainingNote } from "@/components/TrainingNote";
 import { useAuth } from "@/contexts/AuthContext";
 import { firstName } from "@/lib/client-facts";
+import { MEALS_LIVE } from "@/lib/meals";
 import type { MealPlanDraft } from "@/lib/nutrition/types";
 import { userRole } from "@/lib/utils";
 import { CopyToClients } from "./CopyToClients";
 
-/** The client's Nutrition tab: the meal plan, supplements and nutrition notes on one page (spec §9). */
+/** The client's Nutrition tab: what they ate, the meal plan, supplements and nutrition notes on one page (spec §9). */
 export default function NutritionTab() {
   const { user, viewedUserId } = useAuth();
+  const askedForDay = new URLSearchParams(useSearch()).has("day");
   if (!viewedUserId) return null;   // ClientWorkspace mounts tabs only once the client is set
   const isCoach = userRole(user) === "coach";
 
   return (
     <div className="space-y-8">
+      {MEALS_LIVE || askedForDay ? <MealsLogged clientId={viewedUserId} /> : null}
       <ClientMealPlan clientId={viewedUserId} />
       <section aria-label="Supplements" className="space-y-3">
         <SupplementsPlan userId={viewedUserId} isCoach={isCoach} />

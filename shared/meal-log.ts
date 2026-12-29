@@ -37,7 +37,7 @@ const AMOUNTS = ['calories', 'protein', 'carbs', 'fats'] as const;
 const toTenths = (value: number) => Math.round(Number((value * 10).toFixed(6)));
 const rounded = (value: number) => toTenths(value) / 10;
 /** The database may send a number as text. */
-function known(value: unknown): number | null {
+export function knownNumber(value: unknown): number | null {
   if (value === null || value === undefined || value === '') return null;
   const number = Number(value);
   return Number.isFinite(number) ? number : null;
@@ -58,10 +58,10 @@ export function standingOfMeal(log: MealLog): MealStanding {
   if (log.status === 'skipped') return 'skipped';
   if (log.status === 'as_planned') return 'as_planned';
   if (log.meal_type === 'Extra') return 'extra';
-  const eaten = known(log.calories);
+  const eaten = knownNumber(log.calories);
   if (eaten === null) return 'no_numbers';
   if (!log.planned) return 'no_plan';
-  const plan = known(log.planned.calories);
+  const plan = knownNumber(log.planned.calories);
   // Counted in tenths, so that exactly 10% is within 10%.
   return plan !== null && Math.abs(toTenths(eaten) - toTenths(plan)) * 10 <= toTenths(plan) ? 'close' : 'different';
 }
@@ -80,17 +80,17 @@ export interface DayFacts {
 export function dayFacts(logs: MealLog[]): DayFacts {
   const ofPlan = logs.filter((log) => log.meal_type !== 'Extra');
   const eaten = logs.filter((log) => log.status !== 'skipped');
-  const sum = (key: 'calories' | 'protein') => rounded(eaten.reduce((total, log) => total + (known(log[key]) ?? 0), 0));
-  const without = (key: 'calories' | 'protein') => eaten.filter((log) => known(log[key]) === null).length;
+  const sum = (key: 'calories' | 'protein') => rounded(eaten.reduce((total, log) => total + (knownNumber(log[key]) ?? 0), 0));
+  const without = (key: 'calories' | 'protein') => eaten.filter((log) => knownNumber(log[key]) === null).length;
   // By when it was logged: a later correction keeps the copy of then.
   const newest = logs.filter((log) => log.planned).sort((a, b) => Date.parse(b.created_at) - Date.parse(a.created_at) || LOGGED_MEALS.indexOf(b.meal_type) - LOGGED_MEALS.indexOf(a.meal_type))[0];
   const day = newest?.planned?.day;
   return {
     logged: ofPlan.length,
     onPlan: ofPlan.filter((log) => ['as_planned', 'close'].includes(standingOfMeal(log))).length,
-    meals: known(day?.meals),
+    meals: knownNumber(day?.meals),
     calories: sum('calories'), protein: sum('protein'),
-    target: { calories: known(day?.calories), protein: known(day?.protein) },
+    target: { calories: knownNumber(day?.calories), protein: knownNumber(day?.protein) },
     withoutCalories: without('calories'), withoutProtein: without('protein'),
   };
 }
