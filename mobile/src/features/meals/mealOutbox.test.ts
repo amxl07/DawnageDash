@@ -66,6 +66,34 @@ it('is on the phone before anything is sent', async () => {
   expect(JSON.parse(kept!)).toEqual([expect.objectContaining({ meal: meal() })]);
 });
 
+describe('keepMeal', () => {
+  it('is done once the meal is on the phone, however long the sending takes', async () => {
+    const outbox = opened();
+    const { arrive, sending } = underway('insert');
+    await outbox.keepMeal(CLIENT, otherMeal());
+    await expect(outbox.readMealOutbox(CLIENT)).resolves.toEqual([expect.objectContaining({ meal: otherMeal() })]);
+    expect(mockServer.logs).toEqual([]);
+    await sending;
+    arrive();
+    await delivered(outbox);
+    expect(mockServer.logs).toEqual([mealLog(otherMeal())]);
+  });
+
+  it('a change knows what the client had seen', async () => {
+    const outbox = opened();
+    mockServer.logs = [mealLog({ updated_at: at('09:00') })];   // later than this phone's clock says
+    await outbox.keepMeal(CLIENT, otherMeal(), at('09:00'));
+    await delivered(outbox);
+    expect(mockServer.logs).toMatchObject([{ status: 'other' }]);
+  });
+
+  it('fails when the phone can’t keep it', async () => {
+    const outbox = opened();
+    mockStore.set('meal-outbox', 'not a list');
+    await expect(outbox.keepMeal(CLIENT, otherMeal())).rejects.toThrow();
+  });
+});
+
 describe('what each answer stores, whatever the screen had before', () => {
   const eaten = otherMeal({ photo: `${CLIENT}/2026-12-29/breakfast_1.webp`, note: 'Lovely' });
   beforeEach(() => { mockPhotos.photos.set(eaten.photo!, { type: 'image/webp', bytes: 100 }); });

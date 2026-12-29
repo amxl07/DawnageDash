@@ -1,4 +1,4 @@
-import type { ReactNode } from 'react';
+import type { ReactNode, Ref } from 'react';
 import { Pressable, View } from 'react-native';
 
 import { Icon, Surface, Text, useDesignTheme, type IconName } from '@/design';
@@ -21,10 +21,11 @@ export function RunChip({ label, tone = 'muted', icon }: { label: string; tone?:
 }
 
 /** `about` tells apart the buttons that look the same on several cards: "Log run, Run 2 · Thursday". */
-export function RunButton({ label, about, onPress, large = false, testID }: { label: string; about?: string; onPress: () => void; large?: boolean; testID?: string }) {
+export function RunButton({ ref, label, about, onPress, large = false, testID }: { ref?: Ref<View>; label: string; about?: string; onPress: () => void; large?: boolean; testID?: string }) {
   const { colors } = useDesignTheme();
   return (
     <Pressable
+      ref={ref}
       testID={testID}
       onPress={onPress}
       accessibilityRole="button"

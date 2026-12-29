@@ -1,5 +1,6 @@
 import type { EatenFood, MealLog } from '../../../../shared/meal-log';
-import { firstChoices, ownChoices, searchChoices, type Choice } from './food-choices';
+import { itemLine } from '../../../../shared/nutrition/describe';
+import { chosenFood, firstChoices, ownChoices, searchChoices, typedName, type Choice } from './food-choices';
 import { listFood } from './foodFixture';
 import { at, food, mealId, mealLog, plannedMeal, planMeal, typedFood } from './mealFixture';
 import type { ShownMeal } from './useMeals';
@@ -32,6 +33,12 @@ describe('firstChoices', () => {
   it('a food eaten five times is one choice, with the amount of the last time', () => {
     const logs = [25, 26, 27, 28, 29].map((day) => ate(`2026-12-${day}`, [eaten('Egg', day)]));
     expect(firstChoices(null, logs)).toEqual([{ kind: 'item', item: eaten('Egg', 29) }]);
+  });
+
+  it('what the meal has already isn’t offered first, and others come in its place', () => {
+    const logs = [ate('2026-12-28', Array.from({ length: 13 }, (_, n) => eaten(`Food ${n + 1}`)))];
+    expect(names(firstChoices(LUNCH, logs, [food({ quantity: 80 }), eaten('Food 1')]))).toEqual(Array.from({ length: 12 }, (_, n) => `Food ${n + 2}`));
+    expect(names(firstChoices(null, [ate('2026-12-28', [typedFood(), eaten('Egg')])], [typedFood({ calories: 100 })]))).toEqual(['Egg']);
   });
 
   it('a food of the plan that was eaten too is offered as it is planned', () => {
@@ -136,5 +143,71 @@ describe('searchChoices', () => {
     expect(searchChoices('soup', many, own)).toHaveLength(20);
     expect(nameOf(searchChoices('soup', many, own)[0])).toBe('Tomato soup');
     expect(searchChoices('  ', many, own)).toEqual([]);
+  });
+});
+
+describe('chosenFood: what comes into the meal', () => {
+  const RICE = listFood('Rice, white, cooked', { id: 'rice', calories: 130, portions: [{ label: 'cup', plural: 'cups', base_amount: 160, grams: 160 }] });
+  const IDLI = listFood('Idli');
+  const said = (choice: Choice, text: string, foods = [RICE, IDLI]) => {
+    const { food: chosen, note } = chosenFood(choice, text, foods);
+    return ['typed' in chosen ? chosen.name : itemLine(chosen), note];
+  };
+
+  it('a food of the list has the amount that was typed, else a usual one', () => {
+    expect(said({ kind: 'food', food: RICE }, '200 g rice')).toEqual(['Rice, white, cooked — 200 g', null]);
+    expect(said({ kind: 'food', food: RICE }, '2 cups rice')).toEqual(['Rice, white, cooked — 2 cups (320 g)', null]);
+    expect(said({ kind: 'food', food: RICE }, 'rice')).toEqual(['Rice, white, cooked — 100 g', null]);
+  });
+
+  it('one of their own has its amount of last time, until they type another', () => {
+    const own: Choice = { kind: 'item', item: food() };
+    expect(said(own, '')).toEqual(['Rice, white, cooked — 150 g', null]);
+    expect(said(own, 'rice')).toEqual(['Rice, white, cooked — 150 g', null]);
+    expect(said(own, '2 cups rice')).toEqual(['Rice, white, cooked — 2 cups (320 g)', null]);
+  });
+
+  it('and also without the food list, in the units it has', () => {
+    const own: Choice = { kind: 'item', item: food({ quantity: 1, unit: 'cup', unit_plural: 'cups', unit_base_amount: 160, unit_grams: 160, unit_step: 0.5 }) };
+    expect(said(own, '2 cups rice', [])).toEqual(['Rice, white, cooked — 2 cups (320 g)', null]);
+    expect(said(own, '200 g rice', [])).toEqual(['Rice, white, cooked — 200 g', null]);
+    expect(said({ kind: 'item', item: food() }, '200 g rice', [])).toEqual(['Rice, white, cooked — 200 g', null]);
+  });
+
+  it('an amount that can’t be used is said to be so', () => {
+    expect(said({ kind: 'food', food: IDLI }, '2 idli')).toEqual(['Idli — 100 g', 'You typed 2, but the weight of one isn’t known. Check the grams.']);
+    expect(said({ kind: 'item', item: eaten('Idli', 80) }, '2 idli')).toEqual(['Idli — 80 g', 'You typed 2, but the weight of one isn’t known. Check the grams.']);
+  });
+
+  it('what they once typed in comes as it was', () => {
+    expect(chosenFood({ kind: 'typed', food: typedFood() }, '2 chicken curry', [])).toEqual({ food: typedFood(), note: null });
+  });
+});
+
+describe('typedName', () => {
+  it.each([
+    ['2 cups rice', 'Rice'], ['1 cup of rice', 'Rice'], ['two katoris sambar', 'Sambar'], ['half a plate biryani', 'Biryani'], ['1/2 bowl curd rice', 'Curd rice'], ['3 slices banana bread', 'Banana bread'],
+    ['2 pcs ladoo', 'Ladoo'], ['2 pieces ladoo', 'Ladoo'], ['1 tbsp honey', 'Honey'], ['2 tablespoons peanut chutney', 'Peanut chutney'], ['1.5 tsp jam', 'Jam'], ['2 glasses buttermilk', 'Buttermilk'],
+    ['5 oz fish', 'Fish'], ['8 fl oz juice', 'Juice'], ['200 g fish molee', 'Fish molee'], ['200 g of fish molee', 'Fish molee'], ['1,5 kg pumpkin', 'Pumpkin'], ['rice 2 cups', 'Rice'], ['fish molee 200 ml', 'Fish molee'], ['2-3 cups rice', 'Rice'],
+  ])('"%s" is %s: its amount and the unit aren’t part of the name', (text, name) => { expect(typedName(text)).toBe(name); });
+
+  it.each([
+    ['2 eggs', 'Eggs'], ['1 protein bar', 'Protein bar'], ['2 egg slices', 'Egg slices'], ['cup cake', 'Cup cake'], ['cup noodles 2', 'Cup noodles'], ['fish molee', 'Fish molee'], ['Mum’s dal (thick)', 'Mum’s dal (thick)'], ['ചോറ്', 'ചോറ്'], ['  ', ''],
+  ])('"%s" is %s: nothing else is taken away', (text, name) => { expect(typedName(text)).toBe(name); });
+
+  it.each([
+    ['200 g crème brûlée', 'Crème brûlée'], ['2 Mum\'s dal', 'Mum\'s dal'], ['2 Mum’s dal (thick)', 'Mum’s dal (thick)'], ['two jalapeños', 'Jalapeños'], ['half a jalapeño', 'Jalapeño'], ['200 g ചോറ്', 'ചോറ്'], ['ചോറ് 2 cups', 'ചോറ്'], ['2 cups 🍚', '🍚'],
+    ['2 cups Rice Pulao', 'Rice Pulao'], ['200 g mac & cheese', 'Mac & cheese'], ['1 bowl half-and-half', 'Half-and-half'], ['half and half 2 cups', 'Half and half'], ['200 g three bean salad', 'Three bean salad'], ['2% milk 200 ml', '2% milk'], ['7 Up 200 ml', '7 Up'], ['7 Up 2 cups', '7 Up'],
+    ['200 g cup noodles', 'Cup noodles'], ['2 pcs cup noodles', 'Cup noodles'], ['half and half 1/2', 'Half and half'], ['half and half', 'Half and half'], ['omega-3 capsules', 'Omega-3 capsules'], ['2 cups 7 Up', '7 Up'], ['200 g 5 Star', '5 Star'],
+  ])('"%s" is %s: the rest of the words stay as they were typed', (text, name) => { expect(typedName(text)).toBe(name); });
+
+  it.each([
+    ['chicken 200 g curry', 'Chicken curry'], ['Rice, 2 cups', 'Rice'], ['rice - 2 cups', 'Rice'], ['Rice (200 g)', 'Rice'], ['Rice ( 200 g )', 'Rice'], ['200g rice', 'Rice'], ['2pcs ladoo', 'Ladoo'], ['2roti', 'Roti'], ['2 x roti', 'Roti'], ['a cup of rice', 'Rice'], ['2 - 3 cups rice', 'Rice'], ['1 cup of', '1 cup of'],
+    ['1 1/2 cups rice', 'Rice'], ['1 1/2 kg pumpkin', 'Pumpkin'], ['½ cup rice', 'Rice'], ['1½ cups rice', 'Rice'], ['rice 1½ cups', 'Rice'], ['8fl oz juice', 'Juice'], ['2 fl. oz juice', 'Juice'],
+  ])('"%s" is %s: wherever the amount is', (text, name) => { expect(typedName(text)).toBe(name); });
+
+  it('only an amount: it stays as it was typed, so that there is something to change', () => {
+    expect(typedName('2 cups')).toBe('2 cups');
+    expect(typedName('200 g')).toBe('200 g');
   });
 });

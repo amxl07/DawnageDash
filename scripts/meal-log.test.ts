@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { dayFacts, eatenAmounts, isTyped, LOGGED_MEALS, planFoods, plannedAmounts, plannedCopy, standingOfMeal, type DayPlan, type EatenFood, type MealLog, type PlannedMeal, type TypedFood } from '../shared/meal-log';
+import { cookingOil, dayFacts, eatenAmounts, isTyped, LOGGED_MEALS, planFoods, plannedAmounts, plannedCopy, standingOfMeal, type DayPlan, type EatenFood, type MealLog, type PlannedMeal, type TypedFood } from '../shared/meal-log';
+import { itemLine } from '../shared/nutrition/describe';
 import type { MealItem } from '../shared/nutrition/types';
 
 const rice = (quantity = 150, over: Partial<MealItem['base']> = {}): MealItem => ({
@@ -39,6 +40,15 @@ test('eatenAmounts: a macro nobody gave is unknown for the whole meal, and its c
   assert.deepEqual(eatenAmounts([typed({ protein: null, carbs: null, fats: null })]), { ...NOTHING, calories: 320 });
   assert.equal(eatenAmounts([typed({ protein: 0 })]).protein, 0, 'none is not unknown');
   assert.deepEqual(eatenAmounts([]), NOTHING);
+});
+
+test('cookingOil: a spoon of it, as a food that a logged meal may hold', () => {
+  assert.deepEqual(eatenAmounts([cookingOil('tsp', 1)]), { calories: 39.8, protein: 0, carbs: 0, fats: 4.5 });
+  assert.deepEqual(eatenAmounts([cookingOil('tbsp', 1)]), { calories: 120.2, protein: 0, carbs: 0, fats: 13.6 });
+  assert.deepEqual(eatenAmounts([rice(150), cookingOil('tbsp', 2.5)]), { calories: 495.6, protein: 4.1, carbs: 42, fats: 34.5 });
+  assert.deepEqual([itemLine(cookingOil('tsp', 1)), itemLine(cookingOil('tbsp', 2.5))], ['Cooking oil — 1 tsp (4.5 g)', 'Cooking oil — 2.5 tbsp (34 g)']);
+  assert.equal(cookingOil('tsp', 1).food_id, 'cooking-oil');
+  assert.deepEqual(planFoods([cookingOil('tbsp', 2)]), [cookingOil('tbsp', 2)], 'the shape that the database takes');
 });
 
 test('isTyped', () => {

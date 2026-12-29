@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { dayWords, mealName, plannedText, standingChip } from '../client/src/lib/meals';
+import { dayWords, loggedWords, mealName, plannedText, standingChip } from '../client/src/lib/meals';
 // The phone's own code, read only. Its package is CommonJS, so it comes as one object.
 import phone from '../mobile/src/features/meals/v2/meal-words';
 import { LOGGED_MEALS, standingOfMeal, type DayPlan, type LoggedMealType, type MealLog, type PlannedMeal } from '../shared/meal-log';
@@ -70,6 +70,10 @@ test('the meals have the same names, but for one: the client reads "Anything els
     if (meal === 'Extra') assert.deepEqual([client.mealName(meal), mealName(meal)], ['Anything else', 'Extra']);
     else assert.equal(client.mealName(meal), mealName(meal));
   }
+});
+
+test('when a meal was logged reads the same', () => {
+  for (const created_at of ['2026-12-19T07:50:00+00:00', '2026-12-20T09:35:00.123456+00:00', '2026-12-25T18:00:00Z']) assert.equal(client.loggedWords({ date: '2026-12-19', created_at }), loggedWords({ date: '2026-12-19', created_at }), created_at);
 });
 
 test('the plan of a meal is the same text', () => {

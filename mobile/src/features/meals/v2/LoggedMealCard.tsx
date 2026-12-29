@@ -9,6 +9,7 @@ import { useAppOffline } from '@/lib/offline-state';
 import type { MealPhoto } from '../useMealPhotos';
 import type { ShownMeal } from '../useMeals';
 import type { MealCardProps } from './MealCard';
+import { useDrawnPhoto } from './MealPicture';
 import { coachWords, foodsLine, kcalWords, loggedLabel, mealName, PAGE_WAITS, PHOTO_DELETED, PHOTO_GONE, PHOTO_UNAVAILABLE, planLines, REFUSED, standingWords, WAITS } from './meal-words';
 
 export const SIDE = 14;
@@ -44,7 +45,7 @@ export function Head({ name, calories, eaten = false, line, isCut = true, access
 export function LoggedMealCard({ day: { answer }, log, photo, coach, justNow, onOpen, onSendAgain, onRetryPhoto }: MealCardProps & { log: ShownMeal; justNow: RefObject<boolean> }) {
   const { colors } = useDesignTheme();
   const button = useRef<View>(null);
-  const [broken, setBroken] = useState<string | null>(null);
+  const { url, isMissing, onError, again } = useDrawnPhoto(photo);
   // The button that was tapped is gone, so a screen reader and a keyboard go on from the meal that stands in its place. The key that is pressed twice doesn't open it.
   useLayoutEffect(() => {
     if (!justNow.current) return;
@@ -58,8 +59,6 @@ export function LoggedMealCard({ day: { answer }, log, photo, coach, justNow, on
   const said = coachWords(answer, coach);
   const eaten = log.status === 'other' ? kcalWords(log.calories) : null;
   const foods = log.status === 'other' ? foodsLine(log.items) : null;
-  const url = photo.kind === 'there' && photo.url !== broken ? photo.url : undefined;
-  const isMissing = photo.kind === 'unavailable' || (photo.kind === 'there' && !url);
   return (
     <Card>
       <Pressable ref={button} onPress={() => { if (!justNow.current) onOpen(); }} accessibilityRole="button" accessibilityLabel={loggedLabel(log, said?.spoken ?? null)}
@@ -69,7 +68,7 @@ export function LoggedMealCard({ day: { answer }, log, photo, coach, justNow, on
         <View style={[{ flexDirection: 'row', alignItems: 'center', gap: 12 }, log.planned ? { borderTopWidth: 1, borderTopColor: colors.line, marginTop: 9, paddingTop: 9 } : { marginTop: 4 }]}>
           {photo.kind === 'none' || photo.kind === 'deleted' ? null : (
             <View style={{ width: 44, height: 44, borderRadius: 12, overflow: 'hidden', backgroundColor: colors.sunken, alignItems: 'center', justifyContent: 'center', alignSelf: 'flex-start' }}>
-              {url ? <Image testID="meal-photo" source={{ uri: url, cacheKey: photo.waits ? url : log.photo ?? url }} cachePolicy="memory" contentFit="cover" alt="" onError={() => setBroken(url)} style={{ width: 44, height: 44 }} /> : null}
+              {url ? <Image testID="meal-photo" source={{ uri: url, cacheKey: photo.waits ? url : log.photo ?? url }} cachePolicy="memory" contentFit="cover" alt="" onError={onError} style={{ width: 44, height: 44 }} /> : null}
               {isMissing ? <Icon name="camera" size={18} color={colors.muted} /> : null}
             </View>
           )}
@@ -91,13 +90,13 @@ export function LoggedMealCard({ day: { answer }, log, photo, coach, justNow, on
           <Icon name="arrow" size={15} color={colors.muted} />
         </View>
       </Pressable>
-      <Notices log={log} name={name} photo={photo} isMissing={isMissing} onOpen={onOpen} onSendAgain={onSendAgain} onRetryPhoto={() => { setBroken(null); onRetryPhoto(); }} />
+      <Notices log={log} name={name} photo={photo} isMissing={isMissing} onOpen={onOpen} onSendAgain={onSendAgain} onRetryPhoto={() => { again(); onRetryPhoto(); }} />
     </Card>
   );
 }
 
 /** One tap was the whole answer: a sign and a word. What was eaten instead is compared with the plan, so that stands apart as a chip. */
-function Standing({ label, tone, answered, skipped }: { label: string; tone: 'success' | 'muted'; answered: boolean; skipped: boolean }) {
+export function Standing({ label, tone, answered, skipped }: { label: string; tone: 'success' | 'muted'; answered: boolean; skipped: boolean }) {
   const { colors } = useDesignTheme();
   if (!answered) return <RunChip label={label} tone={tone} />;
   const color = tone === 'success' ? colors.success : colors.muted;
@@ -121,9 +120,9 @@ function useStillWaits(waits: boolean): boolean {
   return waits && (offline || late);
 }
 
-/** Where the meal and its photo are, when that isn't simply with the coach. Below the meal: a button can't hold another one. */
-function Notices({ log, name, photo, isMissing, onOpen, onSendAgain, onRetryPhoto }: {
-  log: ShownMeal; name: string; photo: MealPhoto; isMissing: boolean; onOpen: () => void; onSendAgain: () => void; onRetryPhoto: () => void;
+/** Where the meal and its photo are, when that isn't simply with the coach. Below the meal: a button can't hold another one. `onOpen`: null on its own page. */
+export function Notices({ log, name, photo, isMissing, onOpen, onSendAgain, onRetryPhoto }: {
+  log: ShownMeal; name: string; photo: MealPhoto; isMissing: boolean; onOpen: (() => void) | null; onSendAgain: () => void; onRetryPhoto: () => void;
 }) {
   const waits = log.delivery === 'queued';
   const stillWaits = useStillWaits(waits);
@@ -132,7 +131,7 @@ function Notices({ log, name, photo, isMissing, onOpen, onSendAgain, onRetryPhot
   const notices: { words: string; stopped?: true; action?: { label: string; about: string; onPress: () => void } }[] = [];
   if (pageWaits) notices.push({ words: PAGE_WAITS });
   else if (stillWaits) notices.push({ words: WAITS });
-  if (log.photoGone) notices.push({ words: PHOTO_GONE, stopped: true, action: { label: 'Open meal', about: name, onPress: onOpen } });
+  if (log.photoGone) notices.push({ words: PHOTO_GONE, stopped: true, action: onOpen ? { label: 'Open meal', about: name, onPress: onOpen } : undefined });
   else if (log.delivery === 'blocked') notices.push({ words: REFUSED, stopped: true, action: { label: 'Try again', about: name, onPress: onSendAgain } });
   if (photo.kind === 'deleted') notices.push({ words: PHOTO_DELETED });
   else if (isMissing && !log.photoGone) notices.push({ words: PHOTO_UNAVAILABLE, action: { label: 'Try again', about: `photo of ${name}`, onPress: onRetryPhoto } });

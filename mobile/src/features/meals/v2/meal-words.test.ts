@@ -1,6 +1,6 @@
 import { dayFacts, type MealLog } from '../../../../../shared/meal-log';
 import { dayPlan, food, mealId, mealLog, plannedMeal, typedFood } from '../mealFixture';
-import { coachWords, dayName, dayWords, foodsLine, kcalWords, loggedLabel, mealName, planLines, standingWords } from './meal-words';
+import { amountsWords, coachWords, dayName, dayWords, foodsLine, fromCoach, kcalWords, loggedLabel, loggedWords, mealName, planLines, standingWords } from './meal-words';
 
 const other = (change: Partial<MealLog> = {}) => mealLog({ status: 'other', items: [food(), typedFood()], calories: 515, protein: 28.1, carbs: 54, fats: 18.5, ...change });
 const lunch = (change: Partial<MealLog> = {}) => other({ id: mealId(2), meal_type: 'Lunch', ...change });
@@ -25,6 +25,21 @@ it('a number that isn’t known has no words, and 0 has', () => {
   expect(kcalWords(1239.6)).toBe('1,240 kcal');
   expect(kcalWords(0)).toBe('0 kcal');
   expect(kcalWords(null)).toBeNull();
+});
+
+it('what a meal comes to: a number that isn’t known is said to be so beside one that is, and is left out in the short words', () => {
+  const amounts = { calories: 1346.6, protein: 15.6 };
+  expect([amountsWords(amounts), amountsWords(amounts, 'short')]).toEqual(['1,347 kcal · 16 g protein', '1,347 kcal · 16 g']);
+  expect([amountsWords({ ...amounts, protein: null }), amountsWords({ ...amounts, protein: null }, 'short')]).toEqual(['1,347 kcal · protein not known', '1,347 kcal']);
+  expect([amountsWords({ ...amounts, calories: null }), amountsWords({ ...amounts, calories: null }, 'short')]).toEqual(['16 g protein', '16 g']);
+  expect([amountsWords({ calories: null, protein: null }), amountsWords({ calories: null, protein: null }, 'short')]).toEqual([null, null]);
+  expect(amountsWords({ calories: 0, protein: 0 })).toBe('0 kcal · 0 g protein');
+});
+
+it('when it was logged, by the clock of the phone: with the day when that was another one', () => {
+  const at = (day: number, hour: number, minute: number) => new Date(2026, 11, day, hour, minute).toISOString();
+  expect(loggedWords({ date: '2026-12-29', created_at: at(29, 13, 20) })).toBe('Logged 1:20 pm');
+  expect(loggedWords({ date: '2026-12-19', created_at: at(20, 8, 5) })).toBe('Logged Sun 20 Dec, 8:05 am');
 });
 
 it('the plan of a meal: the lines of its text, or its foods when it has none', () => {
@@ -110,6 +125,13 @@ describe('the coach', () => {
     expect(coachWords({ liked: false, body: null }, 'Riya Menon')).toBeNull();
     expect(coachWords({ liked: false, body: ' \n' }, 'Riya Menon')).toBeNull();
   });
+});
+
+it('all of what the coach said, for the page of the meal', () => {
+  expect(fromCoach({ liked: false, body: ' Nice swap.\nMore dal tomorrow? ' }, 'Riya Menon')).toEqual({ who: 'Riya · Coach', body: 'Nice swap.\nMore dal tomorrow?', liked: null });
+  expect(fromCoach({ liked: true, body: 'Nice swap.' }, null)).toEqual({ who: 'Your coach', body: 'Nice swap.', liked: 'Your coach liked this' });
+  expect(fromCoach({ liked: true, body: null }, 'Riya Menon')).toEqual({ who: 'Riya · Coach', body: null, liked: 'Riya liked this' });
+  for (const nothing of [null, { liked: false, body: ' ' }]) expect(fromCoach(nothing, 'Riya Menon')).toEqual({ who: 'Riya · Coach', body: null, liked: null });
 });
 
 it.each<[string, MealLog, string]>([

@@ -15,6 +15,15 @@ export type EatenFood = MealItem | TypedFood;
 export const isTyped = (food: EatenFood): food is TypedFood => 'typed' in food && food.typed === true;
 /** The oil a meal was cooked in is one of its foods. It has a control of its own, so it isn't offered with the others. */
 export const COOKING_OIL_ID = 'cooking-oil';
+/** What one of them holds, in grams. */
+const OIL = { tsp: 4.5, tbsp: 13.6 };
+/** Plain oil: 884 kcal and 100 g of fat in 100 g. Ghee is so near that one choice is enough for both. */
+export function cookingOil(unit: 'tsp' | 'tbsp', quantity: number): MealItem {
+  return {
+    food_id: COOKING_OIL_ID, food_name: 'Cooking oil', quantity, unit, unit_base_amount: OIL[unit], unit_grams: OIL[unit], unit_step: 0.5,
+    base: { serving_size: 100, serving_unit: 'g', calories: 884, protein: 0, carbs: 0, fats: 100 },
+  };
+}
 
 /** The meal as the client saw it when they logged it, and the whole day's plan. A later plan doesn't change it. */
 export interface PlannedMeal {
@@ -118,7 +127,7 @@ export function plannedAmounts({ calories, protein, carbs, fats }: PlannedMeal):
 }
 
 export type MealStanding = 'as_planned' | 'close' | 'different' | 'skipped' | 'no_numbers' | 'extra' | 'no_plan';
-export function standingOfMeal(log: MealLog): MealStanding {
+export function standingOfMeal(log: Pick<MealLog, 'status' | 'meal_type' | 'calories' | 'planned'>): MealStanding {
   if (log.status === 'skipped') return 'skipped';
   if (log.status === 'as_planned') return 'as_planned';
   if (log.meal_type === 'Extra') return 'extra';

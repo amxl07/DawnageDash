@@ -4,8 +4,8 @@
  * Pure; relative imports only, so that tsx can compare the two. A number that isn't known is left out, never 0.
  */
 import { format } from '../../../lib/date-fns';
-import { parseLocalDate } from '../../../lib/dates';
-import { dayFacts, isTyped, knownNumber, plannedCopy, standingOfMeal, type DayPlan, type EatenFood, type LoggedMealType, type MealLog, type MealStanding, type PlannedMeal } from '../../../../../shared/meal-log';
+import { localDateString, parseLocalDate } from '../../../lib/dates';
+import { dayFacts, isTyped, knownNumber, plannedCopy, standingOfMeal, type Amounts, type DayPlan, type EatenFood, type LoggedMealType, type MealLog, type MealStanding, type PlannedMeal } from '../../../../../shared/meal-log';
 import { MEAL_PHOTO_DAYS } from '../../../../../shared/meal-photos';
 import { itemLine } from '../../../../../shared/nutrition/describe';
 import { mealsLogged } from '../day-model';
@@ -22,10 +22,15 @@ const STANDINGS: Record<MealStanding, { label: string; tone: 'success' | 'muted'
   skipped: { label: 'Skipped', tone: 'muted' }, no_numbers: { label: 'No numbers', tone: 'muted' }, extra: null, no_plan: null,
 };
 /** null when there is nothing to compare the meal with. */
-export const standingWords = (log: MealLog) => STANDINGS[standingOfMeal(log)];
+export const standingWords = (log: Parameters<typeof standingOfMeal>[0]) => STANDINGS[standingOfMeal(log)];
 
 const whole = (value: number) => Math.round(value).toLocaleString('en-US');
 export const kcalWords = (calories: number | null): string | null => (calories === null ? null : `${whole(calories)} kcal`);
+/** "347 kcal · 16 g protein", or in the short words, beside those, "539 kcal · 24 g". null when neither is known. */
+export function amountsWords({ calories, protein }: Pick<Amounts, 'calories' | 'protein'>, words: 'whole' | 'short' = 'whole'): string | null {
+  const grams = protein === null ? (words === 'whole' && calories !== null ? 'protein not known' : null) : `${whole(protein)} g${words === 'whole' ? ' protein' : ''}`;
+  return [kcalWords(calories), grams].filter(Boolean).join(' · ') || null;
+}
 
 /** What the plan says of a meal: the lines of its text, or its foods when it has none. The first line is what the coach called it. */
 export function planLines(planned: Pick<PlannedMeal, 'description' | 'items'> | null): string[] {
@@ -78,12 +83,26 @@ export function dayWords(logs: MealLog[], plan: DayPlan | null): DayWords {
 
 export const dayName = (date: string, today: string): string => (date === today ? 'Today' : format(parseLocalDate(date), 'EEEE'));
 
-/** What the coach did with a meal: the first line of their reply, else that they liked it. */
+/** "Logged 1:20 pm"; "Logged Sun 20 Dec, 8:05 am" when it was another day. By the clock of this phone. */
+export function loggedWords({ date, created_at }: Pick<MealLog, 'date' | 'created_at'>): string {
+  const at = new Date(created_at);
+  return `Logged ${localDateString(at) === date ? '' : `${format(at, 'EEE d MMM')}, `}${format(at, 'h:mm aaa')}`;
+}
+
+const firstName = (coach: string | null): string | null => coach?.trim().split(/\s+/)[0] || null;
+const likedBy = (coach: string | null) => `${firstName(coach) ?? 'Your coach'} liked this`;
+
+/** All that the coach said about a meal, for its own page. */
+export function fromCoach(answer: MealAnswer | null, coach: string | null): { who: string; body: string | null; liked: string | null } {
+  const name = firstName(coach);
+  return { who: name ? `${name} · Coach` : 'Your coach', body: answer?.body?.trim() || null, liked: answer?.liked ? likedBy(coach) : null };
+}
+
+/** What the coach did with a meal, for its card: the first line of their reply, else that they liked it. */
 export function coachWords(answer: MealAnswer | null, coach: string | null): { icon: 'heart' | 'chat'; text: string; spoken: string } | null {
-  const who = coach?.trim().split(/\s+/)[0] || 'Your coach';
-  const liked = `${who} liked this`;
+  const liked = likedBy(coach);
   const line = answer?.body?.split('\n').map((each) => each.trim()).find(Boolean);
-  if (line) return { icon: answer?.liked ? 'heart' : 'chat', text: line, spoken: answer?.liked ? `${liked}, and replied: ${line}` : `${who} replied: ${line}` };
+  if (line) return { icon: answer?.liked ? 'heart' : 'chat', text: line, spoken: answer?.liked ? `${liked}, and replied: ${line}` : `${firstName(coach) ?? 'Your coach'} replied: ${line}` };
   return answer?.liked ? { icon: 'heart', text: liked, spoken: liked } : null;
 }
 
@@ -109,6 +128,13 @@ export const WAITS = 'Saved on this phone. It will be sent when you’re online.
 export const PAGE_WAITS = 'Keep this page open until the photo is sent.';
 export const REFUSED = 'This meal couldn’t be sent';
 export const NOT_SAVED = 'This meal couldn’t be saved on your phone. Try again.';
+export const PHOTO_ONLY = 'Your coach sees the photo. This meal won’t have numbers.';
+export const PHOTO_NOT_ADDED = 'This photo couldn’t be added. Try another one.';
+/** Taken back, and yet it is there. */
+export const ANSWERED = 'Your coach has answered this meal, so it stays. You can still change it.';
+export const CHANGED_ELSEWHERE = 'This meal was changed on another device, so it stays. You can still take it back.';
+export const NOT_TAKEN_BACK = 'This meal couldn’t be taken back. Try again.';
+export const COACH_WILL_SEE = 'Your coach will see this meal.';
 export const PHOTO_GONE = 'The photo isn’t on this device any more. Take it again, or add what you ate.';
 export const PHOTO_UNAVAILABLE = 'Photo unavailable';
 export const PHOTO_DELETED = `Photo deleted after ${MEAL_PHOTO_DAYS} days`;

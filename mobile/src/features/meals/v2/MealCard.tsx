@@ -1,14 +1,15 @@
 import { useRef, useState } from 'react';
-import { Pressable, View, useWindowDimensions } from 'react-native';
+import { Pressable, View } from 'react-native';
 import Animated from 'react-native-reanimated';
 
-import { Icon, Text, useDesignTheme, type IconName } from '@/design';
+import { Icon, Text, useDesignTheme } from '@/design';
 import { LINE } from '@/features/running/v2/parts';
 import * as Haptics from '@/lib/haptics';
 import { useMotion } from '@/theme';
 import { designMotion, designRadius } from '@/theme/tokens';
 import type { DayMeal } from '../day-model';
 import type { MealPhoto } from '../useMealPhotos';
+import { Answers } from './Answers';
 import { Card, Head, LoggedMealCard, NAME, SIDE } from './LoggedMealCard';
 import { kcalWords, mealName, NOT_SAVED, openLabel, planLines } from './meal-words';
 
@@ -104,31 +105,6 @@ function PlannedMeal({ day: { meal, next }, plan, onAnswer, onOpen }: MealCardPr
       ) : null}
       {failed ? <Text accessibilityRole="alert" accessibilityLiveRegion="polite" style={{ ...LINE, paddingHorizontal: SIDE, paddingBottom: 12 }}>{NOT_SAVED}</Text> : null}
     </Card>
-  );
-}
-
-/** Three alike: none of them is the better answer. */
-function Answers({ about, answers }: { about: string; answers: { label: string; icon: IconName; onPress: () => void }[] }) {
-  const { colors, shadow } = useDesignTheme();
-  const large = useWindowDimensions().fontScale >= 1.3;
-  return (
-    <View testID="meal-answers" style={{ flexDirection: large ? 'column' : 'row', gap: 5, paddingHorizontal: SIDE, paddingBottom: SIDE }}>
-      {answers.map(({ label, icon, onPress }) => (
-        <Pressable
-          key={label}
-          onPress={onPress}
-          accessibilityRole="button"
-          accessibilityLabel={`${label}, ${about}`}
-          style={({ pressed }) => ({
-            flex: large ? undefined : 1, minHeight: large ? 48 : 58, borderRadius: designRadius.chip, backgroundColor: colors.sunken, boxShadow: shadow.inset, opacity: pressed ? 0.6 : 1,
-            flexDirection: large ? 'row' : 'column', alignItems: 'center', gap: large ? 10 : 4, paddingVertical: 9, paddingHorizontal: large ? 14 : 2,   // so that "Something else" is one line on a phone of 390
-          })}
-        >
-          <Icon name={icon} size={17} color={colors.ink} />
-          <Text variant="bodyStrong" style={{ textAlign: large ? 'left' : 'center', flexShrink: 1 }}>{label}</Text>
-        </Pressable>
-      ))}
-    </View>
   );
 }
 

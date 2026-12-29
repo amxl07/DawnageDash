@@ -28,7 +28,8 @@ type AnswerRow = MealAnswer & { meal_log_id: string };
 /** A shown meal as it is sent. */
 export const inputOf = ({ created_at: _created, updated_at: _updated, photo_removed_at: _removed, delivery: _delivery, photoGone: _gone, ...meal }: ShownMeal): MealInput => meal;
 
-const DAYS = 30;
+/** How many days of meals the app reads, today included. */
+export const DAYS_READ = 30;
 /** `sent`: the meals that were sent while `logs` was never read. They are known, but they aren't the whole list. */
 const key = (userId: string | undefined, kind: 'logs' | 'sent' | 'answers' | 'waiting') => ['meals', userId, kind] as const;
 /** The first of the last so many days, today included. */
@@ -38,14 +39,14 @@ const firstOf = (days: number) => calendarDaysEnding(localDateString(), days)[0]
 const readMeal = (row: MealLog): MealLog => ({ ...row, calories: knownNumber(row.calories), protein: knownNumber(row.protein), carbs: knownNumber(row.carbs), fats: knownNumber(row.fats) });
 
 async function readLogs(userId: string): Promise<MealLog[]> {
-  const { data, error } = await supabase.from('meal_logs').select('*').eq('user_id', userId).gte('date', firstOf(DAYS)).order('date');
+  const { data, error } = await supabase.from('meal_logs').select('*').eq('user_id', userId).gte('date', firstOf(DAYS_READ)).order('date');
   if (error) throw error;
   return (data as MealLog[]).map(readMeal);
 }
 
 /** An answer has no day of its own, but it is never older than its meal. One day more, because the server's day can begin after the client's. */
 async function readAnswers(userId: string): Promise<AnswerRow[]> {
-  const { data, error } = await supabase.from('meal_replies').select('meal_log_id, liked, body').eq('client_id', userId).gte('created_at', firstOf(DAYS + 1)).order('created_at');
+  const { data, error } = await supabase.from('meal_replies').select('meal_log_id, liked, body').eq('client_id', userId).gte('created_at', firstOf(DAYS_READ + 1)).order('created_at');
   if (error) throw error;
   return data as AnswerRow[];
 }
@@ -94,6 +95,9 @@ export function useMeals(): Meals {
     refresh: useCallback(() => { void queryClient.invalidateQueries({ queryKey: ['meals', userId] }, { cancelRefetch: false }); }, [queryClient, userId]),
   };
 }
+
+/** Once a meal is on the phone it is read from there. A page that waits for this has it in `logs` before it shows anything else. */
+export const readWaitingMeals = (queryClient: QueryClient, userId: string): Promise<void> => queryClient.invalidateQueries({ queryKey: key(userId, 'waiting') });
 
 /**
  * What the screens know once a meal was kept, refused, sent or taken back. It goes into the meals that were read before they are read

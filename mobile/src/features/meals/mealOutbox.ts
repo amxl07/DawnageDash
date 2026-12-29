@@ -69,10 +69,13 @@ async function send({ meal, saidAt, seen, back, oldPhotos = [] }: MealOutboxItem
   return row;
 }
 
-/** `taken` is a photo that was just taken for it; a skipped meal has no place for one. What it doesn't have any more goes once it is sent. */
-function keep(job: MealJob, waiting: MealOutboxItem | undefined, taken: string | null = null) {
+/**
+ * `taken` is a photo that was just taken for it; a skipped meal has no place for one. What it doesn't have any more goes once it is sent.
+ * `onKept`: it is on the phone.
+ */
+function keep(job: MealJob, waiting: MealOutboxItem | undefined, taken: string | null = null, onKept?: () => void) {
   const oldPhotos = [...waiting?.oldPhotos ?? [], waiting?.meal.photo ?? null, taken].filter((photo): photo is string => photo !== null && photo !== job.meal.photo);
-  return outbox.save({ ...job, oldPhotos }, send, ({ userId, meal }) => tell({ status: 'queued', userId, meal }));
+  return outbox.save({ ...job, oldPhotos }, send, ({ userId, meal }) => { tell({ status: 'queued', userId, meal }); onKept?.(); });
 }
 
 const waitingFor = async (userId: string, meal: MealInput) => (await outbox.read(userId)).find((item) => isSameMeal(item.meal, meal));
@@ -81,7 +84,7 @@ const waitingFor = async (userId: string, meal: MealInput) => (await outbox.read
  * The meal is on the phone before anything is sent. Without a signal it stays there and goes later; a refused one stays too.
  * The numbers follow from the answer and its foods, so the screens needn't work them out. `seen` is the shown meal's `updated_at`.
  */
-export async function saveMeal(userId: string, meal: MealInput, seen?: string): Promise<OutboxSaveResult<MealLog>> {
+export async function saveMeal(userId: string, meal: MealInput, seen?: string, onKept?: () => void): Promise<OutboxSaveResult<MealLog>> {
   const waiting = await waitingFor(userId, meal);
   const logged = waiting && !waiting.back;
   // A meal that waits is changed as one that is on the server would be. One that is logged again after it was taken back is a new meal.
@@ -89,7 +92,12 @@ export async function saveMeal(userId: string, meal: MealInput, seen?: string): 
   // "Try again" sends what was said before; it doesn't say it anew.
   const again = logged && JSON.stringify(next) === JSON.stringify(waiting.meal);
   const said: MealSaid = again ? { meal: next, saidAt: waiting.saidAt, seen: waiting.seen } : { meal: next, saidAt: Date.now(), seen: seen ?? waiting?.seen };
-  return keep({ userId, ...said }, waiting, meal.photo) as Promise<OutboxSaveResult<MealLog>>;
+  return keep({ userId, ...said }, waiting, meal.photo, onKept) as Promise<OutboxSaveResult<MealLog>>;
+}
+
+/** Saves it as saveMeal does, for a page that needn't wait for the server: a photo may take long. It fails only when the phone can't keep the meal. */
+export function keepMeal(userId: string, meal: MealInput, seen?: string): Promise<void> {
+  return new Promise((resolve, reject) => { saveMeal(userId, meal, seen, resolve).then(() => resolve(), reject); });
 }
 
 /**

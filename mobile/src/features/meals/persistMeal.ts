@@ -28,7 +28,7 @@ export function changedTo<Meal extends MealInput>(there: Meal, { status, planned
 }
 
 /** What a meal says, as one text. The database gives the parts of a food back in an order of its own. */
-const wordsOf = ({ status, items, photo, note }: MealInput) => JSON.stringify([status, items, photo, note], (_key, value: unknown) =>
+export const wordsOf = ({ status, items, photo, note }: Pick<MealInput, 'status' | 'items' | 'photo' | 'note'>) => JSON.stringify([status, items, photo, note], (_key, value: unknown) =>
   (typeof value === 'object' && value !== null && !Array.isArray(value) ? Object.fromEntries(Object.entries(value).sort(([a], [b]) => (a < b ? -1 : 1))) : value));
 
 /**

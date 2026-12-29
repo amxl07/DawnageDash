@@ -36,9 +36,9 @@ export async function setDesignOverride(target: DesignScreen | 'global', value: 
   listeners.forEach((listener) => listener());
 }
 
-/** Which UI a route renders. Production builds ignore device overrides. */
-export function useDesign(screen: DesignScreen): DesignVersion {
-  const [version, setVersion] = useState<DesignVersion>(BUILD_DESIGN);
+/** Which UI a route renders, or null until this device was asked. For a page that would send people away: that can't be undone. */
+export function useKnownDesign(screen: DesignScreen): DesignVersion | null {
+  const [version, setVersion] = useState<DesignVersion | null>(() => (isProduction() ? BUILD_DESIGN : null));
   useEffect(() => {
     if (isProduction()) return;
     let active = true;
@@ -51,3 +51,6 @@ export function useDesign(screen: DesignScreen): DesignVersion {
   }, [screen]);
   return version;
 }
+
+/** Which UI a route renders. Production builds ignore device overrides. */
+export const useDesign = (screen: DesignScreen): DesignVersion => useKnownDesign(screen) ?? BUILD_DESIGN;

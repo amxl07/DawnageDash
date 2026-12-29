@@ -4,8 +4,8 @@ import { format } from '@/lib/date-fns';
 
 import { DesignScreen } from '@/design';
 import { dayPlanOf } from '@/features/meals/day-model';
-import { useFoodList } from '@/features/meals/useFoodList';
 import { useMeals } from '@/features/meals/useMeals';
+import { FoodsAhead } from '@/features/meals/v2/FoodsAhead';
 import { TodayView, type TodayViewProps } from '@/features/meals/v2/TodayView';
 import { useMealPlan, useUserProfile } from '@/hooks/usePlans';
 import { useRefreshWhileSeen } from '@/hooks/useRefreshWhileSeen';
@@ -14,12 +14,6 @@ import { readSupplements } from '@/lib/supplements';
 import { NutritionView, type NutritionPage, type NutritionViewProps } from './NutritionView';
 
 export type NutritionScreenProps = { view: NutritionPage; onView: (view: NutritionPage) => void } & Pick<TodayViewProps, 'day' | 'onDay'>;
-
-/** Nothing to see. By itself, so that the screen isn't drawn again while the foods arrive. */
-function FoodsAhead({ wanted }: { wanted: boolean }) {
-  useFoodList(wanted);
-  return null;
-}
 
 /** Maps the reads of the meal plan, the profile and the logged meals to the Nutrition view. Works offline from the gym-ready pack. */
 export function NutritionScreenV2({ view, onView, day, onDay }: NutritionScreenProps) {
