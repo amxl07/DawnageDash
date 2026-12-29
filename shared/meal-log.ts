@@ -13,6 +13,8 @@ export const LOGGED_MEALS: LoggedMealType[] = ['Breakfast', 'Mid Morning Snack',
 export interface TypedFood { typed: true; name: string; calories: number; protein: number | null; carbs: number | null; fats: number | null }
 export type EatenFood = MealItem | TypedFood;
 export const isTyped = (food: EatenFood): food is TypedFood => 'typed' in food && food.typed === true;
+/** The oil a meal was cooked in is one of its foods. It has a control of its own, so it isn't offered with the others. */
+export const COOKING_OIL_ID = 'cooking-oil';
 
 /** The meal as the client saw it when they logged it, and the whole day's plan. A later plan doesn't change it. */
 export interface PlannedMeal {

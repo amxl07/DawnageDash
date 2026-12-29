@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { matchesName, searchFoods } from '../shared/nutrition/search';
+import { matchesName, prepareFoods, searchFoods } from '../shared/nutrition/search';
 import type { ClientDiet, Food } from '../shared/nutrition/types';
 
 // Everyday words against rows named the way the real list names them. The numbers are made up: only the names decide the order.
@@ -74,4 +74,25 @@ test('“fries” are potatoes, before a sauce for them', () => {
 test('a food that only comes with it is not the food', () => {
   assert.equal(names([food('Tea, with milk'), food('Buffalo milk')], 'milk')[0], 'Buffalo milk');
   assert.equal(names([food('Noodles with tomato sauce'), food('Tomato chilli sauce')], 'sauce')[0], 'Tomato chilli sauce');
+});
+
+test('prepareFoods does the first search’s work beforehand, for the foods it was given and no others', () => {
+  // The other names of a food are only read to get it ready.
+  let read: string[] = [];
+  const watched = (name: string) => Object.defineProperty(food(name), 'aliases', { get: () => { read.push(name); return ['rotli']; } });
+  const foods = ['Roti', 'Roti, plain', 'Rice, white, cooked', 'Rice, brown, cooked', 'Rye bread'].map(watched);
+  const during = (work: () => void) => { read = []; work(); return Array.from(new Set(read)); };
+
+  assert.deepEqual(during(() => prepareFoods(foods, 1, 2)), ['Roti, plain', 'Rice, white, cooked']);
+  assert.deepEqual(during(() => prepareFoods(foods, 4, 50)), ['Rye bread'], 'the last slice may be a short one');
+  assert.deepEqual(during(() => prepareFoods(foods, 50, 50)), []);
+  assert.deepEqual(during(() => { names(foods, 'rice'); }), ['Roti', 'Rice, brown, cooked'], 'the search only does what is left');
+  assert.deepEqual(during(() => { names(foods, 'rotli'); }), []);
+});
+
+test('a food that was made ready is found as before, in the same order', () => {
+  const list = () => [...OMELETS, ...CHICKEN, ...YOGURTS].map((each) => ({ ...each }));
+  const ready = list();
+  prepareFoods(ready, 0, ready.length);
+  for (const text of ['omelette', 'fried chicken', '200 g yogurt', 'curd']) assert.deepEqual(names(ready, text), names(list(), text), text);
 });
