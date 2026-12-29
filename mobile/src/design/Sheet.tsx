@@ -39,7 +39,7 @@ export function DesignSheet({ visible, onClose, kicker, title, children, dismiss
   /** False while work is unsaved or in flight: a drag, a tap outside or Android back leaves the sheet there and calls onClose to ask. */
   dismissible?: boolean;
 }) {
-  const { colors, shadow } = useDesignTheme();
+  const { colors, isDark, shadow } = useDesignTheme();
   const { reduced } = useMotion();
   const insets = useSafeAreaInsets();
   const { height } = useWindowDimensions();
@@ -49,10 +49,12 @@ export function DesignSheet({ visible, onClose, kicker, title, children, dismiss
   // The close button stands out from the ground: sunken in a raised one, raised on the page's.
   const well = ground === 'canvas' ? colors.raised : colors.sunken;
 
+  // Ink is nearly white in the dark, and a veil of it would light up the screen behind.
+  const scrim = isDark || ground === 'canvas';
   const renderBackdrop = useCallback((props: BottomSheetBackdropProps) => (
-    <BottomSheetBackdrop {...props} appearsOnIndex={0} disappearsOnIndex={-1} opacity={ground === 'canvas' ? 1 : 0.4} pressBehavior="close"
-      style={[props.style, { backgroundColor: ground === 'canvas' ? colors.scrim : colors.ink }]} />
-  ), [colors.ink, colors.scrim, ground]);
+    <BottomSheetBackdrop {...props} appearsOnIndex={0} disappearsOnIndex={-1} opacity={scrim ? 1 : 0.4} pressBehavior="close"
+      style={[props.style, { backgroundColor: scrim ? colors.scrim : colors.ink }]} />
+  ), [colors.ink, colors.scrim, scrim]);
 
   const renderHandle = useCallback(() => (
     <View style={{ paddingTop: 10, paddingHorizontal: 20 }}>
