@@ -617,12 +617,13 @@ Dawnage is the **client** app of a coached fitness program. Coaches and admins u
 | **Home** | `(tabs)/index` | Greeting, the one next action, the next session, this week's record, recap, recent record |
 | **Check In** | `(tabs)/check-in` | Hub for today's record, earlier drafts and history (the editor is a stack screen above the tabs) |
 | **Training** | `(tabs)/plans` | `Plan` / `History` segmented view of the coach's program and past workouts |
-| **Nutrition** | `(tabs)/nutrition` | Meal plan, supplements, coach nutrition notes |
+| **Nutrition** | `(tabs)/nutrition` | `Today` / `Plan`: the day's meals to log, and the meal plan, supplements and coach nutrition notes |
 | **You** | `(tabs)/more` | Weekly check-in, Measurements, Progress photos, Profile, Settings, coach details |
 
 Stack screens above the tabs:
 - `daily-check-in`: the check-in editor
 - `logger`: the workout logger
+- `meal`: one meal of one day, to log or as it was logged
 - `weekly-feedback`
 - `measurements`
 - `media`: progress photos
@@ -729,9 +730,13 @@ This gives 16 fields, or 15 when workout performance does not apply. The payload
 - The database sets the date, normally the check-in's or the workout's own (migration 20 for workouts). It is stored in `users.package_start_date` and never changed by a later record. For workouts the app only reads it. It reads it again after a check-in or a workout has been delivered. Home shows "Day N of your program".
 - Drafts, the practice check-in and coach assignment never start the program.
 
+### Numbers from the logged meals **[Built]** (`src/features/checkin/v2/useNumbersFromMeals.ts`)
+- When every planned meal of the day is logged and each has its calories, "Your numbers" opens with calories, protein, carbs and fat filled in and marked "From your meals". The client can change them.
+- Otherwise a button offers what there is: "Use 1,240 kcal from 3 meals". Only empty fields are filled.
+- A check-in that was sent without calories is never changed by itself. Nutrition offers it: "Add 1,626 kcal to today's check-in?"
+
 ### Planned improvements
 - **Sleep import** from Apple Health and Health Connect **[Planned · Phase 4, Task 4.3]**.
-- **Meal-log totals**: "Use today's meals: 1,850 kcal · 140 P · 180 C · 60 F" fills the calorie and macro fields in one visible tap. Swapped or unanswered meals are flagged as partial **[Planned · Phase 5, Task 5.3]**.
 - **GLP-1 protein floor**: a hint on the protein field when GLP-1 mode is on **[Planned · Phase 8, X7]**.
 - **"Ask your coach about this"** from a submitted record. The message is pinned to that day **[Planned · Phase 2]**.
 
@@ -865,14 +870,20 @@ How it works:
   - The plan is read-only for the client.
 - **History:** past workouts newest first, including drafts and records waiting to sync. Legacy logs are rendered safely.
 
-### Nutrition tab **[Built]** (`src/features/nutrition/`)
+### Nutrition tab **[Built]** (`src/features/nutrition/`, `src/features/meals/`)
+Two parts, **Today** and **Plan**. Today opens first.
+
+**Plan**
 - The meal plan from `users.active_meal_plan`: Breakfast, Mid Morning Snack, Lunch, Evening Snack and Dinner, each with kcal and macros.
 - Supplements (name, serving, timing) and the coach's nutrition notes appear in visible sections.
-- Read-only today, with calm empty and error states ("No meal plan yet").
-- **[Planned · Phase 5]** A **Today** section where each meal is marked **Ate it / Swapped / Skipped**.
-  - The log is stored on the device per user and date.
-  - The meals marked "Ate it" give the totals for the check-in.
-  - "Swapped meals aren't counted. Add what you ate in your check-in."
+- Read-only, with calm empty and error states ("No meal plan yet").
+
+**Today** (the design: `docs/superpowers/specs/2026-12-28-meal-logger-design.md`)
+- The last seven days, the day in numbers against the plan, and its meals. The next one that isn't logged stands out. Each planned meal is answered with **Ate as planned / Something else / Skipped**, and "Anything else" takes what was eaten outside the plan. Without a plan each meal has **Log meal**, and there are no targets.
+- **Something else** opens the page of that meal (`/(app)/meal`): a photo, foods from the verified list with their amounts, a food that is typed in, cooking oil, and a note. Only a photo is enough. A logged meal can be changed, or taken back until the coach has answered it.
+- The words say what was eaten and how near the plan it is ("As planned", "Close to plan", "Different"), never whether it was good. A number that nobody gave is said to be missing, and is never shown as 0.
+- A meal is kept on the phone and sent through the outbox (`mealOutbox.ts`). In the web app a photo waits only while its page is open, and the page says so. The food list is kept on the device, so foods can be searched without a signal.
+- The coach reads the same day on the dashboard, and their like or reply comes back on the meal. Home shows today's meals to clients who have a plan.
 
 ### Progress **[Planned · Phase 6]**
 A Progress screen, which becomes a tab in Phase 7, built around "since you started":
@@ -964,14 +975,20 @@ These require an **iOS 16.2+ development build**. They do not run in Expo Go.
 ## Records, Offline and Sync
 
 **The app is online-first, with a gym-ready pack** (owner decision, updated 2026-12-01). There is no offline mode and no toggle, and the phone keeps as little as possible. What it does keep is a small pack so training and the check-in are never blocked by poor gym signal:
-- **Contents** (an explicit allowlist, refreshed on every successful fetch): this week's training plan (notes, rest, warm-ups, video links, alternatives), the active meal plan and supplements, the last completed work set per plan exercise ("Last time"), profile basics (name, programme start, coach name, plan pointers, coach notes), this and last week's workout ids and dates, and the last daily check-in. Nothing else: no history, charts, photos, measurements or weekly reports.
-- **Storage:** one JSON file in the cache folder (`src/lib/gym-pack.ts`), written by the TanStack persister. Replaced on each write, at most 256 KB (over that it drops the meal plan, then the exercise notes, and records a diagnostic), ignored after 14 days or an app update, holding only the signed-in account's data, and deleted on sign-out and account deletion. If the OS purges it, one online open rebuilds it. Drafts and the outbox stay in AsyncStorage, never in the pack.
+- **Contents** (an explicit allowlist, `isPackQuery`, refreshed on every successful fetch):
+  - Training: this week's training plan (notes, rest, warm-ups, video links, alternatives), the last completed work set per plan exercise ("Last time"), and this and last week's workout ids, dates and plan days.
+  - Running: all the client's running plans and logged runs, with the coach's replies.
+  - Food: the active meal plan and supplements, and the meals logged in the last seven days with the coach's likes and replies. Of such a meal it keeps what was eaten, the numbers, the note, the name of the photo's file, and what was planned without its list of foods.
+  - The coach: their name, and their profile with its certificates while they are the client's coach. That is its words and the WhatsApp number, and of the pictures only the names of the files.
+  - The client: profile basics (name, programme start and length, plan pointers, coach notes), how far the first setup got, and the last daily check-in.
+  - Nothing else: no older workouts, check-ins or meals, no charts, no photos or links to them, no measurements and no weekly reports.
+- **Storage:** one JSON file in the cache folder (`src/lib/gym-pack.ts`), written by the TanStack persister. Replaced on each write, at most 256 KB. Over that it records a diagnostic and drops one thing after another until it fits: the coach's profile, the logged meals with the coach's answers, the meal plan, the exercise notes, and the running plans with their runs. If it is still too large, nothing is kept. It is ignored after 14 days or an app update, holds only the signed-in account's data, and is deleted on sign-out and account deletion. If the OS purges it, one online open rebuilds it. Drafts and the outbox stay in AsyncStorage, never in the pack.
 - **Offline behaviour:** a cold start without signal keeps the session stored on the phone. Screens in the pack work normally; restored data isn't refetched until the signal returns. Other screens show "Connect to see your history" with Retry. The offline strip reads "You're offline. Your workout saves on this phone and sends when you're back online."; on stack screens it takes its own space so it never covers controls.
 - **Workouts started offline** begin from the pack's plan day (or blank). If the pack shows the day already has a workout, the logger asks for a connection instead. They save through the outbox marked as started without the day's records: on sync, a same-day row it didn't create blocks the save and asks the client (the "Choose which workout to edit" flow). It never overwrites silently.
 
 Signing out drops the account's data from memory and removes its pack, settings, reminders and photo temp files; its drafts and queued saves stay until the same account signs in again. Photo temp files are also removed whenever the photo sheet closes. See `docs/review/2026-12-01-device-footprint/`.
 
-Every record the client creates (daily check-in, workout, weekly check-in draft, profile) goes through the same lifecycle. It is **local first, delivered by an outbox** (`src/lib/asyncOutbox.ts`, `checkInOutbox.ts`, `outbox.ts`).
+Every record the client creates (daily check-in, workout, meal, weekly check-in draft, profile) goes through the same lifecycle. It is **local first, delivered by an outbox** (`src/lib/asyncOutbox.ts`, `checkInOutbox.ts`, `outbox.ts`, `mealOutbox.ts`).
 
 | State | Words shown (`RecordStatus` and the week strip) | Tone |
 |---|---|---|
@@ -1032,7 +1049,7 @@ From the market review (graded C+ on 2026-09-26). Run the phases in order. 🔒 
 | 3 | Rewarding finish: PRs (Epley), last-session comparison, celebration | Planned (3.6–3.7) |
 | 4 | Faster check-in: "Morning / Your day" stages, the answered counter | **Built** (4.1–4.2) |
 | 4 | Sleep import | Planned (4.3, needs a device) |
-| 5 | Plan-first nutrition: meal check-offs, totals into the check-in | Planned |
+| 5 | Plan-first nutrition: logging meals, totals into the check-in | **Built** (its own plan: `docs/superpowers/plans/2026-12-29-meal-logger-2-client.md`) |
 | 6 | Progress: chart fix, weight trend, strength progress, Progress screen | Planned |
 | 7 | Tabs: Today · Training · Nutrition · Progress · Coach; copy pass; `useHomeModel` | Planned |
 | 8 | Standout: Lock Screen cue (X8), readiness nudge (X4), dictation (X5), Chapter (X6), GLP-1 (X7), form video (X2 🔒) | Planned |

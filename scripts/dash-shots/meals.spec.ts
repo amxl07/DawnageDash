@@ -3,7 +3,7 @@ import { expect, test, type Page } from '@playwright/test';
 import { FAKE_SUPABASE } from './fake-supabase';
 import { ASHA_ID, COACH_ID, NOW, OTHER_COACH_IDS, authSession } from './fixtures';
 import { DOSA, MEAL_WEEK, mealLog, mealOf, plannedMeal, replyTo, typed } from './meal-log-data';
-import { coachPage } from './meal-page';
+import { coachPage, NO_PLAN_ID } from './meal-page';
 
 const coach = coachPage();
 const nutrition = `/clients/${ASHA_ID}/nutrition`;
@@ -13,6 +13,8 @@ const logged = (page: Page) => page.getByRole('region', { name: 'Meals logged', 
 const dayRow = (page: Page, day: string) => logged(page).getByRole('button', { name: new RegExp(`^${day}`) });
 const meal = (page: Page, name: string) => logged(page).getByRole('article', { name, exact: true });
 const photo = (page: Page, name: string) => logged(page).getByRole('button', { name: `Photo of ${name}`, exact: true });
+/** Said only of a client who has never logged a meal: it is no answer to an empty week, and none to a week that can’t be read. */
+const WHERE = 'Clients log meals in the web app. The phone app has it from its next version on.';
 const SIGN = `${FAKE_SUPABASE}/storage/v1/object/sign/meal_photos`;
 /** Counts the requests for addresses, and keeps the paths each asked for. */
 const signed = (page: Page) => {
@@ -31,14 +33,17 @@ const tooWide = (page: Page) => logged(page).evaluate((section) => {
 
 test.beforeEach(() => { coach.tables.meal_logs = [...MEAL_WEEK]; });
 
-test('hidden until clients can log their meals: only an address with a day shows it', async ({ page }) => {
+test('it opens every client’s Nutrition tab, with a plan and without', async ({ page }) => {
+  for (const [id, plan] of [[ASHA_ID, '1,564'], [NO_PLAN_ID, 'No meal plan yet']]) {
+    await page.goto(`/clients/${id}/nutrition`);
+    await expect(logged(page)).toBeVisible();
+    await expect(page.getByText(plan).first()).toBeVisible();
+    await expect(page.getByRole('main').getByRole('heading', { level: 2 }).first()).toHaveText('Meals logged');
+  }
+  // Without a day in the address the week is there, and no day is open.
   await page.goto(nutrition);
-  await expect(page.getByRole('region', { name: 'Meal plan', exact: true })).toBeVisible();
-  await expect(logged(page)).toHaveCount(0);
-  await expect(page.getByText('Meals logged')).toHaveCount(0);
-  await page.goto(at(TODAY));
-  await expect(logged(page)).toBeVisible();
-  await expect(page.getByRole('main').getByRole('heading', { level: 2 }).first()).toHaveText('Meals logged');
+  await expect(dayRow(page, 'Mon 14 Dec')).toContainText('4 of 5 on plan');
+  await expect(logged(page).getByRole('button', { expanded: true })).toHaveCount(0);
 });
 
 for (const width of [1440, 390]) {
@@ -145,6 +150,7 @@ test('earlier and later: nothing after this week, nothing before the first meal'
   await earlier.click();
   await expect(logged(page)).toContainText('7–13 Dec');
   await expect(logged(page)).toContainText('No meals logged this week');
+  await expect(page.getByText(WHERE)).toHaveCount(0);
   await earlier.click();
   await expect(logged(page)).toContainText('30 Nov – 6 Dec');
   await expect(dayRow(page, 'Wed 2 Dec')).toContainText('1 of 5 on plan');
@@ -153,12 +159,36 @@ test('earlier and later: nothing after this week, nothing before the first meal'
   await expect(earlier).toBeFocused();
 });
 
-test('never logged a meal', async ({ page }) => {
+/** The one read that tells "never" from "not this week". */
+const isFirstMeal = (url: URL) => url.pathname.endsWith('/rest/v1/meal_logs') && url.searchParams.get('select') === 'date' && url.searchParams.get('limit') === '1';
+
+test('never logged a meal: it says where clients do it, once that is known', async ({ page }) => {
   coach.tables.meal_logs = [];
-  await page.goto(at(TODAY));
+  let known = () => {};
+  const held = new Promise<void>((resolve) => { known = resolve; });
+  await page.route(isFirstMeal, async (route) => { await held; await route.fallback(); });
+  const week = page.waitForResponse((response) => new URL(response.url()).pathname.endsWith('/rest/v1/meal_logs') && !isFirstMeal(new URL(response.url())));
+  await page.goto(nutrition);
+  await (await week).finished();
+  await expect(page.getByText('1,564').first()).toBeVisible();
+  // Everything else has come. That the week is empty isn't said yet, because more may have to be said.
+  await expect(logged(page).getByRole('status', { name: 'Loading the meals' })).toBeVisible();
+  await expect(logged(page)).not.toContainText('No meals logged');
+  await expect(page.getByText(WHERE)).toHaveCount(0);
+  known();
   await expect(logged(page)).toContainText('Asha hasn’t logged a meal yet.');
+  await expect(logged(page).getByText(WHERE, { exact: true })).toBeVisible();
   await expect(logged(page)).not.toContainText('No meals logged this week');
   await expect(logged(page).getByRole('button', { name: 'Earlier' })).toHaveAttribute('aria-disabled', 'true');
+});
+
+test('it can’t tell whether there was ever a meal: only this week is empty', async ({ page }) => {
+  coach.tables.meal_logs = [];
+  await page.route(isFirstMeal, (route) => route.abort('failed'));
+  await page.goto(nutrition);
+  await expect(logged(page)).toContainText('No meals logged this week');
+  await expect(logged(page)).not.toContainText('hasn’t logged a meal yet');
+  await expect(page.getByText(WHERE)).toHaveCount(0);
 });
 
 test('a day across two plans: breakfast keeps what was planned when it was eaten', async ({ page }) => {
@@ -231,7 +261,7 @@ for (const [table, what] of [['meal_logs?select=*', 'the meals'], ['meal_replies
     await page.route((url) => decodeURIComponent(url.href).startsWith(`${FAKE_SUPABASE}/rest/v1/${table}`), (route) => (broken ? route.abort('failed') : route.fallback()));
     await page.goto(at(TODAY));
     await expect(logged(page).getByRole('alert')).toContainText('Couldn\'t load Asha\'s meals');
-    await expect(logged(page)).not.toContainText(/No meals|hasn’t|Nothing logged/);
+    await expect(logged(page)).not.toContainText(/No meals|hasn’t|Nothing logged|web app/);
     await expect(page.getByRole('region', { name: 'Meal plan', exact: true })).toBeVisible();
     broken = false;
     await logged(page).getByRole('button', { name: 'Retry' }).click();

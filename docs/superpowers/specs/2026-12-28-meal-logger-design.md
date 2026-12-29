@@ -1,6 +1,6 @@
 # Meal logger: design
 
-**Status:** approved by the owner on 28 December 2026. Part 1, the database and the coach's side: `docs/superpowers/plans/2026-12-28-meal-logger-1-coach.md`, live since 29 December. Part 2, the client's screens: `docs/superpowers/plans/2026-12-29-meal-logger-2-client.md`.
+**Status:** approved by the owner on 28 December 2026. Part 1, the database and the coach's side: `docs/superpowers/plans/2026-12-28-meal-logger-1-coach.md`, live since 29 December. Part 2, the client's screens: `docs/superpowers/plans/2026-12-29-meal-logger-2-client.md`. It switches the meal logger on for clients and coaches: in the web app when it is merged, in the phone app from its next version on.
 
 ## 1. Why
 
@@ -86,6 +86,7 @@ The meal logger can be built meanwhile.
 - **A day opened:** each meal beside what was planned, its foods, the photo large on a tap, and the client's note.
 - **A like, or a reply.** The coach can change or delete their reply. An admin reads, and doesn't answer.
 - Foods that a client typed in are marked, because nobody has checked their numbers.
+- **A client who has never logged a meal:** the page says so, and where clients log them. An empty week of somebody who has logged before says only that nothing was logged that week.
 
 **What tells the coach:** one alert a day per client at most, for the first meal of that day with a photo, other foods or a note. "Ate as planned" and "Skipped" send none. **The client** gets an alert for a reply, and none for a like.
 

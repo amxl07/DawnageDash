@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import type { MealLog, PlannedMeal } from '../shared/meal-log';
-import { MEALS_LIVE, askedDay, daysShown, dayWords, foodsEaten, loggedWords, mealName, mealsPath, mondayOf, photoOf, plannedText, standingChip, totalWords, weekWords } from '../client/src/lib/meals';
+import { askedDay, daysShown, dayWords, foodsEaten, loggedWords, mealName, mealsPath, mondayOf, photoOf, plannedText, standingChip, totalWords, weekWords } from '../client/src/lib/meals';
 
 const CLIENT = '00000000-0000-4000-8000-000000000001';
 const plan = (over: Partial<PlannedMeal> = {}): PlannedMeal => ({
@@ -13,8 +13,7 @@ const log = (over: Partial<MealLog> = {}): MealLog => ({
   photo: null, photo_removed_at: null, note: null, created_at: '2026-12-19T07:50:00+00:00', updated_at: '2026-12-19T07:50:00+00:00', ...over,
 });
 
-test('the page is hidden until the client can log a meal, and its address names the day', () => {
-  assert.equal(MEALS_LIVE, false);
+test('the address of a day of a client’s meals', () => {
   assert.equal(mealsPath(CLIENT, '2026-12-19'), `/clients/${CLIENT}/nutrition?day=2026-12-19`);
 });
 

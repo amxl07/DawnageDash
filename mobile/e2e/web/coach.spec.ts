@@ -1,31 +1,12 @@
 import { expect, test, type Page } from '@playwright/test';
 
 import { CERTIFICATES, FULL_PROFILE, MIXES } from '../../src/features/coach/coachFixture';
+import { beyondTheEdge, signIn } from './client-page';
 import { fakeSupabase, type CoachState } from './fake-supabase';
 
 const NOW = new Date('2026-12-17T04:45:00Z');
 const NAME = 'Riya Menon';
 const full = (): CoachState => ({ name: NAME, profile: FULL_PROFILE, certificates: CERTIFICATES });
-
-async function signIn(page: Page) {
-  await page.goto('/');
-  await page.getByRole('textbox', { name: 'Email' }).fill('alex@example.invalid');
-  await page.getByRole('textbox', { name: 'Password' }).fill('fictional-password');
-  await page.getByTestId('auth-submit').click();
-  await expect(page.getByTestId('home-screen')).toBeVisible();
-}
-
-/** What is read or tapped and stands beyond the edge of the screen, but for a row that scrolls by itself. */
-const beyondTheEdge = (page: Page) => page.evaluate(() => {
-  const out = [...document.querySelectorAll<HTMLElement>('body *')].filter((element) => {
-    const { width, left, right } = element.getBoundingClientRect();
-    const says = element.matches('input, textarea, button, [role]') || [...element.childNodes].some((node) => node.nodeType === Node.TEXT_NODE && node.textContent?.trim());
-    if (!says || !width || (right <= window.innerWidth + 1 && left >= -1)) return false;
-    for (let parent = element.parentElement; parent; parent = parent.parentElement) if (['auto', 'scroll'].includes(getComputedStyle(parent).overflowX)) return false;
-    return true;
-  }).map((element) => element.getAttribute('aria-label') ?? element.textContent?.slice(0, 40) ?? element.tagName);
-  return document.documentElement.scrollWidth > window.innerWidth ? [...out, 'the page itself'] : out;
-});
 
 const line = (page: Page, name = NAME) => page.getByRole('button', { name: `Your coach ${name}. Open their profile` });
 

@@ -13,9 +13,6 @@ import { formatAmount, formatKcal, MEAL_LABELS } from './nutrition/summary';
 
 export { dayText } from './running';
 
-/** Clients can log their meals. While this is off, only an address with `?day=` shows them to the coach. */
-export const MEALS_LIVE = false;
-
 export const mealsPath = (clientId: string, day: string): string => `${clientPath(clientId, 'nutrition')}?day=${day}`;
 
 const isoDay = (day: Date) => format(day, 'yyyy-MM-dd');
