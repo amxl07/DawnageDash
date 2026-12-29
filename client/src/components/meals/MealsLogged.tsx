@@ -10,13 +10,16 @@ import { CARD, CardError, CardSkeleton } from "@/components/overview/OverviewCar
 import { Section } from "@/components/training/Section";
 import { Accordion } from "@/components/ui/accordion";
 import { Button } from "@/components/ui/button";
-import { useFirstMeal, useMealLogs, useMealPhotoUrls } from "@/hooks/useMealLogs";
+import { useAuth } from "@/contexts/AuthContext";
+import { useAnswerMeal, useFirstMeal, useMealLogs, useMealPhotoUrls } from "@/hooks/useMealLogs";
 import { useToday } from "@/hooks/useToday";
 import { firstName } from "@/lib/client-facts";
 import { askedDay, daysShown, mondayOf, photoOf, sundayOf, weekLater, weekWords } from "@/lib/meals";
+import { userRole } from "@/lib/utils";
 
 /** What a client ate, a week on one page, beside their plan. `?day=` opens one day in its week. */
 export function MealsLogged({ clientId }: { clientId: string }) {
+  const { user } = useAuth();
   const { data: client } = useClientRow(clientId);
   const name = firstName(client?.full_name);
   const today = format(useToday(), "yyyy-MM-dd");
@@ -36,6 +39,7 @@ export function MealsLogged({ clientId }: { clientId: string }) {
   const { logs, replies, failed, retry } = useMealLogs(clientId, monday, sundayOf(monday));
   const first = useFirstMeal(clientId);
   const photos = usePhotos(clientId, logs, today);
+  const answer = useAnswerMeal(clientId);
 
   const atEnd = monday >= thisWeek;
   const atStart = first.day === null || (!!first.day && monday <= mondayOf(first.day));
@@ -43,11 +47,11 @@ export function MealsLogged({ clientId }: { clientId: string }) {
   const step = (label: string, off: boolean, weeks: number) => (
     // Not disabled: that would drop the keyboard's place at the first and the last week.
     <Button type="button" variant="outline" aria-disabled={off} className="px-4 aria-disabled:cursor-default aria-disabled:opacity-50" onClick={() => { if (!off) go(weeks); }}>
-      {weeks < 0 ? <ChevronLeft aria-hidden className="mr-1 h-4 w-4" /> : null}{label}{weeks > 0 ? <ChevronRight aria-hidden className="ml-1 h-4 w-4" /> : null}
+      {weeks < 0 ? <ChevronLeft aria-hidden className="h-4 w-4" /> : null}{label}{weeks > 0 ? <ChevronRight aria-hidden className="h-4 w-4" /> : null}
     </Button>
   );
 
-  const week: MealWeek = { name, photos, focusOn: asked !== taken ? asked : null, onFocused: setTaken };
+  const week: MealWeek = { name, photos, replies: replies ?? new Map(), mayReply: userRole(user) === "coach", answer, focusOn: asked !== taken ? asked : null, onFocused: setTaken };
   const none = logs?.length === 0;
   return (
     <Section

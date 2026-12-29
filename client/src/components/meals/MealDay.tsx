@@ -4,6 +4,7 @@ import { AccordionContent, AccordionItem, AccordionTrigger } from "@/components/
 import { Button } from "@/components/ui/button";
 import { LoggedMeal } from "@/components/meals/LoggedMeal";
 import { MealPhoto, useFocusAfterRetry, type MealPhotos } from "@/components/meals/MealPhoto";
+import type { MealReply, useAnswerMeal } from "@/hooks/useMealLogs";
 import { dayText, dayWords } from "@/lib/meals";
 
 /** What every day of the week needs to know. */
@@ -11,6 +12,10 @@ export interface MealWeek {
   /** The client's first name, if they gave one. */
   name: string | null;
   photos: MealPhotos;
+  replies: Map<string, MealReply>;
+  /** The client's coach answers; an admin only reads. */
+  mayReply: boolean;
+  answer: ReturnType<typeof useAnswerMeal>;
   /** The day that is to take the focus: what an alert names. */
   focusOn: string | null;
   onFocused: (day: string) => void;
@@ -52,7 +57,7 @@ function DayPhotos({ logs, photos }: { logs: MealLog[]; photos: MealPhotos }) {
 export function MealDay({ day, logs, open, week }: { day: string; logs: MealLog[]; open: boolean; week: MealWeek }) {
   const trigger = useRef<HTMLButtonElement>(null);
   const line = useRef<HTMLDivElement>(null);
-  const { focusOn, onFocused, name, photos } = week;
+  const { focusOn, onFocused, photos } = week;
   useFocusOn(logs.length ? trigger : line, focusOn === day, () => onFocused(day));
   if (!logs.length) {
     return (
@@ -78,7 +83,7 @@ export function MealDay({ day, logs, open, week }: { day: string; logs: MealLog[
       {/* The padding is inside: what opens and closes cuts off a ring or a shadow at its edge. */}
       <AccordionContent className="px-[22px] pb-2 pt-0">
         <div className="divide-y divide-border border-t border-border">
-          {inOrder.map((log) => <LoggedMeal key={log.id} log={log} name={name} photos={photos} />)}
+          {inOrder.map((log) => <LoggedMeal key={log.id} log={log} week={week} />)}
         </div>
       </AccordionContent>
     </AccordionItem>

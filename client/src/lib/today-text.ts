@@ -94,6 +94,9 @@ export function activityHref(kind: string | null | undefined, data: { client_id?
   // A logged run's own address opens it in its week.
   if (kind === 'run_logged' && typeof data?.url === 'string' && data.url.startsWith('/clients/')) return data.url;
   if (kind === 'run_logged' && typeof data?.client_id === 'string') return runningPath(data.client_id);
+  // Logged meals: the address is the day's.
+  if (kind === 'meals_logged' && typeof data?.url === 'string' && data.url.startsWith('/clients/')) return data.url;
+  if (kind === 'meals_logged' && typeof data?.client_id === 'string') return clientPath(data.client_id, 'nutrition');
   if (typeof data?.client_id === 'string') return clientPath(data.client_id);
   // Only admins hear of a certificate.
   if (kind === 'certificate') return typeof data?.url === 'string' && data.url.startsWith('/admin/coaches/') ? data.url : null;

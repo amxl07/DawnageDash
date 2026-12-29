@@ -1,7 +1,9 @@
 import { useId, type ReactNode } from "react";
 import type { MealLog } from "@shared/meal-log";
 import { StatusChip } from "@/components/dash/StatusChip";
-import { MealPhoto, type MealPhotos } from "@/components/meals/MealPhoto";
+import { MealAnswer } from "@/components/meals/MealAnswer";
+import type { MealWeek } from "@/components/meals/MealDay";
+import { MealPhoto } from "@/components/meals/MealPhoto";
 import { foodsEaten, loggedWords, mealName, plannedText, standingChip, totalWords } from "@/lib/meals";
 
 /** One side of the comparison: what it is, the foods, and the sum. */
@@ -19,8 +21,9 @@ function Side({ label, total, children }: { label: string; total: string | null;
 
 const Text = ({ children }: { children: ReactNode }) => <p className="whitespace-pre-wrap">{children}</p>;
 
-/** A logged meal beside what was planned when it was logged, whatever the plan says now. */
-export function LoggedMeal({ log, name, photos }: { log: MealLog; name: string | null; photos: MealPhotos }) {
+/** A logged meal beside what was planned when it was logged, whatever the plan says now, and the coach's answer. */
+export function LoggedMeal({ log, week }: { log: MealLog; week: MealWeek }) {
+  const { name, photos } = week;
   const id = useId();
   const chip = standingChip(log);
   const { planned } = log;
@@ -66,6 +69,7 @@ export function LoggedMeal({ log, name, photos }: { log: MealLog; name: string |
         </p>
       ) : null}
       <p className="text-xs text-muted-foreground">{loggedWords(log)}</p>
+      <MealAnswer log={log} week={week} />
     </article>
   );
 }

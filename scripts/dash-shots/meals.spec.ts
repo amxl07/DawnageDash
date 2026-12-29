@@ -1,8 +1,7 @@
 /** A client's logged meals for their coach: the week, a day beside its plan, the photos, and what fails. */
 import { expect, test, type Page } from '@playwright/test';
-import type { MealLog } from '../../shared/meal-log';
 import { FAKE_SUPABASE } from './fake-supabase';
-import { ASHA_ID, NOW, authSession, type Row } from './fixtures';
+import { ASHA_ID, COACH_ID, NOW, OTHER_COACH_IDS, authSession } from './fixtures';
 import { DOSA, MEAL_WEEK, mealLog, mealOf, plannedMeal, replyTo, typed } from './meal-log-data';
 import { coachPage } from './meal-page';
 
@@ -319,11 +318,179 @@ test('an address lasts an hour: the photos get new ones before that', async ({ p
   await expect.poll(() => asked.length).toBeGreaterThan(before);
 });
 
-test('an admin sees the same', async ({ page }) => {
+/** The coach's answer to Tuesday's lunch. */
+const answer = () => { const row = coach.tables.meal_replies.find((r) => r.meal_log_id === DOSA.id); return row && { client_id: row.client_id, coach_id: row.coach_id, liked: row.liked, body: row.body }; };
+const mine = { client_id: ASHA_ID, coach_id: COACH_ID };
+const like = (page: Page) => meal(page, 'Lunch').getByRole('button', { name: 'Like Asha\'s lunch', exact: true });
+const replyButton = (page: Page) => meal(page, 'Lunch').getByRole('button', { name: 'Reply to Asha\'s lunch', exact: true });
+const box = (page: Page) => meal(page, 'Lunch').getByRole('textbox', { name: /eply to Asha$/ });
+const breakWrites = async (page: Page) => {
+  let broken = true;
+  await page.route(`${FAKE_SUPABASE}/rest/v1/meal_replies?**`, (route) => (broken && route.request().method() !== 'GET'
+    ? route.fulfill({ status: 500, headers: { 'access-control-allow-origin': '*' }, contentType: 'application/json', body: '{"message":"boom"}' }) : route.fallback()));
+  return () => { broken = false; };
+};
+
+test('like, then reply, then delete the reply: the like stays', async ({ page }) => {
+  coach.allow('meal_replies');
+  await page.goto(at('2026-12-15'));
+  await expect(like(page)).toHaveAttribute('aria-pressed', 'false');
+  await like(page).click();
+  await expect(like(page)).toHaveAttribute('aria-pressed', 'true');
+  await expect(like(page)).toBeFocused();
+  await expect.poll(answer).toEqual({ ...mine, liked: true, body: null });
+
+  await expect(box(page)).toHaveCount(0);
+  await replyButton(page).click();
+  await expect(box(page)).toBeFocused();
+  await expect(box(page)).toHaveAttribute('maxlength', '1000');
+  await box(page).fill('  Dosa is fine once a week.\nTake the sambar with it. ');
+  await meal(page, 'Lunch').getByRole('button', { name: 'Send reply' }).click();
+  await expect(meal(page, 'Lunch')).toContainText('Your reply');
+  await expect(meal(page, 'Lunch').getByRole('button', { name: 'Edit' })).toBeFocused();
+  await expect(replyButton(page)).toHaveCount(0);
+  expect(answer()).toEqual({ ...mine, liked: true, body: 'Dosa is fine once a week.\nTake the sambar with it.' });
+
+  await meal(page, 'Lunch').getByRole('button', { name: 'Delete' }).click();
+  await page.getByRole('alertdialog', { name: 'Delete your reply?' }).getByRole('button', { name: 'Delete' }).click();
+  await expect(box(page)).toBeFocused();
+  expect(answer()).toEqual({ ...mine, liked: true, body: null });
+  await expect(like(page)).toHaveAttribute('aria-pressed', 'true');
+  await page.reload();
+  await expect(like(page)).toHaveAttribute('aria-pressed', 'true');
+  await expect(meal(page, 'Lunch')).not.toContainText('Your reply');
+});
+
+test('a reply without a like, deleted, leaves nothing behind', async ({ page }) => {
+  coach.allow('meal_replies');
+  coach.tables.meal_replies = [replyTo(DOSA)];
+  await page.goto(at('2026-12-15'));
+  await meal(page, 'Lunch').getByRole('button', { name: 'Delete' }).click();
+  await page.getByRole('alertdialog').getByRole('button', { name: 'Delete' }).click();
+  await expect(box(page)).toBeFocused();
+  expect(coach.tables.meal_replies).toEqual([]);
+});
+
+test('unlike: without words the row goes, with words they stay', async ({ page }) => {
+  coach.allow('meal_replies');
+  const breakfast = mealOf('2026-12-15', 'Breakfast');
+  coach.tables.meal_replies = [replyTo(DOSA, { liked: true }), replyTo(breakfast, { liked: true, body: null })];
+  await page.goto(at('2026-12-15'));
+  await like(page).click();
+  await expect(like(page)).toHaveAttribute('aria-pressed', 'false');
+  await expect.poll(answer).toEqual({ ...mine, liked: false, body: 'Dosa is fine once a week. Take the sambar with it.' });
+  await expect(meal(page, 'Lunch')).toContainText('Dosa is fine once a week.');
+  await meal(page, 'Breakfast').getByRole('button', { name: 'Like Asha\'s breakfast' }).click();
+  await expect.poll(() => coach.tables.meal_replies.length).toBe(1);
+  await expect(meal(page, 'Breakfast').getByRole('button', { name: 'Like Asha\'s breakfast' })).toHaveAttribute('aria-pressed', 'false');
+});
+
+test('a like shows at once, and goes back with a message when it can’t be saved', async ({ page }) => {
+  coach.allow('meal_replies');
+  let release = () => {};
+  const held = new Promise<void>((resolve) => { release = resolve; });
+  let broken = true;
+  await page.route(`${FAKE_SUPABASE}/rest/v1/meal_replies?**`, async (route) => { if (!broken || route.request().method() === 'GET') return route.fallback(); await held; return route.abort('failed'); });
+  await page.goto(at('2026-12-15'));
+  await like(page).click();
+  await expect(like(page)).toHaveAttribute('aria-pressed', 'true');
+  release();
+  await expect(like(page)).toHaveAttribute('aria-pressed', 'false');
+  await expect(meal(page, 'Lunch').getByRole('alert')).toContainText('Couldn\'t save your like. Check your connection and try again.');
+  await expect(like(page)).toBeFocused();
+  broken = false;
+  await like(page).click();
+  await expect(meal(page, 'Lunch').getByRole('alert')).toHaveCount(0);
+  await expect.poll(answer).toEqual({ ...mine, liked: true, body: null });
+});
+
+test('pressed again while the first is still on its way: it ends as the coach left it', async ({ page }) => {
+  coach.allow('meal_replies');
+  await page.route(`${FAKE_SUPABASE}/rest/v1/meal_replies?**`, async (route) => { if (route.request().method() !== 'GET') await new Promise((r) => { setTimeout(r, 300); }); return route.fallback(); });
+  await page.goto(at('2026-12-15'));
+  await like(page).click();
+  await like(page).click();
+  await expect(like(page)).toHaveAttribute('aria-pressed', 'false');
+  await expect.poll(() => coach.writes.map((w) => w.method)).toEqual(['POST', 'DELETE']);
+  expect(coach.tables.meal_replies).toEqual([]);
+  await expect(like(page)).toHaveAttribute('aria-pressed', 'false');
+});
+
+test('an unlike that the database doesn’t do is not shown as done', async ({ page }) => {
+  coach.tables.meal_replies = [replyTo(DOSA, { liked: true })];
+  // Row security refuses without an error: nothing was matched.
+  await page.route(`${FAKE_SUPABASE}/rest/v1/meal_replies?**`, (route) => (route.request().method() === 'GET' ? route.fallback() : route.fulfill({ status: 200, headers: { 'access-control-allow-origin': '*' }, contentType: 'application/json', body: '[]' })));
+  await page.goto(at('2026-12-15'));
+  await like(page).click();
+  await expect(meal(page, 'Lunch').getByRole('alert')).toContainText('Couldn\'t save your like.');
+  await expect(like(page)).toHaveAttribute('aria-pressed', 'true');
+});
+
+test('a reply that can’t be saved keeps its words, also when the day is closed', async ({ page }) => {
+  coach.allow('meal_replies');
+  const mend = await breakWrites(page);
+  await page.goto(at('2026-12-15'));
+  await replyButton(page).click();
+  await box(page).fill('Dosa is fine once a week.');
+  await meal(page, 'Lunch').getByRole('button', { name: 'Send reply' }).click();
+  await expect(meal(page, 'Lunch').getByRole('alert')).toContainText('Couldn\'t send your reply. Your words are still here.');
+  await expect(box(page)).toHaveValue('Dosa is fine once a week.');
+  await dayRow(page, 'Tue 15 Dec').click();
+  await expect(box(page)).toHaveCount(0);
+  await dayRow(page, 'Tue 15 Dec').click();
+  await expect(box(page)).toHaveValue('Dosa is fine once a week.');
+  mend();
+  await meal(page, 'Lunch').getByRole('button', { name: 'Send reply' }).click();
+  await expect(meal(page, 'Lunch')).toContainText('Your reply');
+  expect(answer()).toEqual({ ...mine, liked: false, body: 'Dosa is fine once a week.' });
+});
+
+test('a reply begun and given up: the box closes, and is empty the next time', async ({ page }) => {
+  await page.goto(at('2026-12-15'));
+  await replyButton(page).click();
+  await box(page).fill('Dosa');
+  await meal(page, 'Lunch').getByRole('button', { name: 'Cancel' }).click();
+  await expect(box(page)).toHaveCount(0);
+  await expect(replyButton(page)).toBeFocused();
+  await replyButton(page).click();
+  await expect(box(page)).toHaveValue('');
+});
+
+test('the answer of the coach before', async ({ page }) => {
+  coach.tables.meal_replies = [replyTo(DOSA, { liked: true, coach_id: OTHER_COACH_IDS[0] })];
+  await page.goto(at('2026-12-15'));
+  await expect(meal(page, 'Lunch')).toContainText('Reply from another coach');
+  await expect(like(page)).toHaveAttribute('aria-pressed', 'true');
+});
+
+test('the alert opens the day, from Today and from the bell', async ({ page }) => {
+  coach.allow('notifications');
+  coach.tables.notifications = [{ id: 'm1', user_id: COACH_ID, kind: 'meals_logged', title: 'Asha Rao logged meals', body: '', data: { client_id: ASHA_ID, url: at('2026-12-15') }, created_at: '2026-12-19T04:30:00+00:00', read_at: null }];
+  await page.goto('/');
+  const alert = page.getByRole('region', { name: 'Recent activity' }).getByRole('listitem').filter({ hasText: 'Asha Rao logged meals' });
+  await expect(alert.locator('svg.lucide-utensils')).toBeVisible();
+  await alert.getByRole('link').click();
+  await expect(dayRow(page, 'Tue 15 Dec')).toBeFocused();
+  await expect(meal(page, 'Lunch')).toContainText('Masala dosa');
+
+  // A meal that came in while the week was open: the alert must not lead to a day that doesn't have it.
+  coach.tables.meal_logs = [...MEAL_WEEK, mealLog('2026-12-16', 'Dinner', '20:00')];
+  coach.tables.notifications = [{ ...coach.tables.notifications[0], id: 'm2', title: 'Asha Rao logged meals again', data: { client_id: ASHA_ID, url: at('2026-12-16') } }];
+  await page.getByTestId('button-notifications').click();
+  await page.getByRole('button', { name: /^Asha Rao logged meals again/ }).click();
+  await expect(meal(page, 'Dinner').last()).toContainText('Planned and eaten');
+  await expect(dayRow(page, 'Wed 16 Dec')).toHaveAttribute('aria-expanded', 'true');
+});
+
+test('an admin sees the same, and doesn’t answer', async ({ page }) => {
   await page.route(`${FAKE_SUPABASE}/auth/v1/user`, (route) => route.fulfill({ status: 200, contentType: 'application/json', headers: { 'access-control-allow-origin': '*' }, body: JSON.stringify(authSession('admin').user) }));
   await page.addInitScript((session) => localStorage.setItem('sb-preview-auth-token', JSON.stringify(session)), authSession('admin'));
-  coach.tables.meal_replies = [replyTo(DOSA as MealLog)] as Row[];
+  coach.tables.meal_replies = [replyTo(DOSA, { liked: true })];
   await page.goto(at('2026-12-15'));
   await expect(meal(page, 'Lunch')).toContainText('Masala dosa');
+  await expect(meal(page, 'Lunch')).toContainText('Liked by the coach');
+  await expect(meal(page, 'Lunch')).toContainText('Reply from the coach');
+  await expect(meal(page, 'Lunch')).toContainText('Dosa is fine once a week.');
   await expect(logged(page).getByRole('textbox')).toHaveCount(0);
+  await expect(logged(page).getByRole('button', { name: /Like|Reply|Edit|Delete/ })).toHaveCount(0);
 });

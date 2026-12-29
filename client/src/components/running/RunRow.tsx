@@ -4,6 +4,7 @@ import { StatusChip, type StatusTone } from "@/components/dash/StatusChip";
 import { Pair } from "@/components/overview/OverviewCard";
 import { ReplyBox } from "@/components/running/ReplyBox";
 import type { Runs } from "@/components/running/WeekCard";
+import { useSaveReply } from "@/hooks/useRunningPlan";
 import { dayText, painText, timeText } from "@/lib/running";
 
 const STATE: Record<RunState, { label: string; tone: StatusTone }> = {
@@ -56,6 +57,7 @@ function bringIntoView(run: HTMLElement) {
 /** A logged run beside what was planned when it was logged, whatever the plan says now, and the coach's reply. `gone`: the plan no longer has it. */
 export function LoggedRun({ log, date, runs, gone }: { log: RunLog; date: string; runs: Runs; gone?: boolean }) {
   const heading = useRef<HTMLHeadingElement>(null);
+  const { save, remove } = useSaveReply(runs.clientId);
   const { focusOn, onFocused } = runs;
   useEffect(() => {
     if (focusOn !== log.run_id || !heading.current) return;
@@ -86,7 +88,7 @@ export function LoggedRun({ log, date, runs, gone }: { log: RunLog; date: string
         ) : null}
         {log.notes?.trim() ? <div className="col-span-full"><Pair label={runs.name ? `${runs.name}'s notes` : "Notes"}>{log.notes}</Pair></div> : null}
       </dl>
-      <ReplyBox logId={log.id} clientId={runs.clientId} name={runs.name} reply={runs.replies.get(log.id)} mayReply={runs.mayReply} />
+      <ReplyBox logId={log.id} name={runs.name} reply={runs.replies.get(log.id)} mayReply={runs.mayReply} save={save} remove={remove} />
     </Run>
   );
 }

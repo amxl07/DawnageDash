@@ -7,7 +7,7 @@ import { draftKey } from './meal-page';
 import { pageErrors } from './page-errors';
 import { addNotCurrent, designClient, designRoster, DHRUV, ISHAAN } from './today-data';
 import { addFoods } from './food-data';
-import { MEAL_WEEK } from './meal-log-data';
+import { DOSA, MEAL_WEEK, mealOf, replyTo } from './meal-log-data';
 import { allReviewed, nothingYet, overviewDesign } from './overview-data';
 import { toTemplateContent } from '../../client/src/lib/nutrition/plan-io';
 
@@ -57,7 +57,10 @@ const openItemTemplate = async (page: Page) => {
   await expect(page.getByText('124 kcal under')).toBeVisible();
 };
 
-const mealsLogged = (tables: Record<string, Row[]>) => { tables.meal_logs = [...MEAL_WEEK]; };
+const mealsLogged = (tables: Record<string, Row[]>) => {
+  tables.meal_logs = [...MEAL_WEEK];
+  tables.meal_replies = [replyTo(DOSA), replyTo(mealOf('2026-12-15', 'Breakfast'), { liked: true, body: null })];
+};
 const mealPhotosThere = (page: Page) => expect(page.getByRole('button', { name: /^Photo of .*, Thu 17 Dec$/ })).toHaveCount(6);
 
 /** The design's roster, with three clients still to claim. */

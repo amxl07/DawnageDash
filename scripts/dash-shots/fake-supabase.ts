@@ -64,6 +64,10 @@ function matchesOr(row: Row, expression: string): boolean {
   });
 }
 
+/** As the check on meal_replies (migration 24): an answer is a like, words, or both. */
+const saysNothing = (row: Row) => !row.liked && row.body == null;
+const EMPTY_ANSWER = { code: '23514', details: null, hint: null, message: 'new row for relation "meal_replies" violates check constraint' };
+
 /** The API answers a read with at most this many rows. */
 const MAX_ROWS = 1000;
 
@@ -320,9 +324,10 @@ export async function fakeSupabase(page: Page, role: 'coach' | 'admin' | 'client
           const over = (request.headers().prefer ?? '').includes('resolution=merge-duplicates') ? url.searchParams.get('on_conflict') ?? 'id' : null;
           const there = (row: Row) => (over && row[over] != null ? all.find((r) => r[over] === row[over]) : undefined);
           echoed = sent.map((row, n) => ({
-            ...(there(row) ?? { id: `00000000-0000-4000-9000-${String(writes.length * 100 + n).padStart(12, '0')}`, hidden: false, ...(table === 'coach_client_history' ? { created_at: now } : {}) }),
+            ...(there(row) ?? { id: `00000000-0000-4000-9000-${String(writes.length * 100 + n).padStart(12, '0')}`, hidden: false, ...(table === 'coach_client_history' ? { created_at: now } : table === 'meal_replies' ? { liked: false, body: null } : {}) }),
             ...Object.fromEntries(Object.entries(row).map(([column, value]) => [column, value === 'now' && column.endsWith('_at') ? now : value])),
           }));
+          if (table === 'meal_replies' && echoed.some(saysNothing)) return reply(route, 400, EMPTY_ANSWER);
           tables[table] = [...all.filter((row) => !over || !echoed.some((r) => r[over] === row[over])), ...echoed];
         } else {
           // Like the real one: the rows the filters match are changed or removed, and those are what comes back.
@@ -337,6 +342,7 @@ export async function fakeSupabase(page: Page, role: 'coach' | 'admin' | 'client
           if (table === 'running_plans' && method === 'PATCH' && Array.from(found).some((row) => !mayChangePlan(row, sent[0], tables.run_logs))) {
             return reply(route, 400, { code: '55000', details: null, hint: null, message: 'A logged run can\'t be changed, moved or removed' });
           }
+          if (table === 'meal_replies' && method !== 'DELETE' && Array.from(found).some((row) => saysNothing({ ...row, ...sent[0] }))) return reply(route, 400, EMPTY_ANSWER);
           echoed = method === 'DELETE' ? Array.from(found) : [];
           tables[table] = method === 'DELETE' ? all.filter((row) => !found.has(row)) : all.map((row) => {
             if (!found.has(row)) return row;
