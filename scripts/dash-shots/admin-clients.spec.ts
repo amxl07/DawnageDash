@@ -1,7 +1,7 @@
 /** The admin's Clients page: who has no coach, sorting and filters, opening a client, and what fails or has not arrived. */
 import { expect, test, type Page, type Route } from '@playwright/test';
 import { fakeSupabase, type FakeWrite } from './fake-supabase';
-import { ASHA_ID, COACH_ID, FINISHED, NOT_CURRENT, NOW, RUNNER, RUNNER_LOG, authSession, type Row } from './fixtures';
+import { ASHA_ID, COACH_ID, FINISHED, NOT_CURRENT, NOW, RUNNER, RUNNER_LOG, RUNNER_MEAL, authSession, daysAgo, type Row } from './fixtures';
 import { pageErrors } from './page-errors';
 
 const PATH = '/admin/clients';
@@ -153,6 +153,14 @@ test('a client who only runs is active', async ({ page }) => {
   await expect(row(page, 'Nitin Sawant').getByRole('cell').nth(4)).toHaveText('Active');
 });
 
+test('a client who only logs their meals is active, for 14 days', async ({ page }) => {
+  tables.users = [...tables.users, { ...RUNNER }, { ...RUNNER, id: 'runner-2', full_name: 'Omkar Lele' }];
+  tables.meal_logs = [{ ...RUNNER_MEAL }, { ...RUNNER_MEAL, id: 'too-long-ago', user_id: 'runner-2', date: daysAgo(15) }];
+  await page.goto(PATH);
+  await expect(row(page, 'Nitin Sawant').getByRole('cell').nth(4)).toHaveText('Active');
+  await expect(row(page, 'Omkar Lele').getByRole('cell').nth(4)).toHaveText('Finished');
+});
+
 test('the filter by status, which works together with the others', async ({ page }) => {
   addNotCurrent();
   addWaiting();
@@ -177,7 +185,7 @@ test('the filter by status, which works together with the others', async ({ page
   await expect(headings).toHaveText(['Waiting for a coach (1)']);
 });
 
-for (const [what, read] of [['workouts', 'workout_logs'], ['runs', 'run_logs']]) test(`${what} that can’t be read: no status with a coach, the rest stands, and Retry brings them`, async ({ page }) => {
+for (const [what, read] of [['workouts', 'workout_logs'], ['runs', 'run_logs'], ['meals', 'rpc/recent_meals']]) test(`${what} that can’t be read: no status with a coach, the rest stands, and Retry brings them`, async ({ page }) => {
   addNotCurrent();
   addWaiting();
   const mend = await failing(page, new RegExp(`/rest/v1/${read}`));

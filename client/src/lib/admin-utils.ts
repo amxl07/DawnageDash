@@ -69,7 +69,7 @@ export async function fetchRecentWeeklyForClients(clientIds: string[]) {
     .range(from, to)) as any[];
 }
 
-// The workouts and runs that say who is a current client
+// The workouts, runs and meals that say who is a current client
 export async function fetchRecentWorkoutsForClients(clientIds: string[]) {
   return await readRecentTraining(clientIds) as any[];
 }

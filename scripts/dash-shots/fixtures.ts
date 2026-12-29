@@ -137,6 +137,11 @@ export const RUNNER_LOG: Row = {
   id: 'runner-log', user_id: 'runner', plan_id: 'runner-plan', run_id: 'runner-run', week_number: 1, planned: { id: 'runner-run', day: 3, type: 'Easy', minutes: 30, km: null, intensity: null, effort: 4, note: null },
   date: daysAgo(3), distance_km: 4.5, duration_seconds: 1830, average_heart_rate: null, effort: 4, pain: 'none', pain_where: null, notes: null, created_at: stamp(3), updated_at: stamp(3),
 };
+/** The same client, when all they did was log what they ate. */
+export const RUNNER_MEAL: Row = {
+  id: 'runner-meal', user_id: 'runner', date: daysAgo(1), meal_type: 'Lunch', status: 'other', planned: null, items: [{ typed: true, name: 'Rajma chawal', calories: 520, protein: 18, carbs: 84, fats: 11 }],
+  calories: 520, protein: 18, carbs: 84, fats: 11, photo: null, photo_removed_at: null, note: null, created_at: stamp(1), updated_at: stamp(1),
+};
 
 // ---------------------------------------------------------------------------------------------------------
 // Per-client history
@@ -496,6 +501,8 @@ export const TABLES: Record<string, Row[]> = {
   running_plans: [RUNNING_PLAN],
   run_logs: RUN_LOGS,
   run_replies: RUN_REPLIES,
+  meal_logs: [],
+  meal_replies: [],
   workout_templates: COACH_WORKOUT_TEMPLATES,
   onboarding_questionnaire: onboardingQuestionnaire,
   client_payments: clientPayments,

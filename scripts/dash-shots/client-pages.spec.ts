@@ -654,7 +654,7 @@ test('a client this coach took on last week is current on their page too', async
   await expect(summary(page).getByText(STATUSES)).toHaveText(['Needs attention']);
 });
 
-for (const table of ['workout_logs', 'run_logs', 'coach_client_history']) {
+for (const table of ['workout_logs', 'run_logs', 'meal_logs', 'coach_client_history']) {
   test(`the header gives no status while ${table} can’t be read`, async ({ page }) => {
     designRoster(coach.tables);
     addNotCurrent(coach.tables);

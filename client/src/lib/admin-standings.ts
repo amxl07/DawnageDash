@@ -7,7 +7,7 @@ export interface Standing {
   stage: Stage;
   /** When the coach they have now took them on; null when the history doesn't say. */
   takenOn: string | null;
-  /** The newest day ("2026-12-19") of a daily check-in, a weekly check-in or a workout among the rows read; null without one. */
+  /** The newest day ("2026-12-19") of a daily check-in, a weekly check-in, a workout, a run or a meal among the rows read; null without one. */
   lastSign: string | null;
 }
 

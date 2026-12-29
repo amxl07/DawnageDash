@@ -268,6 +268,15 @@ export async function fakeSupabase(page: Page, role: 'coach' | 'admin' | 'client
       tables.running_plans = [...ended, made];
       return reply(route, 200, made);
     }
+    if (url.pathname === '/rest/v1/rpc/recent_meals') {
+      // As the function of migration 24: each client's last day with a meal since then, one row for each, in pages like any other list.
+      const { p_clients, p_since } = JSON.parse(request.postData() ?? '{}') as { p_clients: string[]; p_since: string };
+      const last = new Map<string, string>();
+      for (const { user_id, date } of tables.meal_logs as { user_id: string; date: string }[]) {
+        if (p_clients.includes(user_id) && date >= p_since && date > (last.get(user_id) ?? '')) last.set(user_id, date);
+      }
+      return reply(route, 200, select({ recent_meals: Array.from(last, ([user_id, date]) => ({ user_id, date })) }, 'recent_meals', url).slice(0, MAX_ROWS));
+    }
     if (url.pathname === '/rest/v1/rpc/check_certificate') {
       const args = JSON.parse(request.postData() ?? '{}') as Row;
       writes.push({ table: 'rpc/check_certificate', method: 'POST', body: args });

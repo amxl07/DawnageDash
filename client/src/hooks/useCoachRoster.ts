@@ -29,6 +29,8 @@ export function rereadRoster(queryClient: QueryClient) {
 
 /** The app keeps what it read for good, and a roster goes stale: every visit reads it again. */
 const FRESH = { staleTime: 0, refetchOnMount: "always" } as const;
+/** For what realtime doesn't tell: coming back to the tab reads it again too, at most once a minute. */
+const ON_RETURN = { staleTime: 60_000, refetchOnWindowFocus: true } as const;
 
 /** Changes to the roster's tables make it read again. */
 function useRosterRealtime(coachId: string | null) {
@@ -48,8 +50,8 @@ function useRosterRealtime(coachId: string | null) {
     // A name of its own for every mount: supabase.channel() hands back a channel of that name that is still leaving, and
     // subscribing that one again does nothing.
     const mount = Math.random().toString(36).slice(2);
-    // The reviews table isn't published for realtime, so nothing subscribes to it: a rejoin reads it again, as does coming
-    // back to the tab (below).
+    // The reviews table isn't published for realtime, and neither are the meals, so nothing subscribes to them: a rejoin reads them
+    // again, as does coming back to the tab (below).
     const main = TABLES.reduce(
       (channel, [table, key]) => channel.on("postgres_changes", { event: "*", schema: "public", table }, () => reread(key)),
       supabase.channel(`coach-roster-${mount}`),
@@ -87,7 +89,7 @@ function useCoachRosterData(coachId: string | null) {
 
   const ids = useMemo(() => (clients.data ?? []).map((c) => c.id), [clients.data]);
   /** One list of rows about these clients. With no clients there is nothing to ask for, and the list is empty. */
-  const useList = <K extends keyof RosterRows>(key: string, page: (from: number, to: number) => ReturnType<Parameters<typeof readAll>[0]>, options?: { staleTime: number; refetchOnWindowFocus: boolean }) =>
+  const useList = <K extends keyof RosterRows>(key: string, page: (from: number, to: number) => ReturnType<Parameters<typeof readAll>[0]>, options?: typeof ON_RETURN) =>
     useQuery({
       ...FRESH,
       ...options,
@@ -107,11 +109,12 @@ function useCoachRosterData(coachId: string | null) {
     supabase.from("body_measurements").select("id, user_id, date").in("user_id", ids).order("date", { ascending: false }).order("id").range(from, to));
   const photos = useList<"photos">("coach-client-photos", (from, to) =>
     supabase.from("weekly_progress_photos").select("id, user_id, date").in("user_id", ids).order("date", { ascending: false }).order("id").range(from, to));
-  // Runs count as workouts do.
-  const workouts = useQuery({ ...FRESH, queryKey: ["coach-client-workouts", ids], enabled: !!clients.data, queryFn: () => readRecentTraining(ids) });
+  // Runs and logged meals count as workouts do. Nothing tells the page of a meal: a client logs several a day, and each would have the
+  // whole list read again. Coming back to the tab reads them.
+  const workouts = useQuery({ ...FRESH, ...ON_RETURN, queryKey: ["coach-client-workouts", ids], enabled: !!clients.data, queryFn: () => readRecentTraining(ids) });
   const reviews = useList<"reviews">(REVIEWS, (from, to) =>
     supabase.from("weekly_check_in_reviews").select("weekly_check_in_id, client_id").in("client_id", ids).order("weekly_check_in_id").range(from, to),
-    { staleTime: 60_000, refetchOnWindowFocus: true });
+    ON_RETURN);
 
   return { clients, checkIns, weekly, measurements, photos, workouts, reviews };
 }

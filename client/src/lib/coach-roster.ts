@@ -57,7 +57,7 @@ export interface RosterInput {
   weekly: WeeklyRow[];
   measurements: DatedRow[];
   photos: DatedRow[];
-  /** The last CURRENT_DAYS are enough. */
+  /** Runs and logged meals too. The last CURRENT_DAYS are enough. */
   workouts: DatedRow[];
   reviewedIds: Set<string>;
   note: string | null;
