@@ -1,6 +1,6 @@
 import { PostgrestClient } from '@supabase/postgrest-js';
 
-import type { Food } from '../../../../shared/nutrition/types';
+import type { Food, FoodPortion } from '../../../../shared/nutrition/types';
 
 /** Made-up foods for tests, and a server that gives them out by the rules of food_items (migration 18). */
 const ADDRESS = 'https://fixture.supabase.co/rest/v1';
@@ -17,6 +17,32 @@ export const foodRows = (count: number, first = 1) => Array.from({ length: count
 export const listFood = (name: string, change: Partial<Food> = {}): Food => ({
   id: name, name, serving_size: 100, serving_unit: 'g', calories: 100, protein: 5, carbs: 10, fats: 3, verified: true, diet_tag: 'veg', aliases: [], portions: [], coach_id: null, ...change,
 });
+
+const portion = (label: string, base_amount: number, plural = `${label}s`): FoodPortion => ({ label, plural, base_amount, grams: base_amount });
+const DRINK = [portion('small', 360, 'small'), portion('medium', 480, 'medium'), portion('large', 600, 'large'), portion('cup', 240), portion('fl oz', 30, 'fl oz')];
+/** Foods as USDA has them: calories in 100 g, and the household portions in USDA's order. */
+export const USDA = {
+  chai: listFood('Tea with milk and sugar (chai)', { calories: 51, aliases: ['tea latte', 'milk tea'], portions: DRINK }),
+  tea: listFood('Tea or coffee (no milk)', { calories: 1, aliases: ['black tea', 'black coffee'], portions: DRINK }),
+  bubbleTea: listFood('Tea, bubble', { calories: 55, aliases: ['milk tea', 'boba'], portions: [portion('item', 435), portion('cup', 240), portion('fl oz', 30, 'fl oz')] }),
+  gingerTea: listFood('Tea, ginger', { calories: 1, portions: DRINK }),
+  coffee: listFood('Coffee, brewed', { calories: 1, portions: DRINK }),
+  banana: listFood('Banana, raw', { calories: 97, portions: [portion('medium', 126, 'medium'), portion('slice', 6), portion('cup, mashed', 225, 'cups, mashed')] }),
+  idli: listFood('Idli', { calories: 129, portions: [portion('item', 38)] }),
+  rice: listFood('Rice, cooked', { calories: 129, portions: [portion('cup', 158)] }),
+  bread: listFood('Bread, white', { calories: 267, portions: [portion('slice', 28), portion('cup', 40)] }),
+  papaya: listFood('Papaya, raw', { calories: 43, portions: [portion('fruit', 330), portion('cup', 165), portion('cup, mashed', 230, 'cups, mashed')] }),
+  roti: listFood('Bread, chappatti or roti', {
+    calories: 299, aliases: ['chapati', 'chapathi'],
+    portions: [portion('medium chappatti or roti', 40, 'medium chappatti or rotis'), portion('large chappatti or roti', 52, 'large chappatti or rotis')],
+  }),
+  wheatFlour: listFood('Whole wheat flour', { calories: 340, aliases: ['chapati', 'atta'] }),
+  almonds: listFood('Almonds', { calories: 598, portions: [portion('nut', 1.2), portion('cup', 141), portion('100 calorie package', 18), portion('package', 50)] }),
+  almondKernels: listFood('Nuts, almonds', { calories: 579, portions: [portion('almond', 1.2), portion('cup, whole', 143, 'cups, whole')] }),
+  almondsBlanched: listFood('Nuts, almonds, blanched', { calories: 590, portions: [portion('cup whole kernels', 145, 'cups whole kernels'), portion('tbsp', 9.1, 'tbsp')] }),
+  peanutButter: listFood('Peanut butter, smooth style, without salt', { calories: 598, portions: [portion('cup', 258), portion('tbsp', 16, 'tbsp')] }),
+  honey: listFood('Honey', { calories: 304, portions: [portion('cup', 339), portion('tbsp', 21, 'tbsp')] }),
+};
 
 /** A request for a page: after which food, as the number of its id, and whether the app still waits for the answer. */
 type Page = { after: number; columns: string[]; signal?: AbortSignal | null };
