@@ -21,6 +21,15 @@ Found on 30 December by trying the app's search on the full food list, right aft
 | 2 chapati | Whole wheat flour, 100 g, 340 kcal | "2 medium chappatti or rotis", 239 kcal, comes second |
 | banana | 100 g | Nobody weighs a banana. The list knows "1 medium" |
 
+## Decided on 30 December, before the first line of code
+
+The plan was checked against the live food list and the live database. Four things didn't fit. The owner decided, and the tasks below say it already:
+
+1. **"Chili with beans" isn't a spice.** Cut before " with ", its name is "Chili". So Task 1's rule only takes foods out of the 5 g group and never puts one in.
+2. **A cup of almonds has 843 kcal, one of peanut butter about 1,500.** So a measure with more than 400 kcal isn't what a client starts with, and rich food that has no better amount starts at 30 g.
+3. **Nothing keeps `updated_at` of a check-in:** it stays at the time the check-in was first sent. So the app asks for the server's time when it changes one. Without that, somebody who corrects their check-in by hand after dinner would be asked about it.
+4. **A meal that is taken back leaves no row, and a note or a photo changes one.** So "Anything else" taken back asks nothing, and the app remembers which calories it asked about: a note or a photo alone never brings the question back.
+
 ## Before you start
 
 - Branch `feat/meal-logger-amounts` from the latest `main`, then merge `docs/meal-logger-3` into it.
@@ -32,6 +41,7 @@ Found on 30 December by trying the app's search on the full food list, right aft
 - **The repository is public.** Made-up people only. Foods in tests may have the names and values of this plan: they are from USDA.
 - **A logged meal and a sent check-in never change by themselves.**
 - **The dashboard's search keeps its order and its amounts,** except for the dishes of Task 1.
+- **No trigger and no migration** for the time of a check-in either: the app writes it (Task 3).
 - **No new dependency.** The web app's first load stays within its limit.
 - Every task ends with `npm run verify` in `mobile/`, and with the script tests when `shared/` was touched.
 
@@ -40,7 +50,7 @@ Found on 30 December by trying the app's search on the full food list, right aft
 1. **Spices, oil, ghee, butter, sugar, honey and seeds still start at 5 g,** also as "Ghee, clarified butter", "Sugar, brown" and "Soy sauce made from soy and wheat (shoyu)". Test: Task 1.
 2. **A client's own food keeps the amount it had the last time,** whatever its household portion. Test: Task 2.
 3. **"200 g rice" stays 200 g.** An amount that was typed always wins. Test: Task 2.
-4. **A client typed 1,500 kcal by hand after logging every meal.** They are never asked to change it. Test: Task 3.
+4. **A client typed 1,500 kcal by hand after logging every meal,** also when they changed a check-in from noon in the evening. They aren't asked to change it. Test: Task 3.
 5. **The first screen of results stays fast:** nothing is worked out anew for every food at each letter. Test: the existing ones of `food-choices`.
 
 ---
@@ -49,9 +59,9 @@ Found on 30 December by trying the app's search on the full food list, right aft
 
 **Files:** `shared/nutrition/words.ts`, `scripts/food-search.test.ts`
 
-**Rule:** `byTheGram` looks only at what the food *is*: the first part of its name, before " with ", " made with ", " made from ", " in " and before a "/". `SPARE_NAMES` is looked for in that part too.
+**Rule:** `byTheGram` looks only at what the food *is*: the first part of its name, before " with ", " made with ", " made from ", " in " and before a "/". `SPARE_NAMES` is looked for in that part too. **It only takes foods out of the 5 g group:** what wasn't by the gram before isn't now, or "Chili with beans" would be a spice.
 
-- [ ] **Step 1: Write the failing test.** Not by the gram: "Tea with milk and sugar (chai)", "Hot chocolate / cocoa, made with whole or reduced fat (2%) milk", "Funnel cake with sugar", "Sopaipilla with syrup or honey", "Cucumber salad made with cucumber and vinegar", "Stir fried beef and vegetables in soy sauce", "Gravy, made with soy sauce", `Chicken "wings" with other sauces or seasoning, from precooked`. Still by the gram: "Ghee, clarified butter", "Butter, Clarified butter (ghee)", "Butter, without salt", "Sugar, brown", "Oil, sunflower, high oleic (70% and over)", "Soy sauce made from soy and wheat (shoyu)", "Pumpkin seeds, unsalted", "Seeds, sesame butter, tahini, from raw and stone ground kernels", "Garam masala", "Lemon juice".
+- [ ] **Step 1: Write the failing test.** Not by the gram: "Tea with milk and sugar (chai)", "Hot chocolate / cocoa, made with whole or reduced fat (2%) milk", "Funnel cake with sugar", "Sopaipilla with syrup or honey", "Cucumber salad made with cucumber and vinegar", "Stir fried beef and vegetables in soy sauce", "Gravy, made with soy sauce", `Chicken "wings" with other sauces or seasoning, from precooked`, and as before "Chili with beans" and "Chili with meat". Still by the gram: "Ghee, clarified butter", "Butter, Clarified butter (ghee)", "Butter, without salt", "Sugar, brown", "Oil, sunflower, high oleic (70% and over)", "Soy sauce made from soy and wheat (shoyu)", "Pumpkin seeds, unsalted", "Seeds, sesame butter, tahini, from raw and stone ground kernels", "Garam masala", "Lemon juice".
 - [ ] **Step 2: Run** `npx tsx --test scripts/food-search.test.ts`. Expected: FAIL. **Step 3: Implement. Step 4: Run every script test.** Expected: PASS.
 - [ ] **Step 5: Commit.** `git commit -m "fix: chai starts as a drink, not as five grams of sugar"`
 
@@ -62,12 +72,12 @@ Found on 30 December by trying the app's search on the full food list, right aft
 **Interfaces:**
 
 ```ts
-/** What a client starts with when they typed no amount: one household portion, else what the dashboard starts with. */
+/** What a client starts with when they typed no amount: one household portion, else what the dashboard starts with, or 30 g of rich food. */
 export function clientAmount(food: Food): { unit: UnitOption; quantity: number };
 ```
 
 **Rules:**
-- **`clientAmount`:** a food by the gram stays at 5 g. Else 1 of the first portion that weighs between 20 and 300 g, without ounces, fluid ounces and the food's own g or ml. Else as now. So: chai 1 cup (240 g, its "small" is 360), coffee 1 cup, banana 1 medium, idli 1 item, rice 1 cup, bread 1 slice, papaya 1 cup (its "fruit" is 330 g), roti 1 medium; almonds stay in grams, because one weighs 1.2 g.
+- **`clientAmount`:** a food by the gram stays at 5 g. Else 1 of the first portion that weighs between 20 and 300 g, without ounces, fluid ounces and the food's own g or ml. Else as now. **When that portion is a measure (a cup, a tablespoon) with more than 400 kcal, the food keeps today's amount** and no other portion is tried. The first word of the label decides what is a measure: "cup whole kernels" is a cup too. **A food that keeps today's 100 g and has more than 400 kcal in it starts at 30 g.** So: chai 1 cup (240 g, its "small" is 360), coffee 1 cup, banana 1 medium, idli 1 item, rice 1 cup, bread 1 slice, papaya 1 cup (its "fruit" is 330 g), roti 1 medium; almonds and peanut butter 30 g, because one almond weighs 1.2 g and a cup of either has far more than 400 kcal.
 - It counts wherever a client sees or adds a food of the list without a typed amount. A typed amount that can't be used keeps its note and starts from `clientAmount` too.
 - **Order, only between foods that `searchFoods` found, and otherwise in its order:**
   1. With a typed amount: foods for which it can be used come before those with a note.
@@ -75,22 +85,24 @@ export function clientAmount(food: Food): { unit: UnitOption; quantity: number }
   3. For "tea", with or without an amount: "Tea with milk and sugar (chai)" and "Tea or coffee (no milk)" come first. One small table for such words, with a comment that says why each is there. It has only this word for now.
 - The client's own foods still come before all of these.
 
-- [ ] **Step 1: Write the failing tests:** each amount above; "2 chapati" and "chapati" start with "Bread, chappatti or roti", with 2 medium and 1 medium; "atta" and "wheat flour" still find flour first; "tea" and "1 cup tea" have both teas first; "chai" is 1 cup and 122 kcal; "200 g rice" is 200 g; "2 glasses idli" keeps its note and starts from 1 item; an own food keeps its amount and its place; 20 results at most.
+- [ ] **Step 1: Write the failing tests:** each amount above, "Nuts, almonds, blanched" with its "cup whole kernels", and a measure of exactly 400 kcal; "2 chapati" and "chapati" start with "Bread, chappatti or roti", with 2 medium and 1 medium; "atta" and "wheat flour" still find flour first; "tea" and "1 cup tea" have both teas first; "chai" is 1 cup and 122 kcal; "200 g rice" is 200 g; "2 glasses idli" keeps its note and starts from 1 item; an own food keeps its amount and its place; 20 results at most.
 - [ ] **Step 2: Run** `npx jest src/features/meals`. Expected: FAIL. **Step 3: Implement. Step 4: Run again.** Expected: PASS.
 - [ ] **Step 5: Commit.** `git commit -m "feat(app): foods start with a cup, a slice or a piece, and ready food comes first"`
 
 ### Task 3: A meal logged after the check-in
 
-**Files:** `mobile/src/features/meals/v2/CheckInOffer.tsx`, `mobile/src/features/checkin/v2/useNumbersFromMeals.ts`, `mobile/src/features/checkin/v2/CheckInFlowV2.tsx`, and their tests; `mobile/e2e/web/meals.spec.ts`
+**Files:** `mobile/src/features/meals/v2/CheckInOffer.tsx`, `mobile/src/features/checkin/v2/useNumbersFromMeals.ts`, `mobile/src/features/checkin/v2/CheckInFlowV2.tsx`, `mobile/src/features/checkin/persistence.ts`, and their tests; `mobile/e2e/web/meals.spec.ts` and its fake server
 
 **Rules:**
 - **When it asks:** the day is `complete`, its check-in was sent *with* calories, they differ from the meals by 50 kcal or more, and at least one meal of that day was logged or changed after the check-in was last sent (`updated_at` of both, the server's). So nobody is asked about a number they typed knowing all their meals.
+- **The time of a check-in:** nothing on the server keeps `updated_at`. When `persistence.ts` changes a check-in that is there, it sends `updated_at: 'now'`, which the database reads as its own time. When it adds one it sends nothing: the column's default is that time. The browser tests' fake server does both.
 - **The words:** "Your meals now add up to 1,640 kcal. Today's check-in says 1,240." with "Not now" and "Update". It says neither number is wrong.
 - **Update** opens the check-in to edit, with calories and the macros the meals know in place of the old ones, each marked "From your meals". A macro that the meals don't know keeps its old value. The client still sends it; leaving changes nothing.
-- **Once:** "Not now" or "Update" counts for that day until another meal of it is logged or changed. The offer for a check-in without calories stays as it is. Never both.
+- **Once:** "Not now" or "Update" is remembered with the calories that were asked about. That day is asked about again only when its meals add up to a different number, so never for a note or a photo alone. The offer for a check-in without calories stays as it is. Never both.
 - A check-in or a meal that still waits on the phone: no question yet.
+- **Known and accepted:** "Anything else" taken back after the check-in leaves no row that is newer, so nothing is asked. A note or a photo that is added later counts as a change of the meal, so it can bring the question once.
 
-- [ ] **Step 1: Write the failing tests:** dinner logged after the check-in; all meals logged before it, and another number typed; a difference of 49 and of 50; less than before, because a meal was taken back; "Not now", and then one more meal; a waiting check-in; a waiting meal; Update fills the numbers and marks them, keeps an unknown macro, and leaving sends nothing. In the browser, at 390: check in with three meals, log dinner, update, send.
+- [ ] **Step 1: Write the failing tests:** dinner logged after the check-in; all meals logged before it, and another number typed; a difference of 49 and of 50; less than before, because a planned meal was taken back and logged again with less; "Not now" and then one more meal, and "Not now" and then only a note or a photo; a check-in from noon that was changed by hand after dinner; that a change stamps the server's time and a new check-in doesn't; a waiting check-in; a waiting meal; Update fills the numbers and marks them, keeps an unknown macro, and leaving sends nothing. In the browser, at 390: check in with three meals, log dinner, update, send.
 - [ ] **Step 2: Run** `npx jest src/features/meals src/features/checkin`. Expected: FAIL. **Step 3: Implement. Step 4: Run again,** and the browser test. Expected: PASS.
 - [ ] **Step 5: Commit.** `git commit -m "feat(app): bring a check-in up to date when a meal was logged after it"`
 
