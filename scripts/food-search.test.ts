@@ -2,6 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { matchesName, prepareFoods, searchFoods } from '../shared/nutrition/search';
 import type { ClientDiet, Food } from '../shared/nutrition/types';
+import { byTheGram } from '../shared/nutrition/words';
 
 // Everyday words against rows named the way the real list names them. The numbers are made up: only the names decide the order.
 const food = (name: string, over: Partial<Food> = {}): Food => ({
@@ -95,4 +96,22 @@ test('a food that was made ready is found as before, in the same order', () => {
   const ready = list();
   prepareFoods(ready, 0, ready.length);
   for (const text of ['omelette', 'fried chicken', '200 g yogurt', 'curd']) assert.deepEqual(names(ready, text), names(list(), text), text);
+});
+
+test('a dish is not a spice because it is made with one, or served in it', () => {
+  for (const name of [
+    'Tea with milk and sugar (chai)', 'Hot chocolate / cocoa, made with whole or reduced fat (2%) milk', 'Funnel cake with sugar', 'Sopaipilla with syrup or honey',
+    'Cucumber salad made with cucumber and vinegar', 'Stir fried beef and vegetables in soy sauce', 'Gravy, made with soy sauce', 'Chicken "wings" with other sauces or seasoning, from precooked',
+    // Without what comes after "with" they would be called chili, which is a spice.
+    'Chili with beans', 'Chili with meat',
+  ]) assert.equal(byTheGram(name), false, name);
+  const chai = food('Tea with milk and sugar (chai)');
+  assert.deepEqual(searchFoods([chai], 'chai', 'Vegetarian').map(({ unit, quantity }) => [quantity, unit.id]), [[100, 'g']], 'the dashboard starts as with any other food');
+});
+
+test('what a plan has only a few grams of still is, also when its name says what it is made from', () => {
+  for (const name of [
+    'Ghee, clarified butter', 'Butter, Clarified butter (ghee)', 'Butter, without salt', 'Sugar, brown', 'Oil, sunflower, high oleic (70% and over)', 'Soy sauce made from soy and wheat (shoyu)',
+    'Pumpkin seeds, unsalted', 'Seeds, sesame butter, tahini, from raw and stone ground kernels', 'Garam masala', 'Lemon juice', 'Sauce, soy',
+  ]) assert.equal(byTheGram(name), true, name);
 });
