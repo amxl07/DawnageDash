@@ -63,7 +63,7 @@ export function DesignScreen({ children, root = false, footer, refreshing = fals
         automaticallyAdjustKeyboardInsets
         showsVerticalScrollIndicator={false}
         onLayout={seen ? ({ nativeEvent }) => { if (nativeEvent.layout.height) seen.current.height = nativeEvent.layout.height; } : undefined}
-        onScroll={seen ? ({ nativeEvent }) => { seen.current.y = nativeEvent.contentOffset.y; } : undefined}
+        onScroll={seen ? ({ nativeEvent }) => { if (nativeEvent.layoutMeasurement.height) seen.current.y = nativeEvent.contentOffset.y; } : undefined}
         scrollEventThrottle={seen ? 16 : undefined}
         refreshControl={onRefresh ? <RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor={colors.muted} /> : undefined}
       >

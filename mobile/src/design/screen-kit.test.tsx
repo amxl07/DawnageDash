@@ -47,11 +47,14 @@ it('DesignScreen tells a screen that scrolls by itself what of it is seen', () =
   const seen = { current: { y: 0, height: 0 } };
   const list = render(<DesignScreen root seen={seen}>{null}</DesignScreen>).root.findByType(ScrollView);
   act(() => list.props.onLayout({ nativeEvent: { layout: { x: 0, y: 0, width: 375, height: 700 } } }));
-  act(() => list.props.onScroll({ nativeEvent: { contentOffset: { x: 0, y: 240 } } }));
+  act(() => list.props.onScroll({ nativeEvent: { contentOffset: { x: 0, y: 240 }, layoutMeasurement: { width: 390, height: 700 } } }));
   expect(seen.current).toEqual({ y: 240, height: 700 });
-  // A browser gives a page that another one covers no height. When it is back it has this one again.
-  act(() => list.props.onLayout({ nativeEvent: { layout: { x: 0, y: 0, width: 0, height: 0 } } }));
-  expect(seen.current.height).toBe(700);
+  // A browser gives a page that another one covers no height, and says that it is at its top. When it is back it is where it was.
+  act(() => {
+    list.props.onLayout({ nativeEvent: { layout: { x: 0, y: 0, width: 0, height: 0 } } });
+    list.props.onScroll({ nativeEvent: { contentOffset: { x: 0, y: 0 }, layoutMeasurement: { width: 0, height: 0 } } });
+  });
+  expect(seen.current).toEqual({ y: 240, height: 700 });
 });
 
 it('PageHeading marks the title as a header', () => {

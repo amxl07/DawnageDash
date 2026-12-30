@@ -291,7 +291,7 @@ describe('the question about the check-in', () => {
     await ready();
     const list = screen.getByTestId('nutrition');
     await fireEvent(list, 'layout', { nativeEvent: { layout: { x: 0, y: 0, width: 390, height: 700 } } });
-    await fireEvent.scroll(list, { nativeEvent: { contentOffset: { x: 0, y } } });
+    await fireEvent.scroll(list, { nativeEvent: { contentOffset: { x: 0, y }, layoutMeasurement: { width: 390, height: 700 } } });
   };
   // The test renderer has no places of its own: the question stands 600 down the page and is 98 high.
   let measure: jest.SpyInstance;

@@ -394,9 +394,10 @@ for (const width of [390, 320]) {
       await button(page, 'Back to meals').click();
       await expect(page.getByRole('heading', { name: 'Your note' })).toHaveCount(0);
     };
-    // There is room for the question below it.
+    // In the first moment no tap is taken. Playwright would try again, and scroll the page to other places for that.
+    await expect(page.getByTestId('meal-Lunch')).toHaveCSS('pointer-events', 'auto');
+    // There is room for the question below it. It is tapped right after the scroll: the page is covered before it says that it has come to rest.
     await page.getByTestId('meal-Lunch').evaluate((card) => { document.querySelector('[data-testid="nutrition"]')!.scrollTop += card.getBoundingClientRect().top - 420; });
-    await page.waitForTimeout(200);   // the app hears of it a moment later
     await change('Add a note', 'Less rice.');
     expect(await order(page)).toEqual(belowCard('Lunch'));
     await expect.poll(async () => (await watched(page)).heard).toEqual([WORDS]);
