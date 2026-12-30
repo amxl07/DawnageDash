@@ -43,13 +43,16 @@ export function LoggedMeal({ place, log, answer, coach, photo, onRetryPhoto, onE
   const closeSheet = () => setSheet((now) => ({ ...now, kind: 'none' }));
   const [changeButton, noteButton] = [useRef<View>(null), useRef<View>(null)];
 
+  /** The saved meal that they have seen here. Their own tap isn't one, also when it was sent or refused since: another meal may be there. */
+  const seen = log.firstTap ? undefined : log.updated_at;
+
   /** Says something new about the meal. It is with the client at once, and with the coach once it is sent. */
   const say = async (change: Partial<MealInput>): Promise<boolean> => {
     setProblem(null);
     setStayed(null);
     void Haptics.selectionAsync();
     try {
-      await keepMeal(place.userId, { ...inputOf(log), ...change }, log.updated_at);
+      await keepMeal(place.userId, { ...inputOf(log), ...change }, seen);
       return true;
     } catch {
       setProblem(NOT_SAVED);
@@ -70,8 +73,6 @@ export function LoggedMeal({ place, log, answer, coach, photo, onRetryPhoto, onE
     setProblem(null);
     setStayed(null);
     onTakingBack(log, false);
-    // Their own tap isn't a saved meal that they have seen, also when it was sent while they were asked: then another meal may be there.
-    const seen = log.firstTap ? undefined : log.updated_at;
     let waiting: ReturnType<typeof setTimeout> | undefined;
     try {
       const late = new Promise<null>((resolve) => { waiting = setTimeout(() => resolve(null), LONGEST_WAIT); });
