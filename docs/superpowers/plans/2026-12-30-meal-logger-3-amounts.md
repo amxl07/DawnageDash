@@ -75,7 +75,7 @@ export function clientAmount(food: Food): { unit: UnitOption; quantity: number }
   3. For "tea", with or without an amount: "Tea with milk and sugar (chai)" and "Tea or coffee (no milk)" come first. One small table for such words, with a comment that says why each is there. It has only this word for now.
 - The client's own foods still come before all of these.
 
-- [ ] **Step 1: Write the failing tests:** each amount above; "2 chapati" and "chapati" start with "Bread, chappatti or roti", with 2 medium and 1 medium; "atta" and "wheat flour" still find flour first; "tea" and "1 cup tea" have both teas first; "chai" is 1 cup and 122 kcal; "200 g rice" is 200 g; "2 kg idli"-like refused amounts keep their note; an own food keeps its amount and its place; 20 results at most.
+- [ ] **Step 1: Write the failing tests:** each amount above; "2 chapati" and "chapati" start with "Bread, chappatti or roti", with 2 medium and 1 medium; "atta" and "wheat flour" still find flour first; "tea" and "1 cup tea" have both teas first; "chai" is 1 cup and 122 kcal; "200 g rice" is 200 g; "2 glasses idli" keeps its note and starts from 1 item; an own food keeps its amount and its place; 20 results at most.
 - [ ] **Step 2: Run** `npx jest src/features/meals`. Expected: FAIL. **Step 3: Implement. Step 4: Run again.** Expected: PASS.
 - [ ] **Step 5: Commit.** `git commit -m "feat(app): foods start with a cup, a slice or a piece, and ready food comes first"`
 
