@@ -37,7 +37,6 @@ jest.mock('@react-native-community/netinfo', () => ({
 }));
 jest.mock('@/lib/app-version', () => ({ clientInfo: 'dawnage-mobile/1.0.0+7 ios' }));
 jest.mock('@/lib/env', () => ({ supabaseUrl: 'https://fixture.supabase.co' }));
-jest.mock('@/lib/photos', () => ({ thumbnailPath: (path: string) => path }));
 jest.mock('@/contexts/AuthContext', () => ({ useAuth: () => ({ user: { id: '00000000-0000-4000-8000-000000000001' } }) }));
 jest.mock('@/lib/supabase', () => {
   const failed = { data: null, error: { message: 'TypeError: Network request failed' } };

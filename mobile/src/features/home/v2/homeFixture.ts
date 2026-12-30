@@ -12,6 +12,15 @@ export const homeFixture: HomeViewProps = {
   goal: { done: 3, planned: 4 },
   action: { label: 'Check in for today', onPress: noop },
   attention: null,
+  meals: {
+    line: '3 of 5 meals logged · 2 on plan',
+    dots: [
+      { name: 'Breakfast', standing: 'As planned', look: 'on-plan' }, { name: 'Mid-morning snack', standing: 'Different', look: 'logged' }, { name: 'Lunch', standing: 'As planned', look: 'on-plan' },
+      { name: 'Evening snack', standing: 'Not logged', look: 'open' }, { name: 'Dinner', standing: 'Not logged', look: 'open' },
+    ],
+    next: { meal: 'Evening Snack', line: 'Yoghurt' },
+    onLog: noop,
+  },
   coach: { name: 'Riya', onDismiss: noop, onOpen: noop },
   session: { title: 'Day 3 — Lower', detail: '6 exercises', onStart: noop },
   week: [

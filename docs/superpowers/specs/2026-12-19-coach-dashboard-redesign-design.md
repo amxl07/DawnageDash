@@ -226,7 +226,9 @@ The rules for "Needs attention" and "Silent" are today's (`coach-utils.ts`), so 
   - First on the page, **Meals logged**: what the client ate, a week at a time, Monday to Sunday. A day says how many meals were on plan, and its calories and protein against that day's plan, with small photos. Opened, it shows each meal beside what was planned when it was logged, so a newer plan doesn't change the past. The coach can like a meal and answer it once. An admin only reads.
   - "On plan" is eaten as planned, or within 10% of the meal's calories. "Different" is grey: a number is never praised or blamed. A number nobody gave is said to be missing and is never counted as 0.
   - Photos are deleted after 60 days. The meal stays and says so.
-  - It is hidden (`MEALS_LIVE` in `client/src/lib/meals.ts`) until clients can log meals in their app. An address with `?day=2026-12-19`, as in the alert, shows it. The whole design is in `2026-12-28-meal-logger-design.md`.
+  - It is on every client's Nutrition tab. An address with `?day=2026-12-19`, as in the alert, opens that day in its week.
+  - Of a client who has never logged a meal it says so, and below: "Clients log meals in the web app. The phone app has it from its next version on." An empty week of somebody who has logged before says only that, and a week that can't be read says that it can't.
+  - The whole design is in `2026-12-28-meal-logger-design.md`.
 - **Weekly feedback:** the list, with each answer readable and Mark reviewed.
 - **Profile:** contact, program and the assessment summary.
 

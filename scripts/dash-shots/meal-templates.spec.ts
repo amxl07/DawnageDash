@@ -154,7 +154,7 @@ test('a text template opens as written meals, converts in place, and is saved as
   expect(phoneLines(snack.description)).toEqual({ first: 'Apple and Almonds', rest: ['Apple — 1 medium (150 g)', 'Almonds — 10 almonds (12 g)', 'Banana — 1 medium (118 g)'] });
   expect(snack.calories).toBe(255);
   const breakfast = (await phoneMeals({ calories: 1600, dietType: 'Vegetarian' }, { meal_templates: templates() }))[0];
-  expect(breakfast).toEqual({ meal_type: 'Breakfast', description: 'Wheat Bread (2 pcs), Low Fat Paneer (100g), Vegetables', calories: 384, protein: 28.8, carbs: 38.4, fats: 12.8 });
+  expect(breakfast).toEqual({ meal_type: 'Breakfast', description: 'Wheat Bread (2 pcs), Low Fat Paneer (100g), Vegetables', calories: 384, protein: 28.8, carbs: 38.4, fats: 12.8, items: null });
 
   await back(page).click();
   await expect(card(page, /~1600 Kcals.*Vegetarian/).first()).toBeFocused();

@@ -24,16 +24,19 @@ const row = (t: MealTemplateItem) => ({ id: t.id, name: t.name, calories_target:
 const TARGET = { calories: 1600, dietType: 'Vegetarian' };
 
 // ---------------------------------------------------------------- what the phone reads
-test('the phone reads a saved template field by field: names as lines, whole calories, macros', async () => {
+test('the phone reads a saved template field by field: names as lines, whole calories, macros, foods', async () => {
   const draft = plan();
   draft.meals[3] = { key: 'evening_snack', title: '', items: [], legacy: { description: 'Tea, biscuits', calories: 120, protein: 2.5, carbs: 20, fats: 3.1 } };
   const meals = await phoneMeals(TARGET, { meal_templates: [row(item('t', { content: toTemplateContent(draft) }))] });
   assert.deepEqual(meals.map((m) => m.meal_type), ['Breakfast', 'Mid Morning Snack', 'Lunch', 'Evening Snack', 'Dinner']);
   meals.forEach((m, i) => {
-    const { meal_type: _t, description, ...numbers } = m;
+    const { meal_type: _t, description, items, ...numbers } = m;
     assert.equal(description, mealDescription(draft.meals[i]));
     assert.deepEqual(numbers, roundNutrients(mealNutrients(draft.meals[i])));
+    // As they were chosen on the dashboard, after a template's way through JSON.
+    assert.deepEqual(items, draft.meals[i].items.length ? JSON.parse(JSON.stringify(draft.meals[i].items)) : null);
   });
+  assert.equal(meals.filter((m) => m.items).length, 4);
   assert.deepEqual(phoneLines(meals[0].description), { first: 'Eggs on toast with milk', rest: ['Whole egg — 2 eggs (100 g)', 'Wheat bread — 2 slices (60 g)', 'Low fat milk — 200 ml'] });
   assert.deepEqual(phoneLines(meals[3].description), { first: 'Tea, biscuits', rest: [] });
 });
@@ -43,7 +46,7 @@ test('a number that was never written stays "not listed" on the phone, and throu
   draft.meals[0] = { key: 'breakfast', title: '', items: [], legacy: { description: 'Toast', calories: null, protein: null, carbs: 30, fats: null } };
   const content = toTemplateContent(draft);
   const [breakfast] = await phoneMeals(TARGET, { meal_templates: [row(item('t', { content }))] });
-  assert.deepEqual(breakfast, { meal_type: 'Breakfast', description: 'Toast', calories: null, protein: null, carbs: 30, fats: null });
+  assert.deepEqual(breakfast, { meal_type: 'Breakfast', description: 'Toast', calories: null, protein: null, carbs: 30, fats: null, items: null });
   assert.deepEqual(fromTemplateContent(content).meals[0], draft.meals[0]);
 });
 

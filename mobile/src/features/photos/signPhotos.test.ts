@@ -1,7 +1,5 @@
 import { PHOTO_BATCH_SECONDS, signPhotoBatch, type BatchSigner } from './signPhotos';
 
-jest.mock('@/lib/photos', () => ({ thumbnailPath: (path: string) => path.replace(/\.(jpe?g|png)$/i, '.thumb.webp') }));
-
 const PROJECT = 'https://project.supabase.co';
 const owner = '11111111-1111-4111-8111-111111111111';
 const front = `${owner}/2026-11-30/front_1.jpg`;

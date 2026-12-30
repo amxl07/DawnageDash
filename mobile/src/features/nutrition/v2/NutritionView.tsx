@@ -1,9 +1,9 @@
-import { useState } from 'react';
+import { useState, type ReactNode } from 'react';
 import { Pressable, View } from 'react-native';
 import Animated from 'react-native-reanimated';
 import Svg, { Circle } from 'react-native-svg';
 
-import { Icon, PageHeading, SectionTitle, Skeleton, StateCard, Surface, Text, useDesignTheme } from '@/design';
+import { Icon, PageHeading, SectionTitle, Segmented, Skeleton, StateCard, Surface, Text, useDesignTheme } from '@/design';
 import { CoachAvatar } from '@/features/coach/CoachAvatar';
 import type { Meal } from '@/hooks/usePlans';
 import type { Supplement } from '@/lib/supplements';
@@ -11,9 +11,14 @@ import { useMotion } from '@/theme';
 import { designMotion, designRadius } from '@/theme/tokens';
 import { formatAmount, isListedAmount, mealLines, summarizeMeals, type NutrientTotal } from '../nutrition-model';
 
+export type NutritionPage = 'today' | 'plan';
+const PAGES: { value: NutritionPage; label: string }[] = [{ value: 'today', label: 'Today' }, { value: 'plan', label: 'Plan' }];
+
 export type NutritionViewProps = {
-  /** `${weekday}’S PLAN`, uppercase, local date. */
+  /** `${weekday}’S PLAN`, uppercase, local date; on Today its own. */
   kicker: string;
+  /** Today beside the plan. Without it the page is the plan alone. */
+  pages?: { shown: NutritionPage; onShow: (page: NutritionPage) => void; today: ReactNode };
   state: { kind: 'loading' } | { kind: 'empty' } | { kind: 'error'; title: string; onRetry: () => void }
     | { kind: 'ready'; calories: number | null; dietType: string; meals: Meal[] };
   /** Data is showing but its refresh failed. */
@@ -22,11 +27,20 @@ export type NutritionViewProps = {
   coachNote: string | null;
 };
 
-/** The prototype's Nutrition tab (inventory §1.8), on the meal plan the coach prescribed. */
-export function NutritionView({ kicker, state, refreshError, supplements, coachNote }: NutritionViewProps) {
+export function NutritionView({ kicker, pages, ...plan }: NutritionViewProps) {
   return (
     <View>
       <PageHeading kicker={kicker} title="Nutrition" />
+      {pages ? <Segmented label="Nutrition view" value={pages.shown} options={PAGES} onChange={pages.onShow} /> : null}
+      {pages?.shown === 'today' ? pages.today : <PlanPage {...plan} />}
+    </View>
+  );
+}
+
+/** The prototype's Nutrition tab (inventory §1.8), on the meal plan the coach prescribed. */
+function PlanPage({ state, refreshError, supplements, coachNote }: Omit<NutritionViewProps, 'kicker' | 'pages'>) {
+  return (
+    <>
       {refreshError ? <StateCard icon="food" title={refreshError.title} actionLabel="Try again" onAction={refreshError.onRetry} /> : null}
       {state.kind === 'loading' ? <><Skeleton height={160} /><Skeleton height={118} /><Skeleton height={118} /><Skeleton height={118} /></>
         : state.kind === 'error' ? <StateCard icon="food" title={state.title} actionLabel="Try again" onAction={state.onRetry} />
@@ -43,7 +57,7 @@ export function NutritionView({ kicker, state, refreshError, supplements, coachN
           </Surface>
         </>
       ) : null}
-    </View>
+    </>
   );
 }
 

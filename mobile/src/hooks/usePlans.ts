@@ -2,6 +2,8 @@ import { useQuery } from '@tanstack/react-query';
 
 import { useAuth } from '@/contexts/AuthContext';
 import { supabase } from '@/lib/supabase';
+import { planFoods } from '../../../shared/meal-log';
+import type { MealItem } from '../../../shared/nutrition/types';
 import { pickTemplate } from '../../../shared/workout-template';
 
 export type PlanPointer = {
@@ -232,6 +234,8 @@ export type Meal = {
   protein: number | null;
   carbs: number | null;
   fats: number | null;
+  /** The foods the plan was made of; null when it is only text. */
+  items: MealItem[] | null;
 };
 
 const MEAL_ORDER = ['Breakfast', 'Mid Morning Snack', 'Lunch', 'Evening Snack', 'Dinner'];
@@ -265,6 +269,7 @@ export async function fetchMealPlan(
         protein: r.protein === null ? null : Number(r.protein),
         carbs: r.carbs === null ? null : Number(r.carbs),
         fats: r.fats === null ? null : Number(r.fats),
+        items: planFoods(r.items),
       };
     });
   };
@@ -303,6 +308,7 @@ export async function fetchMealPlan(
       protein: m.protein === undefined ? null : Number(m.protein),
       carbs: m.carbs === undefined ? null : Number(m.carbs),
       fats: m.fats === undefined ? null : Number(m.fats),
+      items: planFoods(m.items),
     };
   });
   return { meals, pointer };

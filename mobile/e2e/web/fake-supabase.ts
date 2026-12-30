@@ -2,6 +2,8 @@ import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import type { Page, Request, Route } from '@playwright/test';
 
+import { mealAnswer, noMeals, type MealRows } from './fake-meals';
+
 /**
  * A fictional Supabase for the web smoke test, from the redesign fixtures (src/testing/redesignFixtures.json).
  * The smoke export is built with EXPO_PUBLIC_SUPABASE_URL=https://preview.invalid; every request to that
@@ -41,12 +43,13 @@ function drawnPicture(path: string): string {
   return `<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${height}"><rect width="${width}" height="${height}" fill="#c3b49f"/><g transform="${face}"><path d="M150 1200c14-330 140-470 330-470s316 140 330 470z" fill="#4c5a50"/><circle cx="480" cy="432" r="170" fill="#c08f6e"/><path d="M300 420c0-150 70-220 180-220s180 70 180 220c-50-60-110-90-180-90s-130 30-180 90z" fill="#3a2b24"/></g></svg>`;
 }
 
-function rowsFor(table: string, running: RunningRows, coach: CoachState): Row[] {
+function rowsFor(table: string, running: RunningRows, coach: CoachState, [plan]: Row[]): Row[] {
   switch (table) {
     case 'coach_profiles': return coach.profile ? [coach.profile as Row] : [];
     case 'coach_certificates': return (coach.certificates ?? []) as Row[];
     case 'running_plans': case 'run_logs': case 'run_replies': return running[table];
-    case 'users': return [{ ...fixtures.profile, onboarding_step: 3 }];
+    // The profile says which plan is theirs, as the coach's dashboard writes it there.
+    case 'users': return [{ ...fixtures.profile, onboarding_step: 3, active_meal_plan: plan ? JSON.stringify({ calories: plan.calories_target, dietType: plan.diet_type }) : null }];
     case 'daily_check_ins': return fixtures.checkIns;
     case 'body_measurements': return fixtures.measurements;
     case 'workout_logs': return fixtures.workoutLogs;
@@ -56,9 +59,9 @@ function rowsFor(table: string, running: RunningRows, coach: CoachState): Row[] 
   }
 }
 
-function restResponse(request: Request, url: URL, running: RunningRows, coach: CoachState): unknown {
+function restResponse(request: Request, url: URL, running: RunningRows, coach: CoachState, mealPlan: Row[]): unknown {
   if (url.pathname.endsWith('/rpc/get_my_coach')) return coach.name === null ? [] : [{ ...fixtures.coach, full_name: coach.name ?? fixtures.coach.full_name }];
-  let rows = rowsFor(url.pathname.split('/').at(-1) ?? '', running, coach);
+  let rows = rowsFor(url.pathname.split('/').at(-1) ?? '', running, coach, mealPlan);
   for (const [key, expression] of url.searchParams) {
     if (!['id', 'user_id', 'client_id', 'coach_id', 'plan_id', 'run_id', 'date', 'day_number'].includes(key)) continue;
     const split = expression.indexOf('.');
@@ -89,17 +92,18 @@ function saveRun(request: Request, url: URL, logs: Row[]): { status: number; bod
 }
 
 /**
- * Signed out until the sign-in form posts a password; then the fixture client "Alex", with a running plan if one is given.
- * Returns the writes the app made, the running rows as they are now, their coach, and `offline`: a request that is answered here
- * doesn't notice that the browser is offline.
+ * Signed out until the sign-in form posts a password; then the fixture client "Alex", with a running plan and meals if they are given.
+ * Returns the writes the app made, the running rows and the meals as they are now, their coach, and `offline`: a request that is answered
+ * here doesn't notice that the browser is offline.
  */
-export async function fakeSupabase(page: Page, running: RunningRows = { running_plans: [], run_logs: [], run_replies: [] }, coach: CoachState = {}): Promise<{ writes: { table: string; method: string }[]; running: RunningRows; coach: CoachState; offline: boolean }> {
+export async function fakeSupabase(page: Page, running: RunningRows = { running_plans: [], run_logs: [], run_replies: [] }, coach: CoachState = {}, given: Partial<MealRows> = {}): Promise<{ writes: { table: string; method: string }[]; running: RunningRows; coach: CoachState; meals: MealRows; offline: boolean }> {
   let signedIn = false;
   const writes: { table: string; method: string }[] = [];
-  const state = { writes, running, coach, offline: false };
-  const reply = (route: Route, status: number, body: unknown) => route.fulfill({
+  const meals = { ...noMeals(), ...given };
+  const state = { writes, running, coach, meals, offline: false };
+  const reply = (route: Route, status: number, body: unknown, range?: string) => route.fulfill({
     status, contentType: 'application/json', body: body === undefined ? '' : JSON.stringify(body),
-    headers: { 'access-control-allow-origin': '*', 'access-control-allow-headers': '*', 'access-control-allow-methods': 'GET,POST,PATCH,DELETE,OPTIONS', 'content-range': '0-9/10' },
+    headers: { 'access-control-allow-origin': '*', 'access-control-allow-headers': '*', 'access-control-allow-methods': 'GET,POST,PATCH,DELETE,OPTIONS', 'content-range': range ?? '0-9/10', ...(range ? { 'access-control-expose-headers': 'content-range' } : {}) },
   });
   // Nothing may leave the machine: any request that isn't to the local server or the fake host is refused.
   await page.route((url) => !['127.0.0.1', 'localhost', 'preview.invalid'].includes(url.hostname) && url.protocol.startsWith('http'), (route) => route.abort('blockedbyclient'));
@@ -124,7 +128,10 @@ export async function fakeSupabase(page: Page, running: RunningRows = { running_
     const table = url.pathname.split('/').at(-1) ?? '';
     if (url.pathname.startsWith('/rest/v1/') && ['POST', 'PATCH', 'PUT', 'DELETE'].includes(request.method()) && !table.startsWith('get_my_coach')) writes.push({ table, method: request.method() });
     if (table === 'run_logs' && request.method() !== 'GET') { const saved = saveRun(request, url, running.run_logs); return reply(route, saved.status, saved.body); }
-    return reply(route, 200, restResponse(request, url, running, state.coach));
+    const meal = mealAnswer(request, url, meals, user.id);
+    if (meal?.picture) return route.fulfill({ status: 200, contentType: meal.picture.type, body: meal.picture.bytes, headers: { 'access-control-allow-origin': '*' } });
+    if (meal) return reply(route, meal.status, meal.body, meal.range);
+    return reply(route, 200, restResponse(request, url, running, state.coach, meals.meal_plans));
   });
   return state;
 }

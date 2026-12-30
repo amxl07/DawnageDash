@@ -19,7 +19,11 @@ let mockDesign = 'v1';
 let mockOnline = true;
 jest.mock('@/lib/query-client', () => ({ useIsOnline: () => mockOnline }));
 jest.mock('@/design/variant', () => ({ useDesign: () => mockDesign }));
-jest.mock('@/features/nutrition/v2/NutritionScreenV2', () => ({ NutritionScreenV2: () => { const { Text } = jest.requireActual('react-native'); return <Text testID="nutrition-v2">v2</Text>; } }));
+let mockParams: Record<string, string | string[]> = {};
+const mockSetParams = jest.fn();
+const mockV2 = jest.fn();
+jest.mock('expo-router', () => ({ useLocalSearchParams: () => mockParams, useRouter: () => ({ setParams: mockSetParams }) }));
+jest.mock('@/features/nutrition/v2/NutritionScreenV2', () => ({ NutritionScreenV2: (props: object) => { mockV2(props); const { Text } = jest.requireActual('react-native'); return <Text testID="nutrition-v2">v2</Text>; } }));
 jest.mock('@/components/icons/lucide', () => ({ Utensils: () => null }));
 jest.mock('@/components/ui/DisclosureChevron', () => ({ DisclosureChevron: () => null }));
 jest.mock('@/components/ui', () => {
@@ -83,7 +87,7 @@ describe('Nutrition route', () => {
     mockSupplementPayload = null;
     mockSupplements = [{ id: 'supp-1', name: 'Vitamin D', serving: '1 capsule', timing: 'Morning' }];
     mockCalories = 2200;
-    mockMeals = [{ meal_type: 'Breakfast', description: 'Oats', calories: 500, protein: 25, carbs: 70, fats: 12 }];
+    mockMeals = [{ meal_type: 'Breakfast', description: 'Oats', calories: 500, protein: 25, carbs: 70, fats: 12, items: null }];
   });
 
   it('keeps meal targets, supplements and coach notes together', () => {
@@ -153,7 +157,7 @@ describe('Nutrition route', () => {
   });
 
   it('expands each prescribed meal independently while names and calories stay available', () => {
-    mockMeals.push({ meal_type: 'Lunch', description: 'Rice and beans', calories: 700, protein: 30, carbs: 90, fats: 15 });
+    mockMeals.push({ meal_type: 'Lunch', description: 'Rice and beans', calories: 700, protein: 30, carbs: 90, fats: 15, items: null });
     let renderer!: ReturnType<typeof create>;
     act(() => { renderer = create(<NutritionScreen />); });
     const breakfast = () => renderer.root.findByProps({ accessibilityLabel: 'Breakfast, 500 kcal' });
@@ -188,7 +192,7 @@ describe('Nutrition route', () => {
     [1200, 'Planned meals 1700 kcal', '500 kcal below daily target'],
     [1900, 'Planned meals 2400 kcal', '200 kcal above daily target'],
   ])('compares a complete listed meal total with its prescribed target (%s kcal lunch)', (lunchCalories, total, comparison) => {
-    mockMeals.push({ meal_type: 'Lunch', description: null, calories: lunchCalories, protein: 40, carbs: null, fats: null });
+    mockMeals.push({ meal_type: 'Lunch', description: null, calories: lunchCalories, protein: 40, carbs: null, fats: null, items: null });
     let renderer!: ReturnType<typeof create>;
     act(() => { renderer = create(<NutritionScreen />); });
     const details = () => renderer.root.findByProps({ accessibilityLabel: 'Nutrition details' });
@@ -214,8 +218,8 @@ describe('Nutrition route', () => {
 
   it('keeps explicit zero separate from missing meal calories and macros', () => {
     mockMeals = [
-      { meal_type: 'Breakfast', description: null, calories: 0, protein: 0, carbs: null, fats: 0 },
-      { meal_type: 'Lunch', description: null, calories: null, protein: null, carbs: null, fats: null },
+      { meal_type: 'Breakfast', description: null, calories: 0, protein: 0, carbs: null, fats: 0, items: null },
+      { meal_type: 'Lunch', description: null, calories: null, protein: null, carbs: null, fats: null, items: null },
     ];
     let renderer!: ReturnType<typeof create>;
     act(() => { renderer = create(<NutritionScreen />); });
@@ -237,7 +241,7 @@ describe('Nutrition route', () => {
   });
 
   it('does not turn entirely missing meal amounts into zero totals', () => {
-    mockMeals = [{ meal_type: 'Breakfast', description: null, calories: null, protein: null, carbs: null, fats: null }];
+    mockMeals = [{ meal_type: 'Breakfast', description: null, calories: null, protein: null, carbs: null, fats: null, items: null }];
     let renderer!: ReturnType<typeof create>;
     act(() => { renderer = create(<NutritionScreen />); });
     const text = screenText(renderer);
@@ -255,7 +259,7 @@ describe('Nutrition route', () => {
 
   it('compares explicit zero meal amounts against an explicit zero target', () => {
     mockCalories = 0;
-    mockMeals = [{ meal_type: 'Breakfast', description: null, calories: 0, protein: 0, carbs: 0, fats: 0 }];
+    mockMeals = [{ meal_type: 'Breakfast', description: null, calories: 0, protein: 0, carbs: 0, fats: 0, items: null }];
     let renderer!: ReturnType<typeof create>;
     act(() => { renderer = create(<NutritionScreen />); });
     expect(screenText(renderer)).toContain('Planned meals 0 kcal');
@@ -295,6 +299,70 @@ it('renders the v2 screen when the nutrition design is v2', () => {
   let tree!: ReturnType<typeof create>;
   act(() => { tree = create(<NutritionScreen />); });
   expect(tree.root.findAll((node) => node.props.testID === 'nutrition-v2').length).toBeGreaterThan(0);
+  mockDesign = 'v1';
+});
+
+it.each([
+  [{}, { view: 'today', day: null }],
+  [{ view: 'plan' }, { view: 'plan', day: null }],
+  [{ view: 'something', day: '2026-12-26' }, { view: 'today', day: '2026-12-26' }],
+  [{ view: ['plan', 'today'], day: ['2026-12-26', '2026-12-27'] }, { view: 'plan', day: '2026-12-26' }],
+])('v2: the address %j names the page and the day', (params, props) => {
+  mockDesign = 'v2';
+  mockParams = params;
+  act(() => { create(<NutritionScreen />); });
+  expect(mockV2).toHaveBeenLastCalledWith(expect.objectContaining(props));
+  mockParams = {};
+  mockDesign = 'v1';
+});
+
+it('v2: what is chosen goes into the address; today has no words there, so that it stays today', () => {
+  mockDesign = 'v2';
+  act(() => { create(<NutritionScreen />); });
+  const { onView, onDay } = mockV2.mock.lastCall[0];
+  onView('plan');
+  onView('today');
+  onDay('2026-12-26');
+  onDay(null);
+  expect(mockSetParams.mock.calls).toEqual([[{ view: 'plan' }], [{ view: undefined }], [{ day: '2026-12-26' }], [{ day: undefined }]]);
+  mockDesign = 'v1';
+});
+
+it.each([
+  [{ meal: 'Dinner' }, 'Dinner'],
+  [{ meal: ['Mid Morning Snack', 'Dinner'] }, 'Mid Morning Snack'],
+  // "Log" on Home is about today, whatever was open here before.
+  [{ meal: 'Dinner', view: 'plan', day: '2026-12-26' }, 'Dinner'],
+])('v2: the address %j asks for a meal of today, and forgets it once it was shown', (params, askedMeal) => {
+  mockSetParams.mockClear();
+  mockDesign = 'v2';
+  mockParams = params;
+  act(() => { create(<NutritionScreen />); });
+  expect(mockV2).toHaveBeenLastCalledWith(expect.objectContaining({ view: 'today', day: null, askedMeal }));
+  act(() => mockV2.mock.lastCall[0].onMealShown());
+  expect(mockSetParams.mock.calls).toEqual([[{ meal: undefined, view: undefined, day: undefined }]]);
+  mockParams = {};
+  mockDesign = 'v1';
+});
+
+it('v2: another day or the plan is chosen before the meal could be shown: it isn’t asked for any more', () => {
+  mockSetParams.mockClear();
+  mockDesign = 'v2';
+  mockParams = { meal: 'Dinner' };
+  act(() => { create(<NutritionScreen />); });
+  mockV2.mock.lastCall[0].onDay('2026-12-26');
+  mockV2.mock.lastCall[0].onView('plan');
+  expect(mockSetParams.mock.calls).toEqual([[{ meal: undefined, day: '2026-12-26' }], [{ meal: undefined, view: 'plan' }]]);
+  mockParams = {};
+  mockDesign = 'v1';
+});
+
+it.each(['Brunch', 'dinner', ''])('v2: a strange meal in the address is ignored: "%s"', (meal) => {
+  mockDesign = 'v2';
+  mockParams = { meal, day: '2026-12-26' };
+  act(() => { create(<NutritionScreen />); });
+  expect(mockV2).toHaveBeenLastCalledWith(expect.objectContaining({ view: 'today', day: '2026-12-26', askedMeal: null }));
+  mockParams = {};
   mockDesign = 'v1';
 });
 

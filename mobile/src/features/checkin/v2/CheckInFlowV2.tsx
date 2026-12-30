@@ -23,6 +23,7 @@ import { CheckInReview, type ReviewTarget } from './CheckInReview';
 import { NumberSheet } from './NumberSheet';
 import { NumbersCard } from './NumbersCard';
 import { QuestionCard } from './QuestionCard';
+import { useNumbersFromMeals } from './useNumbersFromMeals';
 
 const CONFIRM_MS = 400;
 const ENCOURAGEMENT = ['A quick honest check-in is enough.', 'Notice what is true today.', 'Consistency builds a clearer picture.'];
@@ -35,7 +36,7 @@ const numbersComplete = (form: FormState) => CHECK_IN_NUMBERS.every((row) => row
  */
 export function CheckInFlowV2() {
   const { user } = useAuth();
-  const params = useLocalSearchParams<{ date?: string | string[]; edit?: string }>();
+  const params = useLocalSearchParams<{ date?: string | string[]; edit?: string; meals?: string }>();
   const router = useRouter();
   const navigation = useNavigation();
   const today = localDateString();
@@ -65,10 +66,11 @@ export function CheckInFlowV2() {
   const [justSubmitted, setJustSubmitted] = useState(false);
   const [ignoredParam, setIgnoredParam] = useState<typeof requested | null>(null);
   const [discarding, setDiscarding] = useState(false);
+  /** The day whose step was chosen. Until then `step` is still that of the day before. */
+  const [placed, setPlaced] = useState<string | null>(null);
   const pendingExit = useRef<(() => void) | null>(null);
   const returnToReview = useRef(false);
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
-  const placed = useRef<string | null>(null);
   const mounted = useRef(true);
   useEffect(() => { mounted.current = true; return () => { mounted.current = false; if (timer.current) clearTimeout(timer.current); }; }, []);
 
@@ -82,14 +84,18 @@ export function CheckInFlowV2() {
   // Where the flow opens, once per loaded day: review for an edit or a blocked record, the first unanswered
   // step for a draft, otherwise the first question.
   useEffect(() => {
-    if (editor.loadState !== 'ready' || placed.current === editor.date) return;
-    placed.current = editor.date;
+    if (editor.loadState !== 'ready' || placed === editor.date) return;
+    setPlaced(editor.date);
     const form = editor.form;
     const count = visibleQuestions(form).length;
     const resume = firstUnanswered(form);
     setStep(params.edit === '1' || editor.deliveryState === 'blocked' || (editor.receipt && editor.hasEdits) ? count + 1
       : editor.hasEdits ? (resume === count && numbersComplete(form) ? count + 1 : resume) : 0);
-  }, [editor.loadState, editor.date, editor.form, editor.deliveryState, editor.receipt, editor.hasEdits, params.edit]);
+  }, [editor.loadState, editor.date, editor.form, editor.deliveryState, editor.receipt, editor.hasEdits, params.edit, placed]);
+  // `?meals=1`: Nutrition offered to add the day's meals to this check-in. It leaves the address once that was done, or the check-in was sent without.
+  const { fromMeals, offer, touch, beforeSending, startAgain: forgetMeals } = useNumbersFromMeals(editor, {
+    isOpen: placed === editor.date && step === numbersIndex && !showReceipt, isAsked: params.meals === '1', onDone: useCallback(() => router.setParams({ meals: undefined }), [router]),
+  });
 
   const flush = useCallback(async () => {
     if (editorRef.current.loadState !== 'ready') return true;
@@ -125,7 +131,7 @@ export function CheckInFlowV2() {
   const changeDate = useCallback((date: string, edit: boolean) => {
     void editorRef.current.requestDateChange(date).then((changed) => {
       if (!mounted.current) return;
-      if (changed) { placed.current = null; setEditing(edit); setJustSubmitted(false); setProblem(null); }
+      if (changed) { setPlaced(null); setEditing(edit); setJustSubmitted(false); setProblem(null); }
       else setProblem({ message: 'This day is still open because the draft could not be saved. Retry before changing dates.', retry: 'draft' });
     });
   }, []);
@@ -204,6 +210,7 @@ export function CheckInFlowV2() {
 
   const submit = async () => {
     const scope = editorRef.current.getSnapshot;
+    beforeSending();
     const result = await editorRef.current.submit();
     if (!mounted.current || editorRef.current.getSnapshot !== scope) return;
     if (result === 'storage-error') setProblem({ message: 'Your check-in could not be saved on this device. Your answers are still here. Retry saving.', retry: 'submit' });
@@ -234,10 +241,11 @@ export function CheckInFlowV2() {
     try {
       if (!await editorRef.current.discardDraft() || !mounted.current) return;
       setProblem(null);
+      forgetMeals();
       const action = pendingExit.current;
       pendingExit.current = null;
       if (action) action();
-      else { placed.current = null; setEditing(false); }
+      else { setPlaced(null); setEditing(false); }
     } finally { if (mounted.current) setDiscarding(false); }
   };
   const startAgain = () => Alert.alert('Start again?', 'This clears the answers saved on this device for this day.', [
@@ -353,6 +361,8 @@ export function CheckInFlowV2() {
                 <NumbersCard
                   form={editor.form}
                   last={last ?? {}}
+                  fromMeals={fromMeals}
+                  mealsOffer={offer}
                   showMacros={showMacros}
                   onShowMacros={() => setShowMacros(true)}
                   onOpen={setSheet}
@@ -382,7 +392,7 @@ export function CheckInFlowV2() {
         row={sheetRow}
         value={sheetRow ? editor.form[sheetRow.id] : null}
         last={sheetRow && last ? last[sheetRow.id] : null}
-        onUse={(value) => { if (sheetRow) editor.setField(sheetRow.id, value); setSheet(null); }}
+        onUse={(value) => { if (sheetRow) { editor.setField(sheetRow.id, value); touch(sheetRow.id); } setSheet(null); }}
         onClose={() => setSheet(null)}
       />
     </KeyboardAvoidingView>

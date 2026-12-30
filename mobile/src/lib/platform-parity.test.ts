@@ -21,6 +21,12 @@ import type * as HapticsNative from './haptics';
 import * as hapticsWeb from './haptics.web';
 import type * as ShareExportNative from '@/features/account/shareExport';
 import * as shareExportWeb from '@/features/account/shareExport.web';
+import type * as MealPhotoFilesNative from '@/features/meals/mealPhotoFiles';
+import * as mealPhotoFilesWeb from '@/features/meals/mealPhotoFiles.web';
+import type * as SmallPhotoNative from '@/features/meals/smallPhoto';
+import * as smallPhotoWeb from '@/features/meals/smallPhoto.web';
+import type * as FoodStoreNative from '@/features/meals/food-store';
+import * as foodStoreWeb from '@/features/meals/food-store.web';
 
 jest.mock('@react-native-async-storage/async-storage', () => ({ __esModule: true, default: {} }));
 jest.mock('expo-notifications', () => ({ setNotificationHandler: () => undefined }));
@@ -40,6 +46,9 @@ const pairs = {
   haptics: [hapticsWeb, () => jest.requireActual('./haptics')],
   HealthImportV2: [healthImportWeb, () => jest.requireActual('@/features/health/v2/HealthImportV2')],
   telemetry: [telemetryWeb, () => jest.requireActual('./telemetry')],
+  mealPhotoFiles: [mealPhotoFilesWeb, () => jest.requireActual('@/features/meals/mealPhotoFiles')],
+  smallPhoto: [smallPhotoWeb, () => jest.requireActual('@/features/meals/smallPhoto')],
+  'food-store': [foodStoreWeb, () => jest.requireActual('@/features/meals/food-store')],
 } as const;
 
 // Compile-time: each web module can stand in for the native one (extra web-only exports are allowed).
@@ -48,11 +57,12 @@ const typed: [
   Omit<typeof PushNative, never>, Omit<typeof RemindersNative, never>, Omit<typeof PhotoTempNative, never>,
   Omit<typeof RoutingNative, never>, Omit<typeof ShareExportNative, never>, Omit<typeof HapticsNative, never>,
   // A component may render nothing on web: compare what it accepts.
-  { HealthImportV2: (props: Parameters<typeof HealthImportNative.HealthImportV2>[0]) => unknown }, Omit<typeof TelemetryNative, never>,
-] = [packStoreWeb, pushWeb, remindersWeb, photoTempWeb, routingWeb, shareExportWeb, hapticsWeb, healthImportWeb, telemetryWeb];
+  { HealthImportV2: (props: Parameters<typeof HealthImportNative.HealthImportV2>[0]) => unknown }, Omit<typeof TelemetryNative, never>, Omit<typeof MealPhotoFilesNative, never>,
+  Omit<typeof SmallPhotoNative, never>, Omit<typeof FoodStoreNative, never>,
+] = [packStoreWeb, pushWeb, remindersWeb, photoTempWeb, routingWeb, shareExportWeb, hapticsWeb, healthImportWeb, telemetryWeb, mealPhotoFilesWeb, smallPhotoWeb, foodStoreWeb];
 
 test.each(Object.entries(pairs))('%s.web exports everything the native module does', (_name, [web, native]) => {
   const missing = Object.keys(native() as object).filter((key) => !(key in web) && key !== 'packFile' && key !== 'PACK_FILE_NAME');
   expect(missing).toEqual([]);
-  expect(typed).toHaveLength(9);
+  expect(typed).toHaveLength(12);
 });

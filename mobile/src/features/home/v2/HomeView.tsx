@@ -5,6 +5,8 @@ import { initial } from '@/design/Avatar';
 import { CoachAvatar } from '@/features/coach/CoachAvatar';
 import { CoachLine } from '@/features/coach/CoachLine';
 import { designRadius, designShadow } from '@/theme/tokens';
+import type { LoggedMealType } from '../../../../../shared/meal-log';
+import { MealsCard, type HomeMeals } from './MealsCard';
 
 export type WeekDayState = 'done' | 'miss' | 'today' | 'future' | 'attention';
 
@@ -19,6 +21,8 @@ export type HomeViewProps = {
   attention: { title: string; message: string; onOpen: () => void } | null;
   /** Sections that couldn't load; the rest of Home still shows. */
   problems?: { title: string; onRetry: () => void }[];
+  /** Today's meals, for a client with a meal plan. null also while something of them isn't known. */
+  meals?: (HomeMeals & { onLog: (meal: LoggedMealType) => void }) | null;
   coach: { name: string; onDismiss: () => void; onOpen: () => void } | null;
   session: { title: string; detail: string; onStart: () => void } | null;
   /** The run planned for today, until it is logged. */
@@ -269,6 +273,7 @@ export function HomeView(props: HomeViewProps) {
       {props.problems?.map((problem) => <StateCard key={problem.title} icon="clock" title={problem.title} actionLabel="Try again" onAction={problem.onRetry} />)}
       <GoalCard props={props} />
       <QuickActions props={props} />
+      {props.meals ? <MealsCard {...props.meals} /> : null}
       {props.coach ? <CoachCard coach={props.coach} /> : null}
       {props.session || props.run ? <SectionTitle title="Your training" /> : null}
       {props.session ? (

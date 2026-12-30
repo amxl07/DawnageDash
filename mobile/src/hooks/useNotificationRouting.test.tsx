@@ -20,7 +20,7 @@ jest.mock('expo-notifications', () => ({
   },
 }));
 jest.mock('@/lib/reminders', () => ({ reconcile: jest.fn(async () => undefined) }));
-jest.mock('@/lib/dates', () => ({ localDateString: () => mockToday }));
+jest.mock('@/lib/dates', () => ({ ...jest.requireActual('@/lib/dates'), localDateString: () => mockToday }));
 
 const response = (url: string, more: Record<string, unknown> = {}) => ({ notification: { request: { content: { data: { url, ...more } } } } });
 
@@ -78,6 +78,30 @@ it('opens Running from a cold start', async () => {
   mockLastResponse.mockResolvedValue(response('/plans', { view: 'running' }));
   const view = await renderHook(() => useNotificationRouting(true));
   await waitFor(() => expect(mockPush).toHaveBeenCalledWith({ pathname: '/(app)/(tabs)/plans', params: { view: 'running' } }));
+  await view.unmount();
+});
+
+it('opens Nutrition on the day of a meal that the coach answered, also from a cold start', async () => {
+  const day = { pathname: '/(app)/(tabs)/nutrition', params: { day: '2026-09-14' } };
+  mockLastResponse.mockResolvedValue(response('/nutrition', { day: '2026-09-14', meal_log_id: '22222222-2222-4222-8222-222222222222' }));
+  const view = await renderHook(() => useNotificationRouting(true));
+  await waitFor(() => expect(mockPush.mock.calls).toEqual([[day]]));
+  await act(async () => { responseListener?.(response('/nutrition', { day: '2026-09-14' })); });
+  expect(mockPush.mock.calls).toEqual([[day], [day]]);
+  await view.unmount();
+});
+
+it('leaves the date of today out: tomorrow Nutrition would still be on that day', async () => {
+  const view = await renderHook(() => useNotificationRouting(true));
+  await act(async () => { responseListener?.(response('/nutrition', { day: '2026-09-16' })); });
+  expect(mockPush.mock.calls).toEqual([['/(app)/(tabs)/nutrition']]);
+  await view.unmount();
+});
+
+it.each([undefined, null, '', 'yesterday', '2026-02-30', '2026-9-14', 20260914, ['2026-09-14'], { day: '2026-09-14' }])('opens Nutrition on today when the notification has no day, or a strange one: %j', async (day) => {
+  const view = await renderHook(() => useNotificationRouting(true));
+  await act(async () => { responseListener?.(response('/nutrition', { day })); });
+  expect(mockPush.mock.calls).toEqual([['/(app)/(tabs)/nutrition']]);
   await view.unmount();
 });
 

@@ -1,6 +1,7 @@
 import { expect, test, type Page } from '@playwright/test';
 
 import { log, plan, plannedRun, runId } from '../../src/features/running/runningFixture';
+import { beyondTheEdge, signIn } from './client-page';
 import { fakeSupabase, user, type RunningRows } from './fake-supabase';
 
 // Thursday 17 September 2026, 10:15 in Asia/Kolkata: week 3 of the plan, the day of its second run.
@@ -11,26 +12,6 @@ const withPlan = (): RunningRows => ({
   run_logs: [[1, 1, '2026-09-01', 1640], [1, 2, '2026-09-03', 1660], [2, 1, '2026-09-08', 1625], [3, 1, '2026-09-15', 1590]]
     .map(([week, place, date, seconds]) => ({ ...log(Number(week), Number(place), { user_id: user.id, date: String(date), duration_seconds: Number(seconds) }) })),
   run_replies: [],
-});
-
-async function signIn(page: Page) {
-  await page.goto('/');
-  await page.getByRole('textbox', { name: 'Email' }).fill('alex@example.invalid');
-  await page.getByRole('textbox', { name: 'Password' }).fill('fictional-password');
-  await page.getByTestId('auth-submit').click();
-  await expect(page.getByTestId('home-screen')).toBeVisible();
-}
-
-/** What is read or tapped and stands beyond the edge of the screen, but for a row that scrolls by itself. */
-const beyondTheEdge = (page: Page) => page.evaluate(() => {
-  const out = [...document.querySelectorAll<HTMLElement>('body *')].filter((element) => {
-    const { width, left, right } = element.getBoundingClientRect();
-    const says = element.matches('input, textarea, button, [role]') || [...element.childNodes].some((node) => node.nodeType === Node.TEXT_NODE && node.textContent?.trim());
-    if (!says || !width || (right <= window.innerWidth + 1 && left >= -1)) return false;
-    for (let parent = element.parentElement; parent; parent = parent.parentElement) if (['auto', 'scroll'].includes(getComputedStyle(parent).overflowX)) return false;
-    return true;
-  }).map((element) => element.getAttribute('aria-label') ?? element.textContent?.slice(0, 40) ?? element.tagName);
-  return document.documentElement.scrollWidth > window.innerWidth ? [...out, 'the page itself'] : out;
 });
 
 async function fillIn(page: Page, km = '4,2') {

@@ -5,9 +5,11 @@
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import ts from 'typescript';
+import * as mealLog from '../../shared/meal-log';
+import type { MealItem } from '../../shared/nutrition/types';
 
 type Row = Record<string, unknown>;
-export interface PhoneMeal { meal_type: string; description: string | null; calories: number | null; protein: number | null; carbs: number | null; fats: number | null }
+export interface PhoneMeal { meal_type: string; description: string | null; calories: number | null; protein: number | null; carbs: number | null; fats: number | null; items: MealItem[] | null }
 
 function load(file: string, modules: Record<string, unknown>): Record<string, unknown> {
   const source = readFileSync(join(import.meta.dirname, '../../mobile/src', file), 'utf8');
@@ -36,7 +38,7 @@ function fakeSupabase(tables: Record<string, Row[]>) {
 
 /** What a client with these targets sees. Throws where the app shows an error. */
 export async function phoneMeals(target: { calories: number; dietType: string }, tables: { meal_plans?: Row[]; meal_templates: Row[] }, clientId = 'client'): Promise<PhoneMeal[]> {
-  const { fetchMealPlan } = load('hooks/usePlans.ts', { '@/lib/supabase': { supabase: fakeSupabase(tables) } }) as
+  const { fetchMealPlan } = load('hooks/usePlans.ts', { '@/lib/supabase': { supabase: fakeSupabase(tables) }, '../../../shared/meal-log': mealLog }) as
     { fetchMealPlan: (userId: string, pointer: { calories: number; dietType: string }) => Promise<{ meals: PhoneMeal[] }> };
   return (await fetchMealPlan(clientId, target)).meals;
 }

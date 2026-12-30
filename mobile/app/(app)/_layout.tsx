@@ -126,6 +126,7 @@ export default function AppLayout() {
         {/* v2 subpages draw their own heading with Back; native back swipe stays on. */}
         <Stack.Screen name="training-day" options={{ headerShown: false }} />
         <Stack.Screen name="run" options={{ headerShown: false }} />
+        <Stack.Screen name="meal" options={{ headerShown: false }} />
         <Stack.Screen name="workout-summary" options={{ headerShown: false }} />
         {Object.entries(subpages).map(([name, version]) => <Stack.Screen key={name} name={name} options={version === 'v2' ? { headerShown: false } : {}} />)}
       </Stack>

@@ -149,6 +149,10 @@ function entryOf(food: Food): Entry {
   }
   return entry;
 }
+/** Gets foods ready for the search, so that the first search doesn't do all of it at once. */
+export function prepareFoods(foods: Food[], from: number, count: number): void {
+  foods.slice(from, from + count).forEach(entryOf);
+}
 
 interface Found {
   /** Lower is a better match. */

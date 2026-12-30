@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { dayFacts, eatenAmounts, isTyped, LOGGED_MEALS, standingOfMeal, type EatenFood, type MealLog, type PlannedMeal, type TypedFood } from '../shared/meal-log';
+import { cookingOil, dayFacts, eatenAmounts, isTyped, LOGGED_MEALS, planFoods, plannedAmounts, plannedCopy, standingOfMeal, type DayPlan, type EatenFood, type MealLog, type PlannedMeal, type TypedFood } from '../shared/meal-log';
+import { itemLine } from '../shared/nutrition/describe';
 import type { MealItem } from '../shared/nutrition/types';
 
 const rice = (quantity = 150, over: Partial<MealItem['base']> = {}): MealItem => ({
@@ -39,6 +40,15 @@ test('eatenAmounts: a macro nobody gave is unknown for the whole meal, and its c
   assert.deepEqual(eatenAmounts([typed({ protein: null, carbs: null, fats: null })]), { ...NOTHING, calories: 320 });
   assert.equal(eatenAmounts([typed({ protein: 0 })]).protein, 0, 'none is not unknown');
   assert.deepEqual(eatenAmounts([]), NOTHING);
+});
+
+test('cookingOil: a spoon of it, as a food that a logged meal may hold', () => {
+  assert.deepEqual(eatenAmounts([cookingOil('tsp', 1)]), { calories: 39.8, protein: 0, carbs: 0, fats: 4.5 });
+  assert.deepEqual(eatenAmounts([cookingOil('tbsp', 1)]), { calories: 120.2, protein: 0, carbs: 0, fats: 13.6 });
+  assert.deepEqual(eatenAmounts([rice(150), cookingOil('tbsp', 2.5)]), { calories: 495.6, protein: 4.1, carbs: 42, fats: 34.5 });
+  assert.deepEqual([itemLine(cookingOil('tsp', 1)), itemLine(cookingOil('tbsp', 2.5))], ['Cooking oil — 1 tsp (4.5 g)', 'Cooking oil — 2.5 tbsp (34 g)']);
+  assert.equal(cookingOil('tsp', 1).food_id, 'cooking-oil');
+  assert.deepEqual(planFoods([cookingOil('tbsp', 2)]), [cookingOil('tbsp', 2)], 'the shape that the database takes');
 });
 
 test('isTyped', () => {
@@ -106,4 +116,94 @@ test('dayFacts and standingOfMeal: numbers that arrive as text', () => {
   assert.deepEqual(dayFacts([lunch, log({ meal_type: 'Dinner', planned: lunch.planned, calories: text('500.0'), protein: text('20.0') })]), {
     logged: 2, onPlan: 1, meals: 5, calories: 949.9, protein: 40.5, target: { calories: 1800, protein: null }, withoutCalories: 0, withoutProtein: 0,
   });
+});
+
+// ---------------------------------------------------------------- the plan, as a logged meal keeps it
+
+/** A food as the dashboard writes it into a plan; the same as in scripts/db-tests/meal-logs.mjs, which asks the database. */
+const food = (change: Record<string, unknown> = {}) => ({
+  food_id: 'rice', food_name: 'Rice, white, cooked', quantity: 150, unit: 'g', unit_plural: 'g', unit_base_amount: 1, unit_step: 5,
+  base: { serving_size: 100, serving_unit: 'g', calories: 130, protein: 2.7, carbs: 28, fats: 0.3 }, ...change,
+});
+const base = (change: Record<string, unknown>) => food({ base: { ...food().base, ...change } });
+const without = (key: string) => Object.fromEntries(Object.entries(food()).filter(([name]) => name !== key));
+
+test('planFoods: the foods the database takes stay as they are', () => {
+  const good = {
+    'foods of the list': [food(), food({ unit: 'cup', unit_plural: 'cups', unit_base_amount: 158, unit_grams: 158, unit_step: 0.5, quantity: 0.01, locked: true })],
+    'a food as an older plan has it': [food({ unit_plural: undefined, unit_grams: null, unit_step: undefined })],
+    'the largest amount': [food({ quantity: 9999, food_name: 'x'.repeat(200) })],
+    'a name of 200 letters that take two places each': [food({ food_name: '🍚'.repeat(200) })],
+    'no calories at all': [base({ calories: 0, protein: 0, carbs: 0, fats: 0 })],
+    '40 foods': Array.from({ length: 40 }, () => food()),
+  };
+  for (const [what, foods] of Object.entries(good)) assert.equal(planFoods(foods), foods, what);
+});
+
+test('planFoods: null for anything the database refuses', () => {
+  const bad = {
+    'nothing': null, 'left out': undefined, 'no foods': [], '41 foods': Array.from({ length: 41 }, () => food()), 'foods as an object': { 0: food() }, 'foods as text': 'rice', 'foods as written JSON': JSON.stringify([food()]),
+    'a food as text': ['rice'], 'a food as null': [null], 'a food as a list': [[]], 'an empty food': [{}], 'one bad food among good ones': [food(), food({ quantity: 0 })],
+    'quantity 0': [food({ quantity: 0 })], 'quantity 10,000': [food({ quantity: 10000 })], 'quantity as text': [food({ quantity: '150' })], 'no quantity': [without('quantity')], 'a quantity nobody can count with': [food({ quantity: Number.NaN })],
+    'without its id': [without('food_id')], 'without a name': [food({ food_name: ' ' })], 'a name of 201': [food({ food_name: 'x'.repeat(201) })], 'a unit as a number': [food({ unit: 5 })], 'a unit of 0 g': [food({ unit_base_amount: 0 })],
+    'a plural as an object': [food({ unit_plural: {} })], 'a weight as text': [food({ unit_grams: '30' })], 'a step as text': [food({ unit_step: 'one' })],
+    'no values': [food({ base: null })], 'values as a list': [food({ base: [] })], 'a serving of 0': [base({ serving_size: 0 })], 'a serving without its unit': [base({ serving_unit: null })], 'negative calories': [base({ calories: -1 })], 'fat as text': [base({ fats: '3' })], 'no carbs': [base({ carbs: undefined })],
+    'a food far too long': [food({ more: 'x'.repeat(3000) })],
+    // A plan has no typed foods, and the database would look at this one as if it were.
+    'a food of the list that says it is typed': [food({ typed: true })],
+  };
+  for (const [what, foods] of Object.entries(bad)) assert.equal(planFoods(foods), null, what);
+});
+
+test('planFoods: a food may be 3,000 letters long, counted as the database writes it', () => {
+  const written = '{"food_id": "rice", "food_name": "Rice, white, cooked", "quantity": 150, "unit": "g", "unit_plural": "g", "unit_base_amount": 1, "unit_step": 5, "base": {"serving_size": 100, "serving_unit": "g", "calories": 130, "protein": 2.7, "carbs": 28, "fats": 0.3}, "more": ""}';
+  assert.deepEqual(JSON.parse(written), food({ more: '' }));
+  const { length } = written;
+  assert.notEqual(planFoods([food({ more: 'x'.repeat(3000 - length) })]), null);
+  assert.equal(planFoods([food({ more: 'x'.repeat(3001 - length) })]), null);
+});
+
+const planOf = (change: Partial<DayPlan> = {}): DayPlan => ({
+  target: 1800,
+  meals: [
+    { meal_type: 'Breakfast', description: 'Oats with milk', calories: 400, protein: 20.1, carbs: 50, fats: 9, items: null },
+    { meal_type: 'Lunch', description: 'Rice and dal', calories: 500, protein: 24.2, carbs: 80, fats: 9, items: [rice()] },
+    { meal_type: 'Dinner', description: null, calories: 600, protein: 30, carbs: 60, fats: 20, items: null },
+  ], ...change,
+});
+/** The plan with another lunch. */
+const lunchOf = (change: Partial<DayPlan['meals'][number]>) => planOf({ meals: planOf().meals.map((meal) => (meal.meal_type === 'Lunch' ? { ...meal, ...change } : meal)) });
+
+test('plannedCopy: a text plan, and a plan of foods', () => {
+  const day = { meals: 3, calories: 1800, protein: 74.3 };   // and not 74.30000000000001
+  assert.deepEqual(plannedCopy(planOf(), 'Breakfast'), { description: 'Oats with milk', calories: 400, protein: 20.1, carbs: 50, fats: 9, items: null, day });
+  assert.deepEqual(plannedCopy(planOf(), 'Lunch'), { description: 'Rice and dal', calories: 500, protein: 24.2, carbs: 80, fats: 9, items: [rice()], day });
+  assert.equal(plannedCopy(planOf(), 'Dinner')?.description, null);
+});
+
+test('plannedCopy: null for a meal that isn’t in the plan', () => {
+  assert.deepEqual([plannedCopy(planOf(), 'Evening Snack'), plannedCopy(planOf(), 'Extra'), plannedCopy(planOf({ meals: [] }), 'Lunch')], [null, null, null]);
+});
+
+test('plannedCopy: a target of 0 is none, and so is one the database refuses', () => {
+  for (const [target, kept] of [[0, null], [-100, null], [null, null], [Number.NaN, null], [100_001, null], [1, 1], [100_000, 100_000]] as const) assert.equal(plannedCopy(planOf({ target }), 'Lunch')?.day.calories, kept, String(target));
+});
+
+test('plannedCopy: a missing protein makes the day’s protein unknown, not less', () => {
+  for (const protein of [null, Number.NaN, -1, 20_001]) assert.equal(plannedCopy(lunchOf({ protein }), 'Breakfast')?.day.protein, null, String(protein));
+  assert.equal(plannedCopy(lunchOf({ protein: 0 }), 'Breakfast')?.day.protein, 50.1, 'none is not unknown');
+});
+
+test('plannedCopy: whatever the plan says, the copy is one the database takes', () => {
+  const strange = plannedCopy(lunchOf({ description: `${'x'.repeat(4999)}🍚🍚`, calories: 20_001, protein: -1, carbs: Number.NaN, fats: 20_000, items: [{ ...rice(), quantity: 0 }] }), 'Lunch')!;
+  assert.deepEqual({ ...strange, description: null }, { description: null, calories: null, protein: null, carbs: null, fats: 20_000, items: null, day: { meals: 3, calories: 1800, protein: null } });
+  // 5,000 letters, and the last one is whole: half of one is a text the database can't read.
+  assert.equal(strange.description, `${'x'.repeat(4999)}🍚`);
+  const text = plannedCopy(lunchOf({ calories: '500' as unknown as number }), 'Lunch')!;
+  assert.equal(text.calories, 500, 'a number that arrived as text');
+});
+
+test('plannedAmounts: the plan’s numbers, as the log’s own columns take them', () => {
+  assert.deepEqual(plannedAmounts(planned()), { calories: 500, protein: 20, carbs: 80, fats: 9 });
+  assert.deepEqual(plannedAmounts(planned({ calories: 20_000, protein: 2000, carbs: 2000.1, fats: null })), { calories: 20_000, protein: 2000, carbs: null, fats: null });
 });

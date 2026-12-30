@@ -15,7 +15,7 @@ import { useAnswerMeal, useFirstMeal, useMealLogs, useMealPhotoUrls } from "@/ho
 import { useToday } from "@/hooks/useToday";
 import { firstName } from "@/lib/client-facts";
 import { askedDay, daysShown, mondayOf, photoOf, sundayOf, weekLater, weekWords } from "@/lib/meals";
-import { userRole } from "@/lib/utils";
+import { cn, userRole } from "@/lib/utils";
 
 /** What a client ate, a week on one page, beside their plan. `?day=` opens one day in its week. */
 export function MealsLogged({ clientId }: { clientId: string }) {
@@ -66,7 +66,7 @@ export function MealsLogged({ clientId }: { clientId: string }) {
     >
       {failed ? <CardError what={name ? `${name}'s meals` : "the meals"} onRetry={retry} />
         : !client || !logs || !replies || (none && first.day === undefined && !first.failed) ? <CardSkeleton label="Loading the meals" lines={5} />
-        : none ? <EmptyWeek words={first.day === null ? `${name ?? "This client"} hasn’t logged a meal yet.` : "No meals logged this week"} week={week} />
+        : none ? <EmptyWeek never={first.day === null} week={week} />
         : (
           <Accordion type="multiple" value={open} onValueChange={setOpen} className="divide-y divide-border rounded-lg bg-card shadow-raised">
             {daysShown(monday, logs, today).map((day) => <MealDay key={day} day={day} logs={logs.filter((log) => log.date === day)} open={open.includes(day)} week={week} />)}
@@ -76,10 +76,16 @@ export function MealsLogged({ clientId }: { clientId: string }) {
   );
 }
 
-function EmptyWeek({ words, week: { focusOn, onFocused } }: { words: string; week: MealWeek }) {
+/** `never`: there is no meal in any week, so it also says where clients log them. */
+function EmptyWeek({ never, week: { name, focusOn, onFocused } }: { never: boolean; week: MealWeek }) {
   const line = useRef<HTMLParagraphElement>(null);
   useFocusOn(line, !!focusOn, () => onFocused(focusOn!));
-  return <div className={CARD}><p ref={line} tabIndex={-1} className="rounded-sm text-sm text-muted-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">{words}</p></div>;
+  return (
+    <div className={cn(CARD, "space-y-1 text-sm text-muted-foreground")}>
+      <p ref={line} tabIndex={-1} className="rounded-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">{never ? `${name ?? "This client"} hasn’t logged a meal yet.` : "No meals logged this week"}</p>
+      {never ? <p>Clients log meals in the web app. The phone app has it from its next version on.</p> : null}
+    </div>
+  );
 }
 
 /** The week's photos with their addresses. One that has none, or whose picture doesn't arrive, is unavailable until Retry. */

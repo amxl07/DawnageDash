@@ -2,12 +2,10 @@ import { useQuery } from '@tanstack/react-query';
 import { useMemo } from 'react';
 
 import { useAuth } from '@/contexts/AuthContext';
-import { checkedAddress, PHOTO_BATCH_SECONDS, type PhotoUrl } from '@/features/photos/signPhotos';
+import { ADDRESS_TIMES, signAddresses, type PhotoUrl } from '@/features/photos/signPhotos';
 import { supabaseUrl } from '@/lib/env';
 import { supabase } from '@/lib/supabase';
 import { COACH_MEDIA_BUCKET, isCoachMediaPath } from '../../../../shared/coach-media';
-
-const MINUTE = 60_000;
 
 /**
  * Addresses of a coach's pictures: signed for an hour, renewed before that, kept in memory only. A picture on its way isn't in it yet;
@@ -20,18 +18,11 @@ export function useCoachMedia(coachId: string | undefined, paths: (string | null
   const { data, isError, fetchStatus } = useQuery({
     queryKey: ['coach-media', user?.id, coachId, own],
     queryFn: async (): Promise<Record<string, PhotoUrl | null>> => {
-      const signed = await supabase.storage.from(COACH_MEDIA_BUCKET).createSignedUrls(own, PHOTO_BATCH_SECONDS);
-      // The storage's own words may hold a path or a token.
-      if (signed.error || !signed.data) throw new Error('The coach’s pictures can’t be had.');
-      return Object.fromEntries(own.map((path) => {
-        const entry = signed.data.find((one) => one.path === path);
-        const url = entry && !entry.error ? checkedAddress(entry.signedUrl, COACH_MEDIA_BUCKET, path, supabaseUrl) : null;
-        return [path, url === null ? null : { url, cacheKey: path }];
-      }));
+      const addresses = await signAddresses(supabase.storage.from(COACH_MEDIA_BUCKET), COACH_MEDIA_BUCKET, own, supabaseUrl);
+      return Object.fromEntries(Object.entries(addresses).map(([path, url]) => [path, url === null ? null : { url, cacheKey: path }]));
     },
     enabled: Boolean(user?.id && own.length),
-    staleTime: 50 * MINUTE,
-    refetchInterval: 55 * MINUTE,
+    ...ADDRESS_TIMES,
     retry: false,
     meta: { persist: false },
   });

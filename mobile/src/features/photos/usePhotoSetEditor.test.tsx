@@ -1,5 +1,6 @@
 import { act, renderHook } from '@testing-library/react-native';
 import * as ImagePicker from 'expo-image-picker';
+import { Alert } from 'react-native';
 
 import { usePhotoSetEditor, type PhotoSetEditorInput } from './usePhotoSetEditor';
 
@@ -34,4 +35,19 @@ test('with onSaved, a successful save reports instead of closing, and keeps the 
   expect(input.onSaved).toHaveBeenCalled();
   expect(input.onClose).not.toHaveBeenCalled();
   expect(view.result.current.slots.front.url).toBe('u/2026-12-02/front_1.jpg');
+});
+
+test.each([
+  ['camera', true, 'Camera access needed', 'Allow access to add your progress photo.'],
+  ['library', false, 'Photo access needed', 'Enable access in Settings to add your progress photo.'],
+] as const)('without permission (%s) nothing is picked, and it leads to Settings', async (mode, canAskAgain, title, words) => {
+  const alert = jest.spyOn(Alert, 'alert').mockImplementation(() => undefined);
+  const [ask, launch] = mode === 'camera' ? [ImagePicker.requestCameraPermissionsAsync, ImagePicker.launchCameraAsync] : [ImagePicker.requestMediaLibraryPermissionsAsync, ImagePicker.launchImageLibraryAsync];
+  jest.mocked(ask).mockResolvedValueOnce({ granted: false, canAskAgain } as never);
+  jest.mocked(launch).mockClear();
+  const view = await renderHook(() => usePhotoSetEditor({ visible: true, onClose: jest.fn(), date: '2026-12-02', existing: null }));
+  await act(async () => { await view.result.current.pick('front', mode); });
+  expect(alert.mock.calls).toEqual([[title, words, [{ text: 'Cancel', style: 'cancel' }, expect.objectContaining({ text: 'Open Settings' })]]]);
+  expect(launch).not.toHaveBeenCalled();
+  alert.mockRestore();
 });

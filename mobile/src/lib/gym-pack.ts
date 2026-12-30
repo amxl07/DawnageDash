@@ -1,7 +1,9 @@
 import NetInfo from '@react-native-community/netinfo';
 import { onlineManager, type Query } from '@tanstack/react-query';
 import type { PersistedClient, Persister, PersistQueryClientOptions } from '@tanstack/react-query-persist-client';
+import type { MealLog } from '../../../shared/meal-log';
 import { clientInfo } from './app-version';
+import { calendarDaysEnding, localDateString } from './dates';
 import { recordDiagnostic } from './diagnostics';
 import { packStore, type PackStore } from './gym-pack-store';
 
@@ -42,6 +44,8 @@ export function isPackQuery(key: readonly unknown[]): boolean {
       return key.length === 3 && kind === 'latest';
     case 'running':
       return key.length === 3 && (kind === 'plans' || kind === 'logs' || kind === 'replies');
+    case 'meals':
+      return key.length === 3 && (kind === 'logs' || kind === 'answers');
     default:
       return false;
   }
@@ -85,6 +89,23 @@ function ofThisCoach(queries: PackQuery[]): PackQuery[] {
   return queries.filter((query) => rootOf(query) !== 'coach-profile' || query.queryKey[2] === lookup.coach?.id);
 }
 
+const MEAL_DAYS = 7;
+
+/** Meals as the screens show them: of the last seven days, with the answers to those. The foods that were planned aren't shown again, and take the most room. */
+function recentMeals(queries: PackQuery[]): PackQuery[] {
+  const isKind = (query: PackQuery, kind: string) => rootOf(query) === 'meals' && query.queryKey[2] === kind;
+  const from = calendarDaysEnding(localDateString(), MEAL_DAYS)[0];
+  const read = queries.find((query) => isKind(query, 'logs'))?.state.data as MealLog[] | undefined;
+  const logs = (read ?? []).filter((log) => log.date >= from).map((log): MealLog => ({ ...log, planned: log.planned && { ...log.planned, items: null } }));
+  const ids = new Set(logs.map((log) => log.id));
+  return queries.flatMap((query) => {
+    if (isKind(query, 'logs')) return [{ ...query, state: { ...query.state, data: logs } }];
+    if (!isKind(query, 'answers')) return [query];
+    const answers = query.state.data as { meal_log_id: string }[];
+    return read ? [{ ...query, state: { ...query.state, data: answers.filter((answer) => ids.has(answer.meal_log_id)) } }] : [];
+  });
+}
+
 type Exercise = { notes?: unknown; substitutions?: Exercise[] };
 const withoutNotes = (exercise: Exercise): Exercise => ({ ...exercise, notes: undefined, substitutions: exercise.substitutions?.map(withoutNotes) });
 
@@ -96,7 +117,7 @@ function stripExerciseNotes(query: PackQuery): PackQuery {
   return { ...query, state: { ...query.state, data: { ...plan, days } } };
 }
 
-export type PackedClient = { json: string; bytes: number; trimmed: 'none' | 'coach-profile' | 'meal-plan' | 'exercise-notes' | 'running' };
+export type PackedClient = { json: string; bytes: number; trimmed: 'none' | 'coach-profile' | 'meals' | 'meal-plan' | 'exercise-notes' | 'running' };
 
 /** The signed-in account. The pack only ever holds this account's queries; with nobody signed in it holds nothing. */
 let packOwner: string | null = null;
@@ -106,12 +127,13 @@ export function setPackOwner(userId: string | null): void {
 
 /**
  * The bytes to write, or null when even the trimmed pack is over the cap (or holds nothing). Over the cap
- * it drops the coach's profile (nobody trains by it), then the meal plan, then the exercise notes, then the running plan with its runs
+ * it drops the coach's profile (nobody trains by it), then the logged meals, then the meal plan, then the exercise notes, then the running plan with its runs
  * (they grow with the years), and records a diagnostic when it had to trim and when that wasn't enough.
  */
 export function packForDisk(client: PersistedClient, maxBytes = PACK_MAX_BYTES, owner: string | null = packOwner): PackedClient | null {
   if (!owner) return null;
-  let queries = ofThisCoach(client.clientState.queries.filter((query) => query.queryKey[1] === owner && isPackQuery(query.queryKey))).map(sanitize);
+  const theirs = client.clientState.queries.filter((query) => query.queryKey[1] === owner && isPackQuery(query.queryKey));
+  let queries = recentMeals(ofThisCoach(theirs)).map(sanitize);
   if (!queries.some((query) => query.state.data !== undefined)) return null;
   const encode = () => {
     const json = JSON.stringify({ ...client, clientState: { mutations: [], queries } });
@@ -124,6 +146,10 @@ export function packForDisk(client: PersistedClient, maxBytes = PACK_MAX_BYTES, 
   queries = queries.filter((query) => rootOf(query) !== 'coach-profile');
   packed = encode();
   if (packed.bytes <= maxBytes) return { ...packed, trimmed: 'coach-profile' };
+
+  queries = queries.filter((query) => rootOf(query) !== 'meals');
+  packed = encode();
+  if (packed.bytes <= maxBytes) return { ...packed, trimmed: 'meals' };
 
   queries = queries.filter((query) => rootOf(query) !== 'mealPlan');
   packed = encode();

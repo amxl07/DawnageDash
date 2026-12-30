@@ -111,7 +111,7 @@ function isV2File(relative) {
 }
 
 /** Routes that render only v2. Dual routes and layouts still hold v1 until v1 is deleted. */
-const V2_ONLY_ROUTES = new Set(['app/(app)/run.tsx', 'app/(app)/training-day.tsx', 'app/(app)/workout-summary.tsx']);
+const V2_ONLY_ROUTES = new Set(['app/(app)/meal.tsx', 'app/(app)/run.tsx', 'app/(app)/training-day.tsx', 'app/(app)/workout-summary.tsx']);
 
 function importSpecifiers(sourceFile) {
   const specifiers = [];

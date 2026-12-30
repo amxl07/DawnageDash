@@ -56,3 +56,23 @@ it('production ignores device overrides', async () => {
   await mod.setDesignOverride('global', 'v2');
   expect(await resolve(mod, 'home')).toBe('v1');
 });
+
+it('for a page that sends people away, nothing is known before the device was asked', async () => {
+  const mod = load();
+  await mod.setDesignOverride('nutrition', 'v2');
+  const seen: (string | null)[] = [];
+  function Probe() { seen.push(mod.useKnownDesign('nutrition')); return null; }
+  await mod.renderer.act(async () => { mod.renderer.create(mod.React.createElement(Probe)); });
+  expect([seen[0], seen.at(-1)]).toEqual([null, 'v2']);
+  expect(seen).not.toContain('v1');
+});
+
+it('in production it is known at once', async () => {
+  mockVariant = 'production';
+  const mod = load('v2');
+  await mod.setDesignOverride('global', 'v1');
+  const seen: (string | null)[] = [];
+  function Probe() { seen.push(mod.useKnownDesign('nutrition')); return null; }
+  await mod.renderer.act(async () => { mod.renderer.create(mod.React.createElement(Probe)); });
+  expect(new Set(seen)).toEqual(new Set(['v2']));
+});

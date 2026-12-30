@@ -1,3 +1,4 @@
+import { food } from '@/features/meals/mealFixture';
 import { fetchMealPlan, normalizeExercisesForTest } from './usePlans';
 
 const mockFrom = jest.fn();
@@ -170,5 +171,28 @@ describe('meal-plan errors', () => {
     await expect(
       fetchMealPlan('user-1', { calories: 2200, dietType: 'vegetarian' }),
     ).rejects.toBe(failure);
+  });
+});
+
+describe('the foods of a meal', () => {
+  const foods = [food(), food({ food_id: 'dal', food_name: 'Dal', quantity: 1, unit: 'katori', unit_grams: 150 })];
+  const pointer = { calories: 1800, dietType: 'Vegetarian' };
+  beforeEach(() => mockFrom.mockReset());
+
+  it('come from the client’s own rows; text, and foods nobody can count with, are none', async () => {
+    const row = { day_of_week: 'Daily', description: 'Rice', calories: 195, protein: 4.1, carbs: 42, fats: 0.5 };
+    mockFrom.mockReturnValue(queryResult({ data: [
+      { ...row, meal_type: 'Breakfast', items: null }, { ...row, meal_type: 'Lunch', items: foods },
+      { ...row, meal_type: 'Evening Snack', items: [food({ quantity: 0 })] }, { ...row, meal_type: 'Dinner' },
+    ], error: null }));
+    const { meals } = await fetchMealPlan('user-1', pointer);
+    expect(meals.map((meal) => [meal.meal_type, meal.items])).toEqual([['Breakfast', null], ['Lunch', foods], ['Evening Snack', null], ['Dinner', null]]);
+  });
+
+  it('come from the template too', async () => {
+    const content = JSON.stringify({ breakfast: { name: 'Oats', calories: 400 }, lunch: { name: 'Rice', calories: 195, items: foods } });
+    mockFrom.mockImplementation((table: string) => (table === 'meal_plans' ? queryResult({ data: [], error: null }) : templateResult({ data: { content }, error: null })));
+    const { meals } = await fetchMealPlan('user-1', pointer);
+    expect(meals.map((meal) => [meal.meal_type, meal.items])).toEqual([['Breakfast', null], ['Lunch', foods]]);
   });
 });

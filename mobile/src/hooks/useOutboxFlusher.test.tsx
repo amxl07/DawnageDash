@@ -9,6 +9,9 @@ const mockWorkouts = jest.fn(async (_userId: string) => 0);
 const mockRuns = jest.fn(async (_userId: string) => 0);
 let mockRunListener: ((event: unknown) => void) | null = null;
 const mockAfterRun = jest.fn();
+const mockMeals = jest.fn(async (_userId: string) => 0);
+let mockMealListener: ((event: unknown) => void) | null = null;
+const mockAfterMeal = jest.fn();
 let mockNetListener: ((state: { isConnected: boolean }) => void) | null = null;
 jest.mock('@/contexts/AuthContext', () => ({ useAuth: () => ({ user: { id: 'user-1' } }) }));
 jest.mock('@/features/checkin/checkInOutbox', () => ({ flushCheckInOutbox: (id: string) => mockCheckIns(id) }));
@@ -18,6 +21,11 @@ jest.mock('@/features/running/runOutbox', () => ({
   subscribeRunDelivery: (listener: typeof mockRunListener) => { mockRunListener = listener; return () => { mockRunListener = null; }; },
 }));
 jest.mock('@/features/running/useRunning', () => ({ afterRunDelivery: (...args: unknown[]) => mockAfterRun(...args) }));
+jest.mock('@/features/meals/mealOutbox', () => ({
+  flushMealOutbox: (id: string) => mockMeals(id),
+  subscribeMealDelivery: (listener: typeof mockMealListener) => { mockMealListener = listener; return () => { mockMealListener = null; }; },
+}));
+jest.mock('@/features/meals/useMeals', () => ({ afterMealDelivery: (...args: unknown[]) => mockAfterMeal(...args) }));
 let mockAuthListener: ((event: string) => void) | undefined;
 jest.mock('@/lib/supabase', () => ({ supabase: { auth: { onAuthStateChange: (listener: (event: string) => void) => { mockAuthListener = listener; return { data: { subscription: { unsubscribe: () => undefined } } }; } } } }));
 jest.mock('@react-native-community/netinfo', () => ({
@@ -32,7 +40,7 @@ function mount(enabled: boolean) {
   return renderer;
 }
 
-beforeEach(() => { mockCheckIns.mockClear(); mockWorkouts.mockClear(); mockRuns.mockClear(); mockAfterRun.mockClear(); });
+beforeEach(() => { mockCheckIns.mockClear(); mockWorkouts.mockClear(); mockRuns.mockClear(); mockAfterRun.mockClear(); mockMeals.mockClear(); mockAfterMeal.mockClear(); });
 
 it('flushes every queue on entry, on reconnect and on return to foreground', () => {
   let appListener: ((state: string) => void) | undefined;
@@ -51,6 +59,7 @@ it('flushes every queue on entry, on reconnect and on return to foreground', () 
   expect(mockCheckIns).toHaveBeenCalledTimes(3);
   expect(mockWorkouts).toHaveBeenCalledTimes(3);
   expect(mockRuns.mock.calls).toEqual([['user-1'], ['user-1'], ['user-1']]);
+  expect(mockMeals.mock.calls).toEqual([['user-1'], ['user-1'], ['user-1']]);
 
   act(() => renderer.unmount());
   expect(mockNetListener).toBeNull();
@@ -62,10 +71,11 @@ it('does nothing until the user is in the app', () => {
   expect(mockCheckIns).not.toHaveBeenCalled();
   expect(mockWorkouts).not.toHaveBeenCalled();
   expect(mockRuns).not.toHaveBeenCalled();
+  expect(mockMeals).not.toHaveBeenCalled();
   act(() => renderer.unmount());
 });
 
-it('passes on what becomes of a run, whichever screen saved it, and only this account’s', () => {
+it('passes on what becomes of a run or a meal, whichever screen saved it, and only this account’s', () => {
   const app = jest.spyOn(AppState, 'addEventListener').mockImplementation(() => ({ remove: () => undefined }) as ReturnType<typeof AppState.addEventListener>);
   const client = new QueryClient();
   function Harness() { useOutboxFlusher(true); return null; }
@@ -75,8 +85,13 @@ it('passes on what becomes of a run, whichever screen saved it, and only this ac
   mockRunListener?.(event);
   mockRunListener?.({ ...event, userId: 'user-2' });
   expect(mockAfterRun.mock.calls).toEqual([[client, event]]);
+  const meal = { status: 'queued', userId: 'user-1', meal: {} };
+  mockMealListener?.(meal);
+  mockMealListener?.({ ...meal, userId: 'user-2' });
+  expect(mockAfterMeal.mock.calls).toEqual([[client, meal]]);
   act(() => renderer.unmount());
   expect(mockRunListener).toBeNull();
+  expect(mockMealListener).toBeNull();
   app.mockRestore();
 });
 
@@ -94,6 +109,7 @@ it('when the sign-in renews after an offline start, sends what waited and reload
   expect(mockCheckIns).toHaveBeenCalledWith('user-1');
   expect(mockWorkouts).toHaveBeenCalledWith('user-1');
   expect(mockRuns).toHaveBeenCalledWith('user-1');
+  expect(mockMeals).toHaveBeenCalledWith('user-1');
   expect(refetch).toHaveBeenCalledWith(expect.objectContaining({ type: 'active' }));
   act(() => renderer.unmount());
   app.mockRestore();

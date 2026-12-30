@@ -3,7 +3,7 @@ import Svg, { Circle, Path, Rect } from 'react-native-svg';
 
 import { useDesignTheme } from './theme';
 
-/** The prototype's 29 stroke icons, the running plan's shoe (`run`) and the coach's `seal`, `chat` and `copy`; geometry copied from design-reference/figma-make, figma-make-running and figma-make-coach. */
+/** The prototype's 29 stroke icons, the running plan's shoe (`run`) and the coach's `seal`, `chat` and `copy`, and the `heart` of a liked meal; geometry copied from design-reference/figma-make, figma-make-running, figma-make-coach and figma-make-meals. */
 const paths = {
   home: <><Rect x="3" y="3" width="7" height="7" rx="2" /><Rect x="14" y="3" width="7" height="7" rx="2" /><Rect x="3" y="14" width="7" height="7" rx="2" /><Rect x="14" y="14" width="7" height="7" rx="2" /></>,
   check: <><Circle cx="12" cy="12" r="9" /><Path d="m8 12 2.6 2.6L16.5 9" /></>,
@@ -39,6 +39,7 @@ const paths = {
   seal: <><Path d="m12 2.8 2.6 2 3.3.2 1 3.2 2.6 2-1 3.2 0 3.3-3.1 1.1-2 2.7-3.3-.9-3.3.9-2-2.7-3.1-1.1v-3.3l-1-3.2 2.6-2 1-3.2 3.3-.2z" /><Path d="m8.5 11.8 2.4 2.4 4.7-4.8" /></>,
   chat: <Path d="M21 11.6a8.6 8.6 0 0 1-8.7 8.6H4l1.3-3.6a8.3 8.3 0 0 1-1.7-5C3.6 7 7.5 3.2 12.3 3.2s8.7 3.8 8.7 8.4Z" />,
   copy: <><Rect x="8" y="8" width="12" height="12" rx="2" /><Path d="M16 8V6a2 2 0 0 0-2-2H6a2 2 0 0 0-2 2v8a2 2 0 0 0 2 2h2" /></>,
+  heart: <Path d="M12 20.5 4 12a5 5 0 0 1 8-6 5 5 0 0 1 8 6Z" />,
 } satisfies Record<string, ReactNode>;
 
 export type IconName = keyof typeof paths;

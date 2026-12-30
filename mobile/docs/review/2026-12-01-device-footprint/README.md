@@ -164,6 +164,8 @@ It grows only with distinct dates that have not synced, and blocked items are ke
 
 This replaces "online-first, nothing read-only offline". The app stays online-first with no offline mode, but training and the check-in must never be blocked by poor gym signal, and device space must stay minimal.
 
+This is what was decided on 1 December. The pack holds more since then, and drops other things first: `DESIGN.md`, "Records, Offline and Sync", says what it is now.
+
 **What is added to the phone:** one file, `Caches/dawnage-gym-pack.json` (`src/lib/gym-pack.ts`).
 - **Allowlist** (`isPackQuery`): `userProfile` (trimmed to 11 basic fields: no email, phone or questionnaire answers), `coach` (no photo link), `onboardingStep`, `workoutPlanDays` (both plan reads), `mealPlan`, `workoutLogs/pack-days` (ids, dates and plan day numbers for this and last week), `workoutLogs/last-sets` (one set per plan exercise) and `dailyCheckIns/latest` (one row).
 - **Never in it:** workout history, check-in history, charts, photos or signed photo links, measurements, weekly reports, drafts and the outbox.

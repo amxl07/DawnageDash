@@ -35,6 +35,8 @@ type Route = {
   waitFor: string | RegExp;
   /** Changes this page's copy of the sample data before the page opens. */
   data?: (tables: Record<string, Row[]>) => void;
+  /** Runs before the page opens, e.g. to let a read fail. */
+  arrange?: (page: Page) => Promise<unknown>;
   /** Runs once the page is ready, e.g. to open a tab. */
   before?: (page: Page) => Promise<void>;
   /** The writes this page's `before` makes; without it, none. */
@@ -61,6 +63,7 @@ const mealsLogged = (tables: Record<string, Row[]>) => {
   tables.meal_logs = [...MEAL_WEEK];
   tables.meal_replies = [replyTo(DOSA), replyTo(mealOf('2026-12-15', 'Breakfast'), { liked: true, body: null })];
 };
+const planThere = (page: Page) => expect(page.getByText('124 kcal under')).toBeVisible();
 const mealPhotosThere = (page: Page) => expect(page.getByRole('button', { name: /^Photo of .*, Thu 17 Dec$/ })).toHaveCount(6);
 
 /** The design's roster, with three clients still to claim. */
@@ -366,6 +369,12 @@ export const ROUTES: Route[] = [
   { name: '92-coach-certificate-check', path: `/admin/coaches/${COACH_ID}/profile`, role: 'admin', waitFor: 'Certifications', before: async (page) => { await page.getByRole('main').getByRole('button', { name: /^First aid and CPR/ }).first().click(); await expect(page.getByRole('img', { name: 'First aid and CPR, certificate' })).toBeVisible(); } },
   { name: '94-client-meals-week', path: `/clients/${ASHA_ID}/nutrition?day=2026-12-16`, role: 'coach', waitFor: 'Nothing logged', data: mealsLogged, before: mealPhotosThere },
   { name: '95-client-meals-day', path: `/clients/${ASHA_ID}/nutrition?day=2026-12-15`, role: 'coach', waitFor: 'Masala dosa', data: mealsLogged, before: mealPhotosThere },
+  // Somebody who has never logged a meal, and a week that can't be read: the plan stands below either.
+  { name: '96-client-meals-never', path: `/clients/${PRIYA_ID}/nutrition`, role: 'coach', waitFor: 'Priya hasn’t logged a meal yet.', before: planThere },
+  {
+    name: '97-client-meals-unread', path: `/clients/${PRIYA_ID}/nutrition`, role: 'coach', waitFor: 'Couldn\'t load Priya\'s meals', before: planThere,
+    arrange: (page) => page.route('**/rest/v1/meal_logs*', (request) => request.abort('failed')),
+  },
   { name: '56-foods-coach', path: '/foods', role: 'coach', waitFor: 'Besan chilla', data: addFoods },
   { name: '57-foods-admin', path: '/foods', role: 'admin', waitFor: 'Paneer tikka', data: addFoods },
   {
@@ -432,6 +441,7 @@ for (const theme of THEMES) {
         await page.setViewportSize({ width: viewport.width, height: viewport.height });
         const fake = await fakeSupabase(page, route.role ?? 'coach');
         route.data?.(fake.tables);
+        await route.arrange?.(page);
 
         const session = route.role ? authSession(route.role) : null;
         await page.addInitScript(({ session, viewedUserId, viewedCoachId, theme }) => {

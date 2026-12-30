@@ -6,6 +6,7 @@ import { localDateString } from '@/lib/dates';
 import { supabaseUrl } from '@/lib/env';
 import { readAllRows } from '@/lib/read-all-rows';
 import { supabase } from '@/lib/supabase';
+import { isMealPhotoPath, MEAL_PHOTO_BUCKET } from '../../../../shared/meal-photos';
 import { canonicalPhotoReference, PHOTO_BUCKET, PHOTO_COLUMNS } from '../../../../shared/progress-photos';
 import { EXPORT_PREFIX, shareExportFile } from './shareExport';
 
@@ -18,7 +19,8 @@ export { clearExportFiles } from './shareExport';
  */
 
 export const EXPORT_TABLES = ['daily_check_ins', 'weekly_check_ins', 'body_measurements', 'workout_logs',
-  'weekly_progress_photos', 'onboarding_questionnaire', 'workout_plans', 'meal_plans', 'notifications', 'running_plans', 'run_logs', 'run_replies'] as const;
+  'weekly_progress_photos', 'onboarding_questionnaire', 'workout_plans', 'meal_plans', 'notifications', 'running_plans', 'run_logs', 'run_replies',
+  'meal_logs', 'meal_replies'] as const;
 type ExportTable = (typeof EXPORT_TABLES)[number];
 type Row = Record<string, unknown>;
 type Angle = 'front' | 'back' | 'side_left' | 'side_right';
@@ -31,19 +33,35 @@ export type MyDataExport = {
   profile: Row | null;
   tables: Record<ExportTable, Row[]>;
   photos: { date: string; angle: Angle; url: string | null }[];
+  /** Of the meals whose photo is still there. */
+  mealPhotos: { date: string; meal: string; url: string | null }[];
 };
 
 const PHOTO_LINK_SECONDS = 24 * 60 * 60;
 const SIGN_BATCH = 100;
 
-/** A reply to a run has the run's id for its own, and names the client as such. */
-const readAll = (table: ExportTable, userId: string) =>
-  readAllRows<Row>(table, userId, table === 'run_replies' ? { owner: 'client_id', order: 'run_log_id' } : undefined);
+/** The coach's reply to a run or a meal has the id of that for its own, and names the client as such. */
+const REPLIES: Partial<Record<ExportTable, { owner: string; order: string }>> = {
+  run_replies: { owner: 'client_id', order: 'run_log_id' },
+  meal_replies: { owner: 'client_id', order: 'meal_log_id' },
+};
+const readAll = (table: ExportTable, userId: string) => readAllRows<Row>(table, userId, REPLIES[table]);
 
 const parsedContent = (content: unknown) => {
   if (typeof content !== 'string') return content;
   try { return JSON.parse(content) as unknown; } catch { return content; }
 };
+
+/** The link of each photo by its path. One that can't be found has none. */
+async function signPaths(bucket: string, paths: string[]): Promise<Map<string, string>> {
+  const signed = new Map<string, string>();
+  for (let i = 0; i < paths.length; i += SIGN_BATCH) {
+    const { data, error } = await supabase.storage.from(bucket).createSignedUrls(paths.slice(i, i + SIGN_BATCH), PHOTO_LINK_SECONDS);
+    if (error) throw error;
+    for (const item of data ?? []) if (item.path && item.signedUrl && !item.error) signed.set(item.path, item.signedUrl);
+  }
+  return signed;
+}
 
 async function photoLinks(rows: Row[], userId: string): Promise<MyDataExport['photos']> {
   const photos: { date: string; angle: Angle; path: string | null }[] = [];
@@ -56,14 +74,14 @@ async function photoLinks(rows: Row[], userId: string): Promise<MyDataExport['ph
       photos.push({ date: String(row.date), angle: column.replace(/_url$/, '') as Angle, path });
     }
   }
-  const signed = new Map<string, string>();
-  const paths = photos.flatMap((photo) => (photo.path ? [photo.path] : []));
-  for (let i = 0; i < paths.length; i += SIGN_BATCH) {
-    const { data, error } = await supabase.storage.from(PHOTO_BUCKET).createSignedUrls(paths.slice(i, i + SIGN_BATCH), PHOTO_LINK_SECONDS);
-    if (error) throw error;
-    for (const item of data ?? []) if (item.path && item.signedUrl && !item.error) signed.set(item.path, item.signedUrl);
-  }
+  const signed = await signPaths(PHOTO_BUCKET, photos.flatMap((photo) => (photo.path ? [photo.path] : [])));
   return photos.map(({ date, angle, path }) => ({ date, angle, url: path ? signed.get(path) ?? null : null }));
+}
+
+async function mealPhotoLinks(rows: Row[], userId: string): Promise<MyDataExport['mealPhotos']> {
+  const photos = rows.flatMap(({ date, meal_type, photo, photo_removed_at }) => (typeof photo === 'string' && photo && !photo_removed_at ? [{ date: String(date), meal: String(meal_type), path: photo }] : []));
+  const signed = await signPaths(MEAL_PHOTO_BUCKET, photos.map(({ path }) => path).filter((path) => isMealPhotoPath(path, userId)));
+  return photos.map(({ date, meal, path }) => ({ date, meal, url: signed.get(path) ?? null }));
 }
 
 export async function collectMyData(userId: string, now: Date = new Date()): Promise<MyDataExport> {
@@ -80,6 +98,7 @@ export async function collectMyData(userId: string, now: Date = new Date()): Pro
     profile: (profile as Row | null) ?? null,
     tables,
     photos: await photoLinks(tables.weekly_progress_photos, userId),
+    mealPhotos: await mealPhotoLinks(tables.meal_logs, userId),
   };
 }
 
