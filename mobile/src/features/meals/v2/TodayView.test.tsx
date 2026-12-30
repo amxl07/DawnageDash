@@ -329,7 +329,7 @@ describe('where the question about the check-in is', () => {
 
   it('comes up below a card: it is to be brought into view and is read out, once', async () => {
     await open();
-    expect(mockOffer.mock.lastCall[0]).toEqual({ date: TODAY, today: TODAY, day: expect.any(Array) });   // at the top nothing is told
+    expect(mockOffer.mock.lastCall[0].onShown).toBeUndefined();   // at the top it is neither scrolled to nor read out
     await said('Dinner');
     await comesUp();
     expect(onQuestion.mock.calls).toEqual([[BOX]]);
@@ -359,7 +359,7 @@ describe('where the question about the check-in is', () => {
     expect(readOut).toHaveBeenCalledTimes(1);
   });
 
-  const isAtTheTop = (height: number) => fireEvent(screen.getByTestId('question-at-the-top'), 'layout', { nativeEvent: { layout: { x: 0, y: 0, width: 350, height } } });
+  const isAtTheTop = (height: number, width = 350) => fireEvent(screen.getByTestId('question-at-the-top'), 'layout', { nativeEvent: { layout: { x: 0, y: 0, width, height } } });
 
   it('leaves the top: the cards came up by its height, and that is told once', async () => {
     await open();
@@ -370,7 +370,7 @@ describe('where the question about the check-in is', () => {
     expect(onCardsUp).toHaveBeenCalledTimes(1);
   });
 
-  it('leaves the top while the page of a meal lies above: that is told when the client is back, because a browser gives a covered page no height', async () => {
+  it('leaves the top while the page of a meal lies above: that is told when the client is back, because a browser gives a covered page no size', async () => {
     await open();
     await isAtTheTop(112);
     // First to a meal and back without a change: it still is where it was.
@@ -378,7 +378,7 @@ describe('where the question about the check-in is', () => {
       mockIsFocused = isFocused;
       await screen.rerender(view());
     }
-    await isAtTheTop(0);
+    await isAtTheTop(0, 0);
     await said('Dinner');
     expect(onCardsUp).not.toHaveBeenCalled();
     mockIsFocused = true;
@@ -386,11 +386,42 @@ describe('where the question about the check-in is', () => {
     expect(onCardsUp.mock.calls).toEqual([[112]]);
   });
 
+  it('was gone from the top before that, also while the page of a meal lay above: no card moved', async () => {
+    await open();
+    await isAtTheTop(112);
+    mockIsFocused = false;
+    await screen.rerender(view());
+    await isAtTheTop(0);
+    await said('Dinner');
+    mockIsFocused = true;
+    await screen.rerender(view());
+    expect(order()).toEqual(below('Dinner'));
+    expect(onCardsUp).not.toHaveBeenCalled();
+  });
+
   it('wasn’t at the top: no card moved', async () => {
     await open();
     await said('Dinner');
     expect(order()).toEqual(below('Dinner'));
     expect(onCardsUp).not.toHaveBeenCalled();
+  });
+
+  it('comes up at the top, a moment after the cards: a tap that was meant for one of them does nothing', async () => {
+    jest.useFakeTimers();
+    try {
+      await open();
+      await comesUp();
+      const atTheTop = () => screen.getByTestId('question-at-the-top').props.pointerEvents;
+      expect(atTheTop()).toBe('none');
+      await press(/^Anything else/);
+      expect(mockPush).not.toHaveBeenCalled();
+      await act(async () => { jest.advanceTimersByTime(600); });
+      expect(atTheTop()).toBe('auto');
+      await press(/^Anything else/);
+      expect(mockPush).toHaveBeenCalledTimes(1);
+    } finally {
+      jest.useRealTimers();
+    }
   });
 
   it('a tap in the first moment after it came does nothing, also when the last meal was logged a while before', async () => {

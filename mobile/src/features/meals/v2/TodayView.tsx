@@ -121,7 +121,7 @@ function Day({ date, today, plan, meals, askedMeal, onAskedCard, onQuestion, onC
   const justSaid = useJustSaid(userId, date);
   // One that has left the plan and was taken back has no card any more.
   const above = cards.some(({ meal }) => meal === justSaid?.meal) ? justSaid : null;
-  // Either may change while the page of a meal covers this one. In a browser it has no height then, and can't be scrolled.
+  // It may change while the page of a meal covers this one. In a browser this one has no size then, not even a width, and can't be scrolled.
   const isFocused = useIsFocused();
   const heightAtTop = useRef(0);
   useLayoutEffect(() => {
@@ -153,8 +153,8 @@ function Day({ date, today, plan, meals, askedMeal, onAskedCard, onQuestion, onC
       {isRead ? <DaySummary logs={logs} plan={plan} />
         : <StateCard kind="local" icon="food" title="Your logged meals couldn’t be loaded" actionLabel={meals.isTrying ? 'Trying again…' : 'Try again'} onAction={meals.refresh} />}
       {isRead && !above ? (
-        <View testID="question-at-the-top" onLayout={({ nativeEvent }) => { if (isFocused) heightAtTop.current = nativeEvent.layout.height; }}>
-          <CheckInOffer date={date} today={today} day={cards} />
+        <View testID="question-at-the-top" pointerEvents={move ? 'none' : 'auto'} onLayout={({ nativeEvent: { layout } }) => { if (layout.width) heightAtTop.current = layout.height; }}>
+          <CheckInOffer date={date} today={today} day={cards} onMoved={hasMoved} />
         </View>
       ) : null}
       <View style={{ flexDirection: 'row', flexWrap: 'wrap', alignItems: 'baseline', justifyContent: 'space-between', columnGap: 10, marginTop: 4, marginBottom: 9, marginHorizontal: 3 }}>

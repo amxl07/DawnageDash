@@ -41,6 +41,9 @@ jest.mock('expo-router', () => {
 jest.mock('expo-router/react-navigation', () => ({
   useScrollToTop: () => undefined, useNavigation: () => ({ dispatch: (action: unknown) => mockLeft(action) }),
   usePreventRemove: (prevents: boolean, asks: typeof mockGuard) => { mockGuard = prevents ? asks : null; },
+  // For Today.
+  useIsFocused: () => true, useRoute: () => ({ key: 'nutrition' }),
+  useNavigationState: (pick: (state: object) => unknown) => pick({ index: 0, routes: [{ key: 'nutrition' }] }),
 }));
 jest.mock('@/hooks/usePlans', () => ({ useMealPlan: () => mockMeal, useUserProfile: () => mockProfile }));
 jest.mock('@/hooks/useDashboardData', () => ({ useRecentCheckIns: () => ({ data: [] }) }));

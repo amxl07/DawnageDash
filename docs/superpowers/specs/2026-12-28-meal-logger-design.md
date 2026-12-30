@@ -75,6 +75,7 @@ The meal logger can be built meanwhile.
 - Otherwise a button offers what there is: "Use 1,240 kcal from 3 meals".
 - When the check-in was sent before the last meal was logged and has no calories, the app offers to add them. It never changes a sent check-in by itself.
 - When a meal was logged or changed after a check-in that has calories, and the day now differs from it by 50 kcal or more, the app offers to bring it up to date. It asks once for each number, and says neither is wrong.
+- Both offers come up right below the card of the meal that the client has just logged or changed, by a tap or on its page, because that is where they look. The page scrolls only as far as it takes to show all of the offer. When Nutrition is opened anew, or another day is chosen, it is at the top. It is never in both places.
 
 **Rules**
 - **On plan:** eaten as planned, or something else within 10% of the meal's calories ("Close to plan"). Everything else reads "Different", in grey.
