@@ -59,7 +59,8 @@ The meal logger can be built meanwhile.
 **Something else**
 - **A photo,** from the camera or the gallery. It is optional.
 - **Foods.** The search starts with the plan's foods and what they ate lately. A plan made of foods starts with those foods filled in, so only the amounts change. A plan written as text shows its text above.
-- **Amounts** in grams or ounces, and in pieces, slices or cups where the food has them, with − and +.
+- **Amounts** in grams or ounces, and in pieces, slices or cups where the food has them, with − and +. A food that is added without an amount starts with one household portion: 1 cup of chai, 1 slice of bread, 1 medium banana. Spices, oil and sugar start at 5 g, and rich food without such a portion at 30 g.
+- **What people eat comes first:** flour is last unless they look for it, "tea" starts with the two teas they drink, and after "2 …" come first the foods that can be counted.
 - **"Not on the list?"** Name and calories; protein, carbs and fat if they know them. It is offered again next time.
 - **Cooking oil:** None, 1 tsp, 1 tbsp, More. Nothing is chosen for them.
 - **"This meal"** against the planned one, and a note for the coach.
@@ -73,6 +74,7 @@ The meal logger can be built meanwhile.
 - When every planned meal is logged and has numbers, they are filled in and marked "From your meals". The client can change them.
 - Otherwise a button offers what there is: "Use 1,240 kcal from 3 meals".
 - When the check-in was sent before the last meal was logged and has no calories, the app offers to add them. It never changes a sent check-in by itself.
+- When a meal was logged or changed after a check-in that has calories, and the day now differs from it by 50 kcal or more, the app offers to bring it up to date. It asks once for each number, and says neither is wrong.
 
 **Rules**
 - **On plan:** eaten as planned, or something else within 10% of the meal's calories ("Close to plan"). Everything else reads "Different", in grey.
