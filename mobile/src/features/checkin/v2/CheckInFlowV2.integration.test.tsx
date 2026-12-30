@@ -474,6 +474,54 @@ describe('the numbers from the day’s meals', () => {
       expect(row('Calories')).toMatch(/^Calories: not answered/);
     });
 
+    describe('or to put in place of its old ones', () => {
+      beforeEach(() => {
+        mockRows = [LAST, { ...LAST, date: TODAY, calorie_intake: 695, protein: 26, carbs: 114, fats: 10 }];
+        mockParams = { date: TODAY, edit: '1', meals: 'replace' };
+      });
+
+      it('do so, and say where they are from; the client sends them', async () => {
+        await render(<CheckInFlowV2 />);
+        await fireEvent.press(await screen.findByRole('button', { name: 'Calories: 1,445 kcal. Change' }));
+        await screen.findByText(NUMBERS);
+        expect(rows()).toEqual(FILLED);
+        expect(mockRouter.setParams.mock.calls).toEqual([[{ meals: undefined }]]);
+        expect(mockSave).not.toHaveBeenCalled();
+        await fireEvent.press(screen.getByRole('button', { name: 'Back to review' }));
+        await fireEvent.press(screen.getByTestId('checkin-save'));
+        await waitFor(() => expect(mockSave).toHaveBeenCalled());
+        expect(mockSave.mock.calls[0][0]).toEqual(expect.objectContaining({ date: TODAY, calorie_intake: 1445, protein: 100, carbs: 194, fats: 31, morning_weight: LAST.morning_weight }));
+      });
+
+      it('leave a macro that the meals don’t know as it was', async () => {
+        withMeals([...wholeDay().slice(0, 4), eaten('Dinner', { status: 'other', calories: 900, protein: null })]);
+        await render(<CheckInFlowV2 />);
+        await fireEvent.press(await screen.findByRole('button', { name: 'Protein: 26 g. Change' }));
+        await screen.findByText(NUMBERS);
+        expect(row('Calories')).toMatch(/, from your meals/);
+        expect(row('Protein')).toMatch(/^Protein, optional: 26 g(?!.*from your meals)/);
+      });
+
+      it('are sent by nobody when the client leaves', async () => {
+        const view = await render(<CheckInFlowV2 />);
+        await screen.findByRole('button', { name: 'Calories: 1,445 kcal. Change' });
+        await fireEvent.press(screen.getByTestId('checkin-close'));
+        await waitFor(() => expect(mockRouter.back).toHaveBeenCalled());
+        await view.unmount();
+        expect(mockSave).not.toHaveBeenCalled();
+      });
+
+      it('are put in once: what they type then is theirs', async () => {
+        const view = await render(<CheckInFlowV2 />);
+        await fireEvent.press(await screen.findByRole('button', { name: 'Calories: 1,445 kcal. Change' }));
+        await screen.findByText(NUMBERS);
+        await type('Calories', '1500');
+        withMeals([...wholeDay().slice(0, 4), eaten('Dinner', { status: 'other', calories: 900 })]);
+        await view.rerender(<CheckInFlowV2 />);
+        expect(row('Calories')).toMatch(/^Calories: 1,500 kcal(?!.*from your meals)/);
+      });
+    });
+
     it.each(['after', 'while'])('leave it as the client sent it when they are known only %s it was sent', async (when) => {
       withMeals([], { state: 'loading' });
       let arrive = (_result: { status: string }) => {};

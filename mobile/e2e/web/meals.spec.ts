@@ -260,6 +260,48 @@ for (const width of [390, 320]) {
     await fits(page);
   });
 
+  test(`at ${width} px a check-in that was sent before dinner is brought up to date`, async ({ page }) => {
+    const morning = { created_at: `${TODAY}T03:00:00+00:00`, updated_at: `${TODAY}T03:00:00+00:00` };
+    const server = await open(page, { width, meal_plans: planRows(), meal_logs: [logged(1, 'Breakfast', morning), logged(2, 'Mid Morning Snack', morning), logged(3, 'Lunch', morning)] });
+    const checkIn = () => server.checkIns.find(({ date }) => date === TODAY);
+    await page.getByTestId('tab-checkin').click();
+    await page.getByTestId('checkin-start').click();
+    for (const [question, answer] of [
+      ['How is your energy?', 'Good'], ['Where is your stress?', 'Low'], ['How is your hunger?', 'Normal'], ['How is your digestion?', 'Normal'],
+      ['Did you train today?', 'Rest day'], ['How closely did you follow your plan?', 'Mostly'],
+    ]) await page.getByRole('radiogroup', { name: question }).getByRole('radio', { name: new RegExp(`^${answer}(,|$)`) }).click();
+    await button(page, 'Use 695 kcal from 3 meals').click();
+    await button(page, 'All same as last time').click();
+    await page.getByTestId('checkin-save').click();
+    await expect.poll(checkIn).toMatchObject({ calorie_intake: 695 });
+    await button(page, 'Back to Home').click();
+
+    // By its role: the tabs from before the check-in are still there, hidden behind these.
+    const nutrition = page.getByRole('tab', { name: 'Nutrition' });
+    await nutrition.click();
+    // The card of the next meal is open by itself.
+    await button(page, 'Skipped, Evening snack').click();
+    await button(page, 'Ate as planned, Dinner').click();
+    const question = page.getByText('Your meals now add up to 1,295 kcal. Today’s check-in says 695.');
+    await expect(question).toBeVisible();
+    await fits(page);
+    await button(page, 'Update, today’s check-in to 1,295 kcal').click();
+
+    // Nothing is sent by itself: the client looks at the new numbers and sends them.
+    await button(page, 'Calories: 1,295 kcal. Change').click();
+    await expect(page.getByText('From your meals')).toHaveCount(4);
+    await fits(page);
+    expect(checkIn()).toMatchObject({ calorie_intake: 695 });
+    await button(page, 'Back to review').click();
+    await page.getByTestId('checkin-save').click();
+    await expect.poll(checkIn).toMatchObject({ calorie_intake: 1295, protein: 88, carbs: 184, fats: 25 });
+    expect(Date.parse(String(checkIn()!.updated_at))).toBeGreaterThan(Date.parse(String(checkIn()!.created_at)));
+    await button(page, 'Back to Home').click();
+    await nutrition.click();
+    await expect(page.getByText('5 of 5 logged').filter({ visible: true })).toBeVisible();
+    await expect(question).toHaveCount(0);
+  });
+
   test(`at ${width} px meals wait on the phone without a connection, and each is sent once when it is back`, async ({ page, context }) => {
     const server = await open(page, { width, meal_plans: planRows() });
     await page.getByTestId('tab-nutrition').click();

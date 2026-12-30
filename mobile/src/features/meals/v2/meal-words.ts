@@ -24,11 +24,11 @@ const STANDINGS: Record<MealStanding, { label: string; tone: 'success' | 'muted'
 /** null when there is nothing to compare the meal with. */
 export const standingWords = (log: Parameters<typeof standingOfMeal>[0]) => STANDINGS[standingOfMeal(log)];
 
-const whole = (value: number) => Math.round(value).toLocaleString('en-US');
-export const kcalWords = (calories: number | null): string | null => (calories === null ? null : `${whole(calories)} kcal`);
+export const numberWords = (value: number) => Math.round(value).toLocaleString('en-US');
+export const kcalWords = (calories: number | null): string | null => (calories === null ? null : `${numberWords(calories)} kcal`);
 /** "347 kcal · 16 g protein", or in the short words, beside those, "539 kcal · 24 g". null when neither is known. */
 export function amountsWords({ calories, protein }: Pick<Amounts, 'calories' | 'protein'>, words: 'whole' | 'short' = 'whole'): string | null {
-  const grams = protein === null ? (words === 'whole' && calories !== null ? 'protein not known' : null) : `${whole(protein)} g${words === 'whole' ? ' protein' : ''}`;
+  const grams = protein === null ? (words === 'whole' && calories !== null ? 'protein not known' : null) : `${numberWords(protein)} g${words === 'whole' ? ' protein' : ''}`;
   return [kcalWords(calories), grams].filter(Boolean).join(' · ') || null;
 }
 
@@ -64,7 +64,7 @@ export function dayWords(logs: MealLog[], plan: DayPlan | null): DayWords {
   const eaten = logs.filter((log) => log.status !== 'skipped').length;
   const amount = (value: number, target: number | null, unit: string, without: number): AmountWords | null => {
     if (without > 0 && without === eaten) return null;
-    return { value: whole(value), rest: target === null ? unit : `of ${whole(target)} ${unit}`, share: target ? shareOf(value, target) : null };
+    return { value: numberWords(value), rest: target === null ? unit : `of ${numberWords(target)} ${unit}`, share: target ? shareOf(value, target) : null };
   };
   const { withoutCalories, withoutProtein } = facts;
   const words = {
