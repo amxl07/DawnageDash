@@ -3,8 +3,9 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react-native';
 import { AppState, ScrollView, View } from 'react-native';
 
+import { FloatingTabBarContext } from '@/components/navigation/NavigationChrome';
 import { CLIENT, mealId, mealLog, mealServer, otherMeal, plannedMeal, reply, TODAY } from '@/features/meals/mealFixture';
-import { flushMealOutbox, removeMeal, subscribeMealDelivery } from '@/features/meals/mealOutbox';
+import { flushMealOutbox, keepMeal, removeMeal, subscribeMealDelivery } from '@/features/meals/mealOutbox';
 import { photoPath, photoServer } from '@/features/meals/photoFixture';
 import { afterMealDelivery } from '@/features/meals/useMeals';
 import type { Meal, MealPointer } from '@/hooks/usePlans';
@@ -18,6 +19,7 @@ const mockFoodList = jest.fn();
 let mockMeal: Read<{ meals: Meal[]; pointer: MealPointer | null }>;
 let mockProfile: Read<object | null>;
 let mockCheckIns: { date: string; calorie_intake: number | null }[] = [];
+let mockReduced = true;
 jest.mock('react-native/Libraries/Utilities/useWindowDimensions', () => ({ __esModule: true, default: () => ({ width: 390, height: 844, scale: 3, fontScale: 1 }) }));
 jest.mock('@/hooks/usePlans', () => ({ useMealPlan: () => mockMeal, useUserProfile: () => mockProfile }));
 jest.mock('@/hooks/useDashboardData', () => ({ useRecentCheckIns: () => ({ data: mockCheckIns }) }));
@@ -27,11 +29,14 @@ jest.mock('@react-native-async-storage/async-storage', () => require('@react-nat
 jest.mock('@/contexts/AuthContext', () => ({ useAuth: () => ({ user: { id: '11111111-1111-4111-8111-111111111111' } }) }));
 jest.mock('@/lib/env', () => ({ supabaseUrl: 'https://fixture.supabase.co' }));
 jest.mock('@/lib/supabase', () => ({ supabase: { auth: { refreshSession: async () => ({ error: null }) }, from: (table: string) => mockServer.from(table), storage: { from: (bucket: string) => mockPhotos.storage.from(bucket) } } }));
-jest.mock('@/theme', () => ({ ...jest.requireActual('@/theme'), useTheme: () => ({ isDark: false }), useMotion: () => ({ reduced: true, enabled: false }) }));
+jest.mock('@/theme', () => ({ ...jest.requireActual('@/theme'), useTheme: () => ({ isDark: false }), useMotion: () => ({ reduced: mockReduced, enabled: !mockReduced }) }));
 jest.mock('@/lib/haptics', () => ({ selectionAsync: jest.fn(async () => undefined) }));
 jest.mock('react-native-safe-area-context', () => ({ useSafeAreaInsets: () => ({ top: 0, bottom: 0, left: 0, right: 0 }) }));
 jest.mock('expo-router', () => ({ useRouter: () => ({ push: jest.fn() }), useFocusEffect: (effect: () => void) => jest.requireActual('react').useEffect(effect, [effect]) }));
-jest.mock('expo-router/react-navigation', () => ({ useScrollToTop: () => undefined }));
+jest.mock('expo-router/react-navigation', () => ({
+  useScrollToTop: () => undefined, useIsFocused: () => true, useRoute: () => ({ key: 'nutrition' }),
+  useNavigationState: (pick: (state: object) => unknown) => pick({ index: 0, routes: [{ key: 'nutrition' }] }),
+}));
 
 const MEALS: Meal[] = [
   { meal_type: 'Breakfast', description: 'Oats with milk\nOats · 60 g', calories: 400, protein: 20, carbs: 50, fats: 9, items: null },
@@ -59,6 +64,8 @@ beforeEach(async () => {
   await require('@react-native-async-storage/async-storage').clear();
   Object.assign(mockServer, { logs: [], replies: [], calls: [], trouble: () => null });
   Object.assign(mockPhotos, { photos: new Map(), calls: [] });
+  mockCheckIns = [];
+  mockReduced = true;
   mockMeal = read({ pointer: { calories: 1000, dietType: 'Vegetarian' }, meals: MEALS });
   mockProfile = read<object | null>({ supplements_data: JSON.stringify([{ id: 's1', name: 'Creatine', serving: '5 g', timing: 'With breakfast' }]), nutrition_note: 'Keep meals simple this week.' });
   client = new QueryClient({ defaultOptions: { queries: { retry: false, networkMode: 'always' } } });
@@ -270,13 +277,77 @@ it('a meal that was asked for opens and comes into view once everything is read,
   measure.mockRestore();
 });
 
-it('once the last meal is logged, the day’s calories are offered to a check-in that was sent without', async () => {
-  mockCheckIns = [{ date: TODAY, calorie_intake: null }];
-  mockServer.logs = [mealLog({ planned: plannedMeal({ day: { meals: 2, calories: 1000, protein: 50 } }) })];
-  await open();
-  await ready();
-  expect(screen.queryByText(/check-in\?$/)).toBeNull();
-  await fireEvent.press(screen.getByRole('button', { name: 'Ate as planned, Dinner' }));
-  await waitFor(() => expect(screen.getByText('Add 1,000 kcal to today’s check-in?')).toBeOnTheScreen());
-  mockCheckIns = [];
+describe('the question about the check-in', () => {
+  const breakfast = () => mealLog({ planned: plannedMeal({ day: { meals: 2, calories: 1000, protein: 50 } }) });
+  /** From the top: the question, and the cards by their meals. */
+  const order = () => screen.getAllByTestId(/^(check-in-question|meal-(Breakfast|Dinner|Extra))$/).map(({ props }) => props.testID);
+  /** 700 of the page are on the screen, and the bar covers the last 80 of them: it lies 16 above the edge, and a page ends 32 above it. */
+  const openHere = async (y: number) => {
+    await render(
+      <QueryClientProvider client={client}><FloatingTabBarContext value={112}>
+        <NutritionScreenV2 view="today" day={null} onView={onView} onDay={jest.fn()} askedMeal={null} onMealShown={jest.fn()} />
+      </FloatingTabBarContext></QueryClientProvider>,
+    );
+    await ready();
+    const list = screen.getByTestId('nutrition');
+    await fireEvent(list, 'layout', { nativeEvent: { layout: { x: 0, y: 0, width: 390, height: 700 } } });
+    await fireEvent.scroll(list, { nativeEvent: { contentOffset: { x: 0, y } } });
+  };
+  // The test renderer has no places of its own: the question stands 600 down the page and is 98 high.
+  let measure: jest.SpyInstance;
+  let scrollTo: jest.SpyInstance;
+  beforeEach(() => {
+    measure = jest.spyOn(View.prototype, 'measureLayout').mockImplementation((_page, tell) => tell(0, 600, 350, 98));
+    scrollTo = jest.spyOn(ScrollView.prototype, 'scrollTo').mockClear();
+    mockCheckIns = [{ date: TODAY, calorie_intake: null }];
+    mockServer.logs = [breakfast()];
+  });
+  afterEach(() => { measure.mockRestore(); });
+  const logDinner = async () => {
+    await fireEvent.press(screen.getByRole('button', { name: 'Ate as planned, Dinner' }));
+    await waitFor(() => expect(screen.getByText('Add 1,000 kcal to today’s check-in?')).toBeOnTheScreen());
+    await settled();
+    await act(async () => { await new Promise((resolve) => { requestAnimationFrame(resolve); }); });
+  };
+
+  it('comes up below the last meal’s card once that is logged, and the page scrolls just as far as it takes to show all of it', async () => {
+    await openHere(0);
+    expect(order()).toEqual(['meal-Breakfast', 'meal-Dinner', 'meal-Extra']);
+    await logDinner();
+    expect(order()).toEqual(['meal-Breakfast', 'meal-Dinner', 'check-in-question', 'meal-Extra']);
+    // It ends at 4 + 600 + 98, and 8 stay free below it: 710, where the page showed 620.
+    expect(scrollTo.mock.calls).toEqual([[{ y: 90, animated: false }]]);
+  });
+
+  it('moves there, unless Reduce Motion is on', async () => {
+    mockReduced = false;
+    await openHere(50);
+    await logDinner();
+    expect(scrollTo.mock.calls).toEqual([[{ y: 90, animated: true }]]);
+  });
+
+  it('nothing is scrolled when all of it is on the screen, or when the client has scrolled past it', async () => {
+    await openHere(90);
+    await logDinner();
+    expect(scrollTo).not.toHaveBeenCalled();
+  });
+
+  it('one that is higher than the screen is shown from its beginning', async () => {
+    measure.mockImplementation((_page, tell) => tell(0, 600, 350, 900));
+    await openHere(0);
+    await logDinner();
+    expect(scrollTo.mock.calls).toEqual([[{ y: 604, animated: false }]]);
+  });
+
+  it.each([[300, 188], [40, 0]])('was at the top, and then a meal is changed on its page: the cards stay where they were, scrolled %s', async (from, to) => {
+    mockServer.logs = [breakfast(), mealLog({ ...breakfast(), id: mealId(2), meal_type: 'Dinner', calories: 600 })];
+    measure.mockImplementation((_page, tell) => tell(0, 100, 350, 98));   // seen all the time
+    await openHere(from);
+    expect(order()).toEqual(['check-in-question', 'meal-Breakfast', 'meal-Dinner', 'meal-Extra']);
+    await fireEvent(screen.getByTestId('question-at-the-top'), 'layout', { nativeEvent: { layout: { x: 0, y: 0, width: 350, height: 112 } } });
+    await act(async () => { await keepMeal(CLIENT, otherMeal(), mockServer.logs[0].updated_at); });   // as the page of the meal does
+    await settled();
+    expect(order()).toEqual(['meal-Breakfast', 'check-in-question', 'meal-Dinner', 'meal-Extra']);
+    expect(scrollTo.mock.calls).toEqual([[{ y: to, animated: false }]]);
+  });
 });

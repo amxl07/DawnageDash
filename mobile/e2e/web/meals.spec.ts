@@ -31,9 +31,11 @@ const summary = (page: Page) => page.getByTestId('day-summary');
 /** Nothing has to be scrolled sideways, once what moves has come to rest. */
 const fits = (page: Page) => expect.poll(() => beyondTheEdge(page)).toEqual([]);
 
-async function open(page: Page, { width = 390, ...given }: Partial<MealRows> & { width?: number } = {}) {
-  await page.setViewportSize({ width, height: 844 });
+/** `sentWithout`: today's check-in was sent in the morning, without calories. */
+async function open(page: Page, { width = 390, height = 844, sentWithout = false, ...given }: Partial<MealRows> & { width?: number; height?: number; sentWithout?: boolean } = {}) {
+  await page.setViewportSize({ width, height });
   const server = await fakeSupabase(page, undefined, { name: 'Riya Menon' }, { food_items: LIST, now: NOW, ...given });
+  if (sentWithout) server.checkIns.push({ ...server.checkIns.at(-1), id: 'fictional-checkin-today', date: TODAY, calorie_intake: null, created_at: `${TODAY}T03:00:00Z`, updated_at: `${TODAY}T03:00:00Z` });
   await signIn(page);
   return server;
 }
@@ -89,6 +91,34 @@ async function openAnew(page: Page) {
   await page.addInitScript(() => localStorage.removeItem('dawnage-gym-pack'));
   await page.reload();
 }
+
+/** Nutrition from its top: the question about the check-in, and the cards by their meals. */
+const order = (page: Page) => page.getByTestId(/^(check-in-question|meal-(Breakfast|Mid Morning Snack|Lunch|Evening Snack|Dinner|Extra))$/)
+  .evaluateAll((parts) => parts.map((part) => (part.dataset.testid === 'check-in-question' ? 'the question' : part.dataset.testid!.slice(5))));
+const CARDS = ['Breakfast', 'Mid Morning Snack', 'Lunch', 'Evening Snack', 'Dinner', 'Extra'];
+const belowCard = (meal: string) => CARDS.flatMap((each) => (each === meal ? [each, 'the question'] : [each]));
+/** Where a part of the page is on the screen. */
+const placeOf = async (page: Page, testId: string) => (await page.getByTestId(testId).boundingBox())!;
+/** From here on: what a screen reader hears of the question, how far Nutrition is scrolled in each frame, and whether a tap reaches the question as it comes up. */
+const watch = (page: Page) => page.evaluate(() => {
+  const seen = { heard: [] as string[], scrolled: [] as number[], atFirst: null as string | null };
+  Object.assign(window, { seen });
+  new MutationObserver((changes) => {
+    for (const { target } of changes) {
+      const region = (target instanceof Element ? target : target.parentElement)?.closest('[aria-live]');
+      if (region?.textContent?.includes('check-in?')) seen.heard.push(region.textContent);
+    }
+    const question = document.querySelector('[data-testid="check-in-question"]');
+    if (question && !seen.atFirst) seen.atFirst = getComputedStyle(question.querySelector('[role="button"], button')!).pointerEvents;
+  }).observe(document.body, { subtree: true, childList: true, characterData: true });
+  const look = () => {
+    const y = document.querySelector('[data-testid="nutrition"]')?.scrollTop ?? 0;
+    if (y !== seen.scrolled.at(-1)) seen.scrolled.push(y);
+    requestAnimationFrame(look);
+  };
+  look();
+});
+const watched = (page: Page) => page.evaluate(() => (window as unknown as { seen: { heard: string[]; scrolled: number[]; atFirst: string | null } }).seen);
 
 test.beforeEach(async ({ page }) => { await page.clock.setFixedTime(NOW); });
 
@@ -282,8 +312,9 @@ for (const width of [390, 320]) {
     // The card of the next meal is open by itself.
     await button(page, 'Skipped, Evening snack').click();
     await button(page, 'Ate as planned, Dinner').click();
-    const question = page.getByText('Your meals now add up to 1,295 kcal. Today’s check-in says 695.');
-    await expect(question).toBeVisible();
+    const question = page.getByTestId('check-in-question');
+    await expect(question).toContainText('Your meals now add up to 1,295 kcal. Today’s check-in says 695.');
+    expect(await order(page)).toEqual(belowCard('Dinner'));
     await fits(page);
     await button(page, 'Update, today’s check-in to 1,295 kcal').click();
 
@@ -300,6 +331,92 @@ for (const width of [390, 320]) {
     await nutrition.click();
     await expect(page.getByText('5 of 5 logged').filter({ visible: true })).toBeVisible();
     await expect(question).toHaveCount(0);
+  });
+
+  // The narrow one with Reduce Motion. A low screen, so that the bar covers the place where the question comes up.
+  test(`at ${width} px the question about the check-in comes up below the card that was tapped, and all of it is seen`, async ({ page }) => {
+    const still = width === 320;
+    await page.emulateMedia({ reducedMotion: still ? 'reduce' : 'no-preference' });
+    await open(page, { width, height: 640, sentWithout: true, meal_plans: planRows(), meal_logs: [logged(1, 'Breakfast'), logged(2, 'Mid Morning Snack'), logged(3, 'Lunch'), logged(4, 'Evening Snack')] });
+    await page.getByTestId('tab-nutrition').click();
+    const tap = button(page, 'Ate as planned, Dinner');
+    // Just above the bar, as a thumb finds it.
+    await tap.evaluate((one) => {
+      const list = document.querySelector('[data-testid="nutrition"]')!;
+      list.scrollTop += one.getBoundingClientRect().bottom - document.querySelector('[role="tablist"]')!.getBoundingClientRect().top + 12;
+    });
+    expect(await order(page)).toEqual(CARDS);
+    const cardsFrom = async () => { const { y } = await placeOf(page, 'meal-Breakfast'); return Promise.all(CARDS.slice(1, 5).map(async (meal) => Math.round((await placeOf(page, `meal-${meal}`)).y - y))); };
+    const before = await cardsFrom();
+    await watch(page);
+    await tap.click();
+
+    const question = page.getByTestId('check-in-question');
+    await expect(question).toContainText('Add 1,445 kcal to today’s check-in?');
+    expect(await order(page)).toEqual(belowCard('Dinner'));
+    // All of it is above the bar, and the page went no further than that took.
+    const free = async () => Math.round((await page.getByRole('tablist').boundingBox())!.y - await question.evaluate((one) => one.getBoundingClientRect().bottom));
+    await expect.poll(free).toBe(8);
+    expect(await cardsFrom()).toEqual(before);
+    await fits(page);
+    const { scrolled, atFirst } = await watched(page);
+    if (still) expect(scrolled).toHaveLength(2);
+    else expect(scrolled.length).toBeGreaterThan(3);
+    // Nobody could have meant a tap that falls on it as it comes up.
+    expect(atFirst).toBe('none');
+    // It is heard once, and the focus is where the tap has left it.
+    await expect.poll(async () => (await watched(page)).heard).toEqual(['Add 1,445 kcal to today’s check-in?']);
+    await expect(button(page, /^Dinner\. As planned/)).toBeFocused();
+
+    // The second tap of a double one falls on the next card, which has come up in its place.
+    await button(page, 'Not now').dblclick();
+    await expect(question).toHaveCount(0);
+    await expect(page.getByRole('heading', { name: 'Today’s meals' })).toBeVisible();
+    await expect(page).toHaveURL(/\/nutrition$/);
+    expect((await watched(page)).heard).toHaveLength(1);
+  });
+
+  test(`at ${width} px the question goes from the top to the meal that was changed on its page, and the cards stay where they were`, async ({ page }) => {
+    const WORDS = 'Add 1,445 kcal to today’s check-in?';
+    await open(page, { width, sentWithout: true, meal_plans: planRows(), meal_logs: [logged(1, 'Breakfast'), logged(2, 'Mid Morning Snack'), logged(3, 'Lunch'), logged(4, 'Evening Snack'), logged(5, 'Dinner')] });
+    await page.getByTestId('tab-nutrition').click();
+    await expect(page.getByTestId('check-in-question')).toContainText(WORDS);
+    expect(await order(page)).toEqual(['the question', ...CARDS]);
+    await watch(page);
+    /** To the page of lunch, and back with another note. */
+    const change = async (action: string, note: string) => {
+      await button(page, /^Lunch\. As planned/).click();
+      await button(page, action).click();
+      await page.getByRole('textbox', { name: 'Note for your coach' }).fill(note);
+      await button(page, 'Save note').click();
+      await expect(page.getByRole('textbox')).toHaveCount(0);
+      await expect(page.getByText(note)).toBeVisible();
+      await button(page, 'Back to meals').click();
+      await expect(page.getByRole('heading', { name: 'Your note' })).toHaveCount(0);
+    };
+    // There is room for the question below it.
+    await page.getByTestId('meal-Lunch').evaluate((card) => { document.querySelector('[data-testid="nutrition"]')!.scrollTop += card.getBoundingClientRect().top - 420; });
+    await page.waitForTimeout(200);   // the app hears of it a moment later
+    await change('Add a note', 'Less rice.');
+    expect(await order(page)).toEqual(belowCard('Lunch'));
+    await expect.poll(async () => (await watched(page)).heard).toEqual([WORDS]);
+    expect(Math.abs((await placeOf(page, 'meal-Lunch')).y - 420)).toBeLessThanOrEqual(1);
+    await fits(page);
+
+    // Opened anew it is at the top.
+    await page.getByTestId('tab-home').click();
+    await page.getByTestId('tab-nutrition').click();
+    expect(await order(page)).toEqual(['the question', ...CARDS]);
+
+    // The same words at another place aren't news. After another day it is at the top, too.
+    await change('Edit note', 'Less rice, more dal.');
+    expect(await order(page)).toEqual(belowCard('Lunch'));
+    await button(page, /^Monday 28 December/).click();
+    await expect(page.getByRole('heading', { name: 'Monday’s meals' })).toBeVisible();
+    await button(page, /^Tuesday 29 December, today/).click();
+    await expect(page.getByTestId('check-in-question')).toContainText(WORDS);
+    expect(await order(page)).toEqual(['the question', ...CARDS]);
+    expect((await watched(page)).heard).toEqual([WORDS]);
   });
 
   test(`at ${width} px meals wait on the phone without a connection, and each is sent once when it is back`, async ({ page, context }) => {

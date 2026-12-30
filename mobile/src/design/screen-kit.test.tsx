@@ -43,6 +43,17 @@ it('DesignScreen pads a subpage by the safe areas', () => {
   expect(flat(tree.root.findByType(ScrollView), 'contentContainerStyle')).toMatchObject({ paddingTop: 63, paddingBottom: 66 });
 });
 
+it('DesignScreen tells a screen that scrolls by itself what of it is seen', () => {
+  const seen = { current: { y: 0, height: 0 } };
+  const list = render(<DesignScreen root seen={seen}>{null}</DesignScreen>).root.findByType(ScrollView);
+  act(() => list.props.onLayout({ nativeEvent: { layout: { x: 0, y: 0, width: 375, height: 700 } } }));
+  act(() => list.props.onScroll({ nativeEvent: { contentOffset: { x: 0, y: 240 } } }));
+  expect(seen.current).toEqual({ y: 240, height: 700 });
+  // A browser gives a page that another one covers no height. When it is back it has this one again.
+  act(() => list.props.onLayout({ nativeEvent: { layout: { x: 0, y: 0, width: 0, height: 0 } } }));
+  expect(seen.current.height).toBe(700);
+});
+
 it('PageHeading marks the title as a header', () => {
   const tree = render(<PageHeading kicker="Assigned by Riya" title="Training" />);
   const title = tree.root.findAll((node) => node.props.children === 'Training' && node.props.accessibilityRole === 'header');

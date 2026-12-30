@@ -1,9 +1,11 @@
 import { act, fireEvent, render, screen, within } from '@testing-library/react-native';
+import { AccessibilityInfo } from 'react-native';
 
 import { CoachContext } from '@/features/coach/coachContext';
 import { FULL_VIEW } from '@/features/coach/coachFixture';
 import type { DayPlan, LoggedMealType } from '../../../../../shared/meal-log';
 import { CLIENT, dayPlan, mealId, mealLog, otherMeal, plannedMeal, TODAY } from '../mealFixture';
+import type { MealDelivery } from '../mealOutbox';
 import type { MealPhoto } from '../useMealPhotos';
 import type { Meals, ShownMeal } from '../useMeals';
 import { TodayView, type TodayViewProps } from './TodayView';
@@ -14,10 +16,19 @@ const mockPhotosOf = jest.fn((_log: ShownMeal): MealPhoto => ({ kind: 'none' }))
 const mockPhotosFor = jest.fn();
 const mockRetryPhotos = jest.fn();
 const mockOffer = jest.fn();
+const mockListeners = new Set<(event: MealDelivery) => void>();
+/** The tab that is chosen, and whether no other page lies above it. */
+let mockTab: 'home' | 'nutrition' = 'nutrition';
+let mockIsFocused = true;
 let mockToday = '2026-12-29';
 let mockWindow = { width: 390, height: 844, scale: 3, fontScale: 1 };
 jest.mock('react-native/Libraries/Utilities/useWindowDimensions', () => ({ __esModule: true, default: () => mockWindow }));
 jest.mock('expo-router', () => ({ useRouter: () => ({ push: mockPush }) }));
+jest.mock('expo-router/react-navigation', () => ({
+  useIsFocused: () => mockIsFocused,
+  useRoute: () => ({ key: 'nutrition' }),
+  useNavigationState: (pick: (state: object) => unknown) => pick({ index: mockTab === 'home' ? 0 : 1, routes: [{ key: 'home' }, { key: 'nutrition' }] }),
+}));
 jest.mock('expo-image', () => ({ Image: 'ExpoImage' }));
 jest.mock('@/contexts/AuthContext', () => ({ useAuth: () => ({ user: { id: '11111111-1111-4111-8111-111111111111' } }) }));
 jest.mock('@/features/home/useHomeDate', () => ({ useHomeDate: () => mockToday }));
@@ -26,8 +37,14 @@ jest.mock('@/lib/haptics', () => ({ selectionAsync: jest.fn(async () => undefine
 jest.mock('@react-native-async-storage/async-storage', () => ({ __esModule: true, default: { getItem: async () => null, setItem: async () => undefined } }));
 jest.mock('react-native-safe-area-context', () => ({ useSafeAreaInsets: () => ({ top: 0, bottom: 0, left: 0, right: 0 }) }));
 jest.mock('@/lib/supabase', () => ({ supabase: {} }));
-jest.mock('./CheckInOffer', () => ({ CheckInOffer: (props: object) => { mockOffer(props); return null; } }));
-jest.mock('../mealOutbox', () => ({ saveMeal: (userId: string, meal: unknown) => mockSaveMeal(userId, meal) }));
+jest.mock('./CheckInOffer', () => {
+  const { View } = jest.requireActual('react-native');
+  return { CheckInOffer: (props: object) => { mockOffer(props); return <View testID="offer" />; } };
+});
+jest.mock('../mealOutbox', () => ({
+  saveMeal: (userId: string, meal: unknown) => mockSaveMeal(userId, meal),
+  subscribeMealDelivery: (listener: (event: MealDelivery) => void) => { mockListeners.add(listener); return () => mockListeners.delete(listener); },
+}));
 jest.mock('../useMealPhotos', () => ({ useMealPhotos: (logs: unknown) => { mockPhotosFor(logs); return { of: mockPhotosOf, retry: mockRetryPhotos }; } }));
 
 const shown = (change: Partial<ShownMeal> = {}): ShownMeal => ({ ...mealLog(), delivery: 'synced', ...change });
@@ -40,9 +57,11 @@ const onDay = jest.fn();
 const meals = (change: Partial<Meals> = {}): Meals => ({ state: 'ready', isTrying: false, logs: [], answers: new Map(), refresh, ...change });
 const known = (plan: DayPlan | null = dayPlan()): TodayViewProps['plan'] => ({ kind: 'known', plan });
 const onAskedCard = jest.fn();
+const onQuestion = jest.fn();
+const onCardsUp = jest.fn();
 const view = (change: Partial<TodayViewProps> = {}) => (
   <CoachContext value={{ view: FULL_VIEW, small: null, open: null }}>
-    <TodayView plan={known()} meals={meals()} day={null} onDay={onDay} askedMeal={null} onAskedCard={onAskedCard} {...change} />
+    <TodayView plan={known()} meals={meals()} day={null} onDay={onDay} askedMeal={null} onAskedCard={onAskedCard} onQuestion={onQuestion} onCardsUp={onCardsUp} {...change} />
   </CoachContext>
 );
 const open = (change: Partial<TodayViewProps> = {}) => render(view(change));
@@ -55,6 +74,8 @@ const chosen = () => screen.getAllByRole('button').filter((one) => one.props.acc
 beforeEach(() => {
   jest.clearAllMocks();
   mockPhotosOf.mockReturnValue({ kind: 'none' });
+  mockTab = 'nutrition';
+  mockIsFocused = true;
   mockToday = TODAY;
   mockWindow = { width: 390, height: 844, scale: 3, fontScale: 1 };
 });
@@ -235,6 +256,162 @@ it('the shown day is offered to its check-in, and only when its meals could be r
   mockOffer.mockClear();
   await open({ day: '2026-12-26', meals: meals({ logs, state: 'error' }) });
   expect(mockOffer).not.toHaveBeenCalled();
+});
+
+describe('where the question about the check-in is', () => {
+  const WORDS = 'Add 1,640 kcal to today’s check-in?';
+  /** What the page draws, from the top: "the question", and the cards by their meals. */
+  const order = () => screen.getAllByTestId(/^(offer|meal-(Breakfast|Mid Morning Snack|Lunch|Evening Snack|Dinner|Extra))$/).map(({ props }) => (props.testID === 'offer' ? 'the question' : props.testID.slice(5)));
+  const AT_THE_TOP = ['the question', ...FIVE, 'Extra'];
+  const below = (meal: LoggedMealType) => [...FIVE, 'Extra' as const].flatMap((each) => (each === meal ? [each, 'the question'] : [each]));
+  const tell = (event: Partial<MealDelivery> & { of?: Partial<ShownMeal> }) => {
+    const { of, ...rest } = event;
+    return act(async () => { for (const listener of mockListeners) listener({ status: 'queued', userId: CLIENT, meal: shown(of), ...rest } as MealDelivery); });
+  };
+  const said = (meal_type: LoggedMealType, date = TODAY) => tell({ said: true, of: { meal_type, date } });
+  /** The question that is there now tells of itself. The test renderer gives nothing a place of its own. */
+  const BOX = { measureLayout: () => undefined };
+  const comesUp = (words = WORDS) => act(async () => { const { onMoved, onShown } = mockOffer.mock.lastCall[0]; onMoved?.(); onShown?.(BOX, words); });
+  const readOut = jest.spyOn(AccessibilityInfo, 'announceForAccessibilityWithOptions').mockImplementation(() => undefined);
+
+  it('at the top at first; below the meal that the client logged or changed last, wherever they did it, and only there', async () => {
+    await open();
+    expect(order()).toEqual(AT_THE_TOP);
+    await said('Dinner');
+    expect(order()).toEqual(below('Dinner'));
+    await said('Lunch');
+    expect(order()).toEqual(below('Lunch'));
+    await said('Extra');
+    expect(order()).toEqual(below('Extra'));
+  });
+
+  it('stays where it is when a meal is only sent, or is another account’s', async () => {
+    await open();
+    await tell({ of: { meal_type: 'Lunch' } });
+    await tell({ status: 'synced', of: { meal_type: 'Lunch' } });
+    await tell({ said: true, userId: 'someone-else', of: { meal_type: 'Lunch' } });
+    expect(order()).toEqual(AT_THE_TOP);
+  });
+
+  it('another day is chosen: at the top, there and here again', async () => {
+    await open();
+    await said('Dinner');
+    expect(order()).toEqual(below('Dinner'));
+    await screen.rerender(view({ day: '2026-12-26' }));
+    expect(order()).toEqual(AT_THE_TOP);
+    await screen.rerender(view());
+    expect(order()).toEqual(AT_THE_TOP);
+  });
+
+  it('Nutrition is opened anew: at the top, also when a meal was changed while another tab was open', async () => {
+    await open();
+    await said('Dinner');
+    expect(order()).toEqual(below('Dinner'));
+    mockTab = 'home';
+    mockIsFocused = false;
+    await screen.rerender(view());
+    await said('Lunch');
+    mockTab = 'nutrition';
+    mockIsFocused = true;
+    await screen.rerender(view());
+    expect(order()).toEqual(AT_THE_TOP);
+  });
+
+  it('that meal has no card any more: at the top. The meals couldn’t be read: nowhere', async () => {
+    await open();
+    await said('Dinner');
+    expect(order()).toEqual(below('Dinner'));
+    await screen.rerender(view({ plan: known(dayPlan({ meals: dayPlan().meals.filter(({ meal_type }) => meal_type !== 'Dinner') })) }));
+    expect(order()).toEqual(['the question', ...FIVE.slice(0, 4), 'Extra']);
+    await screen.rerender(view({ meals: meals({ state: 'error' }) }));
+    expect(order()).toEqual([...FIVE, 'Extra']);
+  });
+
+  it('comes up below a card: it is to be brought into view and is read out, once', async () => {
+    await open();
+    expect(mockOffer.mock.lastCall[0]).toEqual({ date: TODAY, today: TODAY, day: expect.any(Array) });   // at the top nothing is told
+    await said('Dinner');
+    await comesUp();
+    expect(onQuestion.mock.calls).toEqual([[BOX]]);
+    expect(readOut.mock.calls).toEqual([[WORDS, { queue: true }]]);
+    await comesUp();   // the check-ins were read anew, and for that time it was gone
+    await said('Lunch');   // a note, so the number is the same: at another card, and nothing new to hear
+    await comesUp();
+    expect(onQuestion).toHaveBeenCalledTimes(2);
+    expect(readOut).toHaveBeenCalledTimes(1);
+    await said('Lunch');
+    await comesUp('Add 1,700 kcal to today’s check-in?');
+    expect(onQuestion).toHaveBeenCalledTimes(3);
+    expect(readOut.mock.calls.map(([words]) => words)).toEqual([WORDS, 'Add 1,700 kcal to today’s check-in?']);
+  });
+
+  it('comes up while the page of a meal lies above: nothing is read out or moved until the client is back', async () => {
+    await open();
+    mockIsFocused = false;
+    await screen.rerender(view());
+    await said('Dinner');
+    await comesUp();
+    expect([onQuestion.mock.calls, readOut.mock.calls]).toEqual([[], []]);
+    mockIsFocused = true;
+    await screen.rerender(view());
+    await comesUp();
+    expect(onQuestion).toHaveBeenCalledTimes(1);
+    expect(readOut).toHaveBeenCalledTimes(1);
+  });
+
+  const isAtTheTop = (height: number) => fireEvent(screen.getByTestId('question-at-the-top'), 'layout', { nativeEvent: { layout: { x: 0, y: 0, width: 350, height } } });
+
+  it('leaves the top: the cards came up by its height, and that is told once', async () => {
+    await open();
+    await isAtTheTop(112);
+    await said('Dinner');
+    expect(onCardsUp.mock.calls).toEqual([[112]]);
+    await said('Lunch');
+    expect(onCardsUp).toHaveBeenCalledTimes(1);
+  });
+
+  it('leaves the top while the page of a meal lies above: that is told when the client is back, because a browser gives a covered page no height', async () => {
+    await open();
+    await isAtTheTop(112);
+    // First to a meal and back without a change: it still is where it was.
+    for (const isFocused of [false, true, false]) {
+      mockIsFocused = isFocused;
+      await screen.rerender(view());
+    }
+    await isAtTheTop(0);
+    await said('Dinner');
+    expect(onCardsUp).not.toHaveBeenCalled();
+    mockIsFocused = true;
+    await screen.rerender(view());
+    expect(onCardsUp.mock.calls).toEqual([[112]]);
+  });
+
+  it('wasn’t at the top: no card moved', async () => {
+    await open();
+    await said('Dinner');
+    expect(order()).toEqual(below('Dinner'));
+    expect(onCardsUp).not.toHaveBeenCalled();
+  });
+
+  it('a tap in the first moment after it came does nothing, also when the last meal was logged a while before', async () => {
+    jest.useFakeTimers();
+    const later = (time: number) => act(async () => { jest.advanceTimersByTime(time); });
+    try {
+      await open();
+      await press('Skipped, Breakfast');
+      await said('Breakfast');
+      await later(400);
+      await comesUp();
+      await later(400);
+      await press(/^Anything else/);
+      expect(mockPush).not.toHaveBeenCalled();
+      await later(200);
+      await press(/^Anything else/);
+      expect(mockPush).toHaveBeenCalledTimes(1);
+    } finally {
+      jest.useRealTimers();
+    }
+  });
 });
 
 describe('a meal that was asked for, as by "Log" on Home', () => {
