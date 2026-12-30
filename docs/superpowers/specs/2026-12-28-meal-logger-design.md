@@ -1,6 +1,6 @@
 # Meal logger: design
 
-**Status:** approved by the owner on 28 December 2026. Part 1, the database and the coach's side: `docs/superpowers/plans/2026-12-28-meal-logger-1-coach.md`, live since 29 December. Part 2, the client's screens: `docs/superpowers/plans/2026-12-29-meal-logger-2-client.md`. It switches the meal logger on for clients and coaches: in the web app when it is merged, in the phone app from its next version on.
+**Status:** approved by the owner on 28 December 2026. Part 1, the database and the coach's side: `docs/superpowers/plans/2026-12-28-meal-logger-1-coach.md`, live since 29 December. Part 2, the client's screens: `docs/superpowers/plans/2026-12-29-meal-logger-2-client.md`, live in the web app since 30 December. Part 3, sensible amounts and late meals: `docs/superpowers/plans/2026-12-30-meal-logger-3-amounts.md`. It switches the meal logger on for clients and coaches: in the web app when it is merged, in the phone app from its next version on.
 
 ## 1. Why
 
