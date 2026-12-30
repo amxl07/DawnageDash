@@ -1323,6 +1323,8 @@ test('at 320 a certificate doesn’t scroll sideways', async ({ page }) => {
   await expect(view.getByRole('img', { name: `${word}, certificate` })).toBeVisible();
   const wide = () => view.evaluate((one) => one.scrollWidth - one.clientWidth);
   expect(await wide()).toBeLessThanOrEqual(0);
+  // It grows a little as it opens: how high its buttons are counts once it stands still.
+  await view.evaluate((el) => Promise.all(el.getAnimations().map((a) => a.finished)));
   for (const one of await view.getByRole('button').all()) expect((await one.boundingBox())!.height).toBeGreaterThanOrEqual(44);
   await view.getByRole('button', { name: 'Change', exact: true }).click();
   await expect(view.getByLabel('Name', { exact: true })).toBeVisible();
