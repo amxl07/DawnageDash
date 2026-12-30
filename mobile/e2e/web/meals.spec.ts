@@ -99,10 +99,19 @@ const CARDS = ['Breakfast', 'Mid Morning Snack', 'Lunch', 'Evening Snack', 'Dinn
 const belowCard = (meal: string) => CARDS.flatMap((each) => (each === meal ? [each, 'the question'] : [each]));
 /** Where a part of the page is on the screen. */
 const placeOf = async (page: Page, testId: string) => (await page.getByTestId(testId).boundingBox())!;
-/** From here on: what a screen reader hears of the question, how far Nutrition is scrolled in each frame, and whether a tap reaches the question as it comes up. */
+/**
+ * From here on: what a screen reader hears of the question, how the app asks for a scroll, how far Nutrition is scrolled in each frame, and
+ * whether a tap reaches the question as it comes up.
+ */
 const watch = (page: Page) => page.evaluate(() => {
-  const seen = { heard: [] as string[], scrolled: [] as number[], atFirst: null as string | null };
+  const seen = { heard: [] as string[], asked: [] as (string | undefined)[], scrolled: [] as number[], atFirst: null as string | null };
   Object.assign(window, { seen });
+  const scroll = Element.prototype.scroll;
+  Element.prototype.scroll = function (this: Element, to?: ScrollToOptions | number, y?: number) {
+    if (typeof to === 'number') return scroll.call(this, to, y ?? 0);
+    seen.asked.push(to?.behavior);
+    return scroll.call(this, to);
+  };
   new MutationObserver((changes) => {
     for (const { target } of changes) {
       const region = (target instanceof Element ? target : target.parentElement)?.closest('[aria-live]');
@@ -118,7 +127,7 @@ const watch = (page: Page) => page.evaluate(() => {
   };
   look();
 });
-const watched = (page: Page) => page.evaluate(() => (window as unknown as { seen: { heard: string[]; scrolled: number[]; atFirst: string | null } }).seen);
+const watched = (page: Page) => page.evaluate(() => (window as unknown as { seen: { heard: string[]; asked: string[]; scrolled: number[]; atFirst: string | null } }).seen);
 
 test.beforeEach(async ({ page }) => { await page.clock.setFixedTime(NOW); });
 
@@ -359,9 +368,10 @@ for (const width of [390, 320]) {
     await expect.poll(free).toBe(8);
     expect(await cardsFrom()).toEqual(before);
     await fits(page);
-    const { scrolled, atFirst } = await watched(page);
+    // One scroll: a jump from one place to the other for who wants less movement. In how many frames it moves otherwise is up to the browser.
+    const { asked, scrolled, atFirst } = await watched(page);
+    expect(asked).toEqual([still ? 'auto' : 'smooth']);
     if (still) expect(scrolled).toHaveLength(2);
-    else expect(scrolled.length).toBeGreaterThan(3);
     // Nobody could have meant a tap that falls on it as it comes up.
     expect(atFirst).toBe('none');
     // It is heard once, and the focus is where the tap has left it.
