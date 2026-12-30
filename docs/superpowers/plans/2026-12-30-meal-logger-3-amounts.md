@@ -4,7 +4,7 @@
 
 **Goal:** A client who adds a food without thinking about its amount gets a sensible one, and a check-in that was sent before dinner can be brought up to date with one tap.
 
-**Architecture:** One rule in `shared/nutrition/words.ts` is corrected, for coaches too. What only clients need (a household amount to start with, and ready-to-eat food first) goes into the app's `food-choices.ts`, so the dashboard's search stays as it is. The offer for the check-in extends `CheckInOffer` and `useNumbersFromMeals`.
+**Architecture:** One rule in `shared/nutrition/words.ts` is corrected, for coaches too. What only clients need (a household amount to start with, and ready-to-eat food first) goes into the app's `food-choices.ts`, so the dashboard's search keeps its order and its amounts. Two words that the shared search misread are corrected there, for coaches too (Task 2b). The offer for the check-in extends `CheckInOffer` and `useNumbersFromMeals`.
 
 **Tech Stack:** As in Part 2: Expo and React Native, `shared/nutrition`, jest, `npx tsx --test`, Playwright.
 
@@ -30,6 +30,14 @@ The plan was checked against the live food list and the live database. Four thin
 3. **Nothing keeps `updated_at` of a check-in:** it stays at the time the check-in was first sent. So the app asks for the server's time when it changes one. Without that, somebody who corrects their check-in by hand after dinner would be asked about it.
 4. **A meal that is taken back leaves no row, and a note or a photo changes one.** So "Anything else" taken back asks nothing, and the app remembers which calories it asked about: a note or a photo alone never brings the question back.
 
+## Decided on 30 December, while Task 2 was built
+
+5. **"2 glasses" found nothing,** for coaches neither: `singular()` made "glass" of it and then took off another s. That is corrected in the shared search, and the app has no workaround. On the live list 6,226 searches stay the same; only words like "glasses" and "molasses" change.
+6. **"1 cup of rice" found only "Cream of rice",** and "2 slices of bread" nothing. In the shared search "of" isn't part of the food when the word before it is a number or a unit. "Cream of wheat" and "Cream of rice" still find themselves. It finds what it finds without the "of", and no more: "glass milk" finds only a milk that is counted in glasses, so "glass of milk" does too.
+7. **Peanut butter keeps the rule of Task 2.** On the live list plain "Peanut butter" has no portions, so it starts at 30 g. Only "Peanut butter, lower sodium" has a "single serving" of 45 g, and starts with that.
+
+5 and 6 are the only exceptions to "the dashboard's search keeps its order and its amounts", next to the dishes of Task 1.
+
 ## Before you start
 
 - Branch `feat/meal-logger-amounts` from the latest `main`, then merge `docs/meal-logger-3` into it.
@@ -40,7 +48,7 @@ The plan was checked against the live food list and the live database. Four thin
 - **Never run SQL on the live database. Never use or ask for `SUPABASE_SERVICE_ROLE_KEY`.** No schema change, no server function, no change to the food list.
 - **The repository is public.** Made-up people only. Foods in tests may have the names and values of this plan: they are from USDA.
 - **A logged meal and a sent check-in never change by themselves.**
-- **The dashboard's search keeps its order and its amounts,** except for the dishes of Task 1.
+- **The dashboard's search keeps its order and its amounts,** except for the dishes of Task 1 and the two corrections of Task 2b.
 - **No trigger and no migration** for the time of a check-in either: the app writes it (Task 3).
 - **No new dependency.** The web app's first load stays within its limit.
 - Every task ends with `npm run verify` in `mobile/`, and with the script tests when `shared/` was touched.
@@ -77,8 +85,8 @@ export function clientAmount(food: Food): { unit: UnitOption; quantity: number }
 ```
 
 **Rules:**
-- **`clientAmount`:** a food by the gram stays at 5 g. Else 1 of the first portion that weighs between 20 and 300 g, without ounces, fluid ounces and the food's own g or ml. Else as now. **When that portion is a measure (a cup, a tablespoon) with more than 400 kcal, the food keeps today's amount** and no other portion is tried. The first word of the label decides what is a measure: "cup whole kernels" is a cup too. **A food that keeps today's 100 g and has more than 400 kcal in it starts at 30 g.** So: chai 1 cup (240 g, its "small" is 360), coffee 1 cup, banana 1 medium, idli 1 item, rice 1 cup, bread 1 slice, papaya 1 cup (its "fruit" is 330 g), roti 1 medium; almonds and peanut butter 30 g, because one almond weighs 1.2 g and a cup of either has far more than 400 kcal.
-- It counts wherever a client sees or adds a food of the list without a typed amount. A typed amount that can't be used keeps its note and starts from `clientAmount` too.
+- **`clientAmount`:** a food by the gram stays at 5 g. Else 1 of the first portion that weighs between 20 and 300 g, without ounces, fluid ounces and the food's own g or ml. Else as now. **When that portion is a measure (a cup, a tablespoon) with more than 400 kcal, the food keeps today's amount** and no other portion is tried. The first word of the label decides what is a measure: "cup whole kernels" is a cup too. **A food that keeps today's 100 g and has more than 400 kcal in it starts at 30 g.** So: chai 1 cup (240 g, its "small" is 360), coffee 1 cup, banana 1 medium, idli 1 item, rice 1 cup, bread 1 slice, papaya 1 cup (its "fruit" is 330 g), roti 1 medium; almonds 30 g, because one almond weighs 1.2 g and a cup has far more than 400 kcal; "Peanut butter" 30 g, because it has no portions; "Peanut butter, lower sodium" 1 single serving (45 g).
+- It counts wherever a client sees or adds a food of the list without a typed amount. A typed amount that can't be used keeps its note and starts from `clientAmount` too. A unit that was typed without a number is one of it, as before ("tbsp honey"), unless the word is the food's own name ("almonds").
 - **Order, only between foods that `searchFoods` found, and otherwise in its order:**
   1. With a typed amount: foods for which it can be used come before those with a note.
   2. Flour comes last, unless the text has "flour", "atta", "maida", "besan" or "sooji".
@@ -88,6 +96,19 @@ export function clientAmount(food: Food): { unit: UnitOption; quantity: number }
 - [ ] **Step 1: Write the failing tests:** each amount above, "Nuts, almonds, blanched" with its "cup whole kernels", and a measure of exactly 400 kcal; "2 chapati" and "chapati" start with "Bread, chappatti or roti", with 2 medium and 1 medium; "atta" and "wheat flour" still find flour first; "tea" and "1 cup tea" have both teas first; "chai" is 1 cup and 122 kcal; "200 g rice" is 200 g; "2 glasses idli" keeps its note and starts from 1 item; an own food keeps its amount and its place; 20 results at most.
 - [ ] **Step 2: Run** `npx jest src/features/meals`. Expected: FAIL. **Step 3: Implement. Step 4: Run again.** Expected: PASS.
 - [ ] **Step 5: Commit.** `git commit -m "feat(app): foods start with a cup, a slice or a piece, and ready food comes first"`
+
+### Task 2b: Two words the shared search misread
+
+**Files:** `shared/nutrition/words.ts`, `shared/nutrition/search.ts`, `scripts/food-search.test.ts`; `mobile/src/features/meals/food-choices.ts` and its test
+
+**Rules:**
+- **`singular()` leaves a double s alone:** its last replace is `.replace(/([^s])s$/, '$1')`. So "glasses" is "glass" and "molasses" is "molass", in a search and in a name.
+- **"of" is left out when the word before it is a number or a unit:** g, ml and the larger ones, cup, glass, bowl, plate, slice, piece and the other measures, and a food's own portion ("2 cloves of garlic"); in the singular and the plural, and without a number too. Any other "of" is part of the food.
+- The app has no workaround for either.
+
+- [ ] **Step 1: Write the failing tests.** Each finds what it finds without the "of", and not nothing: "1 cup of rice", "1 glass of milk", "glass of milk" (a milk that is counted in glasses), "2 slices of bread", "1 bowl of dal", "200 g of rice", "2 cloves of garlic". "Cream of wheat", "cream of rice" and "1 cup cream of rice" find themselves first. "2 glasses milk" finds what "2 glass milk" finds, and "molasses" finds itself. In the app: "2 glasses idli" keeps its note and starts from 1 item; "1 cup of tea" has both teas first.
+- [ ] **Step 2: Run** `npx tsx --test scripts/food-search.test.ts` and `npx jest src/features/meals`. Expected: FAIL. **Step 3: Implement. Step 4: Run every script test and the app's.** Expected: PASS. Compare the searches of a whole food list before and after: only those with one of these words may change.
+- [ ] **Step 5: Commit.** `git commit -m "fix: \"2 glasses\" and \"a cup of\" find the food"`
 
 ### Task 3: A meal logged after the check-in
 
@@ -119,11 +140,11 @@ Part 2's description lists it under "found and left": when the server refuses a 
 
 - [ ] In `mobile/`: `npm run verify`, the web export and every Playwright test. In the root: `npm run check`, `npx tsx --test scripts/*.test.ts`, `npm run build`, and the dashboard's page tests that search for foods. Fix a test that fails even once.
 - [ ] The design document gets three lines: the amounts a client starts with, the order, and the second offer.
-- [ ] PR description: a table with "chai", "tea", "2 chapati", "banana", "rice" and "bread" before and after; pictures of the search and of the new offer at 390 in light and dark; what changes for coaches (only the dishes of Task 1).
+- [ ] PR description: a table with "chai", "tea", "2 chapati", "banana", "rice" and "bread" before and after; pictures of the search and of the new offer at 390 in light and dark; what changes for coaches (only the dishes of Task 1 and the two corrections of Task 2b).
 - [ ] Mark the PR ready. Wait until GitHub's checks are green. Don't merge.
 
 ## Not in this plan
 
 - New foods, such as poha, parotta, egg curry and coconut chutney. They need values the owner approves.
-- The dashboard's order and amounts.
+- The dashboard's order and amounts, apart from Tasks 1 and 2b.
 - The phone app's release. It comes after this.
