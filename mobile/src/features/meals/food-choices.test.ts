@@ -174,7 +174,7 @@ describe('the order of the list’s foods', () => {
     expect(found('sesame', foods).at(-1)).toBe('Seeds, sesame flour, low-fat');
   });
 
-  it.each(['tea', '1 cup tea', 'Tea', '2 teas', '200 ml tea', '1 small tea', '3 pieces tea', '2 glass tea'])('“%s”: the tea that people drink comes first', (text) => {
+  it.each(['tea', '1 cup tea', 'Tea', '2 teas', '200 ml tea', '1 small tea', '3 pieces tea', '2 glass tea', '2 glasses tea', '1 cup of tea', 'a cup of tea'])('“%s”: the tea that people drink comes first', (text) => {
     expect(inDashboard(text)[0]).not.toBe('Tea with milk and sugar (chai)');
     expect(found(text).slice(0, 2)).toEqual(['Tea with milk and sugar (chai)', 'Tea or coffee (no milk)']);
     expect([...found(text)].sort()).toEqual([...inDashboard(text)].sort());
@@ -214,7 +214,7 @@ describe('clientAmount: what a client starts with', () => {
 
   it.each<[keyof typeof USDA, string]>([
     ['chai', '1 cup'], ['tea', '1 cup'], ['coffee', '1 cup'], ['banana', '1 medium'], ['idli', '1 item'], ['rice', '1 cup'], ['bread', '1 slice'], ['papaya', '1 cup'], ['roti', '1 medium chappatti or roti'],
-    ['almonds', '30 g'], ['almondKernels', '30 g'], ['almondsBlanched', '30 g'], ['peanutButter', '30 g'], ['honey', '5 g'],
+    ['almonds', '30 g'], ['almondKernels', '30 g'], ['almondsBlanched', '30 g'], ['peanutButter', '30 g'], ['peanutButterLowerSodium', '1 single serving'], ['honey', '5 g'],
   ])('%s: %s', (food, expected) => { expect(amount(USDA[food])).toBe(expected); });
 
   const withPortions = (calories: number, ...portions: [string, number][]) => listFood('Something', { calories, portions: portions.map(([label, base_amount]) => ({ label, base_amount })) });
@@ -276,13 +276,16 @@ describe('chosenFood: what comes into the meal', () => {
     expect(offered('chai')).toEqual(['Tea with milk and sugar (chai) — 1 cup (240 g)', 122, null]);
     expect(offered('2 cups tea')).toEqual(['Tea with milk and sugar (chai) — 2 cups (480 g)', 245, null]);
     expect(offered('200 g rice')).toEqual(['Rice, cooked — 200 g', 258, null]);
+    expect(offered('200 g of rice')).toEqual(offered('200 g rice'));
+    expect(offered('2 slices of bread')).toEqual(['Bread, white — 2 slices (56 g)', 150, null]);
     expect(offered('chapati')).toEqual(['Bread, chappatti or roti — 1 medium chappatti or roti (40 g)', 120, null]);
     expect(offered('2 chapati')).toEqual(['Bread, chappatti or roti — 2 medium chappatti or rotis (80 g)', 239, null]);
   });
 
   it('an amount that can’t be used keeps its note, and starts from the usual one', () => {
     const note = (typed: string) => `You typed ${typed}, but the weight of that isn’t known for this food. Check the grams.`;
-    expect(offered('2 glass idli')).toEqual(['Idli — 1 item (38 g)', 49, note('2 glass')]);
+    expect(offered('2 glasses idli')).toEqual(['Idli — 1 item (38 g)', 49, note('2 glasses')]);
+    expect(offered('2 glasses of idli')).toEqual(['Idli — 1 item (38 g)', 49, note('2 glasses')]);
     expect(offered('2 glass tea')).toEqual(['Tea with milk and sugar (chai) — 1 cup (240 g)', 122, note('2 glass')]);
     expect(offered('2-3 cups rice')).toEqual(['Rice, cooked — 1 cup (158 g)', 204, 'You typed 2-3. Choose one amount.']);
   });

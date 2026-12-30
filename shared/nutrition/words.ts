@@ -1,6 +1,6 @@
 /** One form for a word and its plural, for comparing only: "strawberries" is "strawberry", and "cookies" and "cookie" are both "cooky". */
 export const singular = (w: string): string => (w.length > 3 && !w.endsWith('ss')
-  ? w.replace(/ies?$/, 'y').replace(/leaves$/, 'leaf').replace(/(ch|sh|x|ss|[^aeiou]o)es$/, '$1').replace(/s$/, '') : w);
+  ? w.replace(/ies?$/, 'y').replace(/leaves$/, 'leaf').replace(/(ch|sh|x|ss|[^aeiou]o)es$/, '$1').replace(/([^s])s$/, '$1') : w);
 
 /** A part of a name that makes it another kind of food: "Rice, white, puffed" is not what "white rice" means. */
 export const MADE = /^(?:puffed|dried|powder(?:ed)?|flakes|canned|frozen|pickled|candied|sweetened|glazed)\b|^(?:skin|peel)$/i;

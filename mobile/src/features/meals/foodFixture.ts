@@ -40,7 +40,8 @@ export const USDA = {
   almonds: listFood('Almonds', { calories: 598, portions: [portion('nut', 1.2), portion('cup', 141), portion('100 calorie package', 18), portion('package', 50)] }),
   almondKernels: listFood('Nuts, almonds', { calories: 579, portions: [portion('almond', 1.2), portion('cup, whole', 143, 'cups, whole')] }),
   almondsBlanched: listFood('Nuts, almonds, blanched', { calories: 590, portions: [portion('cup whole kernels', 145, 'cups whole kernels'), portion('tbsp', 9.1, 'tbsp')] }),
-  peanutButter: listFood('Peanut butter, smooth style, without salt', { calories: 598, portions: [portion('cup', 258), portion('tbsp', 16, 'tbsp')] }),
+  peanutButter: listFood('Peanut butter', { calories: 598 }),
+  peanutButterLowerSodium: listFood('Peanut butter, lower sodium', { calories: 598, portions: [portion('tbsp', 16, 'tbsp'), portion('single serving', 45)] }),
   honey: listFood('Honey', { calories: 304, portions: [portion('cup', 339), portion('tbsp', 21, 'tbsp')] }),
 };
 

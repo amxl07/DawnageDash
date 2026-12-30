@@ -140,7 +140,7 @@ export function chosenFood(choice: Choice, text: string, foods: Food[]): { food:
 }
 
 /** What a food is measured or counted in. "Eggs" aren't: two eggs are eggs. */
-const UNITS = new Set([...MEASURES, 'glasses', 'piece', 'slice', 'fl oz']);
+const UNITS = new Set([...MEASURES, 'piece', 'slice', 'fl oz']);
 const isUnit = (word = '') => UNITS.has(word) || UNITS.has(singular(word));
 
 /** The parts of a text as the search takes them: "200g" is two. */

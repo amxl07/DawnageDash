@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { matchesName, prepareFoods, searchFoods } from '../shared/nutrition/search';
 import type { ClientDiet, Food } from '../shared/nutrition/types';
-import { byTheGram } from '../shared/nutrition/words';
+import { byTheGram, singular } from '../shared/nutrition/words';
 
 // Everyday words against rows named the way the real list names them. The numbers are made up: only the names decide the order.
 const food = (name: string, over: Partial<Food> = {}): Food => ({
@@ -114,4 +114,41 @@ test('what a plan has only a few grams of still is, also when its name says what
     'Ghee, clarified butter', 'Butter, Clarified butter (ghee)', 'Butter, without salt', 'Sugar, brown', 'Oil, sunflower, high oleic (70% and over)', 'Soy sauce made from soy and wheat (shoyu)',
     'Pumpkin seeds, unsalted', 'Seeds, sesame butter, tahini, from raw and stone ground kernels', 'Garam masala', 'Lemon juice', 'Sauce, soy',
   ]) assert.equal(byTheGram(name), true, name);
+});
+
+const portions = (...labels: string[]) => labels.map((label) => ({ label, plural: `${label}s`, base_amount: 50, grams: 50 }));
+const KITCHEN = [
+  food('Rice, cooked', { portions: portions('cup') }), food('Rice, fried', { portions: portions('cup') }), food('Cream of rice', { portions: portions('cup') }),
+  food('Milk, whole', { portions: portions('cup', 'fl oz') }), food('Buttermilk', { aliases: ['milk, sour'], portions: [{ label: 'glass', plural: 'glasses', base_amount: 200, grams: 200 }] }), food('Coffee, cafe con leche', { aliases: ['coffee with a glass of milk'] }),
+  food('Bread, white', { portions: portions('slice') }), food('Dal', { portions: portions('katori') }), food('Garlic, raw', { portions: portions('clove') }), food('Papaya, raw', { portions: portions('fruit') }),
+  food('Cream of wheat', { portions: portions('cup') }), food('Cream of wheat, instant'), food('Wheat flour, whole-grain'), food('Molasses', { portions: portions('tbsp') }), food('Hearts of palm, canned'),
+];
+/** What a coach sees for a search: every food with its amount and note. */
+const seen = (text: string) => searchFoods(KITCHEN, text, 'Non-Vegetarian', { limit: Infinity }).map((m) => [m.food.name, m.quantity, m.unit.label, m.amountTyped, m.note]);
+
+test('“of” after an amount or a unit isn’t part of the food', () => {
+  for (const [text, without, first] of [
+    ['1 cup of rice', '1 cup rice', 'Rice, cooked'], ['cups of rice', 'cups rice', 'Rice, cooked'], ['200 g of rice', '200 g rice', 'Rice, cooked'], ['200g of rice', '200g rice', 'Rice, cooked'], ['1/2 kg of rice', '1/2 kg rice', 'Rice, cooked'],
+    ['2-3 cups of rice', '2-3 cups rice', 'Rice, cooked'], ['1 glass of milk', '1 glass milk', 'Milk, whole'], ['a glass of milk', 'a glass milk', 'Milk, whole'], ['glass of milk', 'glass milk', 'Buttermilk'], ['2 glasses of milk', '2 glasses milk', 'Milk, whole'],
+    ['5 fl oz of milk', '5 fl oz milk', 'Milk, whole'], ['2 slices of bread', '2 slices bread', 'Bread, white'], ['Slice Of Bread', 'slice bread', 'Bread, white'], ['1 bowl of dal', '1 bowl dal', 'Dal'], ['2 of dal', '2 dal', 'Dal'], ['3 pcs of bread', '3 pcs bread', 'Bread, white'],
+    ['2 cloves of garlic', '2 cloves garlic', 'Garlic, raw'], ['half of papaya', 'half papaya', 'Papaya, raw'], ['half of a papaya', 'half a papaya', 'Papaya, raw'], ['1 cup of cream of rice', '1 cup cream of rice', 'Cream of rice'],
+  ]) {
+    assert.equal(seen(text)[0]?.[0], first, text);
+    assert.deepEqual(seen(text), seen(without), text);
+  }
+});
+
+test('any other “of” is part of the food', () => {
+  for (const [text, first] of [
+    ['cream of wheat', 'Cream of wheat'], ['Cream of rice', 'Cream of rice'], ['1 cup cream of rice', 'Cream of rice'], ['200 g cream of wheat', 'Cream of wheat'], ['cream of wheat 200 g', 'Cream of wheat'], ['hearts of palm', 'Hearts of palm, canned'],
+  ]) assert.equal(seen(text)[0]?.[0], first, text);
+  assert.deepEqual(seen('cream of rice').map(([name]) => name), ['Cream of rice']);
+});
+
+test('“glasses” and “molasses” are words like any other', () => {
+  assert.deepEqual(['glasses', 'glass', 'molasses', 'classes', 'cups', 'boxes', 'strawberries', 'gas'].map(singular), ['glass', 'glass', 'molass', 'class', 'cup', 'box', 'strawberry', 'gas']);
+  assert.deepEqual(seen('2 glasses buttermilk')[0], ['Buttermilk', 2, 'glass', true, null]);
+  assert.deepEqual(seen('2 glasses milk').map(([name]) => name), seen('2 glass milk').map(([name]) => name));
+  assert.match(String(seen('2 glasses milk').find(([name]) => name === 'Milk, whole')?.[4]), /^You typed 2 glasses, but/);
+  for (const text of ['molasses', 'molasse', 'molas', '2 tbsp molasses']) assert.equal(seen(text)[0]?.[0], 'Molasses', text);
 });
