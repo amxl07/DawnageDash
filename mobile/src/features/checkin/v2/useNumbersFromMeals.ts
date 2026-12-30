@@ -29,23 +29,25 @@ type Visit = { date: string; mayFill: boolean | null; touched: Set<string> };
 const newVisit = (date: string): Visit => ({ date, mayFill: null, touched: new Set() });
 
 /**
- * Calories and macros from the day's logged meals. They only ever go into fields that are empty: by themselves when "Your numbers" opens for
- * a day that has none yet and all its meals are known, else when the client taps the button. A check-in that was sent is never changed by itself.
- * `isOpen`: "Your numbers" is on the screen. `isAsked`: the client came from Nutrition to add them to a check-in that was sent. `onDone`: that is over.
+ * Calories and macros from the day's logged meals. They go into fields that are empty: by themselves when "Your numbers" opens for a day that
+ * has none yet and all its meals are known, else when the client taps the button. A check-in that was sent is never changed by itself.
+ * `isOpen`: "Your numbers" is on the screen. `asked`: the client came from Nutrition to add them to a check-in that was sent, or to put them in
+ * place of its old ones. `onDone`: that is over.
  */
-export function useNumbersFromMeals(editor: CheckInEditor, { isOpen, isAsked, onDone }: { isOpen: boolean; isAsked: boolean; onDone: () => void }) {
+export function useNumbersFromMeals(editor: CheckInEditor, { isOpen, asked, onDone }: { isOpen: boolean; asked: 'add' | 'replace' | null; onDone: () => void }) {
   const { date, form, loadState, updateForm, getSnapshot } = editor;
   const numbers = useMealNumbers(date);
   const [filled, setFilled] = useState<{ date: string; values: MealValues }>({ date, values: {} });
   const visit = useRef(newVisit(date));
   if (visit.current.date !== date) visit.current = newVisit(date);
-  const askedFor = useRef(isAsked ? date : null);
+  const askedFor = useRef(asked ? date : null);
+  const mayReplace = asked === 'replace';
   const wasSent = Boolean(editor.existing || editor.receipt) || editor.isSubmitting || editor.deliveryState === 'blocked';
 
-  const fill = useCallback((except: ReadonlySet<string>) => {
+  const fill = useCallback((except: ReadonlySet<string>, replace = false) => {
     visit.current.mayFill = false;
     const now = getSnapshot();
-    const values = Object.fromEntries(Object.entries(numbers?.values ?? {}).filter(([field]) => now[field as MealField] === null && !except.has(field)));
+    const values = Object.fromEntries(Object.entries(numbers?.values ?? {}).filter(([field]) => (replace || now[field as MealField] === null) && !except.has(field)));
     updateForm((previous) => ({ ...previous, ...values }));
     setFilled((before) => ({ date, values: before.date === date ? { ...before.values, ...values } : values }));
   }, [numbers, date, getSnapshot, updateForm]);
@@ -58,12 +60,13 @@ export function useNumbersFromMeals(editor: CheckInEditor, { isOpen, isAsked, on
     if (wasSent) current.mayFill = false;
     else if (isOpen && current.mayFill === null) current.mayFill = CHECK_IN_NUMBERS.every(({ id }) => form[id] === null);
     if (!numbers) return;
-    if (askedFor.current === date) {
+    const isAsked = askedFor.current === date;
+    if (isAsked) {
       askedFor.current = null;
       onDone();
     } else if (!isOpen || !current.mayFill) return;
-    if (numbers.complete) fill(current.touched);
-  }, [loadState, isOpen, wasSent, form, numbers, date, fill, onDone]);
+    if (numbers.complete) fill(current.touched, isAsked && mayReplace);
+  }, [loadState, isOpen, wasSent, form, numbers, date, mayReplace, fill, onDone]);
 
   const marks = filled.date === date ? filled.values : {};
   const calories = numbers?.values.calorieIntake;

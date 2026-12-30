@@ -809,6 +809,20 @@ describe('one tap in Today, and there is a meal with foods that this phone didn�
     has(CHANGED);
   });
 
+  it('it was refused, then taking it back was too, and the meals can’t be read: changed after that, it is still a tap by somebody who saw nothing', async () => {
+    await tapped();
+    mockServer.trouble = () => ({ code: '42501', status: 403 });
+    await sent();
+    has('This meal couldn’t be sent');
+    await press('Take back');
+    await answer('Take back');
+    has('Skipped', 'This meal couldn’t be taken back. Try again.');
+    await press('Change');
+    online();   // so this tap is sent at once: what was refused before doesn't go by itself
+    await press('Ate as planned, Lunch');
+    isUntouched();
+  });
+
   it('it is sent while the page still asks whether to take it back: the meal that came instead isn’t the one that was asked about', async () => {
     await tapped();
     await press('Take back');

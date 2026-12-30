@@ -153,3 +153,21 @@ test('a photo goes into the client’s own folder, once, small, and as a picture
   expect(await address(signed.body[0].signedURL)).toEqual([200, 'image/webp', 'a picture']);
   expect((await address(signed.body[0].signedURL.replace(/\?.*/, '')))[0], 'without a signature').toBe(400);
 });
+
+test('a check-in has the server’s time when it is new, and after a change only when the app asks for it', async ({ page }) => {
+  const now = new Date('2026-12-29T07:45:00Z');
+  const { checkIns } = await fakeSupabase(page, undefined, undefined, { now });
+  await page.goto('/login');
+  const CHECK_INS = '/rest/v1/daily_check_ins';
+  const saved = () => checkIns.find(({ date }) => date === TODAY)!;
+  const first = '2026-12-29T07:45:00.001000+00:00';
+  expect(await ask(page, CHECK_INS, { method: 'POST', body: { user_id: user.id, date: TODAY, calorie_intake: 695 } })).toMatchObject({ status: 201, body: [{ calorie_intake: 695, created_at: first, updated_at: first }] });
+  expect((await ask(page, CHECK_INS, { method: 'POST', body: { user_id: user.id, date: TODAY } })).status).toBe(409);
+
+  const where = `${CHECK_INS}?id=eq.${String(saved().id)}&user_id=eq.${user.id}`;
+  await ask(page, where, { method: 'PATCH', body: { calorie_intake: 700 } });
+  expect(saved()).toMatchObject({ calorie_intake: 700, updated_at: first });
+  await ask(page, where, { method: 'PATCH', body: { calorie_intake: 800, updated_at: 'now' } });
+  expect(saved()).toMatchObject({ calorie_intake: 800, created_at: first });
+  expect(Date.parse(String(saved().updated_at))).toBeGreaterThan(Date.parse(first));
+});

@@ -14,7 +14,7 @@ export type MealRows = {
   meal_plans: Row[]; meal_logs: Row[]; meal_replies: Row[]; food_items: Row[];
   /** What is in the bucket, by its name there. */
   photos: Map<string, { type: string; bytes: Buffer }>;
-  /** The server's clock. It goes on by a millisecond with each meal that is written. */
+  /** The server's clock. It goes on by a millisecond with each meal and each check-in that is written. */
   now: Date;
 };
 export const noMeals = (): MealRows => ({ meal_plans: [], meal_logs: [], meal_replies: [], food_items: [], photos: new Map(), now: new Date() });
@@ -116,10 +116,16 @@ function read(rows: Row[], search: URLSearchParams, isCounted: boolean): MealAns
   };
 }
 
+/** The time of the server for what is written now, as the database writes it. */
+export function serverTime(meals: MealRows): string {
+  meals.now = new Date(meals.now.getTime() + 1);
+  return meals.now.toISOString().replace('Z', '000+00:00');
+}
+
 /** By the policies and the triggers of meal_logs. */
 function writeMeal(request: Request, search: URLSearchParams, meals: MealRows, owner: string): MealAnswer {
   const logs = meals.meal_logs;
-  const tick = () => { meals.now = new Date(meals.now.getTime() + 1); return meals.now.toISOString().replace('Z', '000+00:00'); };
+  const tick = () => serverTime(meals);
   const found = request.method() === 'POST' ? [] : logs.filter((row) => row.user_id === owner && passes(row, search));
 
   if (request.method() === 'DELETE') {

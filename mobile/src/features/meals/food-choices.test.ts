@@ -1,7 +1,10 @@
 import type { EatenFood, MealLog } from '../../../../shared/meal-log';
 import { itemLine } from '../../../../shared/nutrition/describe';
-import { chosenFood, firstChoices, ownChoices, searchChoices, typedName, type Choice } from './food-choices';
-import { listFood } from './foodFixture';
+import { itemNutrients } from '../../../../shared/nutrition/compute';
+import { searchFoods } from '../../../../shared/nutrition/search';
+import type { Food } from '../../../../shared/nutrition/types';
+import { chosenFood, clientAmount, firstChoices, ownChoices, searchChoices, typedName, type Choice } from './food-choices';
+import { listFood, USDA } from './foodFixture';
 import { at, food, mealId, mealLog, plannedMeal, planMeal, typedFood } from './mealFixture';
 import type { ShownMeal } from './useMeals';
 
@@ -146,6 +149,109 @@ describe('searchChoices', () => {
   });
 });
 
+describe('the order of the list’s foods', () => {
+  const ALL = Object.values(USDA);
+  /** What the dashboard's search finds, in its order. */
+  const inDashboard = (text: string, foods: Food[] = ALL) => searchFoods(foods, text, 'Non-Vegetarian', { showAll: true, limit: Infinity }).map((match) => match.food.name);
+  const found = (text: string, foods: Food[] = ALL, own: Choice[] = []) => names(searchChoices(text, foods, own));
+
+  it.each(['2 chapati', 'chapati'])('“%s” is the one to eat, and flour comes last', (text) => {
+    expect(inDashboard(text)).toEqual(['Whole wheat flour', 'Bread, chappatti or roti']);
+    expect(found(text)).toEqual(['Bread, chappatti or roti', 'Whole wheat flour']);
+  });
+
+  it.each([['atta', 'Whole wheat flour'], ['wheat flour', 'Wheat flour, whole-grain'], ['besan', 'Chickpea flour (besan)']])('“%s” still finds flour first', (text, first) => {
+    const foods = [...ALL, listFood('Tortilla, wheat flour, shelf stable'), listFood('Besan chilla'), listFood('Wheat flour, whole-grain'), listFood('Chickpea flour (besan)')];
+    expect(found(text, foods)).toEqual(inDashboard(text, foods));
+    expect(found(text, foods)[0]).toBe(first);
+  });
+
+  it('only flour itself comes last, also behind a food whose amount can’t be used', () => {
+    const foods = [listFood('Corn flour, yellow', { portions: [{ label: 'cup', base_amount: 114 }] }), listFood('Barley flour or meal'), listFood('Seeds, sesame flour, low-fat'), listFood('Tortilla, corn flour, shelf stable'), listFood('Corn, sweet'), listFood('Barley, cooked'), listFood('Sesame bar')];
+    expect(found('corn', foods)).toEqual(['Corn, sweet', 'Tortilla, corn flour, shelf stable', 'Corn flour, yellow']);
+    expect(found('2 cups corn', foods).at(-1)).toBe('Corn flour, yellow');
+    expect(found('barley', foods).at(-1)).toBe('Barley flour or meal');
+    expect(found('sesame', foods).at(-1)).toBe('Seeds, sesame flour, low-fat');
+  });
+
+  it.each(['tea', '1 cup tea', 'Tea', '2 teas', '200 ml tea', '1 small tea', '3 pieces tea', '2 glass tea', '2 glasses tea', '1 cup of tea', 'a cup of tea'])('“%s”: the tea that people drink comes first', (text) => {
+    expect(inDashboard(text)[0]).not.toBe('Tea with milk and sugar (chai)');
+    expect(found(text).slice(0, 2)).toEqual(['Tea with milk and sugar (chai)', 'Tea or coffee (no milk)']);
+    expect([...found(text)].sort()).toEqual([...inDashboard(text)].sort());
+  });
+
+  it('another tea is what was asked for', () => {
+    expect(found('ginger tea')[0]).toBe('Tea, ginger');
+    expect(found('bubble tea')).toEqual(inDashboard('bubble tea'));
+    expect(found('tea', [USDA.gingerTea, USDA.coffee])).toEqual(['Tea, ginger']);
+    expect(found('constructor', [listFood('Constructor bar')])).toEqual(['Constructor bar']);   // every object in JavaScript has one
+  });
+
+  it('with an amount, the foods that it can be used for come first; without one nothing moves', () => {
+    const foods = [listFood('Idli'), listFood('Idli, rava', { portions: [{ label: 'item', base_amount: 40 }] }), listFood('Idli, podi'), listFood('Idli, ragi, steamed', { portions: [{ label: 'item', base_amount: 40 }] })];
+    expect(inDashboard('2 idli', foods)[0]).toBe('Idli');
+    expect(found('2 idli', foods)).toEqual(['Idli, rava', 'Idli, ragi, steamed', 'Idli', 'Idli, podi']);
+    expect(found('idli', foods)).toEqual(inDashboard('idli', foods));
+    expect(found('0 idli', foods)).toEqual(inDashboard('0 idli', foods));
+  });
+
+  it('the client’s own foods keep their place before all of these', () => {
+    const own: Choice[] = [{ kind: 'item', item: eaten('Whole wheat flour', 40) }, { kind: 'typed', food: typedFood({ name: 'Mint tea' }) }];
+    expect(found('chapati', ALL, own)).toEqual(['Whole wheat flour', 'Bread, chappatti or roti']);
+    expect(found('2 chapati', ALL, own)).toEqual(['Whole wheat flour', 'Bread, chappatti or roti']);
+    expect(found('tea', ALL, own).slice(0, 3)).toEqual(['Mint tea', 'Tea with milk and sugar (chai)', 'Tea or coffee (no milk)']);
+  });
+
+  it('20 at most, and what comes first isn’t cut off', () => {
+    const many = [...Array.from({ length: 30 }, (_, index) => listFood(`Tea, no. ${index}`)), ...ALL];
+    expect(found('tea', many)).toHaveLength(20);
+    expect(found('tea', many).slice(0, 2)).toEqual(['Tea with milk and sugar (chai)', 'Tea or coffee (no milk)']);
+  });
+});
+
+describe('clientAmount: what a client starts with', () => {
+  const amount = (food: Food) => { const { unit, quantity } = clientAmount(food); return `${quantity} ${unit.label}`; };
+
+  it.each<[keyof typeof USDA, string]>([
+    ['chai', '1 cup'], ['tea', '1 cup'], ['coffee', '1 cup'], ['banana', '1 medium'], ['idli', '1 item'], ['rice', '1 cup'], ['bread', '1 slice'], ['papaya', '1 cup'], ['roti', '1 medium chappatti or roti'],
+    ['almonds', '30 g'], ['almondKernels', '30 g'], ['almondsBlanched', '30 g'], ['peanutButter', '30 g'], ['peanutButterLowerSodium', '1 single serving'], ['honey', '5 g'],
+  ])('%s: %s', (food, expected) => { expect(amount(USDA[food])).toBe(expected); });
+
+  const withPortions = (calories: number, ...portions: [string, number][]) => listFood('Something', { calories, portions: portions.map(([label, base_amount]) => ({ label, base_amount })) });
+
+  it('a portion weighs from 20 to 300 g', () => {
+    expect(amount(withPortions(50, ['piece', 19.9], ['bowl', 300.5], ['slice', 20]))).toBe('1 slice');
+    expect(amount(withPortions(50, ['piece', 19.9], ['bowl', 300]))).toBe('1 bowl');
+    expect(amount(withPortions(50, ['piece', 19.9], ['bowl', 300.5]))).toBe('100 g');
+  });
+
+  it('nobody counts ounces; a container of ten is a container', () => {
+    expect(amount(withPortions(50, ['fl oz', 30], ['fl oz (no ice)', 31], ['oz', 28.35], ['oz, boneless', 28.35]))).toBe('100 g');
+    expect(amount(withPortions(50, ['fl oz', 30], ['10 oz container', 283]))).toBe('1 10 oz container');
+  });
+
+  it('a measure may have 400 kcal and no more, and then no other portion is tried', () => {
+    expect(amount(withPortions(160, ['cup', 250], ['slice', 40]))).toBe('1 cup');
+    expect(amount(withPortions(161, ['cup', 250], ['slice', 40]))).toBe('100 g');
+    expect(amount(withPortions(161, ['Cups, diced', 250]))).toBe('100 g');
+    expect(amount(withPortions(300, ['burger', 250]))).toBe('1 burger');   // that is what was eaten
+  });
+
+  it('rich food without a better amount starts at 30 g, from more than 400 kcal in 100', () => {
+    expect(amount(withPortions(401))).toBe('30 g');
+    expect(amount(withPortions(400))).toBe('100 g');
+    expect(amount(listFood('Nut bar', { serving_size: 50, calories: 201 }))).toBe('30 g');
+    expect(amount(listFood('Nut drink', { serving_unit: 'ml', calories: 401 }))).toBe('30 ml');
+    expect(amount(listFood('Ghee', { calories: 900 }))).toBe('5 g');
+    expect(amount(listFood('Not weighed', { serving_size: 0, calories: 900 }))).toBe('100 g');
+  });
+
+  it('a food that is counted starts with one, as on the dashboard', () => {
+    expect(amount(listFood('Whole egg', { serving_unit: 'egg', serving_size: 1, calories: 72, portions: [{ label: 'cup', base_amount: 4.86, grams: 243 }] }))).toBe('1 egg');
+    expect(amount(listFood('Nut brittle', { serving_unit: 'bar', serving_size: 1, calories: 600 }))).toBe('1 bar');
+  });
+});
+
 describe('chosenFood: what comes into the meal', () => {
   const RICE = listFood('Rice, white, cooked', { id: 'rice', calories: 130, portions: [{ label: 'cup', plural: 'cups', base_amount: 160, grams: 160 }] });
   const IDLI = listFood('Idli');
@@ -157,7 +263,38 @@ describe('chosenFood: what comes into the meal', () => {
   it('a food of the list has the amount that was typed, else a usual one', () => {
     expect(said({ kind: 'food', food: RICE }, '200 g rice')).toEqual(['Rice, white, cooked — 200 g', null]);
     expect(said({ kind: 'food', food: RICE }, '2 cups rice')).toEqual(['Rice, white, cooked — 2 cups (320 g)', null]);
-    expect(said({ kind: 'food', food: RICE }, 'rice')).toEqual(['Rice, white, cooked — 100 g', null]);
+    expect(said({ kind: 'food', food: RICE }, 'rice')).toEqual(['Rice, white, cooked — 1 cup (160 g)', null]);
+  });
+
+  const offered = (text: string) => {
+    const foods = Object.values(USDA);
+    const { food: first, note } = chosenFood(searchChoices(text, foods, [])[0], text, foods);
+    if ('typed' in first) throw new Error('Not of the list');
+    return [itemLine(first), Math.round(itemNutrients(first).calories), note];
+  };
+  it('chai is a cup of it, and “200 g rice” stays that', () => {
+    expect(offered('chai')).toEqual(['Tea with milk and sugar (chai) — 1 cup (240 g)', 122, null]);
+    expect(offered('2 cups tea')).toEqual(['Tea with milk and sugar (chai) — 2 cups (480 g)', 245, null]);
+    expect(offered('200 g rice')).toEqual(['Rice, cooked — 200 g', 258, null]);
+    expect(offered('200 g of rice')).toEqual(offered('200 g rice'));
+    expect(offered('2 slices of bread')).toEqual(['Bread, white — 2 slices (56 g)', 150, null]);
+    expect(offered('chapati')).toEqual(['Bread, chappatti or roti — 1 medium chappatti or roti (40 g)', 120, null]);
+    expect(offered('2 chapati')).toEqual(['Bread, chappatti or roti — 2 medium chappatti or rotis (80 g)', 239, null]);
+  });
+
+  it('an amount that can’t be used keeps its note, and starts from the usual one', () => {
+    const note = (typed: string) => `You typed ${typed}, but the weight of that isn’t known for this food. Check the grams.`;
+    expect(offered('2 glasses idli')).toEqual(['Idli — 1 item (38 g)', 49, note('2 glasses')]);
+    expect(offered('2 glasses of idli')).toEqual(['Idli — 1 item (38 g)', 49, note('2 glasses')]);
+    expect(offered('2 glass tea')).toEqual(['Tea with milk and sugar (chai) — 1 cup (240 g)', 122, note('2 glass')]);
+    expect(offered('2-3 cups rice')).toEqual(['Rice, cooked — 1 cup (158 g)', 204, 'You typed 2-3. Choose one amount.']);
+  });
+
+  it('a unit that was typed without a number is one of it, but a food’s own name is no unit', () => {
+    expect(offered('tbsp honey')[0]).toBe('Honey — 1 tbsp (21 g)');
+    expect(offered('large tea')[0]).toBe('Tea with milk and sugar (chai) — 1 large (600 g)');
+    expect(said({ kind: 'food', food: USDA.almondKernels }, 'almonds')).toEqual(['Nuts, almonds — 30 g', null]);
+    expect(said({ kind: 'food', food: USDA.almondKernels }, '10 almonds')).toEqual(['Nuts, almonds — 10 almonds (12 g)', null]);
   });
 
   it('one of their own has its amount of last time, until they type another', () => {

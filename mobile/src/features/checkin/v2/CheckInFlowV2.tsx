@@ -92,9 +92,10 @@ export function CheckInFlowV2() {
     setStep(params.edit === '1' || editor.deliveryState === 'blocked' || (editor.receipt && editor.hasEdits) ? count + 1
       : editor.hasEdits ? (resume === count && numbersComplete(form) ? count + 1 : resume) : 0);
   }, [editor.loadState, editor.date, editor.form, editor.deliveryState, editor.receipt, editor.hasEdits, params.edit, placed]);
-  // `?meals=1`: Nutrition offered to add the day's meals to this check-in. It leaves the address once that was done, or the check-in was sent without.
+  // `?meals=1`: Nutrition offered to add the day's meals to this check-in; `?meals=replace`: to put them in place of its numbers. It leaves the
+  // address once that was done, or the check-in was sent without.
   const { fromMeals, offer, touch, beforeSending, startAgain: forgetMeals } = useNumbersFromMeals(editor, {
-    isOpen: placed === editor.date && step === numbersIndex && !showReceipt, isAsked: params.meals === '1', onDone: useCallback(() => router.setParams({ meals: undefined }), [router]),
+    isOpen: placed === editor.date && step === numbersIndex && !showReceipt, asked: params.meals === '1' ? 'add' : params.meals === 'replace' ? 'replace' : null, onDone: useCallback(() => router.setParams({ meals: undefined }), [router]),
   });
 
   const flush = useCallback(async () => {

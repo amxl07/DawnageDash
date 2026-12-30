@@ -35,7 +35,8 @@ export async function persistCheckIn(userId: string, payload: CheckInPayload) {
   if (existing) {
     const updateResponse = await supabase
       .from('daily_check_ins')
-      .update(row)
+      // The database reads 'now' as its own time. Nothing there keeps this column, and Nutrition asks by it whether a meal came after the check-in.
+      .update({ ...row, updated_at: 'now' })
       .eq('id', existing.id)
       .eq('user_id', userId)
       .select('id,user_id')

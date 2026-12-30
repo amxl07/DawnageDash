@@ -119,6 +119,28 @@ describe('persistCheckIn PostgREST boundary', () => {
     expect(mockFetch).toHaveBeenCalledTimes(3);
   });
 
+  const sentBody = () => { const [, { method, body }] = mockFetch.mock.calls[1] as [unknown, RequestInit]; return { method, body: JSON.parse(String(body)) as Record<string, unknown> }; };
+
+  it('asks for the server’s time when it changes a check-in: nothing there keeps it', async () => {
+    mockFetch
+      .mockResolvedValueOnce(jsonResponse([{ id: 'check-1' }]))
+      .mockResolvedValueOnce(jsonResponse([{ id: 'check-1', user_id: 'user-1' }]))
+      .mockResolvedValueOnce(jsonResponse([{ package_start_date: payload.date }]));
+
+    await persistCheckIn('user-1', payload);
+    expect(sentBody()).toEqual({ method: 'PATCH', body: { ...payload, user_id: 'user-1', updated_at: 'now' } });
+  });
+
+  it('sends no time with a new check-in: the column has the server’s by itself', async () => {
+    mockFetch
+      .mockResolvedValueOnce(jsonResponse([]))
+      .mockResolvedValueOnce(jsonResponse([{ id: 'check-2', user_id: 'user-1' }]))
+      .mockResolvedValueOnce(jsonResponse([{ package_start_date: payload.date }]));
+
+    await persistCheckIn('user-1', payload);
+    expect(sentBody()).toEqual({ method: 'POST', body: { ...payload, user_id: 'user-1' } });
+  });
+
   it('rejects an insert that returns no owned row identity', async () => {
     mockFetch
       .mockResolvedValueOnce(jsonResponse([]))

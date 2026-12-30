@@ -30,7 +30,7 @@ const toNum = (s: string): number => Math.round((readNumber(s) ?? 0) * 100) / 10
 const plainNumbers = (text: string) => text.replace(/\d+(?:,\d+)+(?:\.\d+)?/g, (m) => String(readNumber(m) ?? m));
 /** "Two eggs", "an apple", "half a roti". Not "half and half", and not a word on its own. */
 const numbersInWords = (text: string) => text
-  .replace(new RegExp(`^\\s*(${NUMBER_WORDS.join('|')})(?:\\s+an?)?\\s+(?!and\\b)(?=\\S)`), (_, w: string) => `${w === 'half' ? 0.5 : NUMBER_WORDS.indexOf(w)} `)
+  .replace(new RegExp(`^\\s*(${NUMBER_WORDS.join('|')})(?:\\s+of)?(?:\\s+an?)?\\s+(?!and\\b)(?=\\S)`), (_, w: string) => `${w === 'half' ? 0.5 : NUMBER_WORDS.indexOf(w)} `)
   .replace(/^\s*an?\s+(?=\S)/, '1 ');
 /** One spelling for an omelette, which USDA calls an omelet: also while the word is still being typed. */
 const norm = (w: string) => singular(w.toLowerCase()).replace(/^omelett?e?$/, 'omelet');
@@ -44,6 +44,14 @@ export interface FoodQuery {
   /** Set when an amount was typed that can't be used: the reason. */
   refused?: string;
 }
+
+/** What a food is measured or served in, whatever the food: "cup", "slices", "kg". */
+const isUnit = (word: string) => MASS_WORDS.has(word) || Object.hasOwn(LARGER, word) || SERVED.has(unitWord(word)) || MEASURES.includes(unitWord(word)) || /^(?:fl_oz|ounces?)$/.test(word);
+/** "1 cup of rice", "200g of rice", "2 pcs of ladoo": this "of" belongs to the amount. The one in "cream of rice" belongs to the food. */
+const isOfAmount = (word: string, at: number, parts: string[]) => {
+  const [number, before] = [parts[at - 2] ?? '', parts[at - 1] ?? ''];
+  return word === 'of' && (/^\d[\d./]*[a-z]*$/.test(before) || isUnit(before) || (PIECES.has(before) && NUM.test(number)));
+};
 
 /** An amount among the words: how much, in g or ml or by count, and which words it takes up. */
 interface Amount { at: number; words: number; quantity: number; unitWord: string | null; piece: boolean }
@@ -67,7 +75,8 @@ export function parseFoodQuery(text: string): FoodQuery {
   const said = numbersInWords(text.toLowerCase()).replace(/\bfl(?:uid|\.)?\s*(?:oz|ounces?)\b/g, ' fl_oz ').replace(/(\d)\s*%/g, '$1_pct ');
   const range = plainNumbers(said).match(/(\d+(?:\.\d+)?)\s*(?:-|–|—|\bto\b)\s*(\d+(?:\.\d+)?)(?![\d_/.])/);
   const twoAmounts = range !== null && Number(range[1]) < Number(range[2]);
-  const parts = plainDots(plainNumbers(twoAmounts ? plainNumbers(said).replace(range[0], ' ') : said)).replace(/[^a-z0-9./_\s]/g, ' ').trim().split(/\s+/).filter(Boolean);
+  const parts = plainDots(plainNumbers(twoAmounts ? plainNumbers(said).replace(range[0], ' ') : said)).replace(/[^a-z0-9./_\s]/g, ' ').trim().split(/\s+/).filter(Boolean)
+    .filter((part, i, all) => !isOfAmount(part, i, all));
   // "7 up 200 ml": the amount is the one with a unit. Otherwise it is the first number.
   let amount: Amount | null = null;
   for (let i = 0; i < parts.length && !twoAmounts && !amount?.unitWord; i++) {
@@ -297,7 +306,7 @@ function findFoods(foods: Food[], q: FoodQuery, diet: ClientDiet, opts: { showAl
       if (idx >= 0) {
         const w = q.words[idx];
         unit = unitNamed(w, entry);
-        foodWords = q.words.filter((_, i) => i !== idx);
+        foodWords = q.words.filter((word, i) => i !== idx && !(word === 'of' && i === idx + 1));   // "2 cloves of garlic"
         if (foodWords.length === 0) { foodWords = [w]; ownUnitOnly = true; }
       }
     }
