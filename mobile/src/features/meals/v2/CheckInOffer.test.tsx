@@ -112,6 +112,40 @@ it('asks nothing when the phone can’t say whether it has asked before', async 
   expect(question()).toBeNull();
 });
 
+describe('below the card of a meal', () => {
+  const WORDS = 'Add 1,445 kcal to today’s check-in?';
+  const onShown = jest.fn();
+  const onMoved = jest.fn();
+  const below = (logs = wholeDay(TODAY)) => (
+    <QueryClientProvider client={client}><CheckInOffer date={TODAY} today={TODAY} day={mealsOfDay(TODAY, dayPlan(), logs, new Map(), TODAY)} onShown={onShown} onMoved={onMoved} /></QueryClientProvider>
+  );
+  beforeEach(() => { client = new QueryClient({ defaultOptions: { queries: { retry: false } } }); });
+
+  it('tells when it is there, with its box and its words, and that what is below it has moved', async () => {
+    const view = await render(below(wholeDay(TODAY).slice(1)));
+    await settled();
+    expect(question()).toBeNull();
+    expect([onShown.mock.calls, onMoved.mock.calls]).toEqual([[], []]);
+    await view.rerender(below());
+    expect(question()).toBeOnTheScreen();
+    expect(onShown.mock.calls).toEqual([[expect.objectContaining({ measureLayout: expect.any(Function) }), WORDS]]);
+    expect(onMoved).toHaveBeenCalledTimes(1);
+    await view.rerender(below());
+    expect(onShown).toHaveBeenCalledTimes(1);
+  });
+
+  it('tells when it says another number, and that what is below it has moved when it goes', async () => {
+    const view = await render(below());
+    await settled();
+    await view.rerender(below(wholeDay(TODAY).map((log) => (log.meal_type === 'Dinner' ? { ...log, status: 'other', calories: 700 } : log))));
+    expect(onShown.mock.calls.map(([, words]) => words)).toEqual([WORDS, 'Add 1,545 kcal to today’s check-in?']);
+    expect(onMoved).toHaveBeenCalledTimes(1);
+    await press('Not now');
+    expect(question()).toBeNull();
+    expect(onMoved).toHaveBeenCalledTimes(2);
+  });
+});
+
 describe('a check-in that has calories', () => {
   const SENT = `${TODAY}T15:00:00.123456+00:00`;
   /** The server's time, in minutes before or after the check-in was sent. */

@@ -1,6 +1,7 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useRouter } from 'expo-router';
+import { useEffect, useLayoutEffect, useRef } from 'react';
 import { View } from 'react-native';
 
 import { Surface, Text } from '@/design';
@@ -53,7 +54,7 @@ function isOlderThanMeals(sentAt: string | null | undefined, day: DayMeal[]): bo
  * Once every meal of a day is known: a way to add its calories to a check-in that was sent without any, or to bring one up to date that was
  * sent before the last meal. The client sends it, nothing is changed here.
  */
-export function CheckInOffer({ date, today, day }: { date: string; today: string; day: DayMeal[] }) {
+export function CheckInOffer({ date, today, day, ...place }: { date: string; today: string; day: DayMeal[] } & Pick<QuestionProps, 'onShown' | 'onMoved'>) {
   const router = useRouter();
   const checkIns = useRecentCheckIns();
   const sent = checkIns.data?.find((row) => row.date === date);
@@ -76,15 +77,34 @@ export function CheckInOffer({ date, today, day }: { date: string; today: string
     ? { text: `Add ${kcal} to ${whose}?`, label: 'Add', about: `${kcal} to ${whose}`, meals: '1' }
     : { text: `Your meals now add up to ${kcal}. ${whose[0].toUpperCase()}${whose.slice(1)} says ${numberWords(says)}.`, label: 'Update', about: `${whose} to ${kcal}`, meals: 'replace' };
   return (
-    <Surface variant="raised" radius="list" style={{ paddingTop: 12, paddingBottom: 6, paddingHorizontal: 14, marginBottom: 14 }}>
-      <Text variant="button" style={LINE}>{text}</Text>
-      <View style={{ flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'flex-end', gap: 8, marginTop: 4 }}>
-        <RunButton label="Not now" onPress={() => remember(mark)} />
-        <RunButton label={label} about={about} onPress={() => {
-          remember(mark);
-          router.push({ pathname: '/(app)/daily-check-in', params: { date, edit: '1', meals } });
-        }} />
-      </View>
-    </Surface>
+    <Question {...place} text={text} label={label} about={about} onNo={() => remember(mark)} onYes={() => {
+      remember(mark);
+      router.push({ pathname: '/(app)/daily-check-in', params: { date, edit: '1', meals } });
+    }} />
+  );
+}
+
+type QuestionProps = {
+  text: string; label: string; about: string; onNo: () => void; onYes: () => void;
+  /** It is there, or it says another number now. */
+  onShown?: (question: View, text: string) => void;
+  /** What is below it has moved, because it came or because it went. */
+  onMoved?: () => void;
+};
+
+function Question({ text, label, about, onNo, onYes, onShown, onMoved }: QuestionProps) {
+  const box = useRef<View>(null);
+  useLayoutEffect(() => { onMoved?.(); return onMoved; }, [onMoved]);
+  useEffect(() => { if (box.current) onShown?.(box.current, text); }, [onShown, text]);
+  return (
+    <View ref={box} testID="check-in-question" style={{ marginBottom: 14 }}>
+      <Surface variant="raised" radius="list" style={{ paddingTop: 12, paddingBottom: 6, paddingHorizontal: 14 }}>
+        <Text variant="button" style={LINE}>{text}</Text>
+        <View style={{ flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'flex-end', gap: 8, marginTop: 4 }}>
+          <RunButton label="Not now" onPress={onNo} />
+          <RunButton label={label} about={about} onPress={onYes} />
+        </View>
+      </Surface>
+    </View>
   );
 }

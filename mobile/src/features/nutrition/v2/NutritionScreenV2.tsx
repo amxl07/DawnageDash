@@ -3,7 +3,8 @@ import { View, type ScrollView } from 'react-native';
 
 import { format } from '@/lib/date-fns';
 
-import { DesignScreen } from '@/design';
+import { PAGE_END } from '@/components/navigation/NavigationChrome';
+import { DesignScreen, useDesignScreenInsets } from '@/design';
 import { useDayPlan } from '@/features/meals/useDayPlan';
 import { useMeals } from '@/features/meals/useMeals';
 import { FoodsAhead } from '@/features/meals/v2/FoodsAhead';
@@ -13,6 +14,7 @@ import { useRefreshWhileSeen } from '@/hooks/useRefreshWhileSeen';
 import { focusHeader } from '@/lib/focusHeader';
 import { useIsOnline } from '@/lib/query-client';
 import { readSupplements } from '@/lib/supplements';
+import { useMotion } from '@/theme';
 import { NutritionView, type NutritionPage, type NutritionViewProps } from './NutritionView';
 
 export type NutritionScreenProps = { view: NutritionPage; onView: (view: NutritionPage) => void } & Pick<TodayViewProps, 'day' | 'onDay' | 'askedMeal'> & {
@@ -22,6 +24,8 @@ export type NutritionScreenProps = { view: NutritionPage; onView: (view: Nutriti
 
 /** What stays to be seen above a card that is brought into view, so that it is clear that there is more. */
 const ABOVE = 80;
+/** What stays free between the question and the tab bar, so that nothing of it seems to be cut off. */
+const CLEAR = 8;
 
 /** Maps the reads of the meal plan, the profile and the logged meals to the Nutrition view. Works offline from the gym-ready pack. */
 export function NutritionScreenV2({ view, onView, onMealShown, ...chosen }: NutritionScreenProps) {
@@ -54,13 +58,33 @@ export function NutritionScreenV2({ view, onView, onMealShown, ...chosen }: Nutr
     focusHeader(card);
     onMealShown();
   }, [onMealShown]);
+
+  const seen = useRef({ y: 0, height: 0 });
+  const { paddingTop, paddingBottom } = useDesignScreenInsets(true);
+  const { reduced } = useMotion();
+  /** Down until all of the question stands above the tab bar, and no further than its beginning. */
+  const showQuestion = useCallback((question: View) => {
+    // A frame later the page is long enough.
+    requestAnimationFrame(() => {
+      if (contentRef.current) question.measureLayout(contentRef.current, (_x, top, _width, height) => {
+        const [start, free] = [paddingTop + top, seen.current.height - (paddingBottom - PAGE_END)];
+        const y = Math.min(start + height + CLEAR - free, start);
+        if (y > seen.current.y) scrollRef.current?.scrollTo({ y, animated: !reduced });
+      }, () => undefined);
+    });
+  }, [paddingTop, paddingBottom, reduced]);
+  /** The cards came up on the page, so the page goes up with them: to the client nothing has moved. */
+  const holdCards = useCallback((height: number) => {
+    seen.current.y = Math.max(0, seen.current.y - height);
+    scrollRef.current?.scrollTo({ y: seen.current.y, animated: false });
+  }, []);
   return (
-    <DesignScreen root scrollRef={scrollRef}>
+    <DesignScreen root testID="nutrition" scrollRef={scrollRef} seen={seen}>
       <FoodsAhead wanted={plan.kind === 'known' && meals.state === 'ready'} />
       <View ref={contentRef} collapsable={false}>
         <NutritionView
           kicker={view === 'today' ? 'MEAL CHECK-IN' : `${format(new Date(), 'EEEE')}’s plan`.toUpperCase()}
-          pages={{ shown: view, onShow: onView, today: <TodayView plan={plan} meals={meals} onAskedCard={showCard} {...chosen} /> }}
+          pages={{ shown: view, onShow: onView, today: <TodayView plan={plan} meals={meals} onAskedCard={showCard} onQuestion={showQuestion} onCardsUp={holdCards} {...chosen} /> }}
           state={state}
           refreshError={refreshError}
           supplements={state.kind === 'ready' ? supplements : { kind: 'none' }}

@@ -3,7 +3,7 @@ import { useRef, useState, type ReactNode, type RefObject } from 'react';
 import { RefreshControl, ScrollView, View, useWindowDimensions } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
-import { useFloatingTabBarClearance } from '@/components/navigation/NavigationChrome';
+import { PAGE_END, useFloatingTabBarClearance } from '@/components/navigation/NavigationChrome';
 import { OFFLINE_MESSAGE, useInlineOfflineNotice } from '@/lib/offline-state';
 import { getResponsiveMode } from '@/theme';
 import { designRadius, designShadow, designSpacing } from '@/theme/tokens';
@@ -18,8 +18,8 @@ export function useDesignScreenInsets(root: boolean, footerHeight = 0): { paddin
   const { width, fontScale } = useWindowDimensions();
   const paddingHorizontal = getResponsiveMode(width, fontScale) === 'compact' ? designSpacing.gutterCompact : designSpacing.gutter;
   return root
-    ? { paddingTop: 4, paddingBottom: clearance ?? 32, paddingHorizontal }
-    : { paddingTop: safe.top + 16, paddingBottom: safe.bottom + 32 + footerHeight, paddingHorizontal };
+    ? { paddingTop: 4, paddingBottom: clearance ?? PAGE_END, paddingHorizontal }
+    : { paddingTop: safe.top + 16, paddingBottom: safe.bottom + PAGE_END + footerHeight, paddingHorizontal };
 }
 
 /** The v2 offline strip inside a subpage's own layout, so it never covers a control. */
@@ -33,10 +33,15 @@ function InlineOffline() {
   );
 }
 
-export function DesignScreen({ children, root = false, footer, refreshing = false, onRefresh, testID, scrollRef: external }: {
+/** What of a page is on the screen: how far it is scrolled, and the height of the screen's part of it, with what a bar or a footer covers. */
+export type SeenPart = { y: number; height: number };
+
+export function DesignScreen({ children, root = false, footer, refreshing = false, onRefresh, testID, scrollRef: external, seen }: {
   children: ReactNode; root?: boolean; footer?: ReactNode; refreshing?: boolean; onRefresh?: () => void; testID?: string;
   /** A screen's own ref, when its logic scrolls (e.g. to an error summary). */
   scrollRef?: RefObject<ScrollView | null>;
+  /** Kept up to date for a screen that has to know where its page is before it scrolls. While another page covers it, it is what it was. */
+  seen?: RefObject<SeenPart>;
 }) {
   const { colors } = useDesignTheme();
   const safe = useSafeAreaInsets();
@@ -57,6 +62,9 @@ export function DesignScreen({ children, root = false, footer, refreshing = fals
         // iOS keeps a focused field above the keyboard; Android resizes the window (Expo's default).
         automaticallyAdjustKeyboardInsets
         showsVerticalScrollIndicator={false}
+        onLayout={seen ? ({ nativeEvent }) => { if (nativeEvent.layout.height) seen.current.height = nativeEvent.layout.height; } : undefined}
+        onScroll={seen ? ({ nativeEvent }) => { if (nativeEvent.layoutMeasurement.height) seen.current.y = nativeEvent.contentOffset.y; } : undefined}
+        scrollEventThrottle={seen ? 16 : undefined}
         refreshControl={onRefresh ? <RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor={colors.muted} /> : undefined}
       >
         {offline ? <InlineOffline /> : null}

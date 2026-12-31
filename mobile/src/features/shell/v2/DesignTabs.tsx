@@ -4,7 +4,7 @@ import { Keyboard, Platform, Pressable, View, useWindowDimensions, type ViewStyl
 import Animated from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
-import { FloatingTabBarContext } from '@/components/navigation/NavigationChrome';
+import { FloatingTabBarContext, PAGE_END } from '@/components/navigation/NavigationChrome';
 import { useCheckInTabStatus } from '@/components/navigation/useCheckInTabStatus';
 import { Icon, Text, useDesignTheme, type IconName } from '@/design';
 import { getResponsiveMode, useMotion } from '@/theme';
@@ -32,7 +32,7 @@ export function tabBarMetrics(fontScale: number, safeBottom: number, width: numb
   const labelAll = getResponsiveMode(width, fontScale) === 'compact';
   const height = labelAll ? 76 : 64;
   const bottom = Math.max(safeBottom - 8, 16);
-  return { height, side: labelAll ? 12 : 20, bottom, clearance: height + bottom + 32, labelAll };
+  return { height, side: labelAll ? 12 : 20, bottom, clearance: height + bottom + PAGE_END, labelAll };
 }
 
 function useKeyboardVisible(): boolean {

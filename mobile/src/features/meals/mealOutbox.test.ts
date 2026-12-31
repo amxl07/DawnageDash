@@ -617,13 +617,26 @@ it('tells at once when something is on the phone, and again how its sending ende
   await outbox.removeMeal(CLIENT, meal());
   const about = { userId: CLIENT, meal: meal() };
   expect(events).toEqual([
-    { ...about, status: 'queued' }, { ...about, status: 'synced', log: mealLog() },
-    { ...about, meal: otherMeal(), status: 'queued' }, { ...about, meal: otherMeal(), status: 'blocked' },
-    { ...about, status: 'queued' }, { ...about, status: 'synced', log: null },
+    { ...about, status: 'queued', said: true }, { ...about, status: 'synced', log: mealLog() },
+    { ...about, meal: otherMeal(), status: 'queued', said: true }, { ...about, meal: otherMeal(), status: 'blocked' },
+    { ...about, status: 'queued', said: true }, { ...about, status: 'synced', log: null },
   ]);
   stop();
   await outbox.saveMeal(CLIENT, meal());
   expect(events).toHaveLength(6);
+});
+
+it('a meal that is sent again by itself isn’t said by the client', async () => {
+  const outbox = opened();
+  offline();
+  await outbox.saveMeal(CLIENT, meal());
+  const events: unknown[] = [];
+  outbox.subscribeMealDelivery((event) => events.push(event));
+  await outbox.flushMealOutbox(CLIENT);
+  online();
+  await outbox.flushMealOutbox(CLIENT);
+  const about = { userId: CLIENT, meal: meal() };
+  expect(events).toEqual([{ ...about, status: 'queued' }, { ...about, status: 'synced', log: mealLog() }]);
 });
 
 it('remembers when the client said it, and what they had seen; pressing "Try again" is not saying it anew', async () => {

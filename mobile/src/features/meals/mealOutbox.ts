@@ -11,8 +11,11 @@ import { asStored, changedTo, isBare, isSameMeal, persistMeal, rowOf, takeMealBa
 type MealJob = { userId: string; back?: true; oldPhotos?: string[] } & MealSaid;
 export type MealOutboxItem = MealJob & { id: string; queuedAt: number; revision?: number; failure?: DeliveryFailure };
 
-/** What became of a meal: on the phone (again), refused for good, or with the server, where `log` now holds it; null once it was taken back. */
-export type MealDelivery = { userId: string; meal: MealInput } & ({ status: 'queued' | 'blocked' } | { status: 'synced'; log: MealLog | null });
+/**
+ * What became of a meal: on the phone (again), refused for good, or with the server, where `log` now holds it; null once it was taken back.
+ * `said`: the client has just logged it, changed it or taken it back. Without it, it was only tried again.
+ */
+export type MealDelivery = { userId: string; meal: MealInput } & ({ status: 'queued'; said?: true } | { status: 'blocked' } | { status: 'synced'; log: MealLog | null });
 const listeners = new Set<(event: MealDelivery) => void>();
 export function subscribeMealDelivery(listener: (event: MealDelivery) => void): () => void {
   listeners.add(listener);
@@ -75,7 +78,7 @@ async function send({ meal, saidAt, seen, back, oldPhotos = [] }: MealOutboxItem
  */
 function keep(job: MealJob, waiting: MealOutboxItem | undefined, taken: string | null = null, onKept?: () => void) {
   const oldPhotos = [...waiting?.oldPhotos ?? [], waiting?.meal.photo ?? null, taken].filter((photo): photo is string => photo !== null && photo !== job.meal.photo);
-  return outbox.save({ ...job, oldPhotos }, send, ({ userId, meal }) => { tell({ status: 'queued', userId, meal }); onKept?.(); });
+  return outbox.save({ ...job, oldPhotos }, send, ({ userId, meal }) => { tell({ status: 'queued', said: true, userId, meal }); onKept?.(); });
 }
 
 const waitingFor = async (userId: string, meal: MealInput) => (await outbox.read(userId)).find((item) => isSameMeal(item.meal, meal));
