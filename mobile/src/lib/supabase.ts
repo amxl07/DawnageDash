@@ -17,13 +17,15 @@ export function setSignedInHint(value: boolean): void {
  * While someone is signed in, a data request must carry their token. supabase-js falls back to the
  * anonymous key when the session can't renew yet (for a minute after an offline start); such a request
  * would come back empty or refused, so it fails here like a network error and is retried once signed in.
+ * With a key of the newer kind (sb_publishable_…) a request to a server function then carries no token at all.
  */
 export function guardedFetch(base: typeof fetch, anonKey: string): typeof fetch {
   return async (input, init) => {
     if (signedIn) {
       const url = typeof input === 'string' ? input : input instanceof URL ? input.href : input.url;
       const headers = new Headers(init?.headers ?? (typeof input === 'object' && 'headers' in input ? input.headers : undefined));
-      if (/\/(rest|storage|functions)\/v1\//.test(url) && headers.get('Authorization') === `Bearer ${anonKey}`) {
+      const bearer = headers.get('Authorization');
+      if (/\/(rest|storage|functions)\/v1\//.test(url) && (bearer === null || bearer === `Bearer ${anonKey}`)) {
         throw new TypeError('Network request failed');
       }
     }

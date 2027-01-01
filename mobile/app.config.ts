@@ -35,6 +35,10 @@ export default function appConfig({ config }: ConfigContext): ExpoConfig {
     if (variant === 'production' && !/^https:\/\/\S+$/.test(buildEnvironment.EXPO_PUBLIC_PRIVACY_URL ?? '')) {
       throw new Error('Configure EXPO_PUBLIC_PRIVACY_URL (https) in the EAS production environment before building.');
     }
+    // src/design/variant.ts falls back to the old design. eas.json sets this; the check is for a build started another way.
+    if (variant === 'production' && buildEnvironment.EXPO_PUBLIC_DESIGN !== 'v2') {
+      throw new Error('Set EXPO_PUBLIC_DESIGN=v2 for production builds: without it the app opens in the old design.');
+    }
   }
 
   // Phase 7 Ruling 6: v2 builds open on the design canvas, so there is no flash before the first screen.
