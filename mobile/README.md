@@ -53,7 +53,8 @@ EXPO_PUBLIC_SUPABASE_ANON_KEY=...
 ```
 
 Both values are the same as the repo-root `.env` keys `VITE_SUPABASE_URL` and
-`VITE_SUPABASE_ANON_KEY`. **Anon key only** — never `SUPABASE_SERVICE_ROLE_KEY`.
+`VITE_SUPABASE_ANON_KEY`. **The public key only**: the older "anon" key or the newer
+publishable key (`sb_publishable_…`), never the service role key or another secret key.
 Without these the app shows a "missing configuration" screen instead of crashing.
 
 ## Run
@@ -79,6 +80,26 @@ preview uses `com.dawnage.app.preview`, and production keeps `com.dawnage.app`.
 The preview profile targets physical devices; use `preview-simulator` for an iOS
 Simulator. Start an installed development client with `npm run start:dev`.
 `npm start` continues to open Expo Go.
+
+### Which design a build has
+
+The app holds two designs until the old one is deleted: v1 (old) and v2 (current).
+`EXPO_PUBLIC_DESIGN=v2` chooses v2 when the app is bundled. Without it the app opens in v1.
+
+| Build | Design | Can be switched on the phone |
+|---|---|---|
+| `production` | always v2: `eas.json` sets it, and the build stops without it | no |
+| `preview`, `preview-simulator` | v2, from `eas.json` | yes |
+| `development` | v1, unless you set the variable | yes |
+| Expo Go (`npm start`) | v1, unless you set the variable | no |
+| iPhone test build (sideload) | v2, from its GitHub workflow | yes |
+| Web app | v2, from `vercel.json` and the `web:export` scripts | no |
+
+The switch is Settings → **Redesign preview**.
+
+An over-the-air update (`eas update`) doesn't read the settings in `eas.json`. It takes the
+variables of the EAS environment it is given, so `EXPO_PUBLIC_DESIGN=v2` has to be there as
+well. Otherwise the update would bring back the old design.
 
 See [release hardening and validation](docs/release/2026-09-19-hardening.md) for
 build environments, photo rollout, diagnostics and the device/user-study gates.
