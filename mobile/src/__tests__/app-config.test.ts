@@ -6,7 +6,7 @@ const original = { ...process.env };
 const context: ConfigContext = { projectRoot: '/test', staticConfigPath: '/test/app.json', packageJsonPath: '/test/package.json', config: { name: 'Dawnage', slug: 'dawnage', ios: { supportsTablet: false }, extra: { existing: true } } };
 afterEach(() => { process.env = { ...original }; });
 beforeEach(() => {
-  for (const key of ['EAS_BUILD', 'APP_VARIANT', 'EXPO_PUBLIC_DESIGN', 'SENTRY_ORG', 'SENTRY_PROJECT', 'SIDELOAD', 'SIDELOAD_BUILD_NUMBER', 'SIDELOAD_ALLOW_UNCONFIGURED']) delete process.env[key];
+  for (const key of ['EAS_BUILD', 'APP_VARIANT', 'EXPO_PUBLIC_DESIGN', 'EXPO_PUBLIC_PRIVACY_URL', 'SENTRY_ORG', 'SENTRY_PROJECT', 'SIDELOAD', 'SIDELOAD_BUILD_NUMBER', 'SIDELOAD_ALLOW_UNCONFIGURED']) delete process.env[key];
 });
 
 it('keeps the production identity and existing platform settings by default', () => {
@@ -95,8 +95,7 @@ describe('the design of an installable build', () => {
       EAS_BUILD: 'true', APP_VARIANT: variant, EXPO_PUBLIC_SUPABASE_URL: 'https://project.supabase.co',
       EXPO_PUBLIC_SUPABASE_ANON_KEY: 'fictional-public-key', EXPO_PUBLIC_PRIVACY_URL: 'https://dashboard.example/privacy',
     });
-    if (design === undefined) delete process.env.EXPO_PUBLIC_DESIGN;
-    else process.env.EXPO_PUBLIC_DESIGN = design;
+    if (design !== undefined) process.env.EXPO_PUBLIC_DESIGN = design;   // beforeEach has removed it
     return () => appConfig(context);
   };
   const message = 'Set EXPO_PUBLIC_DESIGN=v2 for production builds: without it the app opens in the old design.';
