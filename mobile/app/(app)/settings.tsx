@@ -258,7 +258,7 @@ function RedesignPreview() {
         </View>
         <Switch
           value={on}
-          onValueChange={(value) => { void setDesignOverride('global', value ? 'v2' : null); }}
+          onValueChange={(value) => { void setDesignOverride('global', value ? 'v2' : 'v1'); }}
           accessibilityRole="switch"
           accessibilityLabel="Redesign preview"
           accessibilityState={{ checked: on }}

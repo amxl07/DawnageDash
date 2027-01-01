@@ -177,6 +177,18 @@ it('keeps a requested reminder pending when native scheduling fails', async () =
   expect(mockRequest).not.toHaveBeenCalled();
 });
 
+it('the redesign preview can be turned off in a build that has the new design', async () => {
+  mockOverridesAllowed = true;
+  mockShell = 'v2';
+  const view = await render(<SettingsScreen />);
+  await act(async () => { await Promise.resolve(); });
+  const preview = view.getByRole('switch', { name: 'Redesign preview' });
+  expect(preview.props.value).toBe(true);
+  await fireEvent(preview, 'valueChange', false);
+  // Without a choice of its own the phone goes by the build, which is the new design again.
+  expect(mockSetOverride).toHaveBeenCalledWith('global', 'v1');
+});
+
 it('offers the redesign preview in development builds only', async () => {
   mockOverridesAllowed = true;
   mockShell = 'v1';
