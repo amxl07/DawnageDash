@@ -17,6 +17,9 @@ export default function appConfig({ config }: ConfigContext): ExpoConfig {
   if (sideload && sideloadBuild !== undefined && !/^[1-9]\d*$/.test(sideloadBuild)) {
     throw new Error('SIDELOAD_BUILD_NUMBER must be a positive integer.');
   }
+  // The path of Firebase's google-services.json. EAS keeps the file (a file variable) and sets its path while building;
+  // it is never in this public repository.
+  const googleServicesFile = process.env.GOOGLE_SERVICES_JSON?.trim();
   // Installable previews and production builds need a working backend configuration.
   // A sideload pipeline check may skip it explicitly; its .ipa is marked unconfigured and never released.
   const installable = process.env.EAS_BUILD === 'true' || (sideload && process.env.SIDELOAD_ALLOW_UNCONFIGURED !== '1');
@@ -38,6 +41,10 @@ export default function appConfig({ config }: ConfigContext): ExpoConfig {
     // src/design/variant.ts falls back to the old design. eas.json sets this; the check is for a build started another way.
     if (variant === 'production' && buildEnvironment.EXPO_PUBLIC_DESIGN !== 'v2') {
       throw new Error('Set EXPO_PUBLIC_DESIGN=v2 for production builds: without it the app opens in the old design.');
+    }
+    // Android delivers alerts through Firebase, which needs this file in the app. Without it they fail silently.
+    if (variant === 'production' && buildEnvironment.EAS_BUILD_PLATFORM === 'android' && !googleServicesFile) {
+      throw new Error('Set GOOGLE_SERVICES_JSON in the EAS production environment (a file variable with google-services.json) before building for Android: without it the app gets no alerts.');
     }
   }
 
@@ -97,6 +104,7 @@ export default function appConfig({ config }: ConfigContext): ExpoConfig {
     ios: { ...config.ios, bundleIdentifier: `com.dawnage.app${suffix}`, ...(sideload && sideloadBuild ? { buildNumber: sideloadBuild } : {}) },
     android: {
       ...config.android, package: `com.dawnage.app${suffix}`,
+      ...(googleServicesFile ? { googleServicesFile } : {}),
       permissions: [...new Set([...(config.android?.permissions ?? []),
         'android.permission.health.READ_WEIGHT',
         'android.permission.health.READ_STEPS',
