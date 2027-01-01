@@ -56,8 +56,10 @@ it('requires a real HTTPS backend and public key for preview cloud builds', () =
   process.env.EXPO_PUBLIC_SUPABASE_URL = 'https://project.supabase.co';
   process.env.EXPO_PUBLIC_SUPABASE_ANON_KEY = '   ';
   expect(() => appConfig(context)).toThrow('Configure the preview Supabase');
-  process.env.EXPO_PUBLIC_SUPABASE_ANON_KEY = 'fictional-public-key';
-  expect(appConfig(context).name).toBe('Dawnage Preview');
+  for (const key of ['fictional-public-key', 'sb_publishable_fictional-0123456789_abcdefgh']) {
+    process.env.EXPO_PUBLIC_SUPABASE_ANON_KEY = key;
+    expect(appConfig(context).name).toBe('Dawnage Preview');
+  }
 });
 it('ships OTA updates keyed to the native fingerprint, only when the EAS project is known', () => {
   expect(appConfig(context)).toMatchObject({ runtimeVersion: { policy: 'fingerprint' } });
