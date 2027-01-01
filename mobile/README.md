@@ -24,7 +24,7 @@ mobile and web photo readers compatible with the storage migration.
 
 ## Expo SDK 57
 
-The app uses **Expo 57.0.24**, **React Native 0.86.3**, and **React 19.2.3**,
+The app uses **Expo 57.0.34**, **React Native 0.86.3**, and **React 19.2.3**,
 matching the SDK 57 Expo Go client. On physical iOS devices, the App Store's
 current Expo Go client supports only its current SDK; an SDK 54 project cannot
 run in the SDK 57 client.
