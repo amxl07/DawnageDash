@@ -3,6 +3,7 @@ import path from 'node:path';
 import type { ConfigContext } from 'expo/config';
 import appConfig from '../../app.config';
 import eas from '../../eas.json';
+import { dependencies } from '../../package.json';
 
 const original = { ...process.env };
 const context: ConfigContext = { projectRoot: '/test', staticConfigPath: '/test/app.json', packageJsonPath: '/test/package.json', config: { name: 'Dawnage', slug: 'dawnage', ios: { supportsTablet: false }, extra: { existing: true } } };
@@ -158,6 +159,17 @@ describe('alerts on Android (google-services.json, which EAS hands to a build as
   it.each(['google-services.json', 'mobile/google-services.json', 'mobile/google-services (1).json', 'mobile/.eas/.env/GOOGLE_SERVICES_JSON'])('git ignores %s', (name) => {
     const root = path.resolve(__dirname, '../../..');
     expect(execFileSync('git', ['check-ignore', name], { cwd: root, encoding: 'utf8' }).trim()).toBe(name);
+  });
+});
+
+describe('the build image (Expo asks for one in each profile that is built from GitHub)', () => {
+  const image = (name: string, platform: 'android' | 'ios'): string | undefined =>
+    profiles[name][platform]?.image ?? (profiles[name].extends ? image(profiles[name].extends, platform) : undefined);
+  const sdk = `sdk-${dependencies.expo.match(/\d+/)?.[0]}`;
+
+  // Not "latest": for iPhone that image has moved on to an Xcode made for the next SDK.
+  it.each(['preview', 'preview-simulator', 'production'])('the %s profile builds on the image of the installed Expo SDK', (name) => {
+    expect([image(name, 'android'), image(name, 'ios')]).toEqual([sdk, sdk]);
   });
 });
 

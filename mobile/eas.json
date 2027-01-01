@@ -13,8 +13,8 @@
       "distribution": "internal",
       "environment": "preview",
       "env": { "APP_VARIANT": "preview", "EXPO_PUBLIC_DESIGN": "v2" },
-      "android": { "buildType": "apk" },
-      "ios": { "simulator": false }
+      "android": { "image": "sdk-57", "buildType": "apk" },
+      "ios": { "image": "sdk-57", "simulator": false }
     },
     "preview-simulator": {
       "extends": "preview",
@@ -24,7 +24,9 @@
       "channel": "production",
       "environment": "production",
       "env": { "APP_VARIANT": "production", "EXPO_PUBLIC_DESIGN": "v2" },
-      "autoIncrement": true
+      "autoIncrement": true,
+      "android": { "image": "sdk-57" },
+      "ios": { "image": "sdk-57" }
     }
   },
   "submit": { "production": {} }
