@@ -1,13 +1,27 @@
+import { execFileSync } from 'node:child_process';
+import path from 'node:path';
 import type { ConfigContext } from 'expo/config';
 import appConfig from '../../app.config';
 import eas from '../../eas.json';
+import { dependencies } from '../../package.json';
 
 const original = { ...process.env };
 const context: ConfigContext = { projectRoot: '/test', staticConfigPath: '/test/app.json', packageJsonPath: '/test/package.json', config: { name: 'Dawnage', slug: 'dawnage', ios: { supportsTablet: false }, extra: { existing: true } } };
 afterEach(() => { process.env = { ...original }; });
 beforeEach(() => {
-  for (const key of ['EAS_BUILD', 'APP_VARIANT', 'EXPO_PUBLIC_DESIGN', 'EXPO_PUBLIC_PRIVACY_URL', 'SENTRY_ORG', 'SENTRY_PROJECT', 'SIDELOAD', 'SIDELOAD_BUILD_NUMBER', 'SIDELOAD_ALLOW_UNCONFIGURED']) delete process.env[key];
+  for (const key of ['EAS_BUILD', 'EAS_BUILD_PLATFORM', 'GOOGLE_SERVICES_JSON', 'APP_VARIANT', 'EXPO_PUBLIC_DESIGN', 'EXPO_PUBLIC_PRIVACY_URL', 'SENTRY_ORG', 'SENTRY_PROJECT', 'SIDELOAD', 'SIDELOAD_BUILD_NUMBER', 'SIDELOAD_ALLOW_UNCONFIGURED']) delete process.env[key];
 });
+
+type Profile = { extends?: string; env?: Record<string, string>; android?: { image?: string }; ios?: { image?: string } };
+const profiles = eas.build as Record<string, Profile>;
+const cloudBuild = (variant: string, design?: string) => {
+  Object.assign(process.env, {
+    EAS_BUILD: 'true', APP_VARIANT: variant, EXPO_PUBLIC_SUPABASE_URL: 'https://project.supabase.co',
+    EXPO_PUBLIC_SUPABASE_ANON_KEY: 'fictional-public-key', EXPO_PUBLIC_PRIVACY_URL: 'https://dashboard.example/privacy',
+  });
+  if (design !== undefined) process.env.EXPO_PUBLIC_DESIGN = design;   // beforeEach has removed it
+  return () => appConfig(context);
+};
 
 it('keeps the production identity and existing platform settings by default', () => {
   const config = appConfig(context);
@@ -84,20 +98,10 @@ it('uses the design canvas for the splash in v2 builds only', () => {
 });
 
 describe('the design of an installable build', () => {
-  type Profile = { extends?: string; env?: Record<string, string> };
-  const profiles = eas.build as Record<string, Profile>;
   /** As EAS reads a profile: what it extends first, then its own values over that. */
   const environment = (name: string): Record<string, string> => ({
     ...(profiles[name].extends ? environment(profiles[name].extends) : {}), ...profiles[name].env,
   });
-  const cloudBuild = (variant: string, design?: string) => {
-    Object.assign(process.env, {
-      EAS_BUILD: 'true', APP_VARIANT: variant, EXPO_PUBLIC_SUPABASE_URL: 'https://project.supabase.co',
-      EXPO_PUBLIC_SUPABASE_ANON_KEY: 'fictional-public-key', EXPO_PUBLIC_PRIVACY_URL: 'https://dashboard.example/privacy',
-    });
-    if (design !== undefined) process.env.EXPO_PUBLIC_DESIGN = design;   // beforeEach has removed it
-    return () => appConfig(context);
-  };
   const message = 'Set EXPO_PUBLIC_DESIGN=v2 for production builds: without it the app opens in the old design.';
 
   it.each(Object.keys(profiles).filter((name) => name !== 'development'))('the %s profile builds the current design', (name) => {
@@ -122,6 +126,50 @@ describe('the design of an installable build', () => {
     cloudBuild('production');
     delete process.env.EAS_BUILD;
     expect(appConfig(context).name).toBe('Dawnage');
+  });
+});
+
+describe('alerts on Android (google-services.json, which EAS hands to a build as a file)', () => {
+  const file = '/home/expo/workingdir/environment-secrets/google-services.json';
+  const message = 'Set GOOGLE_SERVICES_JSON in the EAS production environment (a file variable with google-services.json) before building for Android: without it the app gets no alerts.';
+  const build = (variant: string, platform: 'android' | 'ios', value?: string) => {
+    const config = cloudBuild(variant, 'v2');
+    process.env.EAS_BUILD_PLATFORM = platform;
+    if (value !== undefined) process.env.GOOGLE_SERVICES_JSON = value;   // beforeEach has removed it
+    return config;
+  };
+
+  it('a production cloud build for Android uses the file', () => {
+    expect(build('production', 'android', file)().android).toMatchObject({ package: 'com.dawnage.app', googleServicesFile: file });
+  });
+  it.each([undefined, '', '  '])('a production cloud build for Android stops when the setting is %p', (value) => {
+    expect(build('production', 'android', value)).toThrow(message);
+  });
+  it.each([['production', 'ios'], ['preview', 'android'], ['preview', 'ios'], ['development', 'android']] as const)('a %s cloud build for %s goes on without the file', (variant, platform) => {
+    expect(build(variant, platform)().android).not.toHaveProperty('googleServicesFile');
+  });
+  it('a production config outside a cloud build goes on without the file, and uses it when it is set', () => {
+    const config = build('production', 'android');
+    delete process.env.EAS_BUILD;
+    expect(config().android).not.toHaveProperty('googleServicesFile');
+    process.env.GOOGLE_SERVICES_JSON = './google-services.json';
+    expect(config().android?.googleServicesFile).toBe('./google-services.json');
+  });
+  // The repository is public. `git check-ignore` exits with 1, and so throws here, for a file that git would add.
+  it.each(['google-services.json', 'mobile/google-services.json', 'mobile/google-services (1).json', 'mobile/.eas/.env/GOOGLE_SERVICES_JSON'])('git ignores %s', (name) => {
+    const root = path.resolve(__dirname, '../../..');
+    expect(execFileSync('git', ['check-ignore', name], { cwd: root, encoding: 'utf8' }).trim()).toBe(name);
+  });
+});
+
+describe('the build image (Expo asks for one in each profile that is built from GitHub)', () => {
+  const image = (name: string, platform: 'android' | 'ios'): string | undefined =>
+    profiles[name][platform]?.image ?? (profiles[name].extends ? image(profiles[name].extends, platform) : undefined);
+  const sdk = `sdk-${dependencies.expo.match(/\d+/)?.[0]}`;
+
+  // Not "latest": for iPhone that image has moved on to an Xcode made for the next SDK.
+  it.each(['preview', 'preview-simulator', 'production'])('the %s profile builds on the image of the installed Expo SDK', (name) => {
+    expect([image(name, 'android'), image(name, 'ios')]).toEqual([sdk, sdk]);
   });
 });
 

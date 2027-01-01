@@ -69,7 +69,7 @@ function MoreScreen() {
   const confirmDeleteAccount = () => {
     Alert.alert(
       'Delete your account?',
-      'This permanently deletes your profile, check-ins, measurements, workouts and progress photos. Your coach will no longer see them. This cannot be undone.',
+      'This permanently deletes your profile, check-ins, measurements, workouts, runs, meals, progress photos and meal photos. Your coach will no longer see them. This cannot be undone.',
       [
         { text: 'Cancel', style: 'cancel' },
         {

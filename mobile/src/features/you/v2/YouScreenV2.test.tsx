@@ -37,3 +37,11 @@ it('v2 delete confirmation mentions export', () => {
   expect(alert.mock.calls.at(-1)?.[0]).toBe('Delete your account?');
   expect(alert.mock.calls.at(-1)?.[1]).toContain('Export my data first if you want a copy.');
 });
+
+it('v2 delete confirmation names everything that goes, with runs, meals and meal photos', () => {
+  const alert = jest.spyOn(Alert, 'alert').mockImplementation(() => undefined);
+  let tree!: ReturnType<typeof create>;
+  act(() => { tree = create(<YouScreenV2 />); });
+  press(tree, 'Delete account');
+  expect(alert.mock.calls.at(-1)?.[1]).toContain('This permanently deletes your profile, check-ins, measurements, workouts, runs, meals, progress photos and meal photos.');
+});

@@ -72,14 +72,21 @@ see each other.
 ```bash
 npx eas-cli build --profile development --platform android   # dev client
 npx eas-cli build --profile preview     --platform android   # installable APK
-npx eas-cli build --profile production  --platform all
+npx eas-cli build --profile production  --platform ios
 ```
+
+For Android's production build, follow [the first Android build](#the-first-android-build-and-google-plays-internal-test).
 
 App identities come from `app.config.ts`: development uses `com.dawnage.app.dev`,
 preview uses `com.dawnage.app.preview`, and production keeps `com.dawnage.app`.
 The preview profile targets physical devices; use `preview-simulator` for an iOS
 Simulator. Start an installed development client with `npm run start:dev`.
 `npm start` continues to open Expo Go.
+
+`image` in `eas.json` is the build image made for the installed Expo SDK. Expo asks for one in
+every profile that is built from GitHub. Change it together with the SDK; a test checks that they
+match. Don't use `latest`: for iPhone it already has Xcode 27, which an SDK 57 app needs an extra
+setting for.
 
 ### Which design a build has
 
@@ -100,6 +107,79 @@ The switch is Settings → **Redesign preview**.
 An over-the-air update (`eas update`) doesn't read the settings in `eas.json`. It takes the
 variables of the EAS environment it is given, so `EXPO_PUBLIC_DESIGN=v2` has to be there as
 well. Otherwise the update would bring back the old design.
+
+### The first Android build and Google Play's internal test
+
+Android delivers alerts through Firebase, so the store app needs Firebase's file
+`google-services.json`. Git ignores that file, because this repository is public. EAS keeps it as
+`GOOGLE_SERVICES_JSON`, and a production build for Android stops without it. iPhone, preview and
+local builds don't need it; a preview build on Android just gets no alerts.
+
+Run the commands in `mobile/`, signed in with `npx eas-cli login`.
+
+1. **Firebase.** In the [Firebase console](https://console.firebase.google.com), make a project and
+   add an Android app with the package name `com.dawnage.app`. Download `google-services.json` and
+   save it as `mobile/google-services.json`.
+2. **Give EAS the file**, for production only. The preview app has another package name, and its
+   build would fail with this file.
+
+   ```bash
+   npx eas-cli env:set --name GOOGLE_SERVICES_JSON --type file --value ./google-services.json --visibility sensitive --environment production
+   ```
+
+3. **Check the other production settings.** This list must also show `EXPO_PUBLIC_SUPABASE_URL`,
+   `EXPO_PUBLIC_SUPABASE_ANON_KEY` and `EXPO_PUBLIC_PRIVACY_URL`:
+
+   ```bash
+   npx eas-cli env:list --environment production
+   ```
+
+4. **Let Expo send alerts.** In Firebase, open Project settings → Service accounts → Generate new
+   private key. This file is a real secret: save it outside the repository. Upload it with the
+   command below: `production` → Google Service Account → Manage your Google Service Account Key for
+   Push Notifications (FCM V1) → Set up. Then delete the download.
+
+   ```bash
+   npx eas-cli credentials --platform android
+   ```
+
+5. **Build.** Start the first build from a computer; Expo asks for that before it builds from GitHub.
+   Answer yes when it offers to make a new Android keystore, and let EAS keep it.
+
+   ```bash
+   GOOGLE_SERVICES_JSON=./google-services.json npx eas-cli build --profile production --platform android
+   ```
+
+   The setting in front is needed although EAS has the file. The version that over-the-air updates
+   go by is calculated from this file too, on the computer and again on EAS. If the two differ, the
+   build fails with "Runtime version calculated on local machine not equal to runtime version
+   calculated during build".
+6. **Google Play.** In the [Play Console](https://play.google.com/console), choose Create app. Under
+   App content, give the address of the privacy page and fill in Data safety and the declaration for
+   Health Connect (the app reads weight, steps, nutrition and hydration). If the Health Connect form
+   isn't there yet, look again after step 7.
+7. **Internal test.** Download the `.aab` file of the build from [expo.dev](https://expo.dev). In the
+   Play Console, open Testing → Internal testing, create a release, upload the file and roll it out.
+8. **Testers.** On the Testers tab, make a list with the testers' Google accounts (at most 100) and
+   send them the link from that page. It shows only once Google has published the release. The app
+   can't be found by searching in Google Play.
+9. **Check the alerts** on a phone with Android 10 or newer. Install the app through the link and sign
+   in as a test client. Turn on a reminder in Settings and allow notifications. Close the app and open
+   it again, because it registers the phone when it starts. Then change that client's plan in the
+   dashboard. "Your coach updated your plan" arrives within a few minutes, at most once a day for
+   each client.
+
+**Later builds** can start on the website. Connect the repository once in the project's GitHub
+settings on expo.dev, with `mobile` as the base directory. Then choose Build from GitHub → `main` →
+Android → `production`. If `amxlm` is an organization on Expo, this can't work yet: it can only
+connect repositories of a GitHub organization, and this one belongs to a personal account.
+
+To send a build to the internal test without the browser, give EAS a service account key for Play
+Store submissions ([Expo's steps](https://docs.expo.dev/submit/android/)) and run
+`npx eas-cli submit --platform android`.
+
+An over-the-air update for Android needs the same setting in front of `npx eas-cli update`.
+Without it, the phones with the store app don't get the update.
 
 See [release hardening and validation](docs/release/2026-09-19-hardening.md) for
 build environments, photo rollout, diagnostics and the device/user-study gates.

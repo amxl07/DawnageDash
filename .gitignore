@@ -16,3 +16,5 @@ test-results/dash-shots/
 # Food import: the USDA downloads and everything the scripts write
 data/usda/raw/
 data/food-import/out/
+# Firebase's file for alerts on Android. It lives in EAS, never in this public repository (see mobile/README.md)
+google-services*.json

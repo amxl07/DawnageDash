@@ -33,7 +33,7 @@ export function YouScreenV2() {
   ]);
   const confirmDelete = () => Alert.alert(
     'Delete your account?',
-    'This permanently deletes your profile, check-ins, measurements, workouts and progress photos. Your coach will no longer see them. This cannot be undone. Export my data first if you want a copy.',
+    'This permanently deletes your profile, check-ins, measurements, workouts, runs, meals, progress photos and meal photos. Your coach will no longer see them. This cannot be undone. Export my data first if you want a copy.',
     [
       { text: 'Cancel', style: 'cancel' },
       {

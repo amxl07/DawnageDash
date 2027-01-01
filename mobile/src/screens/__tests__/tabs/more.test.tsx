@@ -1,4 +1,4 @@
-import { Pressable, Text as NativeText, View } from 'react-native';
+import { Alert, Pressable, Text as NativeText, View } from 'react-native';
 
 import { act, create } from 'react-test-renderer';
 
@@ -138,6 +138,14 @@ describe('MoreScreen', () => {
     });
 
     expect(mockPush.mock.calls).toEqual(routes.map(([, destination]) => [destination]));
+  });
+
+  it('names everything that goes with the account, with runs, meals and meal photos', () => {
+    const alert = jest.spyOn(Alert, 'alert').mockImplementation(() => undefined);
+    const renderer = renderScreen();
+    act(() => renderer.root.findAll((node) => node.props.accessibilityLabel === 'Delete account' && typeof node.props.onPress === 'function')[0].props.onPress());
+    expect(alert.mock.calls.at(-1)?.[1]).toContain('This permanently deletes your profile, check-ins, measurements, workouts, runs, meals, progress photos and meal photos.');
+    alert.mockRestore();
   });
 });
 
