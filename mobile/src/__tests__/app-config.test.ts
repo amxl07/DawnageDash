@@ -1,11 +1,12 @@
 import type { ConfigContext } from 'expo/config';
 import appConfig from '../../app.config';
+import eas from '../../eas.json';
 
 const original = { ...process.env };
 const context: ConfigContext = { projectRoot: '/test', staticConfigPath: '/test/app.json', packageJsonPath: '/test/package.json', config: { name: 'Dawnage', slug: 'dawnage', ios: { supportsTablet: false }, extra: { existing: true } } };
 afterEach(() => { process.env = { ...original }; });
 beforeEach(() => {
-  for (const key of ['EAS_BUILD', 'APP_VARIANT', 'SENTRY_ORG', 'SENTRY_PROJECT', 'SIDELOAD', 'SIDELOAD_BUILD_NUMBER', 'SIDELOAD_ALLOW_UNCONFIGURED']) delete process.env[key];
+  for (const key of ['EAS_BUILD', 'APP_VARIANT', 'EXPO_PUBLIC_DESIGN', 'SENTRY_ORG', 'SENTRY_PROJECT', 'SIDELOAD', 'SIDELOAD_BUILD_NUMBER', 'SIDELOAD_ALLOW_UNCONFIGURED']) delete process.env[key];
 });
 
 it('keeps the production identity and existing platform settings by default', () => {
@@ -33,6 +34,7 @@ it('rejects unconfigured or fictional production cloud builds without printing c
   delete process.env.EXPO_PUBLIC_PRIVACY_URL;
   expect(() => appConfig(context)).toThrow('EXPO_PUBLIC_PRIVACY_URL');
   process.env.EXPO_PUBLIC_PRIVACY_URL = 'https://dashboard.example/privacy';
+  process.env.EXPO_PUBLIC_DESIGN = 'v2';
   expect(appConfig(context).name).toBe('Dawnage');
   delete process.env.EXPO_PUBLIC_PRIVACY_URL;
 });
@@ -77,6 +79,49 @@ it('uses the design canvas for the splash in v2 builds only', () => {
   expect(find(appConfig(withSplash))[1]).toMatchObject({ backgroundColor: '#F2F2F7', dark: { backgroundColor: '#0B0B0C' } });
   process.env.EXPO_PUBLIC_DESIGN = 'v2';
   expect(find(appConfig(withSplash))[1]).toMatchObject({ backgroundColor: '#e8e8e8', image: 'light.png', dark: { backgroundColor: '#151515', image: 'dark.png' } });
+});
+
+describe('the design of an installable build', () => {
+  type Profile = { extends?: string; env?: Record<string, string> };
+  const profiles = eas.build as Record<string, Profile>;
+  /** As EAS reads a profile: what it extends first, then its own values over that. */
+  const environment = (name: string): Record<string, string> => ({
+    ...(profiles[name].extends ? environment(profiles[name].extends) : {}), ...profiles[name].env,
+  });
+  const cloudBuild = (variant: string, design?: string) => {
+    Object.assign(process.env, {
+      EAS_BUILD: 'true', APP_VARIANT: variant, EXPO_PUBLIC_SUPABASE_URL: 'https://project.supabase.co',
+      EXPO_PUBLIC_SUPABASE_ANON_KEY: 'fictional-public-key', EXPO_PUBLIC_PRIVACY_URL: 'https://dashboard.example/privacy',
+    });
+    if (design === undefined) delete process.env.EXPO_PUBLIC_DESIGN;
+    else process.env.EXPO_PUBLIC_DESIGN = design;
+    return () => appConfig(context);
+  };
+  const message = 'Set EXPO_PUBLIC_DESIGN=v2 for production builds: without it the app opens in the old design.';
+
+  it.each(Object.keys(profiles).filter((name) => name !== 'development'))('the %s profile builds the current design', (name) => {
+    expect(environment(name).EXPO_PUBLIC_DESIGN).toBe('v2');
+  });
+  it.each([undefined, '', 'v1', 'V2'])('a production cloud build with the design setting %p stops', (design) => {
+    expect(cloudBuild('production', design)).toThrow(message);
+  });
+  it('a production cloud build with the current design goes on', () => {
+    expect(cloudBuild('production', 'v2')().name).toBe('Dawnage');
+  });
+  it.each([undefined, 'v1', 'v2'])('a preview cloud build works with the design setting %p', (design) => {
+    expect(cloudBuild('preview', design)().name).toBe('Dawnage Preview');
+  });
+  it.each([undefined, 'v1', 'v2'])('a sideload build works with the design setting %p', (design) => {
+    cloudBuild('preview', design);
+    delete process.env.EAS_BUILD;
+    process.env.SIDELOAD = '1';
+    expect(appConfig(context).name).toBe('Dawnage Preview');
+  });
+  it('a production config outside a cloud build, such as on a developer\'s computer, needs no design setting', () => {
+    cloudBuild('production');
+    delete process.env.EAS_BUILD;
+    expect(appConfig(context).name).toBe('Dawnage');
+  });
 });
 
 describe('sideload builds (SIDELOAD=1: CI .ipa for AltStore/SideStore, no paid Apple account)', () => {
