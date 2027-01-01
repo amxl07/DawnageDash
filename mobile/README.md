@@ -161,7 +161,8 @@ Run the commands in `mobile/`, signed in with `npx eas-cli login`.
 7. **Internal test.** Download the `.aab` file of the build from [expo.dev](https://expo.dev). In the
    Play Console, open Testing → Internal testing, create a release, upload the file and roll it out.
 8. **Testers.** On the Testers tab, make a list with the testers' Google accounts (at most 100) and
-   send them the link from that page. The app can't be found by searching in Google Play.
+   send them the link from that page. It shows only once Google has published the release. The app
+   can't be found by searching in Google Play.
 9. **Check the alerts** on a phone with Android 10 or newer. Install the app through the link and sign
    in as a test client. Turn on a reminder in Settings and allow notifications. Close the app and open
    it again, because it registers the phone when it starts. Then change that client's plan in the
@@ -170,9 +171,12 @@ Run the commands in `mobile/`, signed in with `npx eas-cli login`.
 
 **Later builds** can start on the website. Connect the repository once in the project's GitHub
 settings on expo.dev, with `mobile` as the base directory. Then choose Build from GitHub → `main` →
-Android → `production`. To send a build to the internal test without the browser, give EAS a service
-account key for Play Store submissions ([Expo's steps](https://docs.expo.dev/submit/android/)) and
-run `npx eas-cli submit --platform android`.
+Android → `production`. If `amxlm` is an organization on Expo, this can't work yet: it can only
+connect repositories of a GitHub organization, and this one belongs to a personal account.
+
+To send a build to the internal test without the browser, give EAS a service account key for Play
+Store submissions ([Expo's steps](https://docs.expo.dev/submit/android/)) and run
+`npx eas-cli submit --platform android`.
 
 An over-the-air update for Android needs the same setting in front of `npx eas-cli update`.
 Without it, the phones with the store app don't get the update.
